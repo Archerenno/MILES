@@ -66,6 +66,7 @@ All Phase 0 output stays private (gitignored).
 - 2026-12-05: Jarvis MVP is push-to-talk on a keybind.
 - 2026-12-05: No server yet. Keep the app portable so it can move to an always-on box later.
 - 2026-12-05: Calendars: Google Calendar for ARRO work, iCloud for personal.
+- 2026-12-05: Notes are extracted with an iPhone Shortcut (Find Notes, then save each note as .txt to iCloud Drive) into the gitignored `private/notes/` folder.
 - 2026-12-05: Calendar starts read-only, pulling from Google and iCloud at least daily.
 - 2026-12-05: Work and personal workspaces must be fully separated (tasks only, for now).
 - 2026-12-05: Claude does the Phase 0 scoring after reading the notes. I provide more info when asked.
@@ -73,4 +74,3 @@ All Phase 0 output stays private (gitignored).
 ## Open questions
 
 - Project name (needed ASAP).
-- Notes extraction method for Phase 0 (research done, choice pending).

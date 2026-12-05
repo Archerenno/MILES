@@ -13,6 +13,9 @@ __pycache__/
 .env.*
 !.env.example
 
+# Personal data: notes exports, system/rule definitions (never commit)
+private/
+
 # Claude Code local-only files
 .claude/settings.local.json
 .claude/state/
