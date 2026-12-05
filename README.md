@@ -53,8 +53,24 @@ Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh au
 
 The merge-guard hook needs `jq` (`winget install jqlang.jq`) on Git Bash's PATH, and runs under Git Bash. Without `jq` it fails closed: it blocks every merge.
 
+Requires [uv](https://docs.astral.sh/uv/) and Node.js (for the npm task runner). uv provisions Python 3.15 from `.python-version`.
+
 ```powershell
-uv venv --python 3.15 .venv
-.venv\Scripts\activate
-uv pip install -r requirements.txt
+npm run setup    # uv sync: creates .venv and installs locked dependencies
+npm run check    # ruff lint + format check, then pytest
+npm run format   # apply ruff formatting
 ```
+
+`uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
+
+### Backend conventions
+
+- **Python package.** `miles` lives in `src/miles` (`src/` layout, installed editable by `uv sync`), so tests always import the installed package, never the repo root.
+- **One version number.** The version lives only in `pyproject.toml`; code reads `miles.__version__`, which comes from the installed package metadata.
+- **Don't re-lock casually.** Every backend dependency the core platform needs is already declared. Locally, `uv run` (and so the npm scripts) silently re-locks if `pyproject.toml` changes, so check `uv.lock` isn't in your diff unless you meant to change dependencies.
+- **Import pywebview lazily.** It has no GUI backend on the Linux CI runner or a headless box, so no module may import `webview` at top level. `tests/test_no_toplevel_webview.py` enforces this, but it only inspects direct module-level statements (not imports nested in a module-level `if`/`try`, nor `importlib.import_module`).
+- **npm scripts are the interface.** Use `npm run …` locally; CI (`.github/workflows/ci.yml`, job `backend`, Linux only) calls the same `uv` commands directly so it needs no Node. Keep the two in step when editing either.
+- **Ruff** uses rule set `E, F, I, B, UP` with the default line length (88).
+- **CI actions.** `astral-sh/setup-uv` is pinned to an exact tag (`v10.4.2`) because the action publishes no floating major tag, so it must be bumped by hand. `actions/checkout` is pinned to major `v7`.
+- **Line endings.** `.gitattributes` stores text files as LF (`* text=auto eol=lf`). `.python-version` has no trailing newline on purpose; uv accepts it.
+- **Ignore rules.** `.gitignore` ignores `*.db`, `*.sqlite*`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere in the tree, so a file legitimately named e.g. `release-journal` would be ignored silently.
