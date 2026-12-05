@@ -2,10 +2,12 @@
   "name": "miles",
   "private": true,
   "scripts": {
-    "setup": "uv sync",
-    "lint": "uv run ruff check . && uv run ruff format --check .",
+    "setup": "uv sync && npm --prefix frontend ci",
+    "build": "npm --prefix frontend run build",
+    "lint": "uv run ruff check . && uv run ruff format --check . && npm --prefix frontend run typecheck",
     "format": "uv run ruff format .",
-    "test": "uv run pytest",
-    "check": "npm run lint && npm run test"
+    "test": "uv run pytest && npm --prefix frontend run test",
+    "check": "npm run lint && npm run test && npm run build",
+    "dev:ui": "npm --prefix frontend run dev"
   }
 }
