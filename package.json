@@ -1,0 +1,11 @@
+{
+  "name": "miles",
+  "private": true,
+  "scripts": {
+    "setup": "uv sync",
+    "lint": "uv run ruff check . && uv run ruff format --check .",
+    "format": "uv run ruff format .",
+    "test": "uv run pytest",
+    "check": "npm run lint && npm run test"
+  }
+}
