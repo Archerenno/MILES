@@ -1,6 +1,6 @@
 ---
 name: breakdown
-description: Split a large feature's scope document into atomic, dependency-ordered tasks, each with a title, description, dependencies and a start prompt. Writes tasks.md next to the scope. Does not touch GitHub issues, git branches, or code.
+description: Split a large feature's scope document into atomic, dependency-ordered tasks, each with a title, description, dependencies and a start prompt. Writes tasks.md next to the scope. Does not touch the issue tracker (GitHub Issues / Orbit), git branches, or code.
 allowed-tools: Read, Grep, Glob, Write(plan/epics/**)
 model: fable
 ---
@@ -39,9 +39,13 @@ The path to `plan/epics/<epic-slug>/scope.md`.
    be built or tested until that one is merged. Unnecessary edges slow the
    epic down, and in parallel mode they remove concurrency. The graph must
    be acyclic.
-4. Isolate high-risk work (auth, migrations, payments, infra, breaking API
-   changes) in its own small tasks, so that a HIGH criticality rating pauses
-   as little of the epic as possible.
+4. Isolate anything likely to be rated HIGH or CRITICAL in its own small
+   task, so that waiting for review pauses as little of the epic as
+   possible. That covers both axes of the rubric in `summarize`:
+   high-risk technical work (auth, migrations, payments, infra, breaking
+   API changes) and large conceptual changes to core components of the
+   user experience (how the main workflow works, how users' data is
+   organised, core defaults and rules).
 5. Write `plan/epics/<epic-slug>/tasks.md` in the format below.
 
 ## tasks.md format
@@ -55,7 +59,7 @@ Scope: plan/epics/<epic-slug>/scope.md
 
 ## T1: <title, max 180 chars>
 - Depends on: none
-- Risk: low | med | high (your expectation; the real rating comes later)
+- Risk: low | med | high | critical (your expectation; the real rating comes later)
 - Issue: (filled in by /autoship)
 
 ### Description
@@ -72,7 +76,8 @@ this task (because a sibling task covers it).
 ```
 
 Keep each task's Description plus Start prompt under ~3,500 characters. They
-become one GitHub issue body and the planner's brief, so keep them focused.
+become one issue body. On ARRO products that's an Orbit ticket description,
+which is capped at 4,000, so keep to this limit on GitHub too.
 
 ## Output contract
 

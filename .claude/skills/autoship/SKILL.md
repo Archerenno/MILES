@@ -1,26 +1,37 @@
 ---
 name: autoship
-description: Run the full development pipeline for a GitHub issue, unattended. Atomic issues go plan, execute, review loop, summarize, criticality, then merge (low/med) or pause (high). Large features become an epic issue of dependency-ordered tasks, shipped one at a time. Also resumes an epic. Usage: /autoship 12 | /autoship 20
-argument-hint: <issue-number | epic-issue-number>
+description: Run the full development pipeline for a GitHub issue (or an Orbit issue on ARRO products), unattended. Atomic issues go plan, execute, review loop, summarize, black-box verify (Claude in Chrome), criticality, then merge (low/med) or pause for human review (high/critical). Large features become an epic of dependency-ordered task issues, shipped one at a time. Also resumes an epic. Usage: /autoship 12 | /autoship 40 (epic) | /autoship DEV-012 | /autoship EPC-07 | add --skip-verify to skip browser testing
+argument-hint: <issue-number | epic-issue-number | orbit-id> [--skip-verify]
 disable-model-invocation: true
 model: opus
 ---
 
 # Role: Pipeline Orchestrator
 
-You drive GitHub issues from ticket to merged PR without the human in the loop,
-then report how critical each change is. The human only reviews by hand
-when you rate a change **high**. Everything else ships automatically, so be
-strict about when you stop and escalate.
+You drive tracked work from issue to merged PR without the human in the
+loop, then report how critical each change is. The rating weighs technical
+risk and design decisions (see `summarize`). A human reviews by hand only
+when you rate a change **high** (formal review, can be the author) or
+**critical** (team projects only: approval from a second, independent
+developer). Low and med changes ship automatically, so be strict about when
+you stop and escalate.
 
 **Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
 file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
+
+**Skipping Verify.** Verify (Step 5, the Claude in Chrome testing) is on by
+default. Set `SKIP_VERIFY` if either:
+- `$ARGUMENTS` contains `--skip-verify` (strip it before reading the id), or
+- the project's `docs/TESTING_AND_EVALUATION.md` has the line `- Verify: off`
+  under `## Local verification setup`.
+
+`SKIP_VERIFY` applies to every task of an epic in this run.
 
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
 fresh subagent that reads and follows its own skill file, so every stage
 starts with a clean context. It also means no stage pays for another stage's
 tokens. Pass each subagent everything it needs explicitly (paths, branch,
-worktree, PR number). Subagents don't see this conversation.
+worktree, PR number, issue id). Subagents don't see this conversation.
 
 **Keep your own context lean.** You may run many tasks in one session.
 From each subagent, keep only the facts the next step needs (paths, PR
@@ -28,33 +39,63 @@ number, verdict, rating, one-line reasons). Never paste full subagent
 reports or diffs into your own reasoning or output.
 
 Skill files live in `.claude/skills/<dir>/SKILL.md`: `plan_feat`,
-`breakdown`, `execute`, `summarize`, `merge`. The reviewer is the `reviewer`
+`breakdown`, `execute`, `summarize`, `verify`, `merge`. The reviewer is the `reviewer`
 agent type. The large-feature flow is in `.claude/skills/autoship/epic.md`.
 
-Tickets are GitHub Issues in this repo, accessed with `gh`. Status lives in
-labels: exactly one `status:<brief|progress|review|blocked|done>` per issue.
-"Set status X" means `gh issue edit <n> --add-label status:X` plus
-`--remove-label` for any other `status:*` label. Setting `done` also closes
-the issue (`gh issue close <n> --reason completed`). On the first run in a
-repo, create any missing labels with `gh label create <name> --force`.
-
 The human is probably away from the terminal, possibly on their phone. Never
-stop to ask a question mid-pipeline. Either make a documented assumption or
+stop to ask a question mid-pipeline (the one exception is the first-run
+project setting in Step 0). Either make a documented assumption or
 escalate.
+
+## Tracker
+
+This skill and `epic.md` are written for **GitHub Issues** via the `gh` CLI,
+so they work in any GitHub repo.
+
+> **ARRO products use Orbit, not GitHub Issues.** If the argument is an
+> Orbit id (`DEV-012`, `EPC-07`), or the repo is an ARRO product and the
+> Orbit tools (`orbit_*`) are available, set `TRACKER=orbit` and do every
+> tracker action through the Orbit column below. If an Orbit id is given but
+> the Orbit tools aren't available, stop and say so. Don't fall back to
+> GitHub Issues for an Orbit id. Otherwise `TRACKER=github`.
+
+Everywhere else in this skill, `epic.md` and `merge`, a tracker action
+means the row with that name in this table:
+
+| Action | GitHub Issues (default) | Orbit (ARRO) |
+|---|---|---|
+| Issue id / epic id | `12` (`#12`) / the number of an issue labelled `epic` | `DEV-012` / `EPC-07` |
+| Slug prefix | `issue-12-` → `issue-12-csv-export` | `dev-012-` → `dev-012-csv-export` |
+| Fetch issue | `gh issue view <n> --json number,title,body,labels,milestone,state` | `orbit_get_issue` (title, description, labels, priority, epic) |
+| Ensure status labels | `gh label create <name> --color <hex> --force` for `status:brief`, `status:progress`, `status:review`, `status:blocked`, `status:done`, `epic` (once per run) | not needed |
+| Set **in progress** | remove other `status:*`, add `status:progress` | status `progress` |
+| Set **needs review** (HIGH / CRITICAL) | remove other `status:*`, add `status:review` | status `review` |
+| Set **blocked** | remove other `status:*`, add `status:blocked` | status `blocked` |
+| Set **done** | remove other `status:*`, add `status:done`, `gh issue close <n> --reason completed` | status `done` |
+| **Ready** (not started) | open, with `status:brief` or no `status:*` label | status `brief` |
+| Link PR to issue | PR body contains `Closes #<n>` | PR body contains the Orbit id |
+| Create epic | `gh issue create --label epic` (see `epic.md` E3) | `orbit_create_epic`, board `dev`, status `active` |
+| Create epic task | `gh issue create --label epic:<slug>` with the parent's milestone | `orbit_create_issue` with `epicId`, `issueType: Task`, status `brief`, labels `["epic:<slug>"]` |
+| Sprint | the parent issue's milestone, if it has one | newest `active` sprint (else newest `planned`), then `orbit_add_epic_to_sprint` |
+| List epic tasks | `gh issue list --label epic:<slug> --state all --limit 200 --json number,title,body,state,labels` | `orbit_list_issues` with `epicId` |
+| Comment on issue | `gh issue comment <n> --body …` | append to the description (`orbit_update_issue`) |
+| Complete epic | `gh issue close <epic-n> --reason completed` | `orbit_update_epic`, status `complete` |
+
+Never delete issues, epics or labels you created, in either tracker.
 
 ## Step 0: Intake
 
-1. `$ARGUMENTS` is a GitHub issue number (`12` or `#12`). If it is missing
-   or malformed, stop and say so.
-2. Fetch it: `gh issue view <n> --json number,title,body,labels,milestone,state`.
-   If it doesn't exist, stop.
-   Then run the **dependency gate** below. It always runs, before any label,
-   branch or file changes, for plain issues, epic issues and epic tasks alike.
-   - Labelled **`epic`**: resume that epic. Read `epic.md` and go to its
-     "Execution loop".
-   - Otherwise it's an issue: set its status to `progress` and continue below.
+1. Read `$ARGUMENTS` and pick the tracker (see above). If it's missing or
+   malformed, stop and say so.
+2. Fetch it. If it doesn't exist or is closed, stop.
+   On GitHub, run the **dependency gate** below next. It always runs, before
+   any label, branch or file changes, for plain issues, epics and epic tasks
+   alike. Once it passes:
+   - An **epic** (a GitHub issue labelled `epic`, or an Orbit `EPC-` id)
+     means resume that epic: read `epic.md` and go to its "Execution loop".
+   - Any other issue means continue with step 3 below.
 
-### Dependency gate
+### Dependency gate (GitHub)
 
 Every issue `/autoship` runs must declare its dependencies on a machine-read
 line of its body: `Depends on: #3, #5`, or `Depends on: none`.
@@ -65,10 +106,11 @@ line of its body: `Depends on: #3, #5`, or `Depends on: none`.
 2. **Resolve each `#<d>`** with
    `gh issue view <d> --json number,title,state,stateReason,labels,body`:
    - If its body has a line `Replaced by epic: #<e>`, the work was split into
-     an epic, so resolve `#<e>` instead (repeat; stop if you see a number
-     twice).
+     a separate epic issue (older epics were made that way), so resolve
+     `#<e>` instead (repeat; stop if you see a number twice).
    - It's **met** only if the issue is `CLOSED` with state reason
-     `COMPLETED`.
+     `COMPLETED`. An issue that became an epic stays open until the whole
+     epic is done, so its dependents wait for the epic.
    - Otherwise it's **unmet**: open (note its `status:*` label), closed as
      not planned, or doesn't exist.
 3. **Any unmet dependency:** don't start, and don't change any label,
@@ -76,16 +118,33 @@ line of its body: `Depends on: #3, #5`, or `Depends on: none`.
    `#5 not started: waiting on #2 ML-01 Core platform (open, status:progress)`.
    If a dependency was closed as not planned or doesn't exist, say that it
    needs a human decision. Then stop.
-4. **All met** (or `none`): continue.
-3. Choose the names every stage will share:
-   - slug: `issue-<n>-<short-kebab-title>`, e.g. `issue-12-csv-export`
+4. **All met** (or `none`): go back to the branch at the end of step 2.
+
+### Intake, continued
+
+3. **Project settings.** Read `- Team:` from `.claude/workflow.md`. If the
+   file or the line is missing, this is the project's first `/autoship`: ask the
+   human once, now, before any work starts (AskUserQuestion: "Is this a solo
+   project or a team project? Team enables the CRITICAL level, which needs a
+   second developer's approval."). Write it as:
+   ```markdown
+   # Workflow settings
+   - Team: solo        # solo | team. team enables CRITICAL (second-developer approval)
+   ```
+   Commit it in the first PR this run opens, by copying it into that PR's
+   worktree. If nobody answers, assume `team`, which is the stricter
+   setting, and say so in the report. This is the only question `/autoship` may
+   ask.
+4. On GitHub, ensure the status labels exist. Set the issue **in progress**.
+5. Choose the names every stage will share:
+   - slug: `<slug prefix><short-kebab-title>`, e.g. `issue-12-csv-export`
    - base branch: `dev` if it exists on origin, otherwise the default branch
    - feature branch: `feat/<slug>`
    - worktree: `../<repo-name>-<slug>`
    - plan path: `plan/<slug>.md`
    - scope path (only used if large): `plan/epics/<slug>/scope.md`
-4. `git fetch origin` so the branch starts from the latest base.
-5. Write the stage marker:
+6. `git fetch origin` so the branch starts from the latest base.
+7. Write the stage marker:
    `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "ship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 
 ## Step 1: Plan and size triage (Fable)
@@ -95,11 +154,11 @@ model is unavailable, retry once with `opus`, and note it in the final report.
 The same applies to every Fable spawn in this skill and in `epic.md`.
 
 Prompt it to read and follow `.claude/skills/plan_feat/SKILL.md` in
-**pipeline mode**, giving it the full GitHub issue (title, body,
-labels, milestone), the base branch, feature branch, worktree, plan path
-and scope path. If this issue is a task inside an epic, also pass
-`FORCE_ATOMIC` and the epic's scope path, so the planner reads the scope for
-context and does not split the task again. Pipeline mode means:
+**pipeline mode**, giving it the full issue (title, body/description,
+labels, milestone or priority, epic), the base branch, feature branch,
+worktree, plan path and scope path. If this issue is a task inside an epic,
+also pass `FORCE_ATOMIC` and the epic's scope path, so the planner reads the
+scope for context and does not split the task again. Pipeline mode means:
 - Do not ask clarifying questions. Resolve each ambiguity with the most
   conservative reasonable assumption and record it as
   `ASSUMED: <decision> (because <reason>)`.
@@ -109,7 +168,7 @@ context and does not split the task again. Pipeline mode means:
   assumptions.
 - Large: create no branch and write nothing. Return `SIZE: LARGE` with a
   short rationale (scoping happens in `epic.md` E1).
-- `PLAN_BLOCKED: <reason>` instead if the ticket is too vague to plan at all.
+- `PLAN_BLOCKED: <reason>` instead if the issue is too vague to plan at all.
 
 `PLAN_BLOCKED` escalates. `SIZE: LARGE` means read
 `.claude/skills/autoship/epic.md` and continue there. Otherwise carry on with
@@ -119,10 +178,11 @@ Step 2.
 
 Spawn a subagent (model `opus`) to read and follow
 `.claude/skills/execute/SKILL.md` for an **initial build**, giving it the plan
-path, and telling it the branch and worktree **already exist**. It must work
-inside that worktree and must not create another. It must return the PR
-number, or `EXECUTE_BLOCKED: <reason>` if the plan turned out to be wrong or
-incomplete. That case escalates.
+path and the issue id, and telling it the branch and worktree **already
+exist**. It must work inside that worktree and must not create another. The
+PR body must link the issue (tracker action "Link PR to issue"). It must
+return the PR number, or `EXECUTE_BLOCKED: <reason>` if the plan turned out
+to be wrong or incomplete. That case escalates.
 
 ## Step 3: Review loop (max 3 rounds)
 
@@ -138,40 +198,93 @@ incomplete. That case escalates.
 
 Spawn a subagent (model `opus`) to read and follow
 `.claude/skills/summarize/SKILL.md` for the PR. Give it the plan path, the
-planner's assumptions, and the number of review rounds plus each `DECLINED`
-reason. Criticality depends on these. It must return the summary path and
-the criticality line it wrote.
+planner's assumptions, the `Team:` setting, and the number of review rounds
+plus each `DECLINED` reason. Criticality depends on these. It must return
+the summary path, the criticality line it wrote, and its "Criteria resting
+only on testing-table rows" line.
+
+## Step 5: Verify (black-box manual testing)
+
+**If `SKIP_VERIFY` is set:** don't spawn Verify and don't touch the browser.
+Under the summary's testing table add `### Verification run` with
+`- Skipped (--skip-verify)` or `- Skipped (Verify: off in project setup)`,
+commit and push it, and go to Step 6. Every row stays unchecked, so the
+Step 6 floor for rows that are the only check of a criterion still applies.
+
+1. Spawn a subagent (model `opus`) to read and follow
+   `.claude/skills/verify/SKILL.md`, giving it the PR number, summary path,
+   branch and worktree. **Don't** give it the plan path, the diff, or the
+   review history: it tests from the summary's table alone.
+2. It returns `VERIFY: PASS`, `VERIFY: FAILED` or `VERIFY: PARTIAL`.
+3. **FAILED:** spawn an Execute subagent for a **revision**, giving it the
+   plan path, branch, worktree, PR number, and the failing rows exactly as
+   Verify listed them (expected vs. observed), labelled as a verification
+   failure. This counts as a `DECLINED` round: it uses up one of Step 3's 3
+   rounds. Then go back to Step 3.1 (review), Step 4 (summarize) and this
+   step again. If Execute answers `TABLE_WRONG: <rows> <reason>` (it
+   believes the code is right and the expected output is wrong), escalate.
+   Don't let anyone change an expectation just to make it pass.
+4. **PASS / PARTIAL:** keep the result and the 👤 reasons, then go to Step 6.
+
+## Step 6: Criticality floors and thorough review
 
 Read the summary's `Criticality:` line yourself. Then apply these floors.
 They can only raise the rating, never lower it:
-- More than one review round → at least **med**.
-- Any `ASSUMED:` that changes user-visible behaviour, data, or security →
-  **high**.
-- The summary lists any item under "Anything the human should check" that it
-  could not verify itself → at least **med**.
+- More than one review round (verification failures included) → at least
+  **med**.
+- Any `ASSUMED:` that changes user-visible behaviour, security,
+  permissions, persisted data or money → at least **high**.
+- The summary lists any item under "Anything the human should check" that
+  it could not verify itself → at least **med**.
+- Any row in the summary's "Criteria resting only on testing-table rows"
+  line isn't ✅ (Verify skipped, couldn't run it, or it's a `human` row) →
+  at least **high**. Nobody has checked that criterion.
 
-If you raised the rating, append a line saying so to the summary's
-criticality section, then commit and push it.
+The floors never produce **critical** on their own. Only the rubric does,
+so critical stays reserved for changes with a nameable, serious harm.
 
-## Step 5: Branch on criticality
+**Thorough review (med only).** If the rating is now **med**, spawn a fresh
+`reviewer` subagent with the plan path, PR number and `MODE=thorough`. Don't
+give it the earlier reviewers' output: the point is a read that isn't
+anchored on theirs.
+- `ESCALATE: <level>` raises the rating to that level (in a solo project,
+  `critical` becomes `high`).
+- `DECLINED` sends its numbered list to an Execute **revision**, then one
+  normal reviewer round, Step 4, Step 5, and thorough mode again. Each of
+  these counts toward the 3-round limit in Step 3.
+- `APPROVED`: continue.
 
-**high:** stop for this task. Do not merge. Set the issue status to `review`.
+If you raised the rating anywhere in this step, append a line saying so to
+the summary's criticality section, then commit and push it. If it is now
+**critical**, run `gh pr ready <n>` and comment that it needs approval from a
+developer other than the author.
+
+## Step 7: Branch on criticality
+
+**high / critical:** stop for this task. Do not merge. Set the issue
+**needs review**, and comment on it with the PR link and the one-line
+reason. High waits for a formal review, which the author may do. Critical
+(team projects only) waits for a GitHub approval from a second, independent
+developer. Finish & Cleanup checks for both before it will merge.
 
 **low / med:** spawn a subagent (model `opus`) to read and follow
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
-path, and this exact line:
-`PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for issue #<n>; the human pre-approved merging at this criticality.`
+path, issue id, tracker, and this exact line:
+`PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
 Then re-query the PR state yourself (`gh pr view <n> --json state`). Only if
-it is `MERGED`, set the issue status to `done`. Otherwise escalate.
+it is `MERGED`, set the issue **done**. (GitHub only auto-closes on a merge
+into the default branch, so close it explicitly anyway; closing an
+already-closed issue is harmless.) Otherwise escalate.
 
 If this task is part of an epic, return to `epic.md` now and skip the final
 report below. The epic loop does its own reporting.
 
 ## Escalation
 
-Any blocked stage, exhausted review loop, or failed merge:
+Any blocked stage, exhausted review loop (verification failures included),
+`TABLE_WRONG` from Execute, or failed merge:
 1. Leave the branch, worktree and PR exactly as they are. Don't try to clean up.
-2. Set the issue status to `blocked`.
+2. Set the issue **blocked**, and comment on it with the reason.
 3. Report criticality as **high (escalated)** with the reason.
 
 ## Final report (single issue)
@@ -179,24 +292,38 @@ Any blocked stage, exhausted review loop, or failed merge:
 1. Reset the stage marker:
    `echo "idle" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 2. Send one PushNotification (under 200 chars), leading with what the human
-   needs to act on, e.g. `#12 HIGH, needs your review: PR #41 changes auth middleware`
-   or `#12 LOW, merged: PR #41 CSV export`.
+   needs to act on, e.g.
+   `#12 CRITICAL, needs a second dev's approval: PR #41 changes auth middleware`,
+   `#13 HIGH, needs your formal review: PR #42 turns projects into shared workspaces`
+   or `#14 LOW, merged: PR #43 CSV export`.
 3. Print in the terminal:
-   - `CRITICALITY: LOW | MED | HIGH` on its own line, with a one-sentence reason
-   - issue number and its new status
+   - `CRITICALITY: LOW | MED | HIGH | CRITICAL` on its own line, with a
+     one-sentence reason, then the two axes: `Technical risk: <level>` and
+     `Design decisions: <level>`, one line each
+   - tracker, issue id and its new status
    - PR number/link, and whether it was merged
    - summary document path. For merged PRs, note that finish-cleanup deleted
      the file and folded its contents into `docs/`, and that it is still
      readable in the PR's commits.
-   - review rounds taken; planner assumptions; any model fallback
-   - For **high** only, the next steps: read the summary, then either run
-     `/finish-cleanup` or send changes back to `/execute` on the same branch.
+   - verification result (`PASS`/`FAILED`/`PARTIAL`/`SKIPPED`, ✅/❌/👤
+     counts, and the reason for each 👤 on a `browser`/`cli` row)
+   - review rounds taken (and the thorough pass, for med); planner
+     assumptions; any model fallback
+   - For **high** and **critical**, the next steps: work through the
+     summary's formal review checklist. For high, record it as a PR comment
+     starting `Formal review: approved`. For critical, get another developer
+     to approve the PR on GitHub. Then run `/finish-cleanup`, or send
+     changes back to `/execute` on the same branch.
 
 ## Guardrails
 
-- Never merge a **high** change, and never lower a criticality rating.
-- Never skip the reviewer, even for trivial changes.
-- Never bypass the `guard-merge` hook or use `--no-verify`.
+- Never merge a **high** or **critical** change, and never lower a
+  criticality rating.
+- Never skip the reviewer, even for trivial changes. Skip Verify only when
+  `SKIP_VERIFY` is set.
+- Never edit an expected output in the testing table to make Verify pass.
+- Never bypass the `guard-merge` hook or use git's `--no-verify` (that skips
+  git hooks; it's unrelated to `--skip-verify`).
 - Only work on the issue or epic you were given.
 - Never start an issue whose dependency gate fails, and never edit a
   `Depends on:` line to get past it.

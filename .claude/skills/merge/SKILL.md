@@ -51,10 +51,24 @@ human has confirmed they want to merge (no further changes pending).
 
 When invoked by `/autoship`, a prompt line beginning `PIPELINE AUTHORIZATION:`
 with `criticality=low` or `criticality=med` counts as that confirmation. If the
-summary's own `Criticality:` line says `high`, the authorization is void:
-stop. Wherever this skill says to get human confirmation (e.g. the code-change
-guardrail below), in pipeline mode you stop and report instead, because
-nobody is there to confirm.
+summary's own `Criticality:` line says `high` or `critical`, the
+authorization is void: stop. Wherever this skill says to get human
+confirmation (e.g. the code-change guardrail below), in pipeline mode you
+stop and report instead, because nobody is there to confirm.
+
+Outside the pipeline, the summary's rating sets an extra gate. Check it
+against the PR's current head commit
+(`gh pr view <n> --json author,headRefOid,commits,reviews,comments`):
+
+- **high**: a PR comment starting `Formal review: approved`, posted after
+  the last commit. The author may write it. Their saying so in this session
+  counts too; if they do, post that comment for them so the record is on
+  the PR.
+- **critical** (team projects only): an `APPROVED` review from a GitHub
+  user other than the PR author, on the head commit. Nothing in this
+  session substitutes for it: the human's confirmation here does not count,
+  and you must never approve the PR yourself. If the approval is missing or
+  stale, stop and say so.
 
 If any precondition fails, stop.
 
@@ -102,8 +116,16 @@ Other tasks in the epic still need it.
      to that section's table) rather than creating a duplicate section —
      check what the summary said about this (see that skill's guidance) before
      choosing.
-   - Keep the `Functionality | How to simulate/test | Expected output` column
-     shape the summary used; do not compress it into prose.
+   - Use the columns `Functionality | How to simulate/test | Expected output
+     | Mode`; do not compress them into prose. Keep `Mode` so future
+     verification runs know which rows can be automated. Drop the summary's
+     `Verified` column and its "Verification run" subsection: they record one
+     run against one commit, and that record stays in the PR history.
+     If an existing section has no `Mode` column, add one and fill it for the
+     rows you add or change. Leave `—` for untouched older rows.
+   - If the summary proposed additions to `## Local verification setup`
+     (new test accounts, seed data, dev-only flags, a changed start command),
+     apply them, so the next Verify run can still start the app.
 5. Commit them onto the feature branch.
 
 ## Step 2 — Remove the disposable working files (still pre-merge)
@@ -123,6 +145,10 @@ the summary is what makes them disappear; the summary is not itself a durable
 record. This includes the manual testing table from Step 1.4 — confirm every
 row the summary drafted actually landed in
 `docs/TESTING_AND_EVALUATION.md` before deleting the summary that contained it.
+The `Verified` results are the exception: they don't need a permanent home
+(see Step 1.4). But any row Verify marked `👤 steps not reproducible as
+written` must be rewritten so it can be reproduced before it lands in the
+permanent doc.
 
 If you cannot confirm a fact has a home, keep the file and flag it. Never
 delete knowledge you have not confirmed is preserved somewhere else.
@@ -147,6 +173,10 @@ deletions.
 
 Run the test suite locally first — this repo has no PR-gating CI, so a green
 PR proves nothing.
+
+PRs are kept in draft unless they're rated critical, and GitHub refuses to merge
+a draft, so run `gh pr ready <n>` first if `gh pr view <n> --json isDraft`
+says it is one.
 
 Merge the PR into its base branch and verify the merge actually succeeded by
 re-querying the PR state; do not infer success from a command's exit code.
@@ -173,10 +203,16 @@ worktrees only — there is nothing left to commit, which is the point.
      current directory, leave it and give the human the exact command.
 4. Leave the repository clean; only documentation that remains useful now
    that the feature is complete.
-5. If the feature slug starts with a GitHub issue number (e.g. `issue-34-…`),
-   set that issue's status to `done`: replace its `status:*` label with
-   `status:done` and close it (`gh issue close 34 --reason completed`). This is
-   what lets a paused epic resume after you finish a HIGH task by hand.
+5. Mark the issue done. This is what lets a paused epic resume after you
+   finish a HIGH or CRITICAL task by hand.
+   - GitHub Issues (default): if the feature slug starts with an issue
+     number (e.g. `issue-34-…`), replace its `status:*` label with
+     `status:done` and `gh issue close 34 --reason completed`. If it's part of an epic, tick
+     its line in the epic issue's checklist.
+   - Orbit (ARRO products): if the slug starts with an Orbit id (e.g.
+     `dev-034-…`) and the Orbit tools are available, set that issue's status
+     to `done`.
+   See the Tracker table in `.claude/skills/autoship/SKILL.md`.
 
 ## Guardrails
 

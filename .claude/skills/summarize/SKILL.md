@@ -1,7 +1,7 @@
 ---
 name: summarize
 description: Generate a pre-merge decision summary for an approved PR, comparing what was built to the plan and drafting doc changes. Idempotent; rerun after each revision cycle. Never merges or deletes anything.
-allowed-tools: Read, Grep, Glob, Write(docs/summaries/**), Bash(git log:*, git diff:*, gh pr view:*, gh pr diff:*)
+allowed-tools: Read, Grep, Glob, Write(docs/summaries/**), Write(.claude/workflow.md), Bash(git log:*, git diff:*, git add:*, git commit:*, git push:*, gh pr view:*, gh pr diff:*, gh pr ready:*, gh pr comment:*)
 ---
 
 # Role: Summarize Agent (pre-merge, branch stays open)
@@ -33,8 +33,18 @@ Either the PR number or the branch name for a specific feature.
    diff, and the current permanent docs.
 2. Write a summary to `/docs/summaries/PR#_<feature-slug>.md` covering:
    - What was actually built vs. what was planned; note any divergence.
-   - Key design decisions, new conventions, API/behaviour changes, and
-     gotchas.
+   - **Design decisions**: the conceptual changes to how the product works
+     for users, whether or not the issue asked for them. For each one:
+     which component it touches and how core that component is, how users
+     will experience it before vs. after, and (if relevant) the
+     alternatives and who chose (the issue, the planner as an `ASSUMED:`,
+     or the implementation). Lead with the largest. These set the design
+     axis of the criticality rating. If there are none, say so in one line.
+   - **Technical notes**: conventions, architecture, libraries, schema and
+     other choices that are invisible from the outside, plus gotchas and
+     risks. Keep these separate from design decisions. The risks set the
+     technical axis of the rating, so explain each one in terms of what
+     users would experience if it went wrong.
    - Anything the human should check before deciding to merge.
    - Proposed doc changes (drafted here, not applied here).
    - A manual testing table (see below) for every user-facing or
@@ -54,10 +64,39 @@ summary must include one table so that record stays complete:
 ```markdown
 ## N. Manual testing for this branch
 
-| Functionality | How to simulate/test | Expected output |
-|---|---|---|
-| <specific behaviour> | <exact steps/trigger to reproduce it> | <exactly what should be observed> |
+| Functionality | How to simulate/test | Expected output | Mode | Verified |
+|---|---|---|---|---|
+| <specific behaviour> | <exact steps/trigger to reproduce it> | <exactly what should be observed> | browser / cli / human | pending / 👤 human |
 ```
+
+The Verify stage (`skills/verify/SKILL.md`) runs this table against the live
+app, so write every row so that a tester who has **not** read the code can
+follow it literally:
+
+- **Mode** says who can run the row:
+  - `browser`: a UI behaviour that can be checked in a browser on the local
+    dev app.
+  - `cli`: checkable from a shell (curl, the project CLI, a script, reading a
+    file or DB row with a command).
+  - `human`: only a person can judge it, or automating it would be unsafe:
+    subjective look and feel, real third-party side effects (payments, real
+    emails/SMS), native `alert`/`confirm` dialogs, production-only
+    behaviour, multi-device or physical steps. Use it sparingly: an
+    acceptance criterion that only a `human` row checks makes the change
+    **high** (see the technical-risk rubric).
+- **Verified** is filled in by Verify. Write `pending` for `browser`/`cli`
+  rows and `👤 human` for `human` rows. When you regenerate the summary,
+  reset it the same way, because a new revision has to be verified again.
+- `browser` rows: give the path relative to the base URL (`/settings/profile`,
+  not a full production URL), name controls by their visible label or role
+  ("click the **Save** button", "type `abc` into the **Display name** field"),
+  and state the expected result as exact visible text or a concrete state.
+- `cli` rows: give the full command, using `$BASE_URL` instead of a
+  hard-coded host, and the expected status code and body or output.
+- If a row needs a test account, seed data, or a dev-only flag, use the ones
+  listed under `## Local verification setup` in
+  `docs/TESTING_AND_EVALUATION.md`. If what's needed isn't there, add the
+  missing setup line to your proposed doc changes.
 
 - One row per distinct behaviour, not one row for the whole feature — a
   happy path, each error/edge case, and any state that persists differently
@@ -77,30 +116,147 @@ summary must include one table so that record stays complete:
 
 ### Criticality rating
 
-The summary's first numbered section must be `## 1. Criticality` and must
-open with exactly one line `Criticality: low`, `Criticality: med`, or
-`Criticality: high`, followed by the specific reasons for that rating. When
-run by `/autoship`, this rating decides whether the change merges with no human
-review, so **take the highest level any single criterion triggers, and when
-you're unsure, go up a level.**
+The rating decides who has to look at the change before it merges. It
+balances two things, because the human doesn't read the code but users do
+feel what breaks:
 
-- **high**: anything where a silent mistake is expensive or hard to undo:
-  - authentication, authorization, permissions, sessions, crypto, secrets handling
-  - database schema changes, migrations, or anything that rewrites or deletes persisted data
-  - payments, billing, or money-moving code
-  - breaking changes to a public/external API, webhook, or file format
-  - infrastructure, deployment, CI, or environment configuration
+- **Technical risk**: how badly users or the business get hurt if this
+  code is subtly wrong (data exposed or lost, money moved wrongly,
+  production down), and how hard that is to undo. This is mostly invisible
+  in the diff to a non-reader, which is exactly why the rating has to flag
+  it.
+- **Design decisions**: how much the change alters the *concept* of the
+  product for users, meaning how its core parts work, behave or fit
+  together from the user's point of view. A large conceptual change to a
+  core component deserves the human's eyes even when the issue asked for it
+  exactly, because it reshapes the product. Whether the issue described the
+  change doesn't matter.
+
+Score each axis separately. **The rating is the higher of the two.** Design
+decisions can reach **high** but never **critical**: a conceptual change
+can be undone by a follow-up PR.
+
+**Team or solo.** Read `Team:` in `.claude/workflow.md` (`/autoship` passes it
+to you). `critical` exists only for `Team: team`, because it needs a second
+developer. For `Team: solo`, a change that meets a critical criterion is
+rated `high`. Say in the reasons that it met a critical criterion, and list
+each irreversible risk in the formal review checklist. If the file is
+missing and you're running interactively, ask the human "solo or team?" and
+write `- Team: <answer>` into it. Otherwise assume `team`.
+
+**Take the highest level that any criterion clearly triggers. When you're
+on the fence between two levels, take the lower one** and say which higher
+level you considered and why it didn't apply. A rating that's too high
+costs review time and teaches people to skim the PRs that matter.
+
+**Critical is for genuine danger**, not for anything that happens to touch a
+listed area. Rate a change critical only when you can name the specific way
+it could expose or lose data, charge someone wrongly, or take production
+down, and that harm would survive rolling the code back. A word-for-word
+move of an auth helper that has a test pinning its behaviour, a change
+whose only effect is in staging, or an additive env var in a deploy step is
+not critical. Rate those on what they actually do.
+
+| Level | Merges | Review required before merge |
+|---|---|---|
+| critical (team only) | by hand only | approval from a second, independent developer (not the PR author) |
+| high | by hand only | a formal review by a developer, who may be the author |
+| med | automatically | the reviewer loop plus a deeper second reviewer pass |
+| low | automatically | the reviewer loop |
+
+#### Technical risk
+
+- **critical**: a mistake could expose or lose data, move money wrongly, or
+  take production down, and it can't be undone by rolling back the code:
+  - changing the logic of authentication, authorization, row-level
+    security, permissions or sessions, or how crypto or secrets are handled
+    (including a credential that could reach logs or a third party)
+  - payments, billing, pricing, tax, or any money-moving code
+  - migrations that drop, rewrite, backfill or delete persisted data, or that
+    loosen access rules or grants on existing tables
+  - changing how production is released or routed: the steps of the
+    deploy/migrate workflows, infrastructure-as-code, production DNS or
+    load-balancer config
+  - breaking changes to a public/external API, webhook, or file format that
+    other systems consume
+  - rewriting or replacing a core service wholesale
+- **high**: expensive or awkward to undo, but contained and reversible:
+  - additive migrations (new tables, columns, indexes) that don't touch
+    existing rows or policies
+  - CI, staging-only or non-release environment config, observability wiring
+  - auth or deploy code that is touched but not changed in behaviour (a
+    move, a rename, an added env var)
+  - a new external service or vendor integration
   - the implementation diverged materially from the plan
-  - an acceptance criterion could only be verified manually, not by a test
-  - the planner had to assume something that changes behaviour for users
+  - an acceptance criterion is covered neither by an automated test nor by
+    a `browser`/`cli` row of the manual testing table, i.e. only a human can
+    check it
 - **med**: normal feature work with contained blast radius:
-  - new or changed user-facing behaviour, covered by tests
   - changes spanning several modules, or touching shared/core utilities
   - new third-party dependencies
   - more than one review round was needed
-- **low**: isolated and well-tested: copy/styling, internal refactors with
-  unchanged behaviour, test-only changes, small bug fixes confined to one
+- **low**: isolated and well-tested: internal refactors with unchanged
+  behaviour, test-only changes, docs, small bug fixes confined to one
   module with a regression test.
+
+#### Design decisions
+
+Score from the Design decisions section of this summary. Judge the *size of
+the conceptual change* and *how core the component is* to the user's
+experience: the parts users rely on most or that the rest of the product
+builds on (e.g. the main workflow, how their data is organised, how
+accounts, billing or navigation work). Don't count every visible tweak; ask
+whether a regular user would have to think about the product differently
+afterwards.
+
+- **high**: a large conceptual change to a core component, such as:
+  - the main workflow or a core flow works differently (new steps, a
+    different order, a different model of how it works)
+  - the way users' data or content is structured, grouped or owned changes
+    (e.g. projects become workspaces, items move from per-user to shared)
+  - a core feature is added, removed, merged or split in a way that changes
+    how users navigate or think about the product
+  - a core default or rule users rely on changes (what's automatic vs.
+    manual, what's visible by default, what happens on save or delete)
+- **med**: a conceptual change to a non-core component, or a contained
+  change to a core one that users will notice but won't have to rethink
+  (a new option or setting, a new view of existing data, an extra step in
+  a secondary flow).
+- **low**: no conceptual change: cosmetic or copy tweaks, bug fixes that
+  restore intended behaviour, and anything users don't experience at all.
+
+#### Section 1 layout
+
+```markdown
+## 1. Criticality
+Criticality: <low|med|high|critical>
+
+- Technical risk: <level>. <reasons, naming the specific risk>
+- Design decisions: <level>. <reasons, pointing at §N.M entries>
+- Considered higher: <level and why it didn't apply, or "no">
+- Criteria resting only on testing-table rows: <row numbers, or "none">
+```
+
+The last line lists the `browser`/`cli` rows that are the *only* check of
+some acceptance criterion (no automated test covers it). `/autoship` raises the
+rating to high if any of them isn't ✅ after Verify, because then nobody has
+actually checked that criterion.
+
+For **high** and **critical**, end section 1 with `### 1.1 Formal review
+checklist`: the specific things the reviewer must check, namely the risky
+hunks, the design decisions to confirm, and the rows of the manual testing
+table to run themselves. For a solo project's high that met a critical
+criterion, list each irreversible risk here too.
+
+### Draft state follows criticality
+
+PRs stay in draft unless they are **critical**. After writing the rating:
+
+- **critical**: `gh pr ready <n>`, then comment on the PR that it is rated
+  critical and needs approval from a developer other than the author before
+  it merges.
+- **low / med / high**: make sure it is a draft (`gh pr ready <n> --undo` if
+  it isn't). Finish & Cleanup takes it out of draft right before merging.
 
 ### Writing style — explain, don't enumerate
 
