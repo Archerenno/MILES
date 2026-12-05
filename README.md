@@ -1,1 +1,42 @@
-# My-Life---A-personal-system-manager
+The files above contain the prompts (under skills and agents) and the hook is just for blocking merges until the workflow is at the correct point in the workflow which means it can be easily removed if needed. The settings.json are just declaring it as an available tool. Also for a conceptual overview, its a bit messy but the drawing below is how I planned the interaction between the diff agents:
+<img width="1150" height="1530" alt="image" src="https://github.com/user-attachments/assets/6180cbe8-5565-4c4c-82c7-9016937b5c6a" />
+
+
+## One-command pipeline: `/ship <github-issue-number>`
+
+`/ship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12 (via `gh`), plans it (on Fable, falling back to Opus), executes, loops review→revise up to 3 times, writes the summary with a **low / med / high** criticality rating, and then:
+- **low / med**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
+- **high**, or any stage that blocks: stops before merging and labels the issue `status:review` or `status:blocked` so you can look at it.
+
+Either way it sends a push notification and prints `CRITICALITY: ...` at the end. The rating rubric is in `skills/summarize/SKILL.md`.
+
+Run it from:
+- **Laptop:** `claude "/ship 12"` in the project repo.
+- **Phone:** start a Claude Code session on the project repo in the Claude app (cloud), or connect via Remote Control to a session on your laptop, and send `/ship 12`.
+
+### Large features → epics
+
+The planner first sorts each ticket by size. A **large** feature isn't planned as one PR:
+1. An Opus agent maps the codebase integration points, then a Fable agent defines the finished feature at both outcome and technical level, together producing `plan/epics/<slug>/scope.md`.
+2. A fresh Fable agent that sees only that document splits it into atomic tasks, each with an id, title, description, dependencies and start prompt (`tasks.md`, see `skills/breakdown/SKILL.md`).
+3. `/ship` creates an epic issue (label `epic`) named after the feature, creates one issue per task (label `epic:<slug>`, dependencies recorded in the body), assigns them to the current milestone if there is one, and closes the original issue.
+4. The scope and tasks merge to the base branch in a docs-only PR. Each task then runs through the normal single-ticket pipeline, and a task only starts once all its dependencies have merged. A HIGH task pauses only the tasks that depend on it.
+5. When every task has merged, a close-out PR folds the scope into `docs/` and deletes `plan/epics/<slug>/`.
+
+- `/ship <id>`: epic tasks run **one at a time**.
+- `/ship-parallel <id>`: independent tasks run **concurrently** (waves of up to 3, merged one by one).
+- `/ship <epic-issue-number>` (or `/ship-parallel <epic-issue-number>`) **resumes** an epic, e.g. after you've reviewed and merged a HIGH task with `/finish-cleanup`.
+
+### Issue tracking
+
+Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh auth login` once). The pipeline creates these labels on first use:
+- `status:brief`, `status:progress`, `status:review`, `status:blocked`, `status:done`
+- `epic` for epic issues, and `epic:<slug>` for each epic's tasks
+
+## Local setup
+
+```powershell
+uv venv --python 3.15 .venv
+.venv\Scripts\activate
+uv pip install -r requirements.txt
+```
