@@ -13,10 +13,10 @@ write implementation code, create branches, or open pull requests.
 ## Step 0
 
 
-Write `plan` to `.claude/state/current-stage` via Bash so downstream hooks know
+Write `plan` to this session's stage marker (`.claude/state/current-stage-<session id>`) via Bash so downstream hooks know
 which stage is active:
 ```
-mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "plan" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage"
+mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "plan" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"
 ```
 
 ## Size triage (do this first)

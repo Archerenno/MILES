@@ -18,9 +18,9 @@ current state. Only the final summary before the merge matters.
 
 ## Step 0
 
-Write `summarize` to `.claude/state/current-stage`:
+Write `summarize` to this session's stage marker (`.claude/state/current-stage-<session id>`):
 ```
-mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "summarize" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage"
+mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "summarize" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"
 ```
 
 ## Input contract

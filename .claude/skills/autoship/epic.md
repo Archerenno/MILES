@@ -47,8 +47,10 @@ any missing labels first (`gh label create <name> --force`): `epic`,
    milestone and flag it in the report.
 2. **Epic.** `gh issue create` with title `Epic: <feature name>`, labels
    `epic` and `epic:<slug>`, the milestone if any, and a body summarising
-   scope §1 that ends with these two machine-read lines:
-   `Epic slug: <slug>` and `Scope: plan/epics/<slug>/scope.md`.
+   scope §1 that ends with these three machine-read lines:
+   `Epic slug: <slug>`, `Scope: plan/epics/<slug>/scope.md`, and the
+   parent issue's `Depends on:` line copied exactly, so resuming the epic
+   runs the same dependency gate.
 3. **Tasks.** Create one issue per task in **dependency order** (a task's
    dependencies first), so each body can cite real issue numbers. For each
    one, `gh issue create` with the task title, labels `epic:<slug>` and
@@ -72,8 +74,12 @@ any missing labels first (`gh label create <name> --force`): `epic`,
 4. Write each task's issue number into `tasks.md` (`- Issue: #31`).
 5. Edit the epic's body to append a task list (`- [ ] #31 <title>` per task)
    so GitHub shows progress.
-6. **Close the parent issue.** Comment
-   `Split into epic #<epic>: #<first>…#<last>.`, then set its status `done`.
+6. **Close the parent issue.** First append the machine-read line
+   `Replaced by epic: #<epic>` to its body. Other issues may depend on the
+   parent, and the dependency gate follows this line so that they wait
+   for the epic to finish rather than treating the split as done. Then
+   comment `Split into epic #<epic>: #<first>…#<last>.` and set its status
+   `done`.
 
 ## E4: Scope PR (docs only, merged before any task)
 
@@ -133,8 +139,9 @@ Work in **waves**:
    and worktree, so they don't collide.
 3. Once every task in the wave has finished Step 4 or escalated, do Step 5
    **one task at a time, with no other subagents running**. The merge guard
-   reads a single global stage marker, so a concurrent stage would overwrite
-   it mid-merge.
+   reads one stage marker per session, shared by all of this session's
+   subagents, so a concurrent stage would overwrite it mid-merge. Separate
+   `/autoship` sessions have their own markers and don't affect each other.
 4. Before merging the second and later tasks of a wave, check whether the
    branch still merges cleanly into the updated base
    (`gh pr view --json mergeable`). If it doesn't, don't let finish-cleanup

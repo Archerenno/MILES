@@ -48,9 +48,35 @@ escalate.
    or malformed, stop and say so.
 2. Fetch it: `gh issue view <n> --json number,title,body,labels,milestone,state`.
    If it doesn't exist, stop.
+   Then run the **dependency gate** below. It always runs, before any label,
+   branch or file changes, for plain issues, epic issues and epic tasks alike.
    - Labelled **`epic`**: resume that epic. Read `epic.md` and go to its
      "Execution loop".
    - Otherwise it's an issue: set its status to `progress` and continue below.
+
+### Dependency gate
+
+Every issue `/autoship` runs must declare its dependencies on a machine-read
+line of its body: `Depends on: #3, #5`, or `Depends on: none`.
+
+1. **Find the line.** Take the first line of the body that starts with
+   `Depends on:`. If there is none, stop without changing anything and report:
+   `#<n> not started: no "Depends on:" line. Add one ("Depends on: none" if it has none) and rerun.`
+2. **Resolve each `#<d>`** with
+   `gh issue view <d> --json number,title,state,stateReason,labels,body`:
+   - If its body has a line `Replaced by epic: #<e>`, the work was split into
+     an epic, so resolve `#<e>` instead (repeat; stop if you see a number
+     twice).
+   - It's **met** only if the issue is `CLOSED` with state reason
+     `COMPLETED`.
+   - Otherwise it's **unmet**: open (note its `status:*` label), closed as
+     not planned, or doesn't exist.
+3. **Any unmet dependency:** don't start, and don't change any label,
+   branch or file. Send one PushNotification and print the reason, e.g.
+   `#5 not started: waiting on #2 ML-01 Core platform (open, status:progress)`.
+   If a dependency was closed as not planned or doesn't exist, say that it
+   needs a human decision. Then stop.
+4. **All met** (or `none`): continue.
 3. Choose the names every stage will share:
    - slug: `issue-<n>-<short-kebab-title>`, e.g. `issue-12-csv-export`
    - base branch: `dev` if it exists on origin, otherwise the default branch
@@ -60,7 +86,7 @@ escalate.
    - scope path (only used if large): `plan/epics/<slug>/scope.md`
 4. `git fetch origin` so the branch starts from the latest base.
 5. Write the stage marker:
-   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "ship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage"`
+   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "ship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 
 ## Step 1: Plan and size triage (Fable)
 
@@ -151,7 +177,7 @@ Any blocked stage, exhausted review loop, or failed merge:
 ## Final report (single issue)
 
 1. Reset the stage marker:
-   `echo "idle" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage"`
+   `echo "idle" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 2. Send one PushNotification (under 200 chars), leading with what the human
    needs to act on, e.g. `#12 HIGH, needs your review: PR #41 changes auth middleware`
    or `#12 LOW, merged: PR #41 CSV export`.
@@ -172,3 +198,5 @@ Any blocked stage, exhausted review loop, or failed merge:
 - Never skip the reviewer, even for trivial changes.
 - Never bypass the `guard-merge` hook or use `--no-verify`.
 - Only work on the issue or epic you were given.
+- Never start an issue whose dependency gate fails, and never edit a
+  `Depends on:` line to get past it.

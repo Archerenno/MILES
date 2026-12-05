@@ -12,9 +12,9 @@ for an extension of an existing product/feature.
 
 ## Step 0
 
-Write `execute` to `.claude/state/current-stage`:
+Write `execute` to this session's stage marker (`.claude/state/current-stage-<session id>`):
 ```
-mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "execute" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage"
+mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "execute" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"
 ```
 
 ## Input contract

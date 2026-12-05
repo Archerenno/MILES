@@ -35,6 +35,14 @@ The planner first sorts each ticket by size. A **large** feature isn't planned a
 - `/autoship-parallel <id>`: independent tasks run **concurrently** (waves of up to 3, merged one by one).
 - `/autoship <epic-issue-number>` (or `/autoship-parallel <epic-issue-number>`) **resumes** an epic, e.g. after you've reviewed and merged a HIGH task with `/finish-cleanup`.
 
+### Dependencies
+
+Every issue must have a machine-read `Depends on:` line in its body, e.g. `Depends on: #3, #5` or `Depends on: none`. Before doing anything else, `/autoship` checks it. If the line is missing, or any dependency isn't closed as completed, the run stops without changing anything and reports what it's waiting on. When an issue is split into an epic, it gets a `Replaced by epic: #N` line, and dependents wait for that epic to close rather than treating the split as done.
+
+### Running several at once
+
+Each issue gets its own branch and git worktree (`../<repo>-<slug>`), and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`). So you can run several `/autoship` sessions at the same time, locally or in the cloud.
+
 ### Issue tracking
 
 Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh auth login` once). The pipeline creates these labels on first use:
@@ -43,7 +51,7 @@ Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh au
 
 ## Local setup
 
-The merge-guard hook needs `jq` (`winget install jqlang.jq`) and runs under Git Bash.
+The merge-guard hook needs `jq` (`winget install jqlang.jq`) on Git Bash's PATH, and runs under Git Bash. Without `jq` it fails closed: it blocks every merge.
 
 ```powershell
 uv venv --python 3.15 .venv
