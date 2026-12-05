@@ -49,7 +49,7 @@ mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "finish-cleanup" > "${
 A current summary exists at `docs/summaries/PR#_<feature-slug>.md` and the
 human has confirmed they want to merge (no further changes pending).
 
-When invoked by `/ship`, a prompt line beginning `PIPELINE AUTHORIZATION:`
+When invoked by `/autoship`, a prompt line beginning `PIPELINE AUTHORIZATION:`
 with `criticality=low` or `criticality=med` counts as that confirmation. If the
 summary's own `Criticality:` line says `high`, the authorization is void:
 stop. Wherever this skill says to get human confirmation (e.g. the code-change
@@ -58,7 +58,7 @@ nobody is there to confirm.
 
 If any precondition fails, stop.
 
-## Epic modes (docs-only PRs from `/ship`)
+## Epic modes (docs-only PRs from `/autoship`)
 
 Two authorization lines select a reduced flow. Both still require Step 0.
 

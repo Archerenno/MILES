@@ -46,7 +46,7 @@ The path to `plan/epics/<epic-slug>/scope.md`.
 
 ## tasks.md format
 
-Keep this format exactly. `/ship` parses it.
+Keep this format exactly. `/autoship` parses it.
 
 ```markdown
 # <Feature Name>: Tasks
@@ -56,7 +56,7 @@ Scope: plan/epics/<epic-slug>/scope.md
 ## T1: <title, max 180 chars>
 - Depends on: none
 - Risk: low | med | high (your expectation; the real rating comes later)
-- Issue: (filled in by /ship)
+- Issue: (filled in by /autoship)
 
 ### Description
 What this task delivers, why it exists in the epic, which integration points

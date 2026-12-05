@@ -1,6 +1,6 @@
 ---
-name: ship
-description: Run the full development pipeline for a GitHub issue, unattended. Atomic issues go plan, execute, review loop, summarize, criticality, then merge (low/med) or pause (high). Large features become an epic issue of dependency-ordered tasks, shipped one at a time. Also resumes an epic. Usage: /ship 12 | /ship 20
+name: autoship
+description: Run the full development pipeline for a GitHub issue, unattended. Atomic issues go plan, execute, review loop, summarize, criticality, then merge (low/med) or pause (high). Large features become an epic issue of dependency-ordered tasks, shipped one at a time. Also resumes an epic. Usage: /autoship 12 | /autoship 20
 argument-hint: <issue-number | epic-issue-number>
 disable-model-invocation: true
 model: opus
@@ -13,7 +13,7 @@ then report how critical each change is. The human only reviews by hand
 when you rate a change **high**. Everything else ships automatically, so be
 strict about when you stop and escalate.
 
-**Mode.** `/ship` runs in `MODE=sequential`. `/ship-parallel` runs this same
+**Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
 file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
 
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
@@ -29,7 +29,7 @@ reports or diffs into your own reasoning or output.
 
 Skill files live in `.claude/skills/<dir>/SKILL.md`: `plan_feat`,
 `breakdown`, `execute`, `summarize`, `merge`. The reviewer is the `reviewer`
-agent type. The large-feature flow is in `.claude/skills/ship/epic.md`.
+agent type. The large-feature flow is in `.claude/skills/autoship/epic.md`.
 
 Tickets are GitHub Issues in this repo, accessed with `gh`. Status lives in
 labels: exactly one `status:<brief|progress|review|blocked|done>` per issue.
@@ -86,7 +86,7 @@ context and does not split the task again. Pipeline mode means:
 - `PLAN_BLOCKED: <reason>` instead if the ticket is too vague to plan at all.
 
 `PLAN_BLOCKED` escalates. `SIZE: LARGE` means read
-`.claude/skills/ship/epic.md` and continue there. Otherwise carry on with
+`.claude/skills/autoship/epic.md` and continue there. Otherwise carry on with
 Step 2.
 
 ## Step 2: Execute
@@ -134,7 +134,7 @@ criticality section, then commit and push it.
 **low / med:** spawn a subagent (model `opus`) to read and follow
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
 path, and this exact line:
-`PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /ship for issue #<n>; the human pre-approved merging at this criticality.`
+`PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for issue #<n>; the human pre-approved merging at this criticality.`
 Then re-query the PR state yourself (`gh pr view <n> --json state`). Only if
 it is `MERGED`, set the issue status to `done`. Otherwise escalate.
 

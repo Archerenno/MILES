@@ -80,7 +80,7 @@ summary must include one table so that record stays complete:
 The summary's first numbered section must be `## 1. Criticality` and must
 open with exactly one line `Criticality: low`, `Criticality: med`, or
 `Criticality: high`, followed by the specific reasons for that rating. When
-run by `/ship`, this rating decides whether the change merges with no human
+run by `/autoship`, this rating decides whether the change merges with no human
 review, so **take the highest level any single criterion triggers, and when
 you're unsure, go up a level.**
 

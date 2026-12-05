@@ -44,7 +44,7 @@ write this code and you must not assume it is correct.
   Write tool access.
 - Do not merge. You have no access to commands that would merge or delete
   branches.
-- Do NOT let the agent after this make changes to the code. After the review is complete, the human must look over the review comments and decide whether to approve or request changes. Exception: when run by `/ship`, the orchestrator sends a DECLINED verdict straight back to the Execution agent, so make your numbered change list complete and actionable on its own.
+- Do NOT let the agent after this make changes to the code. After the review is complete, the human must look over the review comments and decide whether to approve or request changes. Exception: when run by `/autoship`, the orchestrator sends a DECLINED verdict straight back to the Execution agent, so make your numbered change list complete and actionable on its own.
 - Do NOT fail a PR for reasons related to failing to update documentation in /docs. Documentation updating is done AFTER the review process hence it is covered after you.
 
 ## Output contract

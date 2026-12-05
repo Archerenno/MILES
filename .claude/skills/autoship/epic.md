@@ -1,4 +1,4 @@
-# Large-feature flow (part of `/ship` and `/ship-parallel`)
+# Large-feature flow (part of `/autoship` and `/autoship-parallel`)
 
 You arrive here from `SKILL.md` Step 1 with a scope document written by the
 planner, or from Step 0 with an epic issue to resume (skip to E5). Everything
@@ -89,7 +89,7 @@ any missing labels first (`gh label create <name> --force`): `epic`,
 ## E5: Execution loop
 
 The loop takes its state from GitHub, not from your memory. That's what makes
-it resumable with `/ship <epic-number>`. At the start and after each task
+it resumable with `/autoship <epic-number>`. At the start and after each task
 finishes:
 
 1. Read the slug from the epic body's `Epic slug:` line, then
@@ -156,7 +156,7 @@ It folds the scope's durable knowledge into `docs/`, deletes
 issue (`gh issue close <epic> --reason completed`).
 
 **Some tasks paused or blocked:** leave the epic issue open and don't close
-out. A later `/ship <epic-number>` resumes it.
+out. A later `/autoship <epic-number>` resumes it.
 
 ## E7: Epic report
 
@@ -168,7 +168,7 @@ out. A later `/ship <epic-number>` resumes it.
    - a table: `Task | Issue | Title | Criticality | PR | Status`
    - for each HIGH or blocked task: the one-line reason, and the next step
      (review the summary, then `/finish-cleanup` or `/execute`; afterwards
-     run `/ship <epic-number>` to resume)
+     run `/autoship <epic-number>` to resume)
    - planner and breakdown assumptions, and any model fallbacks
 
 ## Epic escalation

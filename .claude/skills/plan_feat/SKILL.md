@@ -40,7 +40,7 @@ something small into an epic costs more than one slightly larger PR.
   `SIZE: LARGE` with a 2–3 sentence rationale and stop. Keep triage
   exploration light, because a separate agent does the deep codebase scoping.
   "Large feature: scope document" at the end of this file describes the two
-  scoping passes that `/ship` runs afterwards as separate agents.
+  scoping passes that `/autoship` runs afterwards as separate agents.
 
 ## Your task
 
@@ -85,7 +85,7 @@ Any questions that you have for me which need to be resolved
 - Provide the path and name of the planning document.
 - Summarise in a textual response each of the open items (if any)
 - Do not begin implementation.
-- When run by `/ship`, begin your final response with `SIZE: ATOMIC` or
+- When run by `/autoship`, begin your final response with `SIZE: ATOMIC` or
   `SIZE: LARGE`.
 
 ## Large feature: scope document
@@ -133,9 +133,9 @@ Both passes write to the scope path they were given (default
 ## 7. Assumptions and open questions
 ```
 
-Under `/ship`, the same no-questions rule as planning applies: record each
+Under `/autoship`, the same no-questions rule as planning applies: record each
 ambiguity as `ASSUMED: <decision> (because <reason>)` in section 7.
 
 Write the file in the main working tree; don't commit it or create a
-branch. `/ship` commits it later along with the task breakdown. Return the
+branch. `/autoship` commits it later along with the task breakdown. Return the
 scope path and the list of assumptions.
