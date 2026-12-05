@@ -1,3 +1,11 @@
+# MILES
+
+**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
+
+The code is public. Personal data lives in the gitignored `private/` folder and is never committed.
+
+## Dev pipeline
+
 The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.claude/agents/`, and `.claude/hooks/guard-merge.sh` just blocks merges until the workflow is at the correct point, which means it can be easily removed if needed. `.claude/settings.json` registers that hook. Also for a conceptual overview, its a bit messy but the drawing below is how I planned the interaction between the diff agents:
 <img width="1150" height="1530" alt="image" src="https://github.com/user-attachments/assets/6180cbe8-5565-4c4c-82c7-9016937b5c6a" />
 

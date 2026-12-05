@@ -1,0 +1,24 @@
+# MILES
+
+This repo is **MILES** (Master Integration Lifestyle & Execution System): a single-user, local-first personal system manager. "MILES" names both the system as a whole and the AI built into it. Use that name in code, UI copy, prompts and docs.
+
+The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read it before planning or scoping any epic. The dev pipeline (`/autoship`, skills, reviewer) is described in `README.md`.
+
+## Stack (approved 2026-12-05)
+
+- **Backend:** Python 3.15 (managed with `uv`), FastAPI, SQLite via SQLModel, with Alembic migrations.
+- **UI:** React + TypeScript (Vite), built and served by the backend. It's shown in a desktop window via pywebview, or opened in a browser tab.
+- **AI:** Claude API. Use Haiku for cheap or frequent calls and Sonnet when quality matters. Keep usage cost-conscious.
+- **Voice:** local faster-whisper speech-to-text, push-to-talk hotkey.
+- **Later:** the same HTTP API serves the iPhone app/PWA (ML-14) and runs unchanged on an always-on box (ML-15). Don't couple core logic to the desktop window.
+
+Don't add a framework, service or paid dependency outside this stack without recording it as an `ASSUMED:` and flagging it for review.
+
+## Hard rules
+
+1. **Public repo, private data.** Personal data, system and rule definitions, credentials and exports live under `private/` (gitignored) or `.env`. Never commit them, never put them in fixtures, issues, PRs or docs. Tests use synthetic data only.
+2. **Rules are deterministic.** System rules are structured, executable data evaluated by code. AI may help author or explain rules, but it never stands in for evaluating them.
+3. **Build only what is stated.** Implement what the issue or scope asks for. Don't add speculative features, settings or abstractions.
+4. **Single user, local first.** No multi-user, accounts for others or product generalisation.
+5. **No ongoing sync** with Apple Notes, Apple Reminders or Structured. They're imported once. The calendar (ML-07) is the only exception: a read-only pull.
+6. Don't modify the dev pipeline (`.claude/`) as part of product work.
