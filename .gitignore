@@ -27,3 +27,21 @@ state/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Node / frontend build output
+node_modules/
+frontend/dist/
+
+# SQLite databases outside private/
+*.db
+*.sqlite
+*.sqlite3
+*-journal
+*-wal
+*-shm
+
+# Test coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage/
