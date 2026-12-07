@@ -3,6 +3,12 @@
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
 > Last updated: 2026-12-07.
 
+## ▶ Resume here (as of 2026-12-07)
+
+1. **Waiting on Archie: the Reminders export.** Check whether `private/reminders/reminders-export.txt` exists. If it doesn't, remind Archie of the Shortcut in agenda item 0. If it does, work item 0.
+2. **Open question to Archie:** the `planning/session-2` branch (master plan and backlog updates) is committed locally but not pushed. Push it and open a PR, or merge it into `main`?
+3. Then run the start-of-session check and continue the agenda. Next up after item 0 is item 5 (feature proposals; Archie asked for a recap of the options).
+
 ## How to resume a planning session
 
 1. Read `plan/MASTER_PLAN.md` and this file. Personal context is in `private/SYSTEMS_INVENTORY.md` and `private/systems/`.
@@ -19,6 +25,39 @@
 - Milestone dates vs progress. Flag slippage early.
 
 ## Agenda (in priority order)
+
+### 0. 🗣🤖 Reminders export for planning context (in progress)
+**Why:** Archie wants all their Apple Reminders in the repo, so the planning agent can see how the systems link up and how often things recur. This is a one-off planning dump, separate from (but ideally reused by) ML-03 (#4).
+
+**Archie's step:** build an iPhone Shortcut **Export Reminders**:
+1. **Find Reminders**: All Reminders, no filters (completed ones included, for frequency history), Limit off.
+2. **Repeat with Each** over the results.
+3. Inside it, a **Text** action, with each field taken from *Repeat Item*:
+   ```
+   === REMINDER
+   List: [List]
+   Title: [Title]
+   Due: [Due Date]
+   Completed: [Is Completed]
+   Completed on: [Completion Date]
+   Created: [Creation Date]
+   Priority: [Priority]
+   Flagged: [Is Flagged]
+   Tags: [Tags]
+   Parent: [Parent Reminder]
+   Notes: [Notes]
+   ```
+   Add `Repeats: […]` if Shortcuts exposes a recurrence property (unconfirmed). If it doesn't, infer frequency from creation and completion dates.
+4. **End Repeat**, then **Combine Text** with New Lines.
+5. **Save File** to iCloud Drive as `reminders-export.txt` (Ask Where to Save off, Overwrite on). Then move it into `private/reminders/` the same way as the Notes export.
+
+This is plain text, not CSV, because notes often contain commas and line breaks.
+
+**Planning agent, once it lands (🤖):**
+- Map lists to systems (Today inbox → triage → to-do lists, device/tool tags, diary as second inbox), and recurrence and frequency from the dates.
+- Fold the findings into `private/SYSTEMS_INVENTORY.md` and `private/systems/rule-register.md`. Recurring items likely feed item 4 (routines) and the ML-05 (#6) task design.
+- Decide whether ML-03 (#4) should parse this text format instead of the CSV it currently expects. If yes, update #4, so this Shortcut becomes the real import procedure.
+- Keep all reminder content private: generic wording only in issues and committed docs.
 
 ### 1. 🤖 Pre-launch refresh of the M1 issues, once ML-01 (epic #19) closes
 Re-read #3, #4, #5 and #17 against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
@@ -66,3 +105,4 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 
 - 2026-12-05: Session 1. Scoping, Phase 0, issues #1–#40, milestones M1–M6, budget, backups, phone bridge, goals, ARRO/Orbit. Backlog created.
 - 2026-12-07: Session 2. Start-of-session check clean (ML-01 at 1 of 12 tasks; PRs #35 and #36 awaiting review). Rule register drafted and settled with Archie (`private/systems/rule-register.md`). #7 and #18 scope updated. The B (check-in) rules strengthen the evening review, morning briefing and focus mode proposals (item 5).
+- 2026-12-07: Session 2 (cont.). Archie chose to pull all Reminders into `private/` next, for context on links and frequency. Shortcut recipe added as agenda item 0. Waiting on the export.
