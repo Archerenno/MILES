@@ -68,6 +68,10 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-15 | Always-on hosting | Move from the desktop to an always-on box so automation and enforcement keep running 24/7. | #16 | core epics | Later |
 | ML-20 | Phone capture bridge | Closes the phone gap: an iPhone Shortcut (Siri, share sheet) drops captures into an iCloud Drive folder, and MILES on the PC imports them into the inbox. No server needed, so Reminders can be retired before the iPhone app exists. | #39 | ML-05 | Issued |
 | ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | Issued |
+| ML-24 | Evening review agent | One guided voice/text session at night: journal prompts, habit streak check-ins, debt logging, loose ends into the inbox, then hand-off to "plan tomorrow". | #43 | ML-02, 05, 16, 17 | Issued |
+| ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (ASSUMED: Open-Meteo, free). | #44 | ML-02, 16, 17 | Issued |
+| ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
+| ML-27 | Purchase permission requests | "Can I buy X?" answered deterministically from wage and spending-money rules, with a manually updated spending ledger. | #46 | ML-11, 13 | Issued |
 
 ## Milestones
 
@@ -77,8 +81,8 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
-| **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
+| **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 26, 27 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
 
@@ -104,7 +108,9 @@ The order balances rebuilding existing systems against early value (voice, agent
 4. **After ML-02 + ML-16:** ML-05 Tasks (#6), with voice capture.
 5. **After ML-05:** ML-17 Daily plan agent (#18), ML-11 Enforcement (#7) and ML-06 Workspaces (#8).
 5b. **After ML-06:** ML-19 ARRO via Orbit (#38).
+5c. **After ML-17:** ML-24 Evening review (#43) and ML-25 Morning briefing (#44).
 6. **After ML-11:** ML-13 MILES v1 (#9), ML-09 Work priorities (#11) and ML-12 Automation (#14). Also ML-10 Goals (#12), which can start any time after ML-05.
+6b. **After ML-13:** ML-26 Sick mode (#45) and ML-27 Purchase permission (#46).
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
@@ -122,6 +128,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - **Always-listening wake word** for MILES voice.
 - **Phone activity detection** for productivity debt (after ML-14).
 - **Structured history import** (the export is archived privately).
+- **Focus mode / work-block runtime:** live work-block timer with the 15-min interval stopwatch, a "losing focus" command serving the next burnout-ladder step, skip counters. Low priority; value unsure (2026-12-11).
+- **Milestone review dashboard:** a view of the success measures for milestone reviews. Value unsure (2026-12-11).
 
 ## Out of scope
 
@@ -172,6 +180,10 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-05: Debt is logged manually first. Auto-detection comes later (ML-18). The daily plan clears debt automatically.
 - 2026-12-07: Rule enforceability pass done. Every rule is classed as enforce (deterministic), check-in (honour system) or reference/retired, in a private rule register. Outdated global rules are retired, and the newer active system wins on conflicts. Small scope additions were made to #7 (cumulative/sticky modes, manual mode flags, unavailable days) and #18 (making up time).
 - 2026-12-07: My day times recently shifted by about 1h, so older notes may show stale times. The planning session flags clashes for me to check rather than fixing them silently.
+
+- 2026-12-11: Feature proposals decided. Evening review (ML-24, #43), morning briefing (ML-25, #44), sick mode (ML-26, #45) and purchase permission (ML-27, #46) are issued. Focus mode and the milestone dashboard are parked.
+- 2026-12-11: AI safety pass. #17, #9 and #38 now require: outside text (calendar, Orbit, imported notes) is data, never instructions; confirmation thresholds and an audit log for tool writes; no prompt text in logs; API key and tokens redacted.
+- 2026-12-11: The Reminders planning export leaves out completed reminders (about 10k of them). Frequency comes from the repeat settings on open reminders.
 
 ## Open questions
 

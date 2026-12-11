@@ -1,13 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-07.
+> Last updated: 2026-12-11.
 
-## ▶ Resume here (as of 2026-12-07)
+## ▶ Resume here (as of 2026-12-11)
 
-1. **Waiting on Archie: the Reminders export.** Check whether `private/reminders/reminders-export.txt` exists. If it doesn't, remind Archie of the Shortcut in agenda item 0. If it does, work item 0.
-2. **Open question to Archie:** the `planning/session-2` branch (master plan and backlog updates) is committed locally but not pushed. Push it and open a PR, or merge it into `main`?
-3. Then run the start-of-session check and continue the agenda. Next up after item 0 is item 5 (feature proposals; Archie asked for a recap of the options).
+1. **Unblock the build.** ML-01 is still at 1 of 12 tasks, and PRs #35 and #36 have been waiting for review since 12-05. M1 is due 2027-01-31. Check progress first; flag slippage to Archie.
+2. **Waiting on Archie: the Reminders export** (item 0, open reminders only). Check whether `private/reminders/reminders-export.txt` exists.
+3. **Domain systems draft** (item 3) is in `private/systems/domain-systems.md`. Walk Archie through its open questions.
+4. **Open question to Archie:** push `planning/session-2` and open a PR, or merge it into `main`?
 
 ## How to resume a planning session
 
@@ -30,7 +31,7 @@
 **Why:** Archie wants all their Apple Reminders in the repo, so the planning agent can see how the systems link up and how often things recur. This is a one-off planning dump, separate from (but ideally reused by) ML-03 (#4).
 
 **Archie's step:** build an iPhone Shortcut **Export Reminders**:
-1. **Find Reminders**: All Reminders, no filters (completed ones included, for frequency history), Limit off.
+1. **Find Reminders**: filter **Is Completed is false** (open reminders only; the ~10k completed history isn't needed, decided 2026-12-11), Limit off. Frequency comes from the repeat setting, so check that Shortcuts exposes it (step 3); if it doesn't, add Archie's repeat info by hand for the recurring ones.
 2. **Repeat with Each** over the results.
 3. Inside it, a **Text** action, with each field taken from *Repeat Item*:
    ```
@@ -64,13 +65,16 @@ Re-read #3, #4, #5 and #17 against the merged core platform, and fix any mismatc
 
 ### 2. ✅ Rule enforceability pass: done 2026-12-07 (see log)
 
-### 3. 🤖 Pre-translate domain systems into primitives (for #10)
+### 3. 🗣 Pre-translate domain systems into primitives (for #10): drafted 2026-12-11, needs Archie's review
 Draft private definitions for the rotation and lookup systems (food, snacks, takeaways, media, people to catch up with, clothes by temperature, training options, etc.) in the primitive shapes from #3. Migration (ML-04) then becomes mostly an import. Archie only reviews.
 
 ### 4. 🗣 Routines and day-template gaps (feeds #18, #13)
 Capture the recurring routines that only live in Structured or in Archie's head: morning routine, get-ready-for-bed/wind-down, end-of-day life admin, journal. Ask for screenshots of the recurring Structured items and convert them into template blocks and checklists.
 
-### 5. 🗣 New feature proposals (each needs Archie's yes before an issue is written)
+### 5. ✅ New feature proposals: decided 2026-12-11 (see log)
+
+<details><summary>Original proposals</summary>
+
 These came out of Phase 0 and fill gaps that no epic covers yet:
 - **Focus mode / work-block runtime:** a live work-block timer with the 15-minute interval stopwatch (pausing for non-work), a "losing focus" button or voice command that serves the next burnout-ladder step, skip counters and resets. The active system revolves around this, and today no epic owns the *in-the-moment* experience (#7 only has the logic).
 - **Evening review agent:** one guided voice/text session that runs the journal template prompts, streak check-ins (habit tracker), debt logging, and then "plan tomorrow" (#18). This replaces several separate nightly habits.
@@ -79,10 +83,12 @@ These came out of Phase 0 and fill gaps that no epic covers yet:
 - **Purchase permission requests:** "should I buy X?", answered from the purchase rules (price vs hourly rate, budget, sale/second-hand rules), like the social permission requests in #9.
 - **Milestone review dashboard:** a small view of the success measures (planning adherence, debt trend, streaks, capture coverage, API spend) for milestone reviews.
 
+</details>
+
 ### 6. 🗣🤖 Grocery automation definition (for #14, before M4)
 Which store, whether ordering is online, delivery or click & collect, and whether the store's site can be automated or has an API. Research feasibility first (🤖), then confirm the process with Archie (🗣). Turn it into the process definition #14 needs.
 
-### 7. 🤖 Security and safety review of MILES's AI surface (feeds #9, #38, #17)
+### 7. ✅ Security and safety review of MILES's AI surface: done 2026-12-11 (see log)
 MILES will read text written by other people (Orbit tickets by teammates, imported notes) and has tools that act on Archie's data. Add a constraint to the relevant issues: external text is data, never instructions; write tools need confirmation thresholds; the API key and budget stay safe. Also check that `private/` never leaks through logs, exports or the AI context sent to the API beyond what's needed.
 
 ### 8. 🗣 Post-uni system draft, early thinking (#37)
@@ -106,3 +112,4 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 - 2026-12-05: Session 1. Scoping, Phase 0, issues #1–#40, milestones M1–M6, budget, backups, phone bridge, goals, ARRO/Orbit. Backlog created.
 - 2026-12-07: Session 2. Start-of-session check clean (ML-01 at 1 of 12 tasks; PRs #35 and #36 awaiting review). Rule register drafted and settled with Archie (`private/systems/rule-register.md`). #7 and #18 scope updated. The B (check-in) rules strengthen the evening review, morning briefing and focus mode proposals (item 5).
 - 2026-12-07: Session 2 (cont.). Archie chose to pull all Reminders into `private/` next, for context on links and frequency. Shortcut recipe added as agenda item 0. Waiting on the export.
+- 2026-12-11: Session 3. Build idle since 12-05 (PRs #35/#36 unreviewed). Reminders export scoped to open reminders only. Feature proposals: evening review → #43 (ML-24, M3), morning briefing → #44 (ML-25, M3, ASSUMED Open-Meteo weather), sick mode → #45 (ML-26, M4), purchase permission → #46 (ML-27, M4). Focus mode and milestone dashboard parked. Safety sections added to #17, #9 and #38. Domain systems drafted privately (`private/systems/domain-systems.md`).
