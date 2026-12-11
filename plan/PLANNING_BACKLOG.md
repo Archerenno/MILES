@@ -5,6 +5,8 @@
 
 ## ▶ Resume here (as of 2026-12-11)
 
+**Full handoff for this session:** `private/planning/2026-12-11-session-3-handoff.md` (private; includes the open questions on the domain systems draft).
+
 1. **Unblock the build.** ML-01 is still at 1 of 12 tasks, and PRs #35 and #36 have been waiting for review since 12-05. M1 is due 2027-01-31. Check progress first; flag slippage to Archie.
 2. **Waiting on Archie: the Reminders export** (item 0, open reminders only). Check whether `private/reminders/reminders-export.txt` exists.
 3. **Domain systems draft** (item 3) is in `private/systems/domain-systems.md`. Walk Archie through its open questions.
