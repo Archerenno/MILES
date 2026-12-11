@@ -1,16 +1,16 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-11.
+> Last updated: 2026-12-12.
 
-## ▶ Resume here (as of 2026-12-11)
+## ▶ Resume here (as of 2026-12-12)
 
-**Full handoff for this session:** `private/planning/2026-12-11-session-3-handoff.md` (private; includes the open questions on the domain systems draft).
+**Last full handoff:** `private/planning/2026-12-11-session-3-handoff.md` (private; includes the open questions on the domain systems draft).
 
-1. **Unblock the build.** ML-01 is still at 1 of 12 tasks, and PRs #35 and #36 have been waiting for review since 12-05. M1 is due 2027-01-31. Check progress first; flag slippage to Archie.
+1. **Build:** ML-01 is at 1 of 12 tasks. Archie is handling PRs #35 and #36 directly, so the planning session leaves them alone. M1 is due 2027-01-31; flag slippage.
 2. **Waiting on Archie: the Reminders export** (item 0, open reminders only). Check whether `private/reminders/reminders-export.txt` exists.
 3. **Domain systems draft** (item 3) is in `private/systems/domain-systems.md`. Walk Archie through its open questions.
-4. **Open question to Archie:** push `planning/session-2` and open a PR, or merge it into `main`?
+4. **Place #41 and #42** (system designer, typed and conversational): they need a milestone and rows in the master plan. Planning agent recommends M4 for both.
 
 ## How to resume a planning session
 
@@ -115,3 +115,4 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 - 2026-12-07: Session 2. Start-of-session check clean (ML-01 at 1 of 12 tasks; PRs #35 and #36 awaiting review). Rule register drafted and settled with Archie (`private/systems/rule-register.md`). #7 and #18 scope updated. The B (check-in) rules strengthen the evening review, morning briefing and focus mode proposals (item 5).
 - 2026-12-07: Session 2 (cont.). Archie chose to pull all Reminders into `private/` next, for context on links and frequency. Shortcut recipe added as agenda item 0. Waiting on the export.
 - 2026-12-11: Session 3. Build idle since 12-05 (PRs #35/#36 unreviewed). Reminders export scoped to open reminders only. Feature proposals: evening review → #43 (ML-24, M3), morning briefing → #44 (ML-25, M3, ASSUMED Open-Meteo weather), sick mode → #45 (ML-26, M4), purchase permission → #46 (ML-27, M4). Focus mode and milestone dashboard parked. Safety sections added to #17, #9 and #38. Domain systems drafted privately (`private/systems/domain-systems.md`).
+- 2026-12-12: Session 4. Archie is actioning PRs #35/#36. Open-Meteo approved for #44, with city-level coordinates only. Planning branch pushed for merge to `main`. Found #41 and #42 missing from the plan.

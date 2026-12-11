@@ -69,7 +69,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-20 | Phone capture bridge | Closes the phone gap: an iPhone Shortcut (Siri, share sheet) drops captures into an iCloud Drive folder, and MILES on the PC imports them into the inbox. No server needed, so Reminders can be retired before the iPhone app exists. | #39 | ML-05 | Issued |
 | ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | Issued |
 | ML-24 | Evening review agent | One guided voice/text session at night: journal prompts, habit streak check-ins, debt logging, loose ends into the inbox, then hand-off to "plan tomorrow". | #43 | ML-02, 05, 16, 17 | Issued |
-| ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (ASSUMED: Open-Meteo, free). | #44 | ML-02, 16, 17 | Issued |
+| ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #44 | ML-02, 16, 17 | Issued |
 | ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
 | ML-27 | Purchase permission requests | "Can I buy X?" answered deterministically from wage and spending-money rules, with a manually updated spending ledger. | #46 | ML-11, 13 | Issued |
 
@@ -184,7 +184,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-11: Feature proposals decided. Evening review (ML-24, #43), morning briefing (ML-25, #44), sick mode (ML-26, #45) and purchase permission (ML-27, #46) are issued. Focus mode and the milestone dashboard are parked.
 - 2026-12-11: AI safety pass. #17, #9 and #38 now require: outside text (calendar, Orbit, imported notes) is data, never instructions; confirmation thresholds and an audit log for tool writes; no prompt text in logs; API key and tokens redacted.
 - 2026-12-11: The Reminders planning export leaves out completed reminders (about 10k of them). Frequency comes from the repeat settings on open reminders.
+- 2026-12-12: Open-Meteo approved as the weather service for ML-25 (#44). Only city-level coordinates are sent, and they're kept in private config.
 
 ## Open questions
 
+- Milestone for ML-22 System designer (#41) and ML-23 Ask MILES to design a system (#42). Both were created 2026-12-08 outside a planning session.
 - Calendar credentials (ML-07) are deferred by me. ML-07 and ML-16 can still be built and tested with mocks, but MILES has no live calendar until the steps in `docs/setup/calendar-credentials.md` are done.
