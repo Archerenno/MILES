@@ -166,7 +166,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 
 - 2026-12-05: MILES can start a question (voice plus text) whenever it's unsure, and I can reply by voice or text. Text must always work, for quiet places.
 - 2026-12-05: Deadlines are hard (can't be actioned after the due date) or soft. MILES classifies them and I can override. The stored type is then used deterministically.
-- 2026-12-05: Extraction sources decided. Import Notes, Reminders (iPhone Shortcut CSV) and the latest semester of the course-checklist sheet. The Structured history is archived privately but not imported.
+- 2026-12-05: Extraction sources decided. Import Notes, Reminders (iPhone Shortcut; text files, see 2026-12-12) and the latest semester of the course-checklist sheet. The Structured history is archived privately but not imported.
 - 2026-12-05: The course checklist becomes **checklist templates** in Tasks (ML-05), generated per class. Gear 4's "behind on checklist" trigger is computed from them.
 - 2026-12-05: About 1 year of uni remains. MILES must be life-stage agnostic (principle 10). The post-uni transition is tracked in #37 (manual): draft, trial and cut over to a work-life active system before uni ends.
 - 2026-12-05: ARRO's tasking lives in Orbit, which is ARRO's team app and separate from this repo's dev pipeline. MILES reads it live and read-only (the second exception to "no ongoing sync", after the calendar). My ARRO work order is private (`private/systems/arro-work-system.md`). Tracked in ML-19 (#38).
@@ -185,6 +185,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-11: AI safety pass. #17, #9 and #38 now require: outside text (calendar, Orbit, imported notes) is data, never instructions; confirmation thresholds and an audit log for tool writes; no prompt text in logs; API key and tokens redacted.
 - 2026-12-11: The Reminders planning export leaves out completed reminders (about 10k of them). Frequency comes from the repeat settings on open reminders.
 - 2026-12-12: Open-Meteo approved as the weather service for ML-25 (#44). Only city-level coordinates are sent, and they're kept in private config.
+- 2026-12-12: Task model settled from the Reminders export. Each task or subtask is one unit task, parents are categories, and skips count in unit tasks. The work waterfall goes back to the top each day, and blocked tasks are passed for free. Scope added to #6 and #7.
+- 2026-12-12: The Reminders export is one text file per reminder, not a CSV (#4 updated). It has no repeat settings, so I confirm those by hand.
 
 ## Open questions
 
