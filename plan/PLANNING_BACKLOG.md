@@ -5,12 +5,12 @@
 
 ## ▶ Resume here (as of 2026-12-12)
 
-**Last full handoff:** `private/planning/2026-12-11-session-3-handoff.md` (private; includes the open questions on the domain systems draft).
+**Full handoff:** `private/planning/2026-12-12-session-4-handoff.md` (private). It holds every open question for Archie, with space for answers.
 
-1. **Build:** ML-01 is at 1 of 12 tasks. Archie is handling PRs #35 and #36 directly, so the planning session leaves them alone. M1 is due 2027-01-31; flag slippage.
-2. **Waiting on Archie: the Reminders export** (item 0, open reminders only). Check whether `private/reminders/reminders-export.txt` exists.
-3. **Domain systems draft** (item 3) is in `private/systems/domain-systems.md`. Walk Archie through its open questions.
-4. **Place #41 and #42** (system designer, typed and conversational): they need a milestone and rows in the master plan. Planning agent recommends M4 for both.
+1. **Reminders:** the export has landed in `private/reminders/` and been analysed. Get Archie's answers to Part A of the handoff, then apply them to the private systems and to #4, #6 and #7.
+2. **Place #41 and #42** (system designer, typed and conversational): they need a milestone and rows in the master plan. Planning agent recommends M4 for both.
+3. **Domain systems draft** (item 3): five priority questions are in Part C of the handoff.
+4. **Build:** ML-01 is at 1 of 12 tasks. Archie is handling PRs #35 and #36 directly, so the planning session leaves them alone. M1 is due 2027-01-31; flag slippage.
 
 ## How to resume a planning session
 
@@ -29,7 +29,9 @@
 
 ## Agenda (in priority order)
 
-### 0. 🗣🤖 Reminders export for planning context (in progress)
+### 0. 🗣🤖 Reminders export for planning context (landed 2026-12-12, awaiting answers)
+**Status:** the export is one text file per reminder, with lists, subtasks, tags, notes and dates. It has no repeat settings, so those must come from Archie.
+
 **Why:** Archie wants all their Apple Reminders in the repo, so the planning agent can see how the systems link up and how often things recur. This is a one-off planning dump, separate from (but ideally reused by) ML-03 (#4).
 
 **Archie's step:** build an iPhone Shortcut **Export Reminders**:
@@ -115,4 +117,4 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 - 2026-12-07: Session 2. Start-of-session check clean (ML-01 at 1 of 12 tasks; PRs #35 and #36 awaiting review). Rule register drafted and settled with Archie (`private/systems/rule-register.md`). #7 and #18 scope updated. The B (check-in) rules strengthen the evening review, morning briefing and focus mode proposals (item 5).
 - 2026-12-07: Session 2 (cont.). Archie chose to pull all Reminders into `private/` next, for context on links and frequency. Shortcut recipe added as agenda item 0. Waiting on the export.
 - 2026-12-11: Session 3. Build idle since 12-05 (PRs #35/#36 unreviewed). Reminders export scoped to open reminders only. Feature proposals: evening review → #43 (ML-24, M3), morning briefing → #44 (ML-25, M3, ASSUMED Open-Meteo weather), sick mode → #45 (ML-26, M4), purchase permission → #46 (ML-27, M4). Focus mode and milestone dashboard parked. Safety sections added to #17, #9 and #38. Domain systems drafted privately (`private/systems/domain-systems.md`).
-- 2026-12-12: Session 4. Archie is actioning PRs #35/#36. Open-Meteo approved for #44, with city-level coordinates only. Planning branch pushed for merge to `main`. Found #41 and #42 missing from the plan.
+- 2026-12-12: Session 4. Archie is actioning PRs #35/#36. Open-Meteo approved for #44, with city-level coordinates only. Planning branch pushed for merge to `main`. Found #41 and #42 missing from the plan. Reminders export landed and analysed; questions are in the private session 4 handoff.
