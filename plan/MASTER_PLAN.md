@@ -2,7 +2,7 @@
 
 **MILES** (Master Integration Lifestyle & Execution System) is the name of this system as a whole and of the AI built into it.
 
-> Status: **DRAFT — scoping in progress.** Epics will be confirmed, cut or reshaped during scoping.
+> Status: **Scoped. Build in progress.** Upcoming planning work, feature ideas and the session checklist are in [`plan/PLANNING_BACKLOG.md`](PLANNING_BACKLOG.md).
 
 ## Vision
 
@@ -16,9 +16,10 @@ A second brain: one platform that holds all of my personal systems (calendar, wo
 4. **Migrate once, then own everything.** Existing tools (Apple Notes, Apple Reminders, Structured) are migrated in a one-off move, with no ongoing sync. After that, this app is the only source of truth.
 5. **Single user, local first.** Built only for me and hosted locally. No multi-user, auth-for-others or product generalisation.
 6. **Public repo, private data.** The code is public. Personal data, system and rule definitions, and secrets are kept private (local and gitignored) and never committed.
-7. **Cheap to run.** Prefer free or low-cost options. The stack is confirmed with me before any build starts.
+7. **Cheap to run.** Prefer free or low-cost options. The stack is confirmed with me before any build starts. **Claude API budget: NZ$30/month cap to start.** It's tracked in-app, with a warning at 80% and degraded mode at the cap.
 8. **Build only what is stated.** Nothing goes into scope unless I've said it's needed. New systems are added incrementally as tasks.
 9. **Migration is the unlock.** The app's value grows with how many of my systems have migrated into it, so migration is a priority, not an afterthought.
+10. **Life-stage agnostic.** I have about 1 more year of uni (until late 2027). Nothing in MILES may be hard-wired to uni. Deadlines, workload modes, checklists and day templates must work equally well for work life (ARRO and beyond). Uni is one source of deadlines and checklists among several.
 
 ## Phase 0 — Systems discovery (before any build)
 
@@ -27,7 +28,13 @@ A second brain: one platform that holds all of my personal systems (calendar, wo
 3. Score each system on hub-ness, frequency, enforcement gap and definability. Recommend which system to migrate and build first. I fill in gaps when asked.
 4. Fold the results back into this plan: confirm, reshape or add epics.
 
-All Phase 0 output stays private (gitignored). Tracked in issue #1. It's **blocked** until my phone data (Apple Notes via iPhone Shortcut → iCloud Drive → `private/notes/`) is in place, and it runs as an interactive session, not through `/autoship`.
+All Phase 0 output stays private (gitignored).
+
+**Status (2026-12-05): complete. Issue #1 is closed.** The output is private: `private/SYSTEMS_INVENTORY.md` (inventory, scores, answers) and `private/systems/active-system.md` (the single merged active system). Findings:
+- About 60 systems were identified. Almost all of them are instances of a small set of rule primitives: **Rotation** (ordered list with an "up to" cursor), **Priority waterfall**, **Ladder/escalation**, **Mode** (state machine with triggers and rule sets), **Ledger**, **Streak**, **Lookup table**, **Constraint**, **Schedule template**, **Process** and **Inbox/list**. ML-02 is built around these, with Rotation first.
+- The hub is the time system: a day template, a work-priority waterfall over task lists, modes, constraints and ledgers.
+- Only **one time system is active at a time**. It's kept as a single merged document, so ML-02 needs no inheritance between systems.
+- Punishment through a productivity-debt ledger is part of the active system, so ML-11 implements it.
 
 ## Stack (approved 2026-12-05)
 
@@ -40,34 +47,89 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ID | Epic | Summary | Issue | Depends on | Status |
 |----|------|---------|-------|------------|--------|
 | ML-00 | Dev pipeline: Orbit → GitHub Issues | Move the `/ship` pipeline (skills, epics, tickets) from Orbit onto GitHub Issues. | n/a | none | Done |
-| ML-01 | Core platform | Local-first desktop app shell, storage, shared data model, tests and CI. Personal data kept outside the public repo. | #2 | none | **Ready** |
-| ML-02 | Systems framework | A generic model for a "system" and its sub-systems: its rules (deterministic), the processes it runs and the data it owns. Adding a new system is a first-class flow. | #3 | ML-01 | Issued |
+| ML-01 | Core platform | Local-first desktop app shell, storage, shared data model, tests and CI. Personal data kept outside the public repo. | #2 → epic #19 | none | **In progress** |
+| ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. | #3 | ML-01 | Issued |
 | ML-03 | One-off data extraction | Get my data out of Apple Notes, Apple Reminders and Structured into a private staging format. Notes come via iPhone Shortcut. No ongoing sync. | #4 | ML-01 | Issued |
 | ML-04 | System migration | Turn the extracted data into systems, rules, tasks and plans inside the app. Done one system at a time, in the order Phase 0 sets. | #10 | ML-02, 03, 05, 11, Phase 0 | Issued (needs Phase 0) |
-| ML-05 | Tasks | The tasks section, including tasks to add new sub-systems when I think of them. | #6 | ML-01, 02 | Issued |
+| ML-05 | Tasks | Replaces Apple Reminders. Voice capture first ("MILES, remind me to…") into an inbox, then triage into ordered lists, with device/tool tags, recurring tasks, and tasks to add new sub-systems. | #6 | ML-01, 02, 16 | Issued |
 | ML-06 | Workspaces | Fully separated Work (ARRO) and Personal workspaces. Initially applies to tasks only. | #8 | ML-05 | Issued |
 | ML-07 | Calendar | My calendar system across Google Calendar (ARRO work) and iCloud (personal). Starts **read-only**, pulling events from both at least once a day. This is the one exception to "no ongoing sync". Protected time and calendar rules follow once ML-11 exists. | #5 | ML-01 | Issued |
-| ML-08 | Day scheduling | Replaces Structured. Builds and adjusts each day's plan from the calendar, priorities, goals and my rules. | #13 | ML-05, 07, 09, 10, 11, Phase 0 | Issued (needs Phase 0) |
-| ML-09 | Work priorities | Ranking and triage of work according to my priority system. | #11 | ML-05, 06, 11, Phase 0 | Issued (needs Phase 0) |
-| ML-10 | Goals | Goals and how they connect to priorities and daily work. | #12 | ML-05, Phase 0 | Issued (needs Phase 0) |
-| ML-11 | Rules & enforcement engine | Executes system rules deterministically. Enforces as hard as is technically possible: whatever can be enforced, will be. Starts in-app; OS-level enforcement is a follow-up. | #7 | ML-02, 05 | Issued |
-| ML-12 | Automation engine | Runs well-defined processes end to end without me (example: grocery shopping). | #14 | ML-02, 11, Phase 0 | Issued (needs Phase 0) |
-| ML-13 | MILES interface | Voice and conversational interface over everything. It can act on my systems and suggest improvements to them. MVP: push-to-talk toggle on a keybind. Always-listening comes later, only if needed. | #9 | ML-02, 05, 11 | Issued |
+| ML-08 | Day scheduling | Replaces Structured. A deterministic scheduler that takes over from the daily plan agent (ML-17): builds and adjusts each day's plan from the calendar, priorities, goals and my rules. | #13 | ML-05, 07, 09, 10, 11, 17 | Issued |
+| ML-09 | Work priorities | Ranking and triage of work according to my priority system. | #11 | ML-05, 06, 11 | Issued |
+| ML-10 | Goals | My goals: numeric targets with trajectories, pathways, recurring commitments, one-offs, checklists, and principles/values. Progress is logged by voice and on-track status is computed deterministically. Goals link to tasks and habits, and MILES uses them when advising on big decisions. | #12 | ML-02, 05, 16 | Issued |
+| ML-11 | Rules & enforcement engine | Executes system rules deterministically: modes (gears), ledgers (productivity debt), ladders (burnout list), constraints and the priority waterfall. Enforces as hard as is technically possible. Starts in-app. OS-level enforcement is added case by case. | #7 | ML-02, 05 | Issued |
+| ML-12 | Automation engine | Runs well-defined processes end to end without me (first: grocery shopping). | #14 | ML-02, 11 | Issued |
+| ML-13 | MILES v1 | MILES moves from advisory to acting: tool use over the API, rule answers from the deterministic engine, and suggestions for improving my systems. Always-listening comes later, only if needed. | #9 | ML-02, 05, 11, 16 | Issued |
+| ML-16 | MILES v0 (advisory) | **Early value.** Push-to-talk voice and chat that reads my active system document and calendar and answers "what now / what gear / how much debt / what's next". Advisory only, and read-only. Includes the **ask channel**: MILES can ask me questions out loud or in text, and I reply by voice or text. | #17 | ML-01, 07 | Issued |
+| ML-17 | Daily plan agent | **Early value.** First automation agent: drafts tomorrow's plan from the calendar, tasks and active system (nightly or "plan tomorrow"). Applies the midday exercise/rest allocation, asks me about subjective choices, logs debt by voice or text, and schedules debt clearing. I approve each plan. Advisory until ML-08 takes over. | #18 | ML-02, 05, 07, 16 | Issued |
+| ML-19 | ARRO work via Orbit | Read-only live pull of my ARRO tickets from Orbit into the Work workspace. Orbit deadlines drive gears, and MILES answers "what's next at ARRO?" using my private ARRO work order. Key to life after uni. | #38 | ML-05, 06 | Issued |
+| ML-18 | Debt auto-detection | Detects lost time from desktop activity and proposes debt entries for me to confirm. | #34 | ML-11, 17 | Later |
 | ML-14 | iPhone app | Mobile access. Later phase. | #15 | ML-15 | Later |
 | ML-15 | Always-on hosting | Move from the desktop to an always-on box so automation and enforcement keep running 24/7. | #16 | core epics | Later |
+| ML-20 | Phone capture bridge | Closes the phone gap: an iPhone Shortcut (Siri, share sheet) drops captures into an iCloud Drive folder, and MILES on the PC imports them into the inbox. No server needed, so Reminders can be retired before the iPhone app exists. | #39 | ML-05 | Issued |
+| ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | Issued |
+| ML-24 | Evening review agent | One guided voice/text session at night: journal prompts, habit streak check-ins, debt logging, loose ends into the inbox, then hand-off to "plan tomorrow". | #43 | ML-02, 05, 16, 17 | Issued |
+| ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #44 | ML-02, 16, 17 | Issued |
+| ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
+| ML-27 | Purchase permission requests | "Can I buy X?" answered deterministically from wage and spending-money rules, with a manually updated spending ledger. | #46 | ML-11, 13 | Issued |
+
+## Milestones
+
+These are dated GitHub milestones, and every epic issue belongs to one. When `/autoship` replaces an issue with an `Epic:` issue, the planning agent moves the milestone onto the new issue.
+
+| Milestone | Due | Epics | Test (how I know it's real) |
+|---|---|---|---|
+| **M1: Talk to MILES** | 2027-01-31 | ML-01, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
+| **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 26, 27 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
+| **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
+| **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
+
+### Success measures (reviewed at each milestone)
+The point is that MILES improves how I follow my systems, not just that features ship. We review these with the planning session at each milestone, using MILES's own data where it exists and my habit tracker as the baseline:
+- **Planning adherence:** % of days with an approved plan for tomorrow.
+- **Time lost:** weekly productivity-debt accrued, and the debt balance trend (should fall).
+- **Habit streaks:** current vs previous high scores for core habits (e.g. bed time, morning no-screens).
+- **Capture coverage:** share of tasks captured in MILES rather than in old tools (should reach 100% by M2).
+- **Cost:** monthly Claude spend vs the NZ$30 cap.
 
 ## Launch order
 
-`/autoship` doesn't enforce dependencies *between* epics, so I launch an epic only once everything it depends on has merged. When `/autoship` splits an epic, it closes the original issue and opens an `Epic: …` issue. "Merged" means that epic issue is closed.
+Every issue carries a machine-read `Depends on:` line, and `/autoship` always checks it first: it refuses to start (and changes nothing) until every dependency is closed as completed. When `/autoship` splits an issue into an epic, the original gets a `Replaced by epic: #N` line, and dependents wait for that epic to close. Launching early is safe; it just reports what it's waiting on.
 
-1. **Now:** ML-01 (#2).
-2. **After ML-01:** ML-02 (#3), ML-03 (#4) and ML-07 (#5). These can run in parallel.
-3. **After ML-02:** ML-05 (#6).
-4. **After ML-05:** ML-11 (#7) and ML-06 (#8).
-5. **After ML-11:** ML-13 (#9).
-6. **After Phase 0 (#1):** ML-04 (#10), ML-10 (#12) and ML-09 (#11), then ML-08 (#13) and ML-12 (#14).
+The order balances rebuilding existing systems against early value (voice, agents, automation).
 
-Never run two `/autoship` sessions in the same local checkout at once: the merge guard reads one stage marker per checkout. Run parallel epics in cloud sessions or separate clones.
+1. **Now:** ML-01 (epic #19, in progress).
+1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
+1c. **After ML-05:** ML-20 Phone capture bridge (#39).
+2. **After ML-01:** ML-07 Calendar (#5), ML-02 Framework (#3) and ML-03 Extraction (#4), in parallel.
+3. **After ML-07:** ML-16 MILES v0 (#17). ← first time I can talk to MILES
+4. **After ML-02 + ML-16:** ML-05 Tasks (#6), with voice capture.
+5. **After ML-05:** ML-17 Daily plan agent (#18), ML-11 Enforcement (#7) and ML-06 Workspaces (#8).
+5b. **After ML-06:** ML-19 ARRO via Orbit (#38).
+5c. **After ML-17:** ML-24 Evening review (#43) and ML-25 Morning briefing (#44).
+6. **After ML-11:** ML-13 MILES v1 (#9), ML-09 Work priorities (#11) and ML-12 Automation (#14). Also ML-10 Goals (#12), which can start any time after ML-05.
+6b. **After ML-13:** ML-26 Sick mode (#45) and ML-27 Purchase permission (#46).
+7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
+
+Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
+
+## Parked ideas (welcome later, not scheduled)
+
+I'm open to these long term. They aren't in any epic yet. Each becomes an issue only when I ask for it (principle 8).
+
+- **Bank and brokerage integrations:** automatic portfolio and contribution tracking for financial goals (ML-10).
+- **Health-app integrations:** e.g. body weight and exercise data feeding goals and the training rotation.
+- **Financial analysis and advice:** MILES commenting on investing progress and options.
+- **Goal-driven scheduling:** the daily plan and day scheduler allocating time towards goals automatically.
+- **Orbit write-back:** self-assign and status changes from MILES (ML-19 is read-only).
+- **OS-level enforcement:** blocking apps or sites, focus locks, etc. Added case by case.
+- **Always-listening wake word** for MILES voice.
+- **Phone activity detection** for productivity debt (after ML-14).
+- **Structured history import** (the export is archived privately).
+- **Focus mode / work-block runtime:** live work-block timer with the 15-min interval stopwatch, a "losing focus" command serving the next burnout-ladder step, skip counters. Low priority; value unsure (2026-12-11).
+- **Milestone review dashboard:** a view of the success measures for milestone reviews. Value unsure (2026-12-11).
 
 ## Out of scope
 
@@ -94,7 +156,39 @@ Never run two `/autoship` sessions in the same local checkout at once: the merge
 - 2026-12-05: Stack approved: Python/FastAPI/SQLite + React/TS in a pywebview window, Claude API for MILES, local faster-whisper for voice.
 - 2026-12-05: Each epic is a GitHub issue (#2–#16), launched with `/autoship`. Phase 0 is tracked in #1 and runs manually.
 - 2026-12-05: Claude does the Phase 0 scoring after reading the notes. I provide more info when asked.
+- 2026-12-05: Phase 0 complete (#1 closed).
+- 2026-12-05: One time system is active at a time (currently Black Stone). It's kept as a single merged document, so there's no inheritance.
+- 2026-12-05: Punishment via productivity debt is in use and in scope for ML-11.
+- 2026-12-05: Order rebalanced for early value. Added ML-16 MILES v0 (#17) and ML-17 Daily plan agent (#18). ML-13 becomes MILES v1.
+- 2026-12-05: MILES v0 and the daily plan agent are **advisory**: they reason over rules text until the engine covers each area. This is an approved, temporary exception to principle 1.
+- 2026-12-05: This planning session is the only planning and issues agent. Other sessions only execute issues.
+- 2026-12-05: ARRO has its own large sub-system, with tasks in a partner app. An integration epic will follow once it's introduced.
+
+- 2026-12-05: MILES can start a question (voice plus text) whenever it's unsure, and I can reply by voice or text. Text must always work, for quiet places.
+- 2026-12-05: Deadlines are hard (can't be actioned after the due date) or soft. MILES classifies them and I can override. The stored type is then used deterministically.
+- 2026-12-05: Extraction sources decided. Import Notes, Reminders (iPhone Shortcut; text files, see 2026-12-12) and the latest semester of the course-checklist sheet. The Structured history is archived privately but not imported.
+- 2026-12-05: The course checklist becomes **checklist templates** in Tasks (ML-05), generated per class. Gear 4's "behind on checklist" trigger is computed from them.
+- 2026-12-05: About 1 year of uni remains. MILES must be life-stage agnostic (principle 10). The post-uni transition is tracked in #37 (manual): draft, trial and cut over to a work-life active system before uni ends.
+- 2026-12-05: ARRO's tasking lives in Orbit, which is ARRO's team app and separate from this repo's dev pipeline. MILES reads it live and read-only (the second exception to "no ongoing sync", after the calendar). My ARRO work order is private (`private/systems/arro-work-system.md`). Tracked in ML-19 (#38).
+- 2026-12-05: OS-level hard enforcement (blocking apps or sites, etc.) is decided case by case as needs come up. There's no blanket enforcement epic.
+- 2026-12-05: Goals source is `private/goals.txt` (private). ML-10 is scoped from it. Progress is logged manually; no bank or health integrations.
+- 2026-12-05: Phone gap: phone capture goes through an iCloud Drive file-drop bridge (ML-20). The iPhone app (ML-14) stays a PWA first. It needs MILES reachable from the phone (ML-15 always-on hosting, or a private network such as a free personal VPN mesh while the PC is on). That choice is made when ML-14 is re-scoped.
+- 2026-12-05: Backups (ML-21) are required before real data is migrated.
+- 2026-12-05: Dated milestones M1–M6 added, with success measures reviewed at each milestone.
+- 2026-12-05: Claude API budget cap: NZ$30/month to start, enforced in-app (#17).
+- 2026-12-05: This session stays at high-level planning, direction and issue prep. Implementation detail goes in the issues and to executors.
+- 2026-12-05: Debt is logged manually first. Auto-detection comes later (ML-18). The daily plan clears debt automatically.
+- 2026-12-07: Rule enforceability pass done. Every rule is classed as enforce (deterministic), check-in (honour system) or reference/retired, in a private rule register. Outdated global rules are retired, and the newer active system wins on conflicts. Small scope additions were made to #7 (cumulative/sticky modes, manual mode flags, unavailable days) and #18 (making up time).
+- 2026-12-07: My day times recently shifted by about 1h, so older notes may show stale times. The planning session flags clashes for me to check rather than fixing them silently.
+
+- 2026-12-11: Feature proposals decided. Evening review (ML-24, #43), morning briefing (ML-25, #44), sick mode (ML-26, #45) and purchase permission (ML-27, #46) are issued. Focus mode and the milestone dashboard are parked.
+- 2026-12-11: AI safety pass. #17, #9 and #38 now require: outside text (calendar, Orbit, imported notes) is data, never instructions; confirmation thresholds and an audit log for tool writes; no prompt text in logs; API key and tokens redacted.
+- 2026-12-11: The Reminders planning export leaves out completed reminders (about 10k of them). Frequency comes from the repeat settings on open reminders.
+- 2026-12-12: Open-Meteo approved as the weather service for ML-25 (#44). Only city-level coordinates are sent, and they're kept in private config.
+- 2026-12-12: Task model settled from the Reminders export. Each task or subtask is one unit task, parents are categories, and skips count in unit tasks. The work waterfall goes back to the top each day, and blocked tasks are passed for free. Scope added to #6 and #7.
+- 2026-12-12: The Reminders export is one text file per reminder, not a CSV (#4 updated). It has no repeat settings, so I confirm those by hand.
 
 ## Open questions
 
-- None right now.
+- Milestone for ML-22 System designer (#41) and ML-23 Ask MILES to design a system (#42). Both were created 2026-12-08 outside a planning session.
+- Calendar credentials (ML-07) are deferred by me. ML-07 and ML-16 can still be built and tested with mocks, but MILES has no live calendar until the steps in `docs/setup/calendar-credentials.md` are done.
