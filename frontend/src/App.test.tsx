@@ -1,13 +1,96 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import indexHtml from "../index.html?raw";
 import App from "./App";
+import { sections as defaultSections, type Section } from "./sections/registry";
+
+const withSynthetic: readonly Section[] = [
+  ...defaultSections,
+  {
+    id: "synthetic",
+    label: "Synthetic",
+    path: "/synthetic",
+    component: () => <h1>Synthetic section</h1>,
+  },
+];
+
+function renderApp(path: string, sections?: readonly Section[]) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App sections={sections} />
+    </MemoryRouter>,
+  );
+}
+
+const main = () => within(screen.getByRole("main"));
+const nav = () => within(screen.getByRole("navigation", { name: "Sections" }));
+const link = (name: string) => nav().getByRole("link", { name });
+
+function expectNotFoundInsideFrame() {
+  expect(main().getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+  expect(within(screen.getByRole("banner")).getByText("MILES")).toBeInTheDocument();
+  for (const item of nav().getAllByRole("link")) {
+    expect(item).not.toHaveAttribute("aria-current");
+  }
+}
 
 describe("App", () => {
-  it("renders MILES", () => {
-    render(<App />);
-    expect(screen.getByRole("heading", { name: "MILES" })).toBeInTheDocument();
+  it("renders the MILES frame with Home in the navigation and the main area", () => {
+    renderApp("/");
+    expect(within(screen.getByRole("banner")).getByText("MILES")).toBeInTheDocument();
+    expect(link("Home")).toHaveAttribute("href", "/");
+    expect(link("Home")).toHaveAttribute("aria-current", "page");
+    expect(main().getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+  });
+
+  it("navigates to a section added to the registry and marks it current", async () => {
+    const user = userEvent.setup();
+    renderApp("/", withSynthetic);
+    expect(link("Synthetic")).not.toHaveAttribute("aria-current");
+
+    await user.click(link("Synthetic"));
+
+    expect(main().getByRole("heading", { name: "Synthetic section" })).toBeInTheDocument();
+    expect(link("Synthetic")).toHaveAttribute("aria-current", "page");
+    expect(link("Home")).not.toHaveAttribute("aria-current");
+  });
+
+  it("switches section with the keyboard, starting from the first Tab stop", async () => {
+    const user = userEvent.setup();
+    renderApp("/", withSynthetic);
+
+    await user.tab();
+    expect(link("Home")).toHaveFocus();
+    await user.tab();
+    expect(link("Synthetic")).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(main().getByRole("heading", { name: "Synthetic section" })).toBeInTheDocument();
+  });
+
+  it("renders a registered section when opened directly at its path", () => {
+    renderApp("/synthetic", withSynthetic);
+    expect(main().getByRole("heading", { name: "Synthetic section" })).toBeInTheDocument();
+  });
+
+  it("shows not-found inside the frame for an unknown path", () => {
+    renderApp("/no-such-path");
+    expect(link("Home")).toBeInTheDocument();
+    expectNotFoundInsideFrame();
+  });
+
+  it("shows not-found, with no current link, for a path below a section", () => {
+    renderApp("/synthetic/123", withSynthetic);
+    expectNotFoundInsideFrame();
+  });
+
+  it("registers only Home", () => {
+    expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
+      { id: "home", path: "/" },
+    ]);
   });
 
   it("sets the document title to MILES", () => {
