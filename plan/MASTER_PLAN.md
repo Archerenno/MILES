@@ -20,6 +20,7 @@ A second brain: one platform that holds all of my personal systems (calendar, wo
 8. **Build only what is stated.** Nothing goes into scope unless I've said it's needed. New systems are added incrementally as tasks.
 9. **Migration is the unlock.** The app's value grows with how many of my systems have migrated into it, so migration is a priority, not an afterthought.
 10. **Life-stage agnostic.** I have about 1 more year of uni (until late 2027). Nothing in MILES may be hard-wired to uni. Deadlines, workload modes, checklists and day templates must work equally well for work life (ARRO and beyond). Uni is one source of deadlines and checklists among several.
+11. **Manual steps are fast.** Automate first (principle 2). Where I still have to do something by hand, optimise it for the least time and effort: few steps, sensible defaults, no re-entering what MILES already knows. Deliberate friction (enforcement, approvals, safety confirmations) stays, but is itself quick to complete.
 
 ## Phase 0 — Systems discovery (before any build)
 
@@ -187,6 +188,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-12: Open-Meteo approved as the weather service for ML-25 (#44). Only city-level coordinates are sent, and they're kept in private config.
 - 2026-12-12: Task model settled from the Reminders export. Each task or subtask is one unit task, parents are categories, and skips count in unit tasks. The work waterfall goes back to the top each day, and blocked tasks are passed for free. Scope added to #6 and #7.
 - 2026-12-12: The Reminders export is one text file per reminder, not a CSV (#4 updated). It has no repeat settings, so I confirm those by hand.
+- 2026-12-13: Efficiency of manual steps added as a system-wide non-functional requirement (principle 11, and hard rule 7 in `CLAUDE.md`). It applies to every epic with a user-facing step.
 
 ## Open questions
 
