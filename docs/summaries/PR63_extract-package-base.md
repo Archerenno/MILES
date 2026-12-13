@@ -1,14 +1,46 @@
 # PR #63: Extract package base
 
-Issue #54 (task T2 of epic #4, ML-03 one-off data extraction). Branch `feat/issue-54-extract-package-base`. Plan: `plan/issue-54-extract-package-base.md`. Review: approved in round 1. CI `backend` and `frontend` green.
+Issue #54 (task T2 of epic #4, ML-03 one-off data extraction). Branch `feat/issue-54-extract-package-base`. Plan: `plan/issue-54-extract-package-base.md`. Review: approved in rounds 1 and 2, with no declined round (round 2 covered the small follow-up described in §3.5). CI `backend` and `frontend` green.
 
 ## 1. Criticality
-Criticality: med
+Criticality: high
 
-- Technical risk: med. This is the shared base that three importers (#55, #56, #57) and the command (#59) will be written against, so it meets the "shared/core utilities" criterion. A subtle mistake would put wrong characters, missing dates or the wrong reminder order into the staging files without an error. The damage is contained: nothing calls this code yet, it never changes the exports, staging can be rebuilt by running the import again, and reverting the PR removes it completely.
+- Why high: the skill's rubric gave med, and the pipeline's floor raised it. The floor rates a change at least high when a planner assumption changes what is stored. This plan has such assumptions: they set the format of the staging files (§2.2, §2.3), which ML-04 (#10) will read. You should accept that format before the importers are built on it.
+- Technical risk: med by the rubric. This is the shared base that three importers (#55, #56, #57) and the command (#59) will be written against, so it meets the "shared/core utilities" criterion. A subtle mistake would put wrong characters, missing dates or the wrong reminder order into the staging files without an error. The damage is contained: nothing calls this code yet, it never changes the exports, staging can be rebuilt by running the import again, and reverting the PR removes it completely.
 - Design decisions: low. Nothing in MILES behaves differently after this merge. The choices that will show up later are small (§2).
-- Considered higher: high. It doesn't apply: the two differences from the plan are minor (§3.6), and every acceptance criterion has an automated test or a `cli` row.
+- Considered higher: no. No critical criterion is met: nothing is stored in this format yet, so a mistake can be undone by reverting the code.
 - Criteria resting only on testing-table rows: 8, 9, 10, 11, 12 (of §7)
+
+### 1.1 Formal review checklist
+
+A and B need no code reading. All examples are invented.
+
+**A. Accept the staging file format** (tick each, or say what you want instead)
+
+- [ ] **Order.** Skipped files and warnings come after the data. Example: a notes file reads `schema_version`, `source`, `records`, `skipped`, `warnings`.
+- [ ] **Empty values are written out, not left out.** Example: a note with no created date has `"created": null`, and a file with no warnings has `"warnings": []`.
+- [ ] **A warning's detail is always text, even for a number.** Example: five repaired bytes give `"detail": "5"`, not `"detail": 5`.
+- [ ] **The repair count is the number of bad bytes, not bad places.** The hidden marker some programs put at the start of a file (a byte-order mark) isn't counted. Example: one damaged spot 2 bytes long counts as 2; a file with only the hidden marker counts as 0.
+- [ ] **Dates must match the export's form exactly, including capitals.** Anything else is stored as empty, with a warning. Example: `3 Jun 2031 at 7:02 PM` is read, but `3 jun 2031 at 7:02 PM`, `3 Sept 2031 at 7:02 PM` and `3 Jun 2031 at 19:02` become `null` plus a `date_unparsed` warning.
+- [ ] **Dates are stored as plain text, with no seconds or time zone.** Example: `"2031-06-03T19:02"` for a date and time, `"2031-08-04"` for a date. The epic scope already set this form.
+
+**B. Accept the failure messages** (the import command will show them)
+
+- [ ] A missing folder says `input folder not found`, and a folder with no matching files says `no input files`. Example: if the notes folder is empty, the notes import fails with `no input files` instead of producing an empty notes file.
+
+**C. Check the risky code** (four short functions)
+
+- [ ] `to_json_bytes` in `src/miles/extract/staging.py` moves `skipped` and `warnings` last and writes every field.
+- [ ] `write_staging` in the same file writes a temporary file, then swaps it in, so the old file survives a failure.
+- [ ] `decode_export` in `src/miles/extract/text.py` repairs and counts only the bad bytes.
+- [ ] `parse_export_date` in the same file returns nothing for a date that doesn't fit, and never guesses.
+
+**D. Run these rows of §7**
+
+- [ ] Rows 1, 2 and 6: the date, repair and file layout choices in A.
+- [ ] Row 5: the messages in B.
+- [ ] Row 7: a failed write on Windows, which CI can't check.
+- [ ] Check that rows 8 to 12 are ✅ after Verify. They are the only check of some acceptance criteria.
 
 ## 2. Design decisions
 
@@ -26,8 +58,9 @@ Staging files are the JSON files the importers will write to the private folder,
 - A missing value is written as `null` and an empty list as `[]`, so every record has the same shape.
 - A warning's extra detail is always text, so a count of 5 is written `"5"`.
 - The repair count is the number of invalid bytes, not the number of damaged places. A byte-order mark isn't counted.
+- Dates are stored as text, such as `2031-06-03T19:02`. The scope set the form. The plan adds that importers convert dates before storing them, so seconds can't slip in.
 
-These are cheapest to change now, before #55 to #59 are built on them.
+These are cheapest to change now, before #55 to #59 are built on them. §1.1 lists them for you to accept.
 
 ### 2.3 Dates are matched strictly
 
@@ -61,6 +94,8 @@ The same module defines the common outer structure of every staging file. Import
 
 Three importers are about to be written at the same time. `tests/test_extract_guard.py` fails if any module in the package looks up settings itself (only the future command may), touches the database, or uses the unsafe line splitter. The settings rule keeps a test from reaching the real private folder by accident. `tests/synthetic_exports/` holds helpers for building invented exports inside a temporary folder. The README has one new bullet with these rules.
 
+The helpers include three special spaces that look like ordinary ones on screen. Commit `3054741` writes them as visible codes (such as ` `), and a new test fails if any of them changes. Without that, a tool could have swapped them for ordinary spaces unnoticed, and the importers would have been tested against the wrong character.
+
 ### 3.6 Differences from the plan
 
 - **File order.** The plan's sort key contradicted its own stated order: it would have put `Export-1.txt` before `Export.txt`. The code follows the stated order. The reviewer accepted this.
@@ -73,20 +108,16 @@ Three importers are about to be written at the same time. `tests/test_extract_gu
 - **A target open in another program fails the write on Windows.** The old file stays intact and the caller gets a `PermissionError`. #59 has to turn that into a clear message.
 - **Killing the process mid-write** can leave a `notes.json.<random>.tmp` file in the staging folder. The real file is intact and nothing reads `.tmp` files.
 - **Badly damaged large files are slow.** The time grows with the square of the number of invalid bytes. Measured here: 120 KB (about the largest real note, per the scope) with every byte invalid took about 0.5 s, and with 1 byte in 100 invalid it was too fast to register. A 1 MB file with every byte invalid hadn't finished when the two-minute limit on the whole check ran out. This doesn't matter for these exports.
-- **Invisible characters in the test helper** (`tests/synthetic_exports/__init__.py`). The three special spaces are typed as raw characters, so they look like ordinary spaces in an editor. They are correct now. If a tool replaced them with ordinary spaces, no test would notice: this was tried in a scratch copy and all 81 text, staging and helper tests still passed. The importers could then be tested only against ordinary spaces, which is the mistake the helper exists to prevent.
-
 ## 5. Anything the human should check
 
-- **Nothing blocks the merge.** Read §2.2 and §2.3 if you care about the staging format.
+- **Do the formal review in §1.1 first.** The main decision is whether you accept the staging format.
+- **`main` has moved on.** PR #62 was merged after this branch started. GitHub reports no conflicts, and the reviewer applied `main`'s changes to a scratch copy of this branch, where pytest passed.
 - **Not verified: the real exports.** This PR was tested with invented data only, as the rules require. That the date form, encoding and file names match the real files rests on the scope's earlier check (its §2.5 and §2.6). The first real proof is your own run of the finished import (#59).
 - **Usage notes for #55, #56, #57 and #59.** The plan's "How an importer uses it" notes (for example, when to add a warning and how to format dates) go away with the plan file at cleanup, and those issues don't repeat them. The docstrings cover most of it. Whoever plans those tasks can read the rest in git history.
-- **Optional fix:** the invisible characters in the test helper (§8).
-
 ## 6. Proposed doc changes
 
 1. **`docs/TESTING_AND_EVALUATION.md`:** add a section "Manual Extract Package Testing (dev/test-only)" with rows 1 to 7 and 13 of §7, the next free number and a Contents entry. Other open PRs may also add sections, so check the number when merging. No existing rows change. Row 8 repeats the existing "Full check" rows, and rows 9 to 12 check this PR only, so they needn't be kept. #60 still owns the feature's own testing section.
-2. **`docs/TODO.md`:** add a heading "Data extraction (ML-03)" with these items:
-   - "**Write the special spaces in `tests/synthetic_exports/__init__.py` as escapes** and pin their code points (U+202F, U+00A0, U+2028) in a test. They are raw invisible characters now, and no test fails if they become ordinary spaces. (From PR #63.)" Leave this out if it is fixed on this branch.
+2. **`docs/TODO.md`:** add a heading "Data extraction (ML-03)" with this item:
    - "**#59: handle `OSError` from `write_staging`.** On Windows it raises `PermissionError` when the staging file is open in another program. (From PR #63.)"
 3. **`README.md`:** nothing more. The "Extract package" bullet is already in this PR.
 
@@ -103,7 +134,7 @@ There is no command or screen yet, so every row is a shell check. Run them in Gi
 | 5. A missing folder and an empty folder each fail with a fixed reason | Run both: `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()) / 'missing', '.txt')"` and `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()), '.txt')"` | Both exit with code 1 and a traceback. The last line is `miles.extract.staging.SourceFailed: input folder not found` for the first and `miles.extract.staging.SourceFailed: no input files` for the second | cli | pending |
 | 6. The first write creates the folder and file; an identical second write touches nothing; the format is right | `uv run python -c "import json, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'new' / 'notes.json'; d = StagingDocument(source='apple_notes', warnings=[StagingWarning(code='date_unparsed', file='Export ' + chr(0x2043) + '.txt', detail='Created')]); print(write_staging(d, p)); m = p.stat().st_mtime_ns; print(write_staging(d, p), p.stat().st_mtime_ns == m); b = p.read_bytes(); print(list(json.loads(b)), b.count(bytes([13])), b[:1], list(b[-2:]), chr(0x2043).encode() in b); print([x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged True`; `['schema_version', 'source', 'skipped', 'warnings'] 0 b'{' [125, 10] True`; `['notes.json']` | cli | pending |
 | 7. On Windows, writing while another program has the file open fails safely (CI can't check this) | On Windows: `uv run python -c "import atexit, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'notes.json'; write_staging(StagingDocument(source='apple_notes'), p); old = p.read_bytes(); h = open(p, 'rb'); atexit.register(lambda: print(p.read_bytes() == old, [x.name for x in p.parent.iterdir()])); write_staging(StagingDocument(source='apple_reminders'), p)"` | A traceback ending in a `PermissionError` line, then `True ['notes.json']` (the old content is kept and no temporary file is left). Exit code 1 | cli | pending |
-| 8. The full check passes on Windows (CI covers Linux only) | On Windows: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest reports `120 passed`, vitest reports `2 passed`, Vite prints `built in`, and the last line is `exit 0` | cli | pending |
+| 8. The full check passes on Windows (CI covers Linux only) | On Windows: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest reports `121 passed` (for this branch before `main` is brought in; the number changes after that), vitest reports `2 passed`, Vite prints `built in`, and the last line is `exit 0` | cli | pending |
 | 9. The public names and signatures match the plan's "Public API" | `uv run python -c "import inspect; from miles.extract import text as t, staging as s; [print(m.__name__, sorted(k for k, v in vars(m).items() if getattr(v, '__module__', '') == m.__name__ and not k.startswith('_'))) for m in (t, s)]; print({k: v for k, v in vars(s).items() if k.isupper()}); print(s.Source, s.WriteResult); [print(f.__name__, inspect.signature(f)) for f in (t.decode_export, t.read_export, t.split_lines, t.parse_export_date, t.list_export_files, s.format_datetime, s.format_date, s.to_json_bytes, s.write_staging)]"` and compare with the "Public API" section of `plan/issue-54-extract-package-base.md` | `miles.extract.text` lists exactly `DecodedText`, `decode_export`, `list_export_files`, `parse_export_date`, `read_export`, `split_lines`. `miles.extract.staging` lists exactly `SkippedFile`, `SourceFailed`, `StagingDocument`, `StagingModel`, `StagingWarning`, `format_date`, `format_datetime`, `to_json_bytes`, `write_staging`. The constants are `SCHEMA_VERSION` 1, `WARN_ENCODING_REPAIRED` `encoding_repaired`, `WARN_DATE_UNPARSED` `date_unparsed`, `REASON_FOLDER_MISSING` `input folder not found`, `REASON_NO_FILES` `no input files`. The two type names and nine signatures match the plan | cli | pending |
 | 10. The README rule exists and every public class and function is documented | `grep -c "Extract package" README.md`, then `uv run python -c "import ast, pathlib; print([x.name for n in ('text', 'staging') for x in ast.parse(pathlib.Path(f'src/miles/extract/{n}.py').read_text('utf-8')).body if hasattr(x, 'name') and not x.name.startswith('_') and not ast.get_docstring(x)])"` | `1`, then `[]` | cli | pending |
 | 11. No fixture file, ignored folder or dependency change is in the PR | `git diff --name-only origin/main...HEAD` | Only `README.md`, files under `docs/summaries/`, `plan/issue-54-extract-package-base.md`, three `.py` files under `src/miles/extract/`, `tests/synthetic_exports/__init__.py` and four `tests/test_*.py` files. No `pyproject.toml`, no `uv.lock`, no `.txt`, `.csv` or `.json` file, and no folder named `private` or `state` | cli | pending |
@@ -112,6 +143,6 @@ There is no command or screen yet, so every row is a shell check. Run them in Gi
 
 ## 8. Ready to merge? / Suggested further changes?
 
-**Ready to merge** once the extra med-level review pass and Verify are done.
+**Ready to merge** once Verify has passed and you have done the formal review in §1.1. A high rating means it is merged by hand, not automatically.
 
-One suggested change, which doesn't block: in `tests/synthetic_exports/__init__.py`, write the three special spaces as escape sequences and add a test that checks their code points (U+202F, U+00A0, U+2028). It is a few lines and is best done before #55 and #56 rely on the helper. Otherwise it goes to `docs/TODO.md` (§6).
+No further changes are suggested. The earlier suggestion about the special spaces in the test helper was done in commit `3054741` (§3.5).
