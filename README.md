@@ -39,7 +39,7 @@ Each summary's manual testing table tags every row with a `Mode`: `browser`, `cl
 
 **Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
 
-Setup: add a `## Local verification setup` section to the top of `docs/TESTING_AND_EVALUATION.md` (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `.claude/skills/verify/SKILL.md`. Until that exists, Verify can't start the app and marks those rows 👤.
+Setup: the `## Local verification setup` section at the top of `docs/TESTING_AND_EVALUATION.md` tells Verify how to start the app (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `.claude/skills/verify/SKILL.md`. Keep it current when the way the app starts changes; without it, Verify can't start the app and marks those rows 👤.
 
 ### Large features → epics
 
