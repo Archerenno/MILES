@@ -18,8 +18,8 @@ def _write_env(path: Path, lines: list[str]) -> Path:
     return path
 
 
-def test_settings_has_exactly_db_path_and_port() -> None:
-    assert set(Settings.model_fields) == {"db_path", "port"}
+def test_settings_has_exactly_expected_fields() -> None:
+    assert set(Settings.model_fields) == {"db_path", "private_dir", "port"}
 
 
 def test_find_repo_root_is_directory_holding_pyproject() -> None:
@@ -32,9 +32,11 @@ def test_defaults_without_env_file_or_variables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("MILES_DB_PATH")
+    monkeypatch.delenv("MILES_PRIVATE_DIR")
     settings = load_settings(env_file=None)
     assert settings.port == 8765
     assert settings.db_path == find_repo_root() / "private" / "miles.db"
+    assert settings.private_dir == find_repo_root() / "private"
 
 
 def test_environment_sets_db_path_and_port(
@@ -110,6 +112,55 @@ def test_absolute_db_path_kept_unchanged(
     assert load_settings(env_file=None).db_path == target
 
 
+def test_relative_private_dir_from_environment_resolves_against_repo_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(Path("data") / "exports"))
+    settings = load_settings(env_file=None)
+    assert settings.private_dir == find_repo_root() / "data" / "exports"
+    assert settings.private_dir.is_absolute()
+
+
+def test_relative_private_dir_from_env_file_resolves_against_repo_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MILES_PRIVATE_DIR")
+    env_file = _write_env(tmp_path / ".env", ["MILES_PRIVATE_DIR=data/exports"])
+    settings = load_settings(env_file=env_file)
+    assert settings.private_dir == find_repo_root() / "data" / "exports"
+
+
+def test_relative_private_dir_init_argument_resolves_against_repo_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(private_dir=Path("exports"))
+    assert settings.private_dir == find_repo_root() / "exports"
+
+
+def test_absolute_private_dir_kept_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    target = tmp_path / "abs" / "exports"
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(target))
+    assert load_settings(env_file=None).private_dir == target
+
+
+def test_db_path_does_not_follow_private_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("MILES_DB_PATH")
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "exports"))
+    settings = load_settings(env_file=None)
+    assert settings.db_path == find_repo_root() / "private" / "miles.db"
+
+
+def test_loading_settings_does_not_create_private_dir() -> None:
+    assert not load_settings().private_dir.exists()
+
+
 def test_unrelated_keys_in_env_file_are_ignored(tmp_path: Path) -> None:
     env_file = _write_env(
         tmp_path / ".env",
@@ -157,9 +208,14 @@ def test_env_example_matches_settings_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     example = REPO_ROOT / ".env.example"
-    assert set(_parse_env_template(example)) == {"MILES_DB_PATH", "MILES_PORT"}
+    assert set(_parse_env_template(example)) == {
+        "MILES_DB_PATH",
+        "MILES_PRIVATE_DIR",
+        "MILES_PORT",
+    }
 
     monkeypatch.delenv("MILES_DB_PATH")
+    monkeypatch.delenv("MILES_PRIVATE_DIR")
     from_example = load_settings(env_file=example)
     defaults = load_settings(env_file=None)
     assert from_example == defaults

@@ -32,6 +32,8 @@ def test_no_argument_load_settings_stays_in_tmp_path(tmp_path: Path) -> None:
     settings = load_settings()
     assert settings.db_path.is_relative_to(tmp_path)
     assert not settings.db_path.is_relative_to(PRIVATE_DIR)
+    assert settings.private_dir.is_relative_to(tmp_path)
+    assert not settings.private_dir.is_relative_to(PRIVATE_DIR)
 
 
 def test_default_env_file_is_disabled() -> None:
@@ -50,3 +52,5 @@ def test_unpatched_default_env_file_points_at_repo_root() -> None:
 def test_settings_fixture_is_outside_private(settings, tmp_path: Path) -> None:
     assert settings.db_path == tmp_path / "miles.db"
     assert not settings.db_path.is_relative_to(PRIVATE_DIR)
+    assert settings.private_dir == tmp_path / "private"
+    assert not settings.private_dir.is_relative_to(PRIVATE_DIR)
