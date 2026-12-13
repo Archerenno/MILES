@@ -67,22 +67,31 @@ Importers use `from miles.extract import staging, text` or import the names dire
 ```python
 @dataclass(frozen=True, slots=True)
 class DecodedText:
-    text: str            # no BOM, newlines normalised to LF
+    text: str  # no BOM, newlines normalised to LF
     repaired_bytes: int  # bytes that were not valid UTF-8; 0 if none
+
 
 def decode_export(data: bytes) -> DecodedText: ...
 
-def read_export(path: Path) -> DecodedText: ...
+
+def read_export(path: Path) -> DecodedText:
+    ...
     # decode_export(path.read_bytes()). OSError propagates.
 
-def split_lines(text: str) -> list[str]: ...
+
+def split_lines(text: str) -> list[str]:
+    ...
     # text.split("\n"). Lossless: "\n".join(split_lines(t)) == t.
     # "a\nb\n" -> ["a", "b", ""].  "a\nb" -> ["a", "b"].  "" -> [""].
 
-def parse_export_date(value: str) -> datetime | None: ...
+
+def parse_export_date(value: str) -> datetime | None:
+    ...
     # Naive datetime (no tzinfo), seconds 0. None if the value doesn't fit.
 
-def list_export_files(folder: Path, suffix: str) -> list[Path]: ...
+
+def list_export_files(folder: Path, suffix: str) -> list[Path]:
+    ...
     # suffix includes the dot: ".txt" or ".csv".
     # Raises staging.SourceFailed(staging.REASON_FOLDER_MISSING) or
     # staging.SourceFailed(staging.REASON_NO_FILES). Never returns [].
@@ -96,24 +105,29 @@ SCHEMA_VERSION = 1
 Source = Literal["apple_notes", "apple_reminders", "course_checklist"]
 WriteResult = Literal["written", "unchanged"]
 
-WARN_ENCODING_REPAIRED = "encoding_repaired"   # detail: str(repaired_bytes)
-WARN_DATE_UNPARSED = "date_unparsed"           # detail: the field label, e.g. "Created"
+WARN_ENCODING_REPAIRED = "encoding_repaired"  # detail: str(repaired_bytes)
+WARN_DATE_UNPARSED = "date_unparsed"  # detail: the field label, e.g. "Created"
 
 REASON_FOLDER_MISSING = "input folder not found"
 REASON_NO_FILES = "no input files"
 
+
 class StagingModel(BaseModel):
     """Base for every staging model. extra="forbid"."""
+
     model_config = ConfigDict(extra="forbid")
 
+
 class SkippedFile(StagingModel):
-    file: str     # file name only, never a path
-    reason: str   # snake_case code, e.g. "missing_header"
+    file: str  # file name only, never a path
+    reason: str  # snake_case code, e.g. "missing_header"
+
 
 class StagingWarning(StagingModel):
-    code: str         # snake_case code
-    file: str         # file name only, never a path
+    code: str  # snake_case code
+    file: str  # file name only, never a path
     detail: str = ""  # short, always a string ("" when there is nothing to add)
+
 
 class StagingDocument(StagingModel):
     schema_version: Literal[1] = SCHEMA_VERSION
@@ -121,16 +135,22 @@ class StagingDocument(StagingModel):
     skipped: list[SkippedFile] = Field(default_factory=list)
     warnings: list[StagingWarning] = Field(default_factory=list)
 
+
 class SourceFailed(Exception):
     reason: str
+
     def __init__(self, reason: str) -> None: ...
+
     # ValueError if reason is empty or not ASCII. str(exc) == reason.
 
-def format_datetime(value: datetime) -> str: ...   # "2031-06-03T19:02"
-def format_date(value: date) -> str: ...           # "2031-06-03" (a datetime is accepted)
+
+def format_datetime(value: datetime) -> str: ...  # "2031-06-03T19:02"
+def format_date(value: date) -> str: ...  # "2031-06-03" (a datetime is accepted)
+
 
 def to_json_bytes(document: StagingDocument) -> bytes: ...
-def write_staging(document: StagingDocument, path: Path) -> WriteResult: ...
+def write_staging(document: StagingDocument, path: Path) -> WriteResult:
+    ...
     # path is the target file, e.g. <private>/staging/notes.json. OSError propagates.
 ```
 
@@ -191,15 +211,19 @@ The check is a function taking source text, and the file also tests that functio
 **`tests/synthetic_exports/__init__.py`.** `tests/` has a `conftest.py` and no `__init__.py`, so pytest puts `tests/` on `sys.path` and test modules import the package as `synthetic_exports`. Ruff already treats `tests` as a source root (`src = ["src", "tests"]`), so import sorting sees it as first-party. Contents:
 
 ```python
-NNBSP = " "     # narrow no-break space: the character before AM/PM in real exports
+NNBSP = " "  # narrow no-break space: the character before AM/PM in real exports
 NBSP = " "
 LINE_SEP = " "
 
-def write_export(folder: Path, name: str, data: bytes) -> Path: ...
+
+def write_export(folder: Path, name: str, data: bytes) -> Path:
+    ...
     # Creates folder if needed, writes the bytes unchanged, returns the file path.
     # TypeError if data is not bytes, so nobody passes text by mistake.
 
-def export_date(value: datetime, *, space: str = NNBSP) -> str: ...
+
+def export_date(value: datetime, *, space: str = NNBSP) -> str:
+    ...
     # "3 Jun 2031 at 7:02<space>PM": day and hour not zero-padded.
 ```
 
