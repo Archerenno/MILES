@@ -72,12 +72,13 @@ Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh au
 
 The merge-guard hook needs `jq` (`winget install jqlang.jq`) on Git Bash's PATH, and runs under Git Bash. Without `jq` it fails closed: it blocks every merge.
 
-Requires [uv](https://docs.astral.sh/uv/) and Node.js (for the npm task runner). uv provisions Python 3.15 from `.python-version`.
+Requires [uv](https://docs.astral.sh/uv/) and Node.js 26 (see `.node-version`; for the npm task runner and the frontend). uv provisions Python 3.15 from `.python-version`.
 
 ```powershell
-npm run setup    # uv sync: creates .venv and installs locked dependencies
-npm run check    # ruff lint + format check, then pytest
+npm run setup    # uv sync (creates .venv), then npm ci in frontend/
+npm run check    # ruff, typecheck, pytest, vitest and the frontend build; run setup first
 npm run format   # apply ruff formatting
+npm run dev:ui   # Vite dev server for the UI
 ```
 
 `uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
@@ -102,6 +103,8 @@ npm run format   # apply ruff formatting
 - **Layout.** The UI is a Vite + React + TypeScript (strict) app in `frontend/`, with its own `package.json` and committed `package-lock.json`. Node major 26 is pinned in the root `.node-version`. The root `package.json` stays dependency-free.
 - **Don't re-lock casually.** Every frontend dependency the core platform needs is already declared. Don't change `frontend/package.json` or the lockfile unless you mean to change dependencies. When you do, lock from a clean state (delete `frontend/node_modules` and the lockfile, then `npm install` once) and check the lockfile still lists Linux x64 native packages such as `@rolldown/binding-linux-x64-gnu`; otherwise CI's `npm ci` fails.
 - **Scripts.** `frontend/package.json` has `dev` (Vite dev server), `build` (production build into `frontend/dist`), `typecheck` (`tsc --noEmit`) and `test` (a single vitest run). The root scripts call them with `npm --prefix frontend …`: `setup` runs `npm ci`, `lint` adds `typecheck`, `test` adds `test`, `build` and `dev:ui` map directly, and `check` runs lint, test and build. CI's `frontend` job calls the `frontend/` scripts directly (`npm ci`, `typecheck`, `test`, `build`) so it needs no Python; the `backend` and `frontend` jobs run independently.
-- **Dev proxy.** `npm run dev:ui` proxies `/api` to `http://127.0.0.1:<MILES_PORT>` (default `8765`), reading `MILES_PORT` from the environment, then the repo-root `.env`. The client bundle never sees the root `.env`.
-- **CI actions.** `actions/setup-node` is pinned to major `v7`.
+- **Dev proxy.** `npm run dev:ui` proxies `/api` to `http://127.0.0.1:<MILES_PORT>` (default `8765`), reading `MILES_PORT` from the environment, then the repo-root `.env`. The client bundle never sees the root `.env`. The target is `127.0.0.1`, not `localhost`, because the backend binds IPv4 only and Node may resolve `localhost` to `::1`. Vitest evaluates the same config, so it also reads `MILES_*` keys from the root `.env`, but only the proxy uses them.
+- **`build` doesn't typecheck.** `npm run build` on its own can succeed with type errors. `npm run check` and CI run the typecheck separately.
+- **Tests.** Vitest runs in jsdom with globals off, so import `describe`, `it` and `expect` from `vitest`. `src/test-setup.ts` loads the jest-dom matchers and unmounts after each test. jsdom never loads `index.html`, so the title test reads that file as text; a title set at runtime needs its own test.
+- **CI actions.** `actions/setup-node` is pinned to major `v7`. `.node-version` holds only the major, so CI uses the newest 26.x.
 - **No directory named `state`.** `.gitignore` ignores `state/` anywhere in the tree, so never name a directory under `frontend/` `state`.

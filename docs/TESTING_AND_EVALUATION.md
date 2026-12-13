@@ -6,6 +6,7 @@ Running record of how each feature in MILES is verified by hand. Automated check
 
 1. [Manual Python Foundation Testing (dev/test-only)](#1-manual-python-foundation-testing-devtest-only)
 2. [Manual Settings and Test Isolation Testing (dev/test-only)](#2-manual-settings-and-test-isolation-testing-devtest-only)
+3. [Manual Frontend Scaffold Testing (dev/test-only)](#3-manual-frontend-scaffold-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -13,8 +14,8 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Fresh setup on Windows | In a clean checkout on Windows 11 with uv and Node installed, delete `.venv\` if it exists, then run `npm run setup` in `cmd.exe` | uv creates `.venv\` using Python 3.15.x and installs packages without errors. `git status` shows no change to `uv.lock` | — |
-| Full check passes | After setup, run `npm run check` in `cmd.exe` | `ruff check` prints `All checks passed!`, `ruff format --check` reports all files already formatted, and pytest reports that all tests passed. Exit code 0 | cli |
+| Fresh setup on Windows | In a clean checkout on Windows 11 with uv and Node 26 installed, delete `.venv\` if it exists, then run `npm run setup` in `cmd.exe` | uv creates `.venv\` using Python 3.15.x and installs packages without errors, then `npm ci` installs the frontend packages without errors. `git status` shows no change to `uv.lock` or `frontend/package-lock.json` | cli |
+| Full check passes | After setup, run `npm run check` in `cmd.exe` | `ruff check` prints `All checks passed!`, `ruff format --check` reports all files already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Version from metadata | `uv run python -c "import miles; print(miles.__version__, miles.__file__)"` | Prints `0.1.0` and a path ending in `src\miles\__init__.py` | — |
 | Webview guard fails on a top-level import | Create `src/miles/_tmp.py` containing `import webview`, run `npm run test`, then delete the file | `test_no_module_imports_webview_at_top_level` fails with `top-level webview imports found: ['src\\miles\\_tmp.py:1']` (or the `/` form on Linux) | — |
 | Webview guard allows a lazy import | Create `src/miles/_tmp.py` containing `def f():\n    import webview`, run `npm run test`, then delete the file | All tests pass | cli |
@@ -42,4 +43,27 @@ Run these from the repo root after `npm run setup`, with synthetic values only. 
 | Missing `.env` is not an error | Delete `.env`, run the first command | Prints the defaults. No error | cli |
 | `.env.example` matches the defaults | `cp .env.example .env`, run the first command, then delete `.env` | Prints exactly the same as the "Defaults" row | cli |
 | Tests don't see the developer's shell or real `.env` | Create `.env` with `MILES_PORT=1234`, then in bash run `MILES_PORT=4321 npm run check` (PowerShell: set `$env:MILES_PORT='4321'` first) | All checks and tests pass. Afterwards no `private/miles.db` exists (`dir private` / `ls private` shows no new `.db` file) | cli |
-| Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff passes, the format check passes, and pytest reports that all tests passed. Exit code 0 | cli |
+| Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff, the format check and the typecheck pass, pytest and vitest report that all tests passed, and the frontend builds. Exit code 0 | cli |
+
+## 3. Manual Frontend Scaffold Testing (dev/test-only)
+
+Covers the `frontend/` toolchain, the root npm scripts that chain both halves, the dev-server proxy and the CI `frontend` job (PR #36, issue #28). No automated test covers the proxy, so only these rows prove it. CI only covers Linux, so the Windows rows must be run on Windows.
+
+Run these from the repo root after `npm run setup`. Some rows create and delete `.env` or edit a source file, so use a separate clean worktree, or move any real `.env` aside first and restore it afterwards.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Fresh setup installs both toolchains (Windows) | On Windows 11 with uv and Node 26 installed, check out the branch, delete `frontend\node_modules` if present, and run `npm run setup` in `cmd.exe` | `uv sync` completes, then `npm ci` in `frontend/` reports `added N packages` with no errors. `git status` shows no change to `frontend/package-lock.json` or `uv.lock` | cli |
+| Full check runs every step (Windows) | After setup, run `npm run check` in `cmd.exe` | In order: ruff prints `All checks passed!`, the format check reports everything already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, vitest exits by itself, and Vite reports a build into `dist/`. Exit code 0 | cli |
+| Production build has the MILES title | Run `npm run build`, then open `frontend\dist\index.html` in a text editor | The file exists and contains `<title>MILES</title>` and a `<script type="module" ... src="/assets/index-<hash>.js">` tag | cli |
+| Build clears stale output | Create `frontend\dist\stale.txt`, run `npm run build`, then list `frontend\dist` | `stale.txt` is gone | cli |
+| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES` and the page shows a large "MILES" heading. No console errors | browser |
+| Dev proxy targets the default port | With no `MILES_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8765 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
+| Dev proxy follows `MILES_PORT` from `.env` | Create a repo-root `.env` with `MILES_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
+| Process env overrides `.env` | Keep `.env` with `MILES_PORT=9001`, run `set MILES_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
+| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders "MILES". The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
+| Typecheck catches errors | Change `App.tsx` to `const n: number = "x"; export default function App() { return <h1>MILES</h1>; }`, run `npm run lint`, then revert | ruff passes, then `tsc` reports a `TS2322` "Type 'string' is not assignable to type 'number'" error and the script exits non-zero | cli |
+| Failing UI test fails `npm run test` | Change the heading text in `App.tsx` to `MILE`, run `npm run test`, then revert | pytest passes, then vitest reports `1 failed` for `renders MILES` and the script exits non-zero | cli |
+| Generated files stay untracked | After running setup, check and build, run `git status --porcelain` | No output: `frontend/node_modules` and `frontend/dist` are ignored | cli |
+| CI frontend job on a PR | Open any PR (or look at PR #36's checks) | Two checks appear, `CI / backend` and `CI / frontend`, and they run in parallel. `frontend` runs checkout, setup-node (Node 26.x), `npm ci`, typecheck, test and build, and passes | cli |
+| CI rejects a stale npm lockfile | On a scratch branch, add a dependency to `frontend/package.json` by hand without re-locking, push, and open a draft PR | The `CI / frontend` job fails at `npm ci` with an error that `package.json` and `package-lock.json` are not in sync. `CI / backend` is unaffected | human |
