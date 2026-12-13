@@ -7,13 +7,13 @@ builder is its own module in this package; this file holds only what they share.
 from datetime import datetime
 from pathlib import Path
 
-NNBSP = " "
+NNBSP = "\u202f"
 """Narrow no-break space: the character before AM/PM in real exports."""
 
-NBSP = " "
+NBSP = "\u00a0"
 """No-break space."""
 
-LINE_SEP = " "
+LINE_SEP = "\u2028"
 """Line separator: a soft line break inside one exported line."""
 
 _MONTH_NAMES = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()

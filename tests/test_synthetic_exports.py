@@ -6,7 +6,11 @@ from pathlib import Path
 import pytest
 
 from miles.extract.text import parse_export_date
-from synthetic_exports import NNBSP, export_date, write_export
+from synthetic_exports import LINE_SEP, NBSP, NNBSP, export_date, write_export
+
+
+def test_special_characters_are_the_real_code_points() -> None:
+    assert [ord(char) for char in (NNBSP, NBSP, LINE_SEP)] == [0x202F, 0x00A0, 0x2028]
 
 
 def test_write_export_creates_the_folder_and_keeps_the_bytes(tmp_path: Path) -> None:
