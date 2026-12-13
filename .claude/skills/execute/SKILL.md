@@ -44,6 +44,12 @@ You will always be given the name of a planning document located in the
 6. Run the test suite and linter locally. Do not hand off with failing checks.
 7. Open a pull request (or update the existing one) that links the planning
    document and maps each acceptance criterion to where it is satisfied.
+   If you were given an issue id, link it in the PR body: `Closes #<n>` for
+   a GitHub issue, or the Orbit id (e.g. `DEV-012`) on ARRO products.
+   Always open it as a draft (`gh pr create --draft`). Draft is the default
+   because criticality isn't known until Summarize, and only a **critical**
+   PR needs a second developer's review. Summarize marks it ready when it does.
+   On a revision, leave the draft state as it is.
 
 ## Guardrails
 
@@ -56,6 +62,11 @@ You will always be given the name of a planning document located in the
   tests.
 - If you discover the plan is wrong or incomplete, stop and report the gap
   rather than silently diverging.
+- If the revision is a **verification failure** (rows from the summary's
+  manual testing table, with expected vs. observed): reproduce it and fix the
+  code. If you're confident the code is right and the table's expected output
+  is what's wrong, don't change code to match it. Return
+  `TABLE_WRONG: <rows> <reason>` instead, and make no changes.
 
 ## Output contract
 

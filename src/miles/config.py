@@ -1,0 +1,89 @@
+"""MILES settings.
+
+One settings object, :class:`Settings`, built explicitly by :func:`load_settings`
+and passed to whatever needs it. Importing this module reads nothing: no
+environment variables, no ``.env`` file, no filesystem.
+
+Sources, highest precedence first:
+
+1. arguments passed to ``Settings(...)``;
+2. environment variables prefixed ``MILES_`` (e.g. ``MILES_DB_PATH``);
+3. the ``.env`` file (the repo root's by default, or the path given to
+   :func:`load_settings`); a missing file is not an error;
+4. field defaults.
+
+A relative ``db_path`` is resolved against the repo root (the nearest ancestor
+of this package holding ``pyproject.toml``), never the current directory.
+"""
+
+from enum import Enum
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ENV_FILE_NAME = ".env"
+
+
+class _Unset(Enum):
+    UNSET = "UNSET"
+
+
+UNSET = _Unset.UNSET
+
+
+def find_repo_root() -> Path:
+    """Return the nearest ancestor of this package that holds ``pyproject.toml``.
+
+    Raises ``RuntimeError`` if there is none (MILES is not running from a
+    source checkout).
+    """
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    raise RuntimeError(
+        "MILES must run from a source checkout: no pyproject.toml found "
+        f"above {Path(__file__).resolve().parent}"
+    )
+
+
+def default_env_file() -> Path | None:
+    """Return the repo root's ``.env`` path, whether or not the file exists."""
+    return find_repo_root() / ENV_FILE_NAME
+
+
+class Settings(BaseSettings):
+    """MILES settings. Build with :func:`load_settings` to include ``.env``.
+
+    A bare ``Settings(...)`` reads the environment but never a ``.env`` file.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="MILES_", env_file=None, extra="ignore"
+    )
+
+    db_path: Path = Field(default=Path("private/miles.db"), validate_default=True)
+    """SQLite database file (``MILES_DB_PATH``). Always absolute once built."""
+
+    port: int = 8765
+    """Local port for the MILES HTTP server (``MILES_PORT``)."""
+
+    @field_validator("db_path", mode="after")
+    @classmethod
+    def _resolve_against_repo_root(cls, value: Path) -> Path:
+        # Join only; no Path.resolve(), so nothing on disk is touched.
+        if value.is_absolute():
+            return value
+        return find_repo_root() / value
+
+
+def load_settings(env_file: Path | None | _Unset = UNSET) -> Settings:
+    """Build :class:`Settings` from the environment plus an optional ``.env``.
+
+    ``env_file`` omitted: the repo root's ``.env`` (via :func:`default_env_file`).
+    ``None``: no ``.env`` file. A path: that file. A file that does not exist is
+    skipped. Raises pydantic's ``ValidationError`` on an invalid value.
+    """
+    if env_file is UNSET:
+        env_file = default_env_file()
+    return Settings(_env_file=env_file)
