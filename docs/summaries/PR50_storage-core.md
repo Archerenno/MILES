@@ -3,8 +3,9 @@
 Issue #22 (T3 of epic #19) · Branch `feat/issue-22-storage-core` · Plan `plan/issue-22-storage-core.md` · Summarises code at `e7d012c` · Review: approved in round 1
 
 ## 1. Criticality
-Criticality: med
+Criticality: high
 
+- Raised from med to high by /autoship: two planner assumptions affect persisted data (datetimes without a timezone are refused on write, and sessions never commit automatically), which the pipeline rates at least high. The axis scores below are the summary's own. Verify passed all 15 rows.
 - Technical risk: med. This is shared foundation code that every later table builds on. A subtle mistake here would show up later as wrong times on entries, or links between records that point at nothing. Today nothing in MILES uses it: there are no tables, no stored data and no running app, so a mistake found now is undone by reverting the PR.
 - Design decisions: low. Nothing a user sees or does changes (§3).
 - Considered higher: high, because conventions such as constraint names and id behaviour get expensive to change once tables hold real data. It doesn't apply yet, because this PR adds no table or migration and touches no stored data.
