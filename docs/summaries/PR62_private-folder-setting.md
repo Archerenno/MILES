@@ -88,19 +88,23 @@ It prints three lines: the private folder, the database path, and whether the pr
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| Row 1: default folder, nothing created | `SHOW; ls -d private` | `<root>\private`, `<root>\private\miles.db`, `False`. Then `ls` reports that `private` doesn't exist | cli | pending |
-| Row 2: a relative value resolves against the repo root, not the current directory | `(cd src && MILES_PRIVATE_DIR=data/exports SHOW)` | First line is `<root>\data\exports`, with no `src` in it. Third line is `False` | cli | pending |
-| Row 3: an absolute value is kept, and the database doesn't follow it | `MILES_PRIVATE_DIR=C:/invented/exports SHOW` | `C:\invented\exports`, then `<root>\private\miles.db`, then `False` | cli | pending |
-| Row 4: the repo root's `.env` is read, and a shell variable beats it | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; SHOW; MILES_PRIVATE_DIR=data/from-shell SHOW; rm .env` | The first run's first line is `<root>\data\from-dotenv`. The second run's first line is `<root>\data\from-shell` | cli | pending |
-| Row 5: `.env.example` gives the defaults | `cp .env.example .env; SHOW; rm .env` | Same three lines as row 1 | cli | pending |
-| Row 6: tests ignore the developer's `.env` and shell | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; MILES_PRIVATE_DIR=data/from-shell uv run --frozen pytest -q; rm .env; ls -d data private` | pytest reports `30 passed`. `ls` reports that neither `data` nor `private` exists | cli | pending |
-| Row 7: known gap, an empty value means the repo root | `MILES_PRIVATE_DIR= SHOW` | First line is `<root>` itself, third line is `True`. This is the accepted gap in §4.2, not the wanted end state | cli | pending |
-| Row 8: the full check passes locally | `npm run check; echo "exit $?"` | Lint, format check, typecheck, backend tests, frontend tests and the build all pass. The last line is `exit 0` | cli | pending |
-| Row 9: the shared fixture file gained one line only | `git diff --numstat origin/main...HEAD -- tests/conftest.py` | One line of output: `1`, `0`, `tests/conftest.py` | cli | pending |
-| Row 10: dependencies and the dev pipeline are untouched | `git diff --name-only origin/main...HEAD -- pyproject.toml uv.lock .claude` | No output | cli | pending |
-| Row 11: CI is green | `gh pr checks 62` | `backend` and `frontend` both show `pass` | cli | pending |
-| Row 12: no personal paths or email addresses in the change | Run the privacy command below the table | No lines before `exit 1` (grep found nothing) | cli | pending |
-| Row 13: the docs cover the setting | `grep -n MILES_PRIVATE_DIR README.md docs/TODO.md` | One README line, the "How settings resolve" bullet. Two `docs/TODO.md` lines: the "Empty `MILES_DB_PATH=`" entry and the "T12 (#31) docs" entry | cli | pending |
+| Row 1: default folder, nothing created | `SHOW; ls -d private` | `<root>\private`, `<root>\private\miles.db`, `False`. Then `ls` reports that `private` doesn't exist | cli | ✅ auto: three lines as expected, third `False`; `private` not created |
+| Row 2: a relative value resolves against the repo root, not the current directory | `(cd src && MILES_PRIVATE_DIR=data/exports SHOW)` | First line is `<root>\data\exports`, with no `src` in it. Third line is `False` | cli | ✅ auto: first line `<root>\data\exports`, no `src`; third `False` |
+| Row 3: an absolute value is kept, and the database doesn't follow it | `MILES_PRIVATE_DIR=C:/invented/exports SHOW` | `C:\invented\exports`, then `<root>\private\miles.db`, then `False` | cli | ✅ auto: `C:\invented\exports`, `<root>\private\miles.db`, `False` |
+| Row 4: the repo root's `.env` is read, and a shell variable beats it | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; SHOW; MILES_PRIVATE_DIR=data/from-shell SHOW; rm .env` | The first run's first line is `<root>\data\from-dotenv`. The second run's first line is `<root>\data\from-shell` | cli | ✅ auto: first lines `<root>\data\from-dotenv`, then `<root>\data\from-shell` |
+| Row 5: `.env.example` gives the defaults | `cp .env.example .env; SHOW; rm .env` | Same three lines as row 1 | cli | ✅ auto: same three lines as row 1 |
+| Row 6: tests ignore the developer's `.env` and shell | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; MILES_PRIVATE_DIR=data/from-shell uv run --frozen pytest -q; rm .env; ls -d data private` | pytest reports `30 passed`. `ls` reports that neither `data` nor `private` exists | cli | ✅ auto: `30 passed`; neither `data` nor `private` exists |
+| Row 7: known gap, an empty value means the repo root | `MILES_PRIVATE_DIR= SHOW` | First line is `<root>` itself, third line is `True`. This is the accepted gap in §4.2, not the wanted end state | cli | ✅ auto: first line is `<root>`, third is `True` (the accepted gap) |
+| Row 8: the full check passes locally | `npm run check; echo "exit $?"` | Lint, format check, typecheck, backend tests, frontend tests and the build all pass. The last line is `exit 0` | cli | ✅ auto: lint, format, typecheck, 30 backend tests, 2 frontend tests and build pass; `exit 0` |
+| Row 9: the shared fixture file gained one line only | `git diff --numstat origin/main...HEAD -- tests/conftest.py` | One line of output: `1`, `0`, `tests/conftest.py` | cli | ✅ auto: one line: `1 0 tests/conftest.py` |
+| Row 10: dependencies and the dev pipeline are untouched | `git diff --name-only origin/main...HEAD -- pyproject.toml uv.lock .claude` | No output | cli | ✅ auto: no output |
+| Row 11: CI is green | `gh pr checks 62` | `backend` and `frontend` both show `pass` | cli | ✅ auto: `backend` and `frontend` both `pass` |
+| Row 12: no personal paths or email addresses in the change | Run the privacy command below the table | No lines before `exit 1` (grep found nothing) | cli | ✅ auto: no matches, `exit 1` |
+| Row 13: the docs cover the setting | `grep -n MILES_PRIVATE_DIR README.md docs/TODO.md` | One README line, the "How settings resolve" bullet. Two `docs/TODO.md` lines: the "Empty `MILES_DB_PATH=`" entry and the "T12 (#31) docs" entry | cli | ✅ auto: README line 92; `docs/TODO.md` lines 11 and 14, the two named entries |
+
+### Verification run
+- Commit: cb2e2a5 · Date: 2026-12-13 · Result: PASS
+- ✅ 13 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 Privacy command for row 12. It leaves out this summary, which contains the search pattern:
 
