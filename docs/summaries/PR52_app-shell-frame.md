@@ -3,8 +3,9 @@
 Issue #29 (T10 of epic #19) · Branch `feat/issue-29-app-shell-frame` · Plan `plan/issue-29-app-shell-frame.md` · Summarises code at `51a59bc` · Review: approved in round 1
 
 ## 1. Criticality
-Criticality: med
+Criticality: high
 
+- Raised from med to high by /autoship: several planner assumptions change what the user sees (navigation on the left, a MILES name that isn't a link, the Home and not-found wording, light palette only), which the pipeline rates at least high. The axis scores below are the summary's own. Verify passed rows 1 to 9; row 10 is for the owner.
 - Technical risk: med. Every later screen will sit inside this frame, so a mistake here would show up everywhere: a section missing from the navigation, the wrong one marked as current, or a blank window. It handles no data and contacts no server, and a revert fully undoes it. It adds no dependencies and took one review round.
 - Design decisions: med. It sets how you move around MILES: a permanent list of sections on the left, with one section shown at a time (§3.1). Navigation is a core part, but this is a conventional layout with one section in it, replacing a page that only said "MILES".
 - Considered higher: high on design, because this is the first version of MILES's navigation. It doesn't apply, because there is no existing way of working to relearn, and the arrangement can be changed in one component and one stylesheet.
