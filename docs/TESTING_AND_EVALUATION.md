@@ -47,9 +47,18 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 
 ## 2. Manual Settings and Test Isolation Testing (dev/test-only)
 
-Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
+Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
 
 Run these from the repo root after `npm run setup`, with synthetic values only. Several rows create and delete `.env`, so use a separate clean worktree, or move any real `.env` aside first (`move .env .env.bak` / `mv .env .env.bak`) and restore it afterwards.
+
+The rows about the private folder use a Git Bash helper called **SHOW**. Run them in a clean worktree: before starting, `ls -d .env private` must report that neither exists, and `env | grep MILES_` must print nothing. Define SHOW once per shell, from the repo root:
+
+```bash
+ROOT="$PWD"
+SHOW() { uv run --frozen --project "$ROOT" python -c "from miles.config import load_settings as l; s=l(); print(s.private_dir, s.db_path, s.private_dir.exists(), sep='\n')"; }
+```
+
+It prints three lines: the private folder, the database path, and whether the private folder exists. A `VIRTUAL_ENV` warning from uv can be ignored.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
@@ -63,6 +72,12 @@ Run these from the repo root after `npm run setup`, with synthetic values only. 
 | `.env.example` matches the defaults | `cp .env.example .env`, run the first command, then delete `.env` | Prints exactly the same as the "Defaults" row | cli |
 | Tests don't see the developer's shell or real `.env` | Create `.env` with `MILES_PORT=1234`, then in bash run `MILES_PORT=4321 npm run check` (PowerShell: set `$env:MILES_PORT='4321'` first) | All checks and tests pass. Afterwards no `private/miles.db` exists (`dir private` / `ls private` shows no new `.db` file) | cli |
 | Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff, the format check and the typecheck pass, pytest and vitest report that all tests passed, and the frontend builds. Exit code 0 | cli |
+| Private folder: default, nothing created | `SHOW; ls -d private` | `<repo root>\private`, `<repo root>\private\miles.db`, `False`. Then `ls` reports that `private` doesn't exist | cli |
+| Private folder: a relative value resolves against the repo root, not the cwd | `(cd src && MILES_PRIVATE_DIR=data/exports SHOW)` | First line is `<repo root>\data\exports`, with no `src` in it. Third line is `False` | cli |
+| Private folder: an absolute value is kept, and the database doesn't follow it | `MILES_PRIVATE_DIR=C:/invented/exports SHOW` | `C:\invented\exports`, then `<repo root>\private\miles.db`, then `False` | cli |
+| Private folder: the repo root's `.env` is read, and a shell variable beats it | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; SHOW; MILES_PRIVATE_DIR=data/from-shell SHOW; rm .env` | The first run's first line is `<repo root>\data\from-dotenv`. The second run's first line is `<repo root>\data\from-shell` | cli |
+| Private folder: `.env.example` gives the defaults | `cp .env.example .env; SHOW; rm .env` | Same three lines as the "Private folder: default" row | cli |
+| Private folder: tests ignore the developer's `.env` and shell | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; MILES_PRIVATE_DIR=data/from-shell uv run --frozen pytest -q; rm .env; ls -d data private` | pytest reports that all tests passed. `ls` reports that neither `data` nor `private` exists | cli |
 
 ## 3. Manual Frontend Scaffold Testing (dev/test-only)
 
