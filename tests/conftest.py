@@ -8,12 +8,15 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 """
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from sqlalchemy import Engine
 
 from miles import config
 from miles.config import Settings, load_settings
+from miles.db import create_db_engine
 
 
 @pytest.fixture(autouse=True)
@@ -30,3 +33,14 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def settings() -> Settings:
     """Isolated settings: ``db_path`` inside ``tmp_path``, default port."""
     return load_settings()
+
+
+@pytest.fixture
+def engine(settings: Settings) -> Iterator[Engine]:
+    """Engine on the isolated database, disposed before ``tmp_path`` is cleaned up.
+
+    Windows can't delete a database file that still has an open connection.
+    """
+    engine = create_db_engine(settings)
+    yield engine
+    engine.dispose()
