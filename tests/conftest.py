@@ -22,6 +22,7 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         if key.upper().startswith("MILES_"):
             monkeypatch.delenv(key)
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path / "miles.db"))
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setattr(config, "default_env_file", lambda: None)
 
 
