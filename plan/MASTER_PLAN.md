@@ -85,7 +85,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-28, 05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 27 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
@@ -118,6 +118,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 6b. **After ML-13:** ML-26 Sick mode (#45) and ML-27 Purchase permission (#46).
 6c. **In M4:** ML-22 System designer (#41), best after ML-04 so it has my real systems to copy the style of, then ML-23 (#42) after ML-13.
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
+8. **After ML-04, before Reminders is retired (manual, me):** final Notes & Reminders catch-up (#51). I look over both for anything that changed since the original exports (Notes 2026-12-05, Reminders 2026-12-12), export them again, and hand the changes to MILES to update my systems and tasks.
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
 
@@ -198,6 +199,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-13: ML-22 (#41) and ML-23 (#42) placed in M4. My real systems migrate in M3, so the designer will have them to learn from.
 - 2026-12-13: Ladder and skip rules settled. Skips last until used or the day ends, and a step can restart the ladder with a larger step size for the rest of the day. #7 updated.
 - 2026-12-13: The UI stays a GUI, not a CLI, and is keyboard-first. Command palette and shared shortcuts issued as ML-28 (#49, M2). ML-05 (#6) now depends on it.
+- 2026-12-13: Final Notes & Reminders catch-up added as a manual step (#51, M3), because I keep editing both during the handover. It's a single catch-up, not a sync. #10 gains the catch-up import that supports it.
 
 ## Open questions
 
