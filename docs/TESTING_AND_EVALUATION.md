@@ -2,6 +2,25 @@
 
 Running record of how each feature in MILES is verified by hand. Automated checks run with `npm run check` locally and in CI; the sections below cover what those can't (or what is worth confirming manually). Use synthetic data only.
 
+## Local verification setup
+
+Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current: a PR that changes how the app starts, or adds test data or accounts, updates this section too.
+
+- Before first start: `npm run setup`          (a fresh worktree has no `.venv` or `frontend/node_modules`)
+- Start: `npm --prefix frontend run dev -- --strictPort`          (run from the worktree root)
+- Ready when: `http://localhost:5173/` returns 200
+- Startup timeout: 60 s
+- Base URL: http://localhost:5173
+- Allowed hosts: localhost, 127.0.0.1
+- Test accounts: none (single user, no sign-in)
+- Verify: on
+
+This starts only the UI dev server, because MILES has no backend server yet. Until one exists, `/api/...` requests return 502. The task that adds it (T5 or T7 of epic #19) must add its start command here.
+
+`--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
+
+Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
+
 ## Contents
 
 1. [Manual Python Foundation Testing (dev/test-only)](#1-manual-python-foundation-testing-devtest-only)
