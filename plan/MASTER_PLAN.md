@@ -20,7 +20,7 @@ A second brain: one platform that holds all of my personal systems (calendar, wo
 8. **Build only what is stated.** Nothing goes into scope unless I've said it's needed. New systems are added incrementally as tasks.
 9. **Migration is the unlock.** The app's value grows with how many of my systems have migrated into it, so migration is a priority, not an afterthought.
 10. **Life-stage agnostic.** I have about 1 more year of uni (until late 2027). Nothing in MILES may be hard-wired to uni. Deadlines, workload modes, checklists and day templates must work equally well for work life (ARRO and beyond). Uni is one source of deadlines and checklists among several.
-11. **Manual steps are fast.** Automate first (principle 2). Where I still have to do something by hand, optimise it for the least time and effort: few steps, sensible defaults, no re-entering what MILES already knows. Deliberate friction (enforcement, approvals, safety confirmations) stays, but is itself quick to complete.
+11. **Manual steps are fast.** Automate first (principle 2). Where I still have to do something by hand, optimise it for the least time and effort: few steps, sensible defaults, no re-entering what MILES already knows. The desktop UI is a keyboard-first GUI, with shortcuts for frequent actions and a command palette (ML-28). Deliberate friction (enforcement, approvals, safety confirmations) stays, but is itself quick to complete.
 
 ## Phase 0 — Systems discovery (before any build)
 
@@ -52,7 +52,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. | #3 | ML-01 | Issued |
 | ML-03 | One-off data extraction | Get my data out of Apple Notes, Apple Reminders and Structured into a private staging format. Notes come via iPhone Shortcut. No ongoing sync. | #4 | ML-01 | Issued |
 | ML-04 | System migration | Turn the extracted data into systems, rules, tasks and plans inside the app. Done one system at a time, in the order Phase 0 sets. | #10 | ML-02, 03, 05, 11, Phase 0 | Issued (needs Phase 0) |
-| ML-05 | Tasks | Replaces Apple Reminders. Voice capture first ("MILES, remind me to…") into an inbox, then triage into ordered lists, with device/tool tags, recurring tasks, and tasks to add new sub-systems. | #6 | ML-01, 02, 16 | Issued |
+| ML-05 | Tasks | Replaces Apple Reminders. Voice capture first ("MILES, remind me to…") into an inbox, then triage into ordered lists, with device/tool tags, recurring tasks, and tasks to add new sub-systems. | #6 | ML-01, 02, 16, 28 | Issued |
 | ML-06 | Workspaces | Fully separated Work (ARRO) and Personal workspaces. Initially applies to tasks only. | #8 | ML-05 | Issued |
 | ML-07 | Calendar | My calendar system across Google Calendar (ARRO work) and iCloud (personal). Starts **read-only**, pulling events from both at least once a day. This is the one exception to "no ongoing sync". Protected time and calendar rules follow once ML-11 exists. | #5 | ML-01 | Issued |
 | ML-08 | Day scheduling | Replaces Structured. A deterministic scheduler that takes over from the daily plan agent (ML-17): builds and adjusts each day's plan from the calendar, priorities, goals and my rules. | #13 | ML-05, 07, 09, 10, 11, 17 | Issued |
@@ -73,6 +73,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #44 | ML-02, 16, 17 | Issued |
 | ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
 | ML-27 | Purchase permission requests | "Can I buy X?" answered deterministically from wage and spending-money rules, with a manually updated spending ledger. | #46 | ML-11, 13 | Issued |
+| ML-28 | Command palette & keyboard shortcuts | `Ctrl+K` opens a searchable list of every section and action. One shared action registry drives the palette, the shortcuts and the shortcut help, and later epics add their actions to it. | #49 | ML-01 | Issued |
 
 ## Milestones
 
@@ -81,7 +82,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-28, 05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 26, 27 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
@@ -103,10 +104,11 @@ The order balances rebuilding existing systems against early value (voice, agent
 
 1. **Now:** ML-01 (epic #19, in progress).
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
-1c. **After ML-05:** ML-20 Phone capture bridge (#39).
+1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-05 Tasks.
+1d. **After ML-05:** ML-20 Phone capture bridge (#39).
 2. **After ML-01:** ML-07 Calendar (#5), ML-02 Framework (#3) and ML-03 Extraction (#4), in parallel.
 3. **After ML-07:** ML-16 MILES v0 (#17). ← first time I can talk to MILES
-4. **After ML-02 + ML-16:** ML-05 Tasks (#6), with voice capture.
+4. **After ML-02 + ML-16 + ML-28:** ML-05 Tasks (#6), with voice capture.
 5. **After ML-05:** ML-17 Daily plan agent (#18), ML-11 Enforcement (#7) and ML-06 Workspaces (#8).
 5b. **After ML-06:** ML-19 ARRO via Orbit (#38).
 5c. **After ML-17:** ML-24 Evening review (#43) and ML-25 Morning briefing (#44).
@@ -189,6 +191,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-12: Task model settled from the Reminders export. Each task or subtask is one unit task, parents are categories, and skips count in unit tasks. The work waterfall goes back to the top each day, and blocked tasks are passed for free. Scope added to #6 and #7.
 - 2026-12-12: The Reminders export is one text file per reminder, not a CSV (#4 updated). It has no repeat settings, so I confirm those by hand.
 - 2026-12-13: Efficiency of manual steps added as a system-wide non-functional requirement (principle 11, and hard rule 7 in `CLAUDE.md`). It applies to every epic with a user-facing step.
+- 2026-12-13: The UI stays a GUI, not a CLI, and is keyboard-first. Command palette and shared shortcuts issued as ML-28 (#49, M2). ML-05 (#6) now depends on it.
 
 ## Open questions
 
