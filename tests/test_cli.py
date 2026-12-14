@@ -12,7 +12,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from miles import cli, config
+from conftest import SlowServer
+from miles import cli, config, desktop
 from miles.cli import main
 from miles.config import Settings
 from miles.server import HOST, bind_socket
@@ -34,10 +35,9 @@ def test_the_console_script_runs_main() -> None:
     assert script.load() is main
 
 
-@pytest.mark.parametrize("argv", [[], ["nope"]])
-def test_no_command_or_an_unknown_one_is_a_usage_error(argv, capsys) -> None:
+def test_an_unknown_command_is_a_usage_error(capsys) -> None:
     with pytest.raises(SystemExit) as caught:
-        main(argv)
+        main(["nope"])
     assert caught.value.code == 2
     assert "usage: miles" in capsys.readouterr().err
 
@@ -48,6 +48,14 @@ def test_help_exits_with_0(argv, capsys) -> None:
         main(argv)
     assert caught.value.code == 0
     assert "usage: miles" in capsys.readouterr().out
+
+
+def test_help_mentions_the_window_and_serve(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    description = capsys.readouterr().out.partition("positional arguments")[0]
+    assert "window" in description
+    assert '"miles serve"' in description
 
 
 def test_a_port_in_use_is_reported_before_the_database_is_opened(
@@ -180,12 +188,49 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
     tmp_path: Path, free_port: int
 ) -> None:
     db_path = tmp_path / "data" / "miles.db"
+    exit_code, text, _ = _serve_and_interrupt(tmp_path, db_path, free_port)
+    assert exit_code == 0, text
+    database_line = text.index(f"MILES database: {db_path}")
+    address_line = text.index(f"MILES is starting at http://127.0.0.1:{free_port} ")
+    assert database_line < address_line < text.index("Application startup complete")
+    assert "Application shutdown complete" in text
+    assert "Traceback" not in text
+    assert db_path.is_file()
+    _assert_port_is_free(free_port)
+
+
+def test_a_lost_connection_does_not_hold_up_stopping_serve(
+    tmp_path: Path, free_port: int
+) -> None:
+    exit_code, text, seconds = _serve_and_interrupt(
+        tmp_path,
+        tmp_path / "miles.db",
+        free_port,
+        setup=f"import sys; sys.path.insert(0, {str(Path(__file__).parent)!r}); "
+        "import conftest, pytest; "
+        "conftest.lose_connections(pytest.MonkeyPatch()); ",
+    )
+    assert exit_code == 0, text
+    assert seconds < 10
+    assert "timeout graceful shutdown exceeded" in text  # the wait was really forced
+    assert "Application shutdown complete" in text
+    _assert_port_is_free(free_port)
+
+
+def _serve_and_interrupt(
+    tmp_path: Path, db_path: Path, port: int, setup: str = ""
+) -> tuple[int, str, float]:
+    """Run ``miles serve`` in a child process and interrupt it once it answers.
+
+    ``setup`` is code the child runs first. Gives the exit code, the output and
+    the seconds it took to stop.
+    """
     # The child is outside the autouse isolation, so it needs all three settings
     # here. The environment wins over the repo root's .env.
     env = {
         "MILES_DB_PATH": str(db_path),
         "MILES_PRIVATE_DIR": str(tmp_path / "private"),
-        "MILES_PORT": str(free_port),
+        "MILES_PORT": str(port),
     }
     for key in ("SYSTEMROOT", "PATH"):  # needed for Python to start on Windows
         if key in os.environ:
@@ -198,7 +243,11 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
         flags, interrupt = 0, signal.SIGINT
 
     log = tmp_path / "server.log"
-    code = "import sys; from miles.cli import main; sys.exit(main(['serve']))"
+    # Without "webview", a bug that starts desktop mode here can't open a window.
+    code = setup + (
+        "import sys; sys.modules['webview'] = None; "
+        "from miles.cli import main; sys.exit(main(['serve']))"
+    )
     with log.open("w") as output:
         process = subprocess.Popen(
             [sys.executable, "-c", code],
@@ -208,23 +257,17 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
             creationflags=flags,
         )
     try:
-        _wait_for_health(process, free_port, log)
+        _wait_for_health(process, port, log)
+        start = time.monotonic()
         process.send_signal(interrupt)
         exit_code = process.wait(timeout=30)
+        seconds = time.monotonic() - start
     finally:
         if process.poll() is None:
             process.kill()
             process.wait()
 
-    text = log.read_text(encoding="utf-8")
-    assert exit_code == 0, text
-    database_line = text.index(f"MILES database: {db_path}")
-    address_line = text.index(f"MILES is starting at http://127.0.0.1:{free_port} ")
-    assert database_line < address_line < text.index("Application startup complete")
-    assert "Application shutdown complete" in text
-    assert "Traceback" not in text
-    assert db_path.is_file()
-    _assert_port_is_free(free_port)
+    return exit_code, log.read_text(encoding="utf-8"), seconds
 
 
 def _wait_for_health(process: subprocess.Popen, port: int, log: Path) -> None:
@@ -270,8 +313,152 @@ loaded = [
     if m == "miles.desktop" or m.startswith(("miles.desktop.", "webview."))
 ]
 assert not loaded, loaded
+
+import miles.desktop
+
+loaded = [m for m in sys.modules if m.startswith("webview.")]
+assert not loaded, loaded
+assert sys.modules["webview"] is None
 """
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+# Desktop mode: "miles" with no command
+
+
+@pytest.fixture
+def window(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
+    """Replaces the window. Holds the arguments of each call."""
+    calls = []
+    monkeypatch.setattr(desktop, "open_window", lambda *args: calls.append(args))
+    return calls
+
+
+def test_no_command_opens_the_window_and_exits_when_it_closes(
+    port: int, settings: Settings, window: list, capsys
+) -> None:
+    assert main([]) == 0
+    # uvicorn's own log follows.
+    assert capsys.readouterr().out.startswith(
+        f"MILES database: {settings.db_path}\n"
+        f"MILES is opening its window at http://127.0.0.1:{port} "
+        "(close the window to stop)\n"
+    )
+    assert window == [(f"http://127.0.0.1:{port}/", settings.private_dir / "webview")]
+    assert settings.db_path.is_file()
+    _assert_port_is_free(port)
+
+
+def test_serve_opens_no_window(
+    monkeypatch: pytest.MonkeyPatch, port: int, window: list
+) -> None:
+    class Server(SlowServer):
+        config = type("Config", (), {"port": port})
+        started = True
+        should_exit = True
+
+    monkeypatch.setattr(cli, "build_server", lambda settings: Server())
+    assert main(["serve"]) == 0
+    assert window == []
+
+
+def test_desktop_mode_reports_a_port_in_use_before_the_database_is_opened(
+    port: int, settings: Settings, window: list, capsys
+) -> None:
+    with socket.socket() as other:
+        other.bind((HOST, port))
+        other.listen()
+        assert main([]) == 1
+    out, err = capsys.readouterr()
+    assert err.startswith(f"MILES could not start: port {port} ")
+    assert out == ""
+    assert window == []
+    assert not settings.db_path.exists()
+
+
+def test_desktop_mode_reports_a_server_that_is_not_ready_in_time(
+    monkeypatch: pytest.MonkeyPatch, port: int, window: list, capsys
+) -> None:
+    monkeypatch.setattr(cli, "build_server", lambda settings: SlowServer())
+    assert desktop.READY_TIMEOUT == 15
+    monkeypatch.setattr(desktop, "READY_TIMEOUT", 0.2)
+    assert main([]) == 1
+    assert capsys.readouterr().err == (
+        "MILES could not start: the server was not ready after 0.2 seconds. "
+        'Run "uv run miles serve" to see whether it starts without the window.\n'
+    )
+    assert window == []
+    _assert_port_is_free(port)
+
+
+# uvicorn ends its thread with SystemExit, which Python ignores but pytest reports.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_desktop_mode_reports_a_startup_failure_inside_uvicorn(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, port: int, window: list, capsys
+) -> None:
+    monkeypatch.setattr(cli, "migrate_to_head", lambda settings: None)
+    monkeypatch.setenv("MILES_DB_PATH", str(tmp_path))
+    assert main([]) == 1
+    assert capsys.readouterr().err.endswith(
+        "MILES could not start: the server failed during startup. The error is above.\n"
+    )
+    assert window == []
+    _assert_port_is_free(port)
+
+
+def test_a_window_error_shows_only_its_type(
+    monkeypatch: pytest.MonkeyPatch, port: int, capsys
+) -> None:
+    def fail(url: str, storage_dir: Path) -> None:
+        raise ValueError("made-up-secret")
+
+    monkeypatch.setattr(desktop, "open_window", fail)
+    assert main([]) == 1
+    out, err = capsys.readouterr()
+    assert (
+        "MILES could not start: the window could not be opened (ValueError). MILES "
+        'still works in a browser: run "uv run miles serve".\n'
+    ) in err
+    assert "made-up-secret" not in out + err
+    assert "Traceback" not in err
+    _assert_port_is_free(port)
+
+
+def test_a_missing_window_library_is_reported(port: int, capsys) -> None:
+    # conftest.py blocks "webview", so this is the real open_window.
+    assert main([]) == 1
+    err = capsys.readouterr().err
+    assert "the window could not be opened (ModuleNotFoundError)" in err
+    _assert_port_is_free(port)
+
+
+def test_a_storage_folder_that_is_not_ours_is_reported_and_kept(
+    port: int, settings: Settings, window: list, capsys
+) -> None:
+    storage_dir = settings.private_dir / "webview"
+    storage_dir.mkdir(parents=True)
+    (storage_dir / "keep.txt").write_text("made-up", encoding="utf-8")
+    assert main([]) == 1
+    assert capsys.readouterr().err == (
+        f"MILES could not start: the folder {storage_dir} is not MILES's own. MILES "
+        "keeps the window's temporary data there and deletes the folder on exit. "
+        "Move or delete it, then start MILES again.\n"
+    )
+    assert window == []
+    assert (storage_dir / "keep.txt").read_text(encoding="utf-8") == "made-up"
+    _assert_port_is_free(port)
+
+
+def test_an_interrupt_while_the_window_is_open_exits_cleanly(
+    monkeypatch: pytest.MonkeyPatch, port: int, capsys
+) -> None:
+    def interrupt(url: str, storage_dir: Path) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(desktop, "open_window", interrupt)
+    assert main([]) == 0
+    assert "Traceback" not in capsys.readouterr().err
+    _assert_port_is_free(port)

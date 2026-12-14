@@ -6,14 +6,18 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
 ``private/`` folder, which holds personal data. The default UI folder points at
 a missing folder in ``tmp_path``, so no test depends on whether the checkout has
-a built UI.
+a built UI. Importing ``webview`` fails, so no test can open a real window, even
+if the code under test calls it by mistake.
 """
 
 import ast
+import asyncio
 import os
 import shutil
 import socket
+import sys
 import textwrap
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -40,6 +44,7 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setattr(config, "default_env_file", lambda: None)
     monkeypatch.setattr(ui, "default_ui_dir", lambda: tmp_path / "frontend" / "dist")
+    monkeypatch.setitem(sys.modules, "webview", None)
 
 
 @pytest.fixture
@@ -88,6 +93,44 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     """
     with TestClient(app) as client:
         yield client
+
+
+class SlowServer:
+    """Stands in for a uvicorn server that never becomes ready."""
+
+    started = False
+    should_exit = False
+
+    def run(self, sockets: list[socket.socket]) -> None:
+        while not self.should_exit:
+            time.sleep(0.01)
+
+
+def lose_connections(patch: pytest.MonkeyPatch) -> None:
+    """Make asyncio wait forever for connections that are already gone.
+
+    On Windows, closing a connection can raise if the other side resets it at that
+    very moment. asyncio then never counts it as closed. The moment is too short to
+    hit on purpose, so this raises the same error from the same call. On other
+    systems asyncio doesn't make that call, so there the wait itself never ends.
+    """
+    if sys.platform != "win32":
+
+        async def wait_forever(server: asyncio.Server) -> None:
+            await asyncio.Event().wait()
+
+        patch.setattr(asyncio.Server, "wait_closed", wait_forever)
+        return
+
+    # Keeping the errors keeps their connections alive, through the traceback.
+    # asyncio stops waiting for a connection that was garbage collected.
+    errors = []
+
+    def reset(sock: socket.socket, how: int) -> None:
+        errors.append(ConnectionResetError(10054, "made-up reset"))
+        raise errors[-1]
+
+    patch.setattr(socket.socket, "shutdown", reset)
 
 
 @pytest.fixture

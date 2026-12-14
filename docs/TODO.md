@@ -4,11 +4,11 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Core platform (ML-01)
 
-- **Widen the pywebview import guard before T8.** `tests/test_no_toplevel_webview.py` only checks direct module-level statements. A `webview` import nested in a module-level `if`/`try` block, or `importlib.import_module("webview")` at module level, still runs at import time but passes the test. If T8 (desktop window) puts the import in a guarded block, extend the test to walk those blocks. (From PR #33.)
+- **Small gap in the pywebview import guard.** A test now imports every `miles` module and catches any attempt to load `webview`. It skips the migration scripts and `__main__` modules, and doesn't cover `tests/`. There, only a direct module-level import is caught, not one inside `if` or `try`. (From PR #33 and PR #82.)
 - **Bump `astral-sh/setup-uv` by hand.** It is pinned to the exact tag `v10.4.2` in `.github/workflows/ci.yml` because no floating major tag exists, so it never updates itself. A commit-SHA pin was considered and not adopted. (From PR #33.)
 - **Owner to confirm PR #33 assumptions** if not already done: ruff rule set `E, F, I, B, UP`, the extra `npm run format` script, and the third-party `astral-sh/setup-uv` action.
 - **Empty `MILES_DB_PATH=` points at the repo root folder.** It becomes `Path(".")`, which resolves to the repo root directory. `miles serve` stops with a clear message ("the path is a directory, not a file"), but the settings still accept the value. Reject it in the `Settings` validator. (From PR #35, PR #77 and PR #81.)
-- **`Settings` accepts an unsafe `MILES_PRIVATE_DIR`.** An empty value means the repo root, and a value such as `data/exports` or `~/exports` (`~` isn't expanded) means a folder in the public repo that git doesn't ignore. The import command refuses all of these with `check_private_dir`, but the check lives only there. Any other code that reads or writes `private_dir` needs the same check. `miles serve` doesn't use that folder. (From PR #62, PR #78 and PR #81.)
+- **`Settings` accepts an unsafe `MILES_PRIVATE_DIR`.** An empty value means the repo root, and a value such as `data/exports` or `~/exports` (`~` isn't expanded) means a folder in the public repo that git doesn't ignore. The import command refuses all of these with `check_private_dir`, but the check lives only there. Any other code that reads or writes `private_dir` needs the same check. The desktop window already does without it: it writes its temporary data to `<private_dir>/webview` and deletes that folder when it closes. With an unsafe value, that data sits in a folder git doesn't ignore while MILES runs, for example `webview` in the repo root. Follow-up: share `check_private_dir` and call it before the window starts. `miles serve` doesn't use the folder. (From PR #62, PR #78, PR #81 and PR #82.)
 - **Later ML-01 tasks must count three settings.** #22 to #26 and #31 were planned when `Settings` had only `db_path` and `port`. Any that pins the list of settings, the `.env.example` keys or the settings docs must include `private_dir`. (From PR #62.)
 - **Cosmetic, from PR #35's review:** `default_env_file()` in `src/miles/config.py` is annotated `-> Path | None` though only the test patch returns `None`, and the `settings` parameter of `test_settings_fixture_is_outside_private` has no type annotation. From PR #62: the docstrings in `tests/conftest.py` mention only the database path, though the fixture now redirects the private folder too.
 - **Standalone `npm run build` doesn't typecheck.** `vite build` never runs `tsc`, so a build on its own can succeed with type errors; `npm run check` and CI run the typecheck as a separate step. Once TypeScript 7's ecosystem settles, consider adding `tsc --noEmit` to `build`. (From PR #36.)
@@ -28,7 +28,7 @@ Open follow-ups that were deferred rather than fixed.
 - **A wrong `MILES_DB_PATH` can change another app's database.** If it points at another program's SQLite file, MILES adds an `alembic_version` table to it without warning. Consider refusing a database that has tables but no `alembic_version`. (From PR #77.)
 - **Read ML-02's (#3) first generated revision closely.** The baseline is empty, so that is the first use of autogenerate and table rebuilds on real models. (From PR #77.)
 - **Test gap: `isolation_level = None` in `create_migration_engine`.** No test fails if it's removed, because the explicit `BEGIN` is enough on the current driver. It's kept because SQLAlchemy recommends the two together. (From PR #77.)
-- **T12 (#31) migration docs:** say that migrations run automatically on the real database at every `miles serve` with no backup, that a failed run changes nothing but a successful wrong one can't be undone, and that migrations are online only. Cover the two migration bullets in the README's "Backend conventions". (From PR #77.)
+- **T12 (#31) migration docs:** say that migrations run automatically on the real database at every start (`miles` or `miles serve`) with no backup, that a failed run changes nothing but a successful wrong one can't be undone, and that migrations are online only. Cover the two migration bullets in the README's "Backend conventions". (From PR #77.)
 - **ML-02 (#3), with the first table: test that `env.py` loads `miles.db.models`.** Today, removing that import (`src/miles/migrations/env.py`, line 9) breaks no test, and the drift check would miss a model that isn't registered. (From PR #77.)
 - **Small test gap in the migration runner.** `NullPool` or `dispose()` in `src/miles/db/migrate.py` can be removed without a test failing. (From PR #77.)
 - **T12 (#31) docs:** cover the API client. Every backend call goes through `apiFetch` in `frontend/src/api/client.ts` with a path relative to `/api`, an error status arrives as `ApiError`, no answer arrives as the browser's own error, and each response has one hand-written type. (From PR #76.)
@@ -41,7 +41,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Turn FastAPI's telemetry off explicitly.** It exports nothing today, because `FASTAPI_OTEL_AUTO_CONFIGURE` isn't set and the export packages aren't installed. Passing `telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False}` to `FastAPI()` in `src/miles/api/app.py` would keep it off whatever the environment. (From PR #79.)
 - **Test that a request's session never commits by itself.** With the first route that writes, add an API test that unsaved changes are dropped, both after a normal answer and after an error. It was tried by hand and works. (From PR #79's review.)
 - **Starlette's test client wants `httpx2`.** Tests print a deprecation warning about `httpx`. Switch when dependencies are next changed. (From PR #79.)
-- **Owner: do the first real start of MILES by hand.** `miles serve` creates or upgrades the real database, `private/miles.db`, with no backup. It has only been tried on temporary databases. It opens the database as soon as it starts, so check the path first: pressing Ctrl+C when you see it is too late. In PowerShell, in the main MILES folder, with `main` checked out and up to date, do steps 1 to 4 in the same window:
+- **Owner: do the first real start of MILES by hand.** `miles` and `miles serve` both create or upgrade the real database, `private/miles.db`, with no backup. They have only been tried on temporary databases. The database is opened as soon as either one starts, so do steps 1 to 3 first: pressing Ctrl+C when you see the path is too late. In PowerShell, in the main MILES folder, with `main` checked out and up to date, do every step in the same PowerShell window unless it says otherwise:
 
   1. Install the command, build the UI, then clear settings left over from testing:
 
@@ -51,50 +51,61 @@ Open follow-ups that were deferred rather than fixed.
      Remove-Item Env:MILES_DB_PATH, Env:MILES_PRIVATE_DIR, Env:MILES_PORT -ErrorAction SilentlyContinue
      ```
 
-  2. Check which database and port `.env` sets:
+  2. Check which database, private folder and port `.env` sets:
 
      ```powershell
-     if (Test-Path .env) { Select-String -Path .env -Pattern 'MILES_DB_PATH|MILES_PORT' | ForEach-Object Line } else { "No .env file, so MILES uses private\miles.db and port 8765." }
+     if (Test-Path .env) { Select-String -Path .env -Pattern 'MILES_DB_PATH|MILES_PRIVATE_DIR|MILES_PORT' | ForEach-Object Line } else { "No .env file, so MILES uses private\miles.db and port 8765." }
      ```
 
-     Go on if it prints nothing, the "No .env file" line, or `MILES_DB_PATH=private/miles.db`. If `MILES_DB_PATH` has any other value, stop and correct `.env` first. If `MILES_PORT` isn't 8765, use that port in the steps below.
+     Go on if it prints nothing, the "No .env file" line, or only `MILES_DB_PATH=private/miles.db`, `MILES_PRIVATE_DIR=private` and a port. If either of the first two has another value, or none, stop and correct `.env` first. If `MILES_PORT` isn't 8765, use that port in the steps below.
   3. Copy the database if there is one:
 
      ```powershell
      if (Test-Path private\miles.db) { Copy-Item private\miles.db "private\miles-backup-$(Get-Date -Format yyyyMMdd-HHmmss).db"; Get-ChildItem private\miles*.db } else { "No database yet, nothing to copy." }
      ```
 
-  4. Start MILES:
+  4. Start MILES without the window:
 
      ```powershell
      uv run miles serve
      ```
 
      `MILES database:` shows `private\miles.db` in this folder, then `MILES is starting at http://127.0.0.1:8765` follows, and `Application startup complete.` appears.
-  5. Open the printed address in a browser. Home shows `Connected` in green, with a version and a database revision. If the page says the UI isn't built, run `npm run build` in a second window and reload.
+  5. Open the printed address in a browser. Home shows `Connected` in green, with a version and a database revision. If the page says the UI isn't built, run `npm run build` in a second PowerShell window and reload.
   6. In a second PowerShell window, run `Invoke-RestMethod http://127.0.0.1:8765/api/health`. It shows `status` `ok`, `name` `MILES`, a `version` and a `db_revision`.
-  7. Press Ctrl+C in the first window. The last line from MILES is `Finished server process`, with no `Traceback`.
+  7. Press Ctrl+C in the first PowerShell window. The last line from MILES is `Finished server process`, with no `Traceback`. One that ends in `ConnectionResetError` is rare and harmless.
+  8. Open the desktop window, and watch it as it appears:
 
-  If something looks wrong, stop MILES and copy the backup back over `private\miles.db`. (From PR #79 and PR #81.)
+     ```powershell
+     uv run miles
+     ```
+
+     A window titled `MILES` opens. Below the title bar it's dark from the first moment, with no white flash, then it shows the same Home as the browser did. Resize it, maximise it and restore it: the page follows smoothly. Look at the title bar and the icon for the decision in the next item.
+  9. Close the window with the X. The prompt comes back within about five seconds, with no `Traceback` (the same exception as in step 7). Then run `$LASTEXITCODE; Test-Path private\webview`. It shows `0` and `False`. If it shows `True`, that's harmless: the folder holds only the window's temporary data, and the next normal close removes it.
+  10. Run `uv run miles` again. When the window shows Home, click the terminal and press Ctrl+C. The window closes within about a second and the prompt comes back within about five. Then run `$LASTEXITCODE`. It shows `0`.
+
+  If something looks wrong, stop MILES and copy the backup back over `private\miles.db`. (From PR #79, PR #81 and PR #82.)
+- **Owner to decide: a dark title bar and a MILES icon?** The title bar follows the Windows setting for apps, so it's light above the dark page on a PC where apps are set to light. The icon is a generic one. The owner has been asked and hasn't answered yet. A bar that is always dark needs Windows-specific code or a window without the Windows frame, and an icon needs artwork. (From PR #82.)
+- **Owner to confirm the 2-second limit on stopping, if wanted.** Closing the window or pressing Ctrl+C waits at most 2 seconds for open requests (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`). That number is an assumption and easy to change. (From PR #82.)
+- **Decide what happens to long requests when MILES stops, before adding any (such as AI calls).** The server waits 2 seconds (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`), then cuts off what is still running, and the client gets a 500. An `async` request is cancelled, so it must be able to stop halfway without leaving anything half done. A plain `def` request isn't cancelled: its thread keeps running after the server's own shutdown. In window mode it's cut off when the process exits. Under `miles serve` it finishes first, which delays the exit. Don't just raise the limit: a lost connection on Windows makes every stop that it affects take the full time. (From PR #82.)
+- **Three window failures have never been tried for real:** a missing WebView2, a window that fails to open and a server that is too slow to start. Automated tests imitate the last two. (From PR #82.)
+- **A missing or failing WebView2 isn't noticed.** Without it, pywebview silently uses the old Internet Explorer engine. If it fails to start, the window stays empty and only pywebview's log says why. Windows 11 includes WebView2, so this is unlikely. (From PR #82.)
+- **Failure messages are lost when MILES is started from a shortcut.** They go to the terminal, which closes together with MILES. The terminal stays open beside the window for now, because hiding it would lose these messages every time. Decide how to show them, for example in a message box, when MILES gets a shortcut. (From PR #82.)
+- **Errors on the window's own thread can show their text.** pywebview runs the window on its own thread. A Python error there ends with a .NET traceback that includes the error's text, and pywebview's own log can print tracebacks too. MILES's rule is to show only an error's type. Nothing there is personal today. Revisit before the window handles private data in Python, for example through `js_api`. (From PR #82.)
+- **Check links before MILES shows imported or outside content.** A link that asks for a new window goes straight to `webbrowser.open`, whatever its address is. A plain link to another site would load inside the MILES window. MILES has neither today. Allow only `http` and `https` in new windows, and keep other sites out of the window. (From PR #82.)
+- **The "UI not built" page gives advice the window can't follow.** It says to reload the page, but the window has no reload key, so MILES must be restarted. Change the wording in `src/miles/api/ui.py`, or add a reload key with the shared shortcuts (ML-28, #49). (From PR #82.)
+- **Two copies of MILES on different ports share the window's folder.** Both use `<MILES_PRIVATE_DIR>/webview`, so closing one can delete data that the other is using. On the same port, the second copy is refused before that. (From PR #82.)
+- **Smaller limits of the desktop window.** Ctrl+Break, or ending the process, leaves the `webview` folder behind until the next normal close. If the server stops while the window is open, the window stays open on a dead backend. (From PR #82.)
 - **Decide on a backup before MILES holds real data (ML-02, #3).** Every start upgrades the database with no copy first. That is harmless while there are no tables. Once there is data, a wrong upgrade that succeeds can't be undone. (From PR #81.)
-- **Windows: a program listening on all addresses on the same port isn't detected.** If it listens on `0.0.0.0` or `[::]`, `miles serve` starts anyway and takes the `127.0.0.1` traffic. Trying a connection first would catch it, but adds about two seconds to every start and leaves a gap between the check and the bind. (From PR #81.)
+- **Windows: a program listening on all addresses on the same port isn't detected.** If it listens on `0.0.0.0` or `[::]`, MILES starts anyway, with or without the window, and takes the `127.0.0.1` traffic. Trying a connection first would catch it, but adds about two seconds to every start and leaves a gap between the check and the bind. (From PR #81.)
 - **A startup failure inside uvicorn still shows a traceback** before the `MILES could not start:` message. It needs the command's own upgrade to pass and the app's to fail, so it's rare. Fixing it means changing the app's startup in `src/miles/api/app.py`. (From PR #81.)
 - **The "not a database" message is three lines long.** `migrate_to_head` in `src/miles/db/migrate.py` puts SQLAlchemy's whole text in `DatabaseSetupError`, including a "Background on this error" link. Use only the database's own message (`error.orig`) for a `DBAPIError`. A locked database also ends with "Check MILES_DB_PATH.", which is misleading there, because the path is right and another program has the file open. Give that case its own advice. (From PR #81.)
-- **T8 (#27): reuse the server code from `miles serve`.**
-  - `_prepared_server()` in `src/miles/cli.py` does every check and gives the server and its bound socket. Use it for desktop mode too, so `main` reports failures the same way. Pass both to `miles.desktop` as arguments: if `miles.desktop` imported `miles.cli`, the two would import each other.
-  - Run `server.run(sockets=[sock])` on the thread, inside the `with` block. The window must stay on the main thread.
-  - The server is ready when `server.started` is true. If its startup fails, it raises `SystemExit` inside the thread, which ends silently. So wait for `server.started` or the end of the thread, whichever comes first.
-  - The socket already listens while the database is upgraded, so an early request waits and is answered once the server is ready.
-  - To stop, set `server.should_exit = True` and join the thread before leaving the `with` block. The port is then free at once.
-  - uvicorn handles Ctrl+C only on the main thread, so desktop mode must handle it itself. `_ctrl_break_as_ctrl_c()` also works only there.
-  - Bare `miles` now exits with code 2, and `test_no_command_or_an_unknown_one_is_a_usage_error` checks that. Change both when it opens the window. (From PR #81.)
-- **T12 (#31) docs:** cover `miles serve`, its exit codes and the "Starting MILES" bullet in the README's "Backend conventions". (From PR #81.)
+- **T12 (#31) docs:** cover `miles` and `miles serve`, their exit codes and the "Starting MILES" and two "Desktop window" bullets in the README's "Backend conventions". (From PR #81 and PR #82.)
 - **Test gap: one test could hang instead of failing.** In `tests/test_cli.py`, `test_any_other_upgrade_error_shows_only_its_type` would start a real server and hang if the command stopped calling `migrate_to_head`. Patch `build_server` there to raise an error, so that it fails fast. (From PR #81's review.)
 - **Owner to confirm two choices in `miles serve`, if wanted:** Ctrl+C ends with exit code 0, and every start prints the database path. (From PR #81.)
 - **Owner to confirm the "UI not built" page**, if not already done: its look and wording. The choices behind it are easy to change too: it has status 503, it appears at every address outside `/api`, and a missing file under `/assets/` is a "Not Found" instead of the UI. (From PR #80.)
 - **T12 (#31) docs:** cover the "Serving the UI" bullet in the README's "Backend conventions". (From PR #80.)
 - **Decide what Verify should test, now that `miles serve` exists.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
-- **T8 (#27): check the served UI in the desktop window.** PR #80 was verified in an ordinary browser only. The owner's first real start, above, covers the built UI with the real start command. (From PR #80.)
 
 ## Data extraction (ML-03)
 

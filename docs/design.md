@@ -37,6 +37,12 @@ Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 - The wordmark isn't a link, because Home is already first in the navigation and a link would add a Tab press. The block after it doesn't blink.
 - Controls are at least 44px high.
 
+## Desktop window
+
+- The title is `MILES`. The window opens at 1280 x 800 and can't be smaller than 800 x 600, so every screen must work at that size.
+- Its background is the value of `--color-bg`, so it's dark before the page appears. `src/miles/desktop.py` repeats the value, and a test fails if the two differ.
+- Windows draws the frame and the title bar. The bar follows the Windows setting for apps, light or dark, so it's light above the dark page when Windows apps are set to light. The icon is a generic one. The owner hasn't decided yet on a dark bar and a MILES icon (see `docs/TODO.md`).
+
 ## Parts for later screens
 
 From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
