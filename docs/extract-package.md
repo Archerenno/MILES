@@ -1,6 +1,6 @@
 # The `miles.extract` package
 
-Shared base for the one-off data importers (ML-03, epic #4): Notes (#55), Reminders (#56), the course checklist (#57) and the import command (#59). The importers are built in parallel against the names below, so **don't rename or change a public name** without updating every importer. The docstrings in `src/miles/extract/text.py` and `src/miles/extract/staging.py` define each name's behaviour. This page covers how they fit together and why. (From PR #63, issue #54.)
+Shared base for the one-off data importers (ML-03, epic #4): Notes (#55), Reminders (#56), the course checklist (#57) and the import command (#59). The importers are built in parallel against the names below, so **don't rename or change a public name** without updating every importer. The docstrings in `src/miles/extract/text.py` and `src/miles/extract/staging.py` define each name's behaviour. This page covers how they fit together and why. (From PR #63, issue #54.) The Notes importer's parsing rules and record shape are in [`extract-notes.md`](extract-notes.md).
 
 ## Public API
 
