@@ -1,6 +1,7 @@
 """The ``miles`` command, and all the wording it shows the owner.
 
-``miles serve`` runs the HTTP server in the foreground until interrupted. A
+``miles`` opens the MILES window and runs until it is closed. ``miles serve``
+runs the HTTP server in the foreground, without a window, until interrupted. A
 start that fails prints one message and exits with code 1. No message shows a
 setting's rejected value or an unexpected error's text: either could be personal.
 """
@@ -19,6 +20,8 @@ from miles.config import Settings, load_settings
 from miles.db.migrate import DatabaseSetupError, migrate_to_head
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
+SERVER_FAILED = "the server failed during startup. The error is above."
+
 
 class StartupError(Exception):
     """MILES could not start. The message is written for the owner."""
@@ -26,28 +29,66 @@ class StartupError(Exception):
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``miles`` command and return its exit code."""
-    _build_parser().parse_args(argv)
+    args = _build_parser().parse_args(argv)
     try:
-        _serve()
+        if args.command == "serve":
+            _serve()
+        else:
+            _desktop()
     except StartupError as error:
         print(f"MILES could not start: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        # How a clean shutdown ends: uvicorn raises the interrupt again.
+        # How a clean shutdown of "serve" ends: uvicorn raises the interrupt again.
         pass
     return 0
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="miles")
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(
+        prog="miles",
+        description='Open the MILES window. "miles serve" runs MILES without one.',
+    )
+    commands = parser.add_subparsers(dest="command")
     summary = "run the MILES server in the foreground until interrupted"
     commands.add_parser("serve", help=summary, description=summary)
     return parser
 
 
+def _desktop() -> None:
+    from miles import desktop  # only this command needs it
+
+    with _prepared_server() as (server, sock, settings):
+        print(
+            f"MILES is opening its window at http://{HOST}:{settings.port} "
+            "(close the window to stop)",
+            flush=True,
+        )
+        storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
+        try:
+            desktop.run(server, sock, storage_dir)
+        except desktop.ServerNotReadyError as error:
+            if not error.timed_out:
+                raise StartupError(SERVER_FAILED) from error
+            raise StartupError(
+                f"the server was not ready after {desktop.READY_TIMEOUT:g} seconds. "
+                'Run "uv run miles serve" to see whether it starts without the window.'
+            ) from error
+        except desktop.StorageDirError as error:
+            raise StartupError(
+                f"the folder {storage_dir} is not MILES's own. MILES keeps the "
+                "window's temporary data there and deletes the folder on exit. Move "
+                "or delete it, then start MILES again."
+            ) from error
+        except desktop.WindowError as error:
+            raise StartupError(
+                f"the window could not be opened ({error.kind}). MILES still works "
+                'in a browser: run "uv run miles serve".'
+            ) from error
+
+
 def _serve() -> None:
-    with _prepared_server() as (server, sock):
+    with _prepared_server() as (server, sock, _):
         print(
             f"MILES is starting at http://{HOST}:{server.config.port} "
             "(press Ctrl+C to stop)",
@@ -59,12 +100,12 @@ def _serve() -> None:
             except SystemExit:
                 pass  # uvicorn exits when the app fails to start
         if not server.started:
-            raise StartupError("the server failed during startup. The error is above.")
+            raise StartupError(SERVER_FAILED)
 
 
 @contextmanager
-def _prepared_server() -> Iterator[tuple[uvicorn.Server, socket.socket]]:
-    """Do every check a start needs, then give the server and its bound socket.
+def _prepared_server() -> Iterator[tuple[uvicorn.Server, socket.socket, Settings]]:
+    """Do every check a start needs, then give the server, bound socket and settings.
 
     The port comes before the database, so a second copy of MILES never opens
     the database. Raises :class:`StartupError`; the socket is always closed.
@@ -80,7 +121,7 @@ def _prepared_server() -> Iterator[tuple[uvicorn.Server, socket.socket]]:
         ) from error
     with sock:
         _upgrade_database(settings)
-        yield build_server(settings), sock
+        yield build_server(settings), sock, settings
 
 
 def _load_settings() -> Settings:

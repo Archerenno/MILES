@@ -6,14 +6,17 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
 ``private/`` folder, which holds personal data. The default UI folder points at
 a missing folder in ``tmp_path``, so no test depends on whether the checkout has
-a built UI.
+a built UI. Importing ``webview`` fails, so no test can open a real window, even
+if the code under test calls it by mistake.
 """
 
 import ast
 import os
 import shutil
 import socket
+import sys
 import textwrap
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -40,6 +43,7 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setattr(config, "default_env_file", lambda: None)
     monkeypatch.setattr(ui, "default_ui_dir", lambda: tmp_path / "frontend" / "dist")
+    monkeypatch.setitem(sys.modules, "webview", None)
 
 
 @pytest.fixture
@@ -88,6 +92,17 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     """
     with TestClient(app) as client:
         yield client
+
+
+class SlowServer:
+    """Stands in for a uvicorn server that never becomes ready."""
+
+    started = False
+    should_exit = False
+
+    def run(self, sockets: list[socket.socket]) -> None:
+        while not self.should_exit:
+            time.sleep(0.01)
 
 
 @pytest.fixture
