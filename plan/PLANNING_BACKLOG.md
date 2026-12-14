@@ -8,7 +8,7 @@
 1. **Build:** ML-01 is at 4 of 12 tasks (#20, #21, #22, #28). ML-03 (#4) is now an epic with 8 tasks (#53–#60), and #53 is done. Two PRs are built and waiting for Archie's review: #52 (app shell, #29) and #63 (extract base, #54). **#23 can launch now** and is the critical path: #23 → #24 → #3 and #5 (which also need #29 → #30). M1 is due 2027-01-31 and is **at risk**.
 2. **Waiting on Archie:** reviews of the two PRs above. The morning and evening routines are confirmed and recorded in the active system. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier. The repeat settings are confirmed (`private/planning/recurring-frequencies-draft.md`) and ready for item 4 and #10.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching. Item 1 now starts per issue: #4 has launched; #3, #5, #6 and #68 can all launch once #24 and #30 have merged.
+4. **Next agenda items:** 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching. Item 1 now starts per issue: #4 has launched; #17, #3, #6, #5 and #68 can all launch once #24 and #30 have merged (suggested order, two or three at a time).
 
 ## How to resume a planning session
 
@@ -31,7 +31,7 @@
 The export is in `private/reminders/` (one text file per open reminder) and its findings are applied to the private systems and to #4, #6 and #7. The export has no repeat settings, so the planning agent drafted guesses for Archie to correct. Once corrected, use them for item 4 (routines) and for migration (#10).
 
 ### 1. 🤖 Pre-launch refresh of the M1 issues, as their ML-01 tasks merge
-#4 has launched. Refresh #3, #5, #6 and #68 once #24 and #30 have merged, and #17 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
+#4 has launched. Refresh #17, #3, #6, #5 and #68 once #24 and #30 have merged, and #73 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
 Done early for #3 (2026-12-14): rolling totals with a cap, and skipping a rotation item with or without it losing its turn.
 
 ### 2. ✅ Rule enforceability pass: done 2026-12-07 (see log)
@@ -83,8 +83,8 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 
 ## Watch list (events that should trigger a planning session)
 
-- #24 and #30 both merged (#3, #5, #6 and #68 can launch; run agenda item 1 first).
-- Any epic closing, especially #19 (ML-01), #5 (ML-07) and #17 (ML-16 = M1 reached, so run the M1 review).
+- #24 and #30 both merged (#17, #3, #6, #5 and #68 can launch; run agenda item 1 first).
+- Any epic closing, especially #19 (ML-01), #5 (ML-07), #17 (ML-16) and #73 (ML-35 = M1 reached, so run the M1 review).
 - An executor marking an issue blocked or asking a scope question.
 - Archie introducing a new system, tool or idea. Add it to the inventory, then decide: epic, parked idea, or system definition only.
 - Claude API spend nearing the NZ$30 cap.
@@ -104,3 +104,4 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - 2026-12-14: Archie proposed a pocket voice recorder (V1 push-to-talk capture, V2 MILES answers back). Added to the master plan's parked ideas. Don't raise it before ML-15 is done; V2 research waits until V1 has proved useful.
 - 2026-12-14: Archie proposed a knowledge base with a graph view, replacing OneNote, with MILES establishing the links. Added to the master plan's parked ideas and linked to agenda item 10. The platform (Obsidian or built in) is still to be discussed.
 - 2026-12-14: Session 6 (cont.). Brainstorm: issued #68 (activity history, M1), #69 (learned profile, M4), #70 ("Now" card and gap filling, M3) and #71 (personal CRM, M4). Tasks split into core (#6) and extras (#72). Post-uni draft parked.
+- 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
