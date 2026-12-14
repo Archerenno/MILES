@@ -24,7 +24,6 @@ Open follow-ups that were deferred rather than fixed.
 - **Styling has no automated tests** beyond the first-paint colour. A regression in fonts, contrast, link height or layout would pass CI, so it rests on the manual rows. (From PR #52.)
 - **T12 (#31) docs:** cover the section registry (one entry adds both the link and the route), exact-path matching with no sub-pages, and `App`'s `sections` prop for tests. (From PR #52.)
 - **Section registry limits.** Sections can't have sub-pages (paths match exactly), so the first epic that needs them extends the format. Duplicate ids or paths aren't detected. (From PR #52.)
-- **T6 (#25) must return the UI for unknown non-API addresses**, so that opening or reloading a section's address works once the backend serves the UI. (From PR #52.)
 - **Owner to decide before ML-02 (#3): check links after every migration run.** Foreign keys are off during migrations, so one that deletes a parent row leaves its linked rows pointing at nothing and still succeeds. Today each data migration must run `PRAGMA foreign_key_check` itself. One check in `src/miles/migrations/env.py`, before the run is committed, would be safer. (From PR #77.)
 - **Owner to confirm the ruff hooks in `alembic.ini`.** They tidy each new revision automatically. The issue didn't ask for them. (From PR #77.)
 - **A wrong `MILES_DB_PATH` can change another app's database.** If it points at another program's SQLite file, MILES adds an `alembic_version` table to it without warning. Consider refusing a database that has tables but no `alembic_version`. (From PR #77.)
@@ -43,10 +42,13 @@ Open follow-ups that were deferred rather than fixed.
 - **Turn FastAPI's telemetry off explicitly.** It exports nothing today, because `FASTAPI_OTEL_AUTO_CONFIGURE` isn't set and the export packages aren't installed. Passing `telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False}` to `FastAPI()` in `src/miles/api/app.py` would keep it off whatever the environment. (From PR #79.)
 - **Test that a request's session never commits by itself.** With the first route that writes, add an API test that unsaved changes are dropped, both after a normal answer and after an error. It was tried by hand and works. (From PR #79's review.)
 - **Starlette's test client wants `httpx2`.** Tests print a deprecation warning about `httpx`. Switch when dependencies are next changed. (From PR #79.)
-- **T6 (#25): keep unknown `/api` addresses as a JSON 404.** Add the catch-all that serves the UI after `api_router` in `create_app`, and make sure it doesn't answer for `/api/...`. `test_unknown_api_path_is_a_json_404` guards this. (From PR #79.)
 - **T7 (#26): friendly startup errors.** A failed migration stops the app with a full traceback and, under `uvicorn.run`, exit code 3. Turn `DatabaseSetupError` into a short message and keep a non-zero exit code. `create_app` passes the original error through on purpose, because the command owns the wording. (From PR #79.)
 - **T7 (#26): add the backend's start command** to "Local verification setup" in `docs/TESTING_AND_EVALUATION.md`, and use it in section 12 in place of the throwaway script. (From PR #79.)
 - **T7 (#26) is the first time MILES opens the owner's real database.** Starting the app upgrades whatever `MILES_DB_PATH` points at, with no backup. PR #79 tried it only on temporary databases, so check the first real start by hand. (From PR #79.)
+- **Owner to confirm the "UI not built" page**, if not already done: its look and wording. The choices behind it are easy to change too: it has status 503, it appears at every address outside `/api`, and a missing file under `/assets/` is a "Not Found" instead of the UI. (From PR #80.)
+- **T12 (#31) docs:** cover the "Serving the UI" bullet in the README's "Backend conventions". (From PR #80.)
+- **Once T7 (#26) adds a start command, decide what Verify should test.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
+- **Check the served UI once it can really be started.** PR #80 was verified with a throwaway script and an ordinary browser only. Try the built UI with the real start command (T7, #26) and in the desktop window (T8, #27). (From PR #80.)
 
 ## Data extraction (ML-03)
 

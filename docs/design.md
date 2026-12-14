@@ -17,6 +17,8 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
 | Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
 
+The "UI not built" page in `src/miles/api/ui.py` is the exception: it repeats the values and uses system fonts, because the stylesheet and the bundled fonts are in the missing build. A backend test fails if its colours aren't in `styles.css`.
+
 Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 
 ## Type
