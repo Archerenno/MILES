@@ -25,3 +25,5 @@ Open follow-ups that were deferred rather than fixed.
 
 - **#59: handle `OSError` from `write_staging`.** On Windows it raises `PermissionError` when the staging file is open in another program. (From PR #63.)
 - **Check the package against the real exports.** It has been tested with invented data only. When the owner first runs the import command (#59), look for `date_unparsed` and `encoding_repaired` warnings. (From PR #63.)
+- **#59: handle `OSError` from `import_notes`.** A note file that can't be read stops the whole import, because the importer doesn't catch the error. (From PR #66.)
+- **Confirm what `✓` and `◦` mean in the real notes.** The importer reads them as ticked and unticked. Check this on the owner's first run of #59. (From PR #66.)
