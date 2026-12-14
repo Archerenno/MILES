@@ -8,6 +8,7 @@
     "format": "uv run ruff format .",
     "test": "uv run pytest && npm --prefix frontend run test",
     "check": "npm run lint && npm run test && npm run build",
+    "alembic": "uv run alembic",
     "dev:ui": "npm --prefix frontend run dev"
   }
 }
