@@ -69,11 +69,12 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-15 | Always-on hosting | Move from the desktop to an always-on box so automation and enforcement keep running 24/7. | #16 | core epics | Later |
 | ML-20 | Phone capture bridge | Closes the phone gap: an iPhone Shortcut (Siri, share sheet) drops captures into an iCloud Drive folder, and MILES on the PC imports them into the inbox. No server needed, so Reminders can be retired before the iPhone app exists. | #39 | ML-05 | Issued |
 | ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | Issued |
-| ML-24 | Evening review agent | One guided voice/text session at night: journal prompts, habit streak check-ins, debt logging, loose ends into the inbox, then hand-off to "plan tomorrow". | #43 | ML-02, 05, 16, 17 | Issued |
-| ML-25 | Morning briefing | Today's plan, gear, debt, weather and a deterministic clothes pick from a temperature lookup. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #44 | ML-02, 16, 17 | Issued |
+| ML-24 | Evening review agent | One guided voice/text session at night: journal prompts, habit streak check-ins, debt logging, loose ends into the inbox, then "plan tomorrow" and a deterministic clothes pick from tomorrow's forecast. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #43 | ML-02, 05, 16, 17 | Issued |
+| ML-25 | Morning briefing | Today's plan, gear, debt and weather. | #44 | ML-16, 17, 24 | Issued |
 | ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
 | ML-27 | Purchase permission requests | "Can I buy X?" answered deterministically from wage and spending-money rules, with a manually updated spending ledger. | #46 | ML-11, 13 | Issued |
-| ML-28 | Command palette & keyboard shortcuts | `Ctrl+K` opens a searchable list of every section and action. One shared action registry drives the palette, the shortcuts and the shortcut help, and later epics add their actions to it. | #49 | ML-01 | Issued |
+| ML-28 | Command palette & keyboard shortcuts | `Ctrl+K` opens a searchable list of every section and action. One shared action registry drives the palette, the shortcuts and the shortcut help, and later epics add their actions to it. | #49 | ML-01, 29 | Issued |
+| ML-29 | Visual design foundation | Dark, technical, very clean look for the whole UI: colour tokens, fonts, cards and a restyled app shell, with the rules written down in `docs/design.md` for later screens to follow. | #64 | ML-01 (part: #29) | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -83,9 +84,9 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
-| **M1: Talk to MILES** | 2027-01-31 | ML-01, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
+| **M1: Talk to MILES** | 2027-01-31 | ML-01, 29, 07, 02, 03, 16 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-28, 05, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 19, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 27 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
@@ -106,18 +107,20 @@ The order balances rebuilding existing systems against early value (voice, agent
 
 1. **Now:** ML-01 (epic #19, in progress) and ML-03 Extraction (#4), in parallel.
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
-1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-05 Tasks.
+1c. **As soon as the app shell (#29) merges:** ML-29 Visual design (#64), ideally before #30, so later screens are built in the final style.
+1d. **After ML-01 and ML-29:** ML-28 Command palette & shortcuts (#49). It must land before ML-05 Tasks.
 1d. **After ML-05:** ML-20 Phone capture bridge (#39).
 2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-07 Calendar (#5) and ML-02 Framework (#3), in parallel.
 3. **After ML-07:** ML-16 MILES v0 (#17). ← first time I can talk to MILES
 4. **After ML-02 + ML-16 + ML-28:** ML-05 Tasks (#6), with voice capture.
 5. **After ML-05:** ML-17 Daily plan agent (#18), ML-11 Enforcement (#7) and ML-06 Workspaces (#8).
 5b. **After ML-06:** ML-19 ARRO via Orbit (#38).
-5c. **After ML-17:** ML-24 Evening review (#43) and ML-25 Morning briefing (#44).
+5c. **After ML-17:** ML-24 Evening review (#43), then ML-25 Morning briefing (#44).
 6. **After ML-11:** ML-13 MILES v1 (#9), ML-09 Work priorities (#11) and ML-12 Automation (#14). Also ML-10 Goals (#12), which can start any time after ML-05.
 6b. **After ML-13:** ML-26 Sick mode (#45) and ML-27 Purchase permission (#46).
 6c. **In M4:** ML-22 System designer (#41), best after ML-04 so it has my real systems to copy the style of, then ML-23 (#42) after ML-13.
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
+8. **After ML-04, before Reminders is retired (manual, me):** final Notes & Reminders catch-up (#51). I look over both for anything that changed since the original exports (Notes 2026-12-05, Reminders 2026-12-12), export them again, and hand the changes to MILES to update my systems and tasks.
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
 
@@ -136,6 +139,10 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - **Structured history import** (the export is archived privately).
 - **Focus mode / work-block runtime:** live work-block timer with the 15-min interval stopwatch, a "losing focus" command serving the next burnout-ladder step, skip counters. Low priority; value unsure (2026-12-11).
 - **Milestone review dashboard:** a view of the success measures for milestone reviews. Value unsure (2026-12-11).
+- **One-key show/hide:** a single key press, from anywhere in Windows, brings MILES up instantly, and the same key hides it again. Wanted, for later (2026-12-14). To feel instant, MILES has to keep running in the background, so the key hides the window instead of quitting; that probably means starting with Windows too. Needs the desktop window (#27), and is best done after ML-16 (#17), which builds the first system-wide hotkey (push-to-talk). Which key is still to be chosen.
+- **Pocket voice recorder:** a small device I carry for when I don't have my phone or laptop, or don't want to use my phone. Wanted, as a fun project for much later (2026-12-14), because it's only useful once most of the software is built.
+  - **V1, capture only:** push-to-talk. It saves audio clips, then sends them to MILES over home Wi-Fi to be transcribed into the inbox. Needs voice transcription (ML-16), the task inbox (ML-05) and ideally always-on hosting (ML-15). Possible cheap trial first: carry an ordinary USB voice recorder for a couple of weeks, to see whether I'd use it.
+  - **V2, MILES answers back:** research only once V1 has proved useful. Main questions: whether MILES runs on the device or the device talks to MILES on the always-on box, how it connects away from home without my phone, and battery life, size and cost.
 
 ## Out of scope
 
@@ -198,6 +205,11 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-13: ML-22 (#41) and ML-23 (#42) placed in M4. My real systems migrate in M3, so the designer will have them to learn from.
 - 2026-12-13: Ladder and skip rules settled. Skips last until used or the day ends, and a step can restart the ladder with a larger step size for the rest of the day. #7 updated.
 - 2026-12-13: The UI stays a GUI, not a CLI, and is keyboard-first. Command palette and shared shortcuts issued as ML-28 (#49, M2). ML-05 (#6) now depends on it.
+- 2026-12-13: Final Notes & Reminders catch-up added as a manual step (#51, M3), because I keep editing both during the handover. It's a single catch-up, not a sync. #10 gains the catch-up import that supports it.
+- 2026-12-14: The evening has no fixed routine; its shape depends on the current gear (#18). Habits are updated only in the evening review (#43), so the morning briefing (#44) has no check-in.
+- 2026-12-14: Grocery automation (#14): MILES builds my shopping list and a browser agent (Claude in Chrome, my idea) adds the items to the online cart. It never places the order or pays; I take it from there. If the site blocks the agent, MILES just gives me the list.
+- 2026-12-14: Clothes are picked the night before, from tomorrow's forecast. The clothes pick and weather service moved from #44 to #43, and #44 now depends on #43. I plan tomorrow and update the gear every night, at every gear.
+- 2026-12-14: UI look chosen: dark charcoal, racing green with a pale green highlight, JetBrains Mono and IBM Plex Sans, rounded cards, sections along the top and a command line at the bottom (the last in ML-28). Issued as ML-29 (#64, M1). Appearance matters enough to me to justify extra work. The Home screen's main card is still open; I don't want a large timer.
 
 ## Open questions
 

@@ -1,14 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-13.
+> Last updated: 2026-12-14.
 
-## ▶ Resume here (as of 2026-12-13)
+## ▶ Resume here (as of 2026-12-14)
 
-1. **Build:** ML-01 is at 2 of 12 tasks. PR #36 is green and waiting for Archie to merge. M1 is due 2027-01-31 and is **at risk**: four more epics follow ML-01.
-2. **Waiting on Archie:** corrections to the recurring-task repeat settings (`private/planning/recurring-frequencies-draft.md`).
+1. **Build:** ML-01 is at 4 of 12 tasks (#20, #21, #22, #28). ML-03 (#4) is now an epic with 8 tasks (#53–#60), and #53 is done. Two PRs are built and waiting for Archie's review: #52 (app shell, #29) and #63 (extract base, #54). **#23 can launch now** and is the critical path: #23 → #24 → #3 and #5 (which also need #29 → #30). M1 is due 2027-01-31 and is **at risk**.
+2. **Waiting on Archie:** reviews of the two PRs above. The morning and evening routines are confirmed and recorded in the active system. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier. The repeat settings are confirmed (`private/planning/recurring-frequencies-draft.md`) and ready for item 4 and #10.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** 4 (routines), 6 (grocery automation), 8 (post-uni draft), 9 (pipeline fixes). Item 1 waits for ML-01 to close.
+4. **Next agenda items:** 8 (post-uni draft), 9 (pipeline fixes), 10 (OneNote), and the one check left in 6 (grocery agent). Item 1 now starts per issue: #4 has launched; #3 and #5 wait for #24 and #30.
 
 ## How to resume a planning session
 
@@ -27,20 +27,20 @@
 
 ## Agenda (in priority order)
 
-### 0. 🗣 Reminders export: done 2026-12-12, except repeat settings
+### 0. ✅ Reminders export: done 2026-12-12, repeat settings confirmed 2026-12-13
 The export is in `private/reminders/` (one text file per open reminder) and its findings are applied to the private systems and to #4, #6 and #7. The export has no repeat settings, so the planning agent drafted guesses for Archie to correct. Once corrected, use them for item 4 (routines) and for migration (#10).
 
 ### 1. 🤖 Pre-launch refresh of the M1 issues, as their ML-01 tasks merge
-#4 can launch now (it only needs #21). Refresh #3 and #5 once #24 and #30 have merged, and #17 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
-Also check #3 covers a rolling total over logged entries with a cap (needed by one domain system), and skipping a rotation item with or without it losing its turn.
+#4 has launched. Refresh #3 and #5 once #24 and #30 have merged, and #17 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
+Done early for #3 (2026-12-14): rolling totals with a cap, and skipping a rotation item with or without it losing its turn.
 
 ### 2. ✅ Rule enforceability pass: done 2026-12-07 (see log)
 
 ### 3. 🗣 Pre-translate domain systems into primitives (for #10): main questions answered 2026-12-13, smaller ones left
 Draft private definitions for the rotation and lookup systems (food, snacks, takeaways, media, people to catch up with, clothes by temperature, training options, etc.) in the primitive shapes from #3. Migration (ML-04) then becomes mostly an import. Archie only reviews.
 
-### 4. 🗣 Routines and day-template gaps (feeds #18, #13)
-Capture the recurring routines that only live in Structured or in Archie's head: morning routine, get-ready-for-bed/wind-down, end-of-day life admin, journal. Ask for screenshots of the recurring Structured items and convert them into template blocks and checklists.
+### 4. ✅ Routines and day-template gaps (feeds #18, #13): morning and evening done 2026-12-14
+Both are in the private active system, the evening one by gear. Original scope: capture the recurring routines that only live in Structured or in Archie's head: morning routine, get-ready-for-bed/wind-down, end-of-day life admin, journal. Ask for screenshots of the recurring Structured items and convert them into template blocks and checklists.
 
 ### 5. ✅ New feature proposals: decided 2026-12-11 (see log)
 
@@ -57,7 +57,10 @@ These came out of Phase 0 and fill gaps that no epic covers yet:
 </details>
 
 ### 6. 🗣🤖 Grocery automation definition (for #14, before M4)
-Which store, whether ordering is online, delivery or click & collect, and whether the store's site can be automated or has an API. Research feasibility first (🤖), then confirm the process with Archie (🗣). Turn it into the process definition #14 needs.
+Process confirmed 2026-12-14 (private details in `private/systems/domain-systems.md`): products are chosen on the supermarket's website at home, then bought in person. The minimum output is an exact shopping list. #14 updated.
+Feasibility so far: no official API found. `robots.txt` disallows the shop's search pages, and the online shop's terms page returned a 403 to an automated fetch, so those terms are **unread**. MILES must not work around blocks.
+Decided 2026-12-14: a Claude in Chrome agent adds the items to the cart and stops there. It never orders. Archie chose not to chase the unread terms. If the site blocks the agent, MILES falls back to the plain list.
+🤖 Still to check before #14 launches: how MILES can start the agent, and what it costs against the API cap.
 
 ### 7. ✅ Security and safety review of MILES's AI surface: done 2026-12-11 (see log)
 MILES will read text written by other people (Orbit tickets by teammates, imported notes) and has tools that act on Archie's data. Add a constraint to the relevant issues: external text is data, never instructions; write tools need confirmation thresholds; the API key and budget stay safe. Also check that `private/` never leaks through logs, exports or the AI context sent to the API beyond what's needed.
@@ -69,6 +72,12 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 - `guard-merge.sh` false positive: it matches "rm " followed later by "plan/" anywhere in a command, including issue or PR text. Tighten it to real `rm` invocations.
 - `/autoship` epic split: carry the milestone (and labels) over to the new `Epic:` issue automatically.
 - Consider how many `/autoship` sessions to run in parallel per milestone, to hit the dates without merge churn.
+
+### 10. 🗣 OneNote content: plan what integration looks like (no rush)
+Some systems content also lives in Archie's OneNote notebooks, which no epic covers (#4 only extracts Notes, Reminders and Structured). Not all of it is worth bringing into MILES. To decide:
+- Which notebooks or sections hold systems content, and which of those are worth bringing in. The rest stays in OneNote.
+- What integration means for the parts that matter: a one-off import like the other sources (the default under principle 4), or something else.
+- How to get the content out, and where the work goes: added to #4/#10, or its own issue. Best settled before migration (#10) is finished, so it can share that import.
 
 ## Watch list (events that should trigger a planning session)
 
@@ -87,3 +96,7 @@ Start sketching work-life equivalents now: an ARRO day template, work deadlines 
 - 2026-12-11: Session 3. Build idle since 12-05 (PRs #35/#36 unreviewed). Reminders export scoped to open reminders only. Feature proposals: evening review → #43 (ML-24, M3), morning briefing → #44 (ML-25, M3, ASSUMED Open-Meteo weather), sick mode → #45 (ML-26, M4), purchase permission → #46 (ML-27, M4). Focus mode and milestone dashboard parked. Safety sections added to #17, #9 and #38. Domain systems drafted privately (`private/systems/domain-systems.md`).
 - 2026-12-12: Session 4. Archie is actioning PRs #35/#36. Open-Meteo approved for #44, with city-level coordinates only. Planning branch pushed for merge to `main`. Found #41 and #42 missing from the plan. Reminders export landed and reviewed with Archie: new list order, unit-task, skip and due-reminder rules recorded privately; #4, #6 and #7 updated.
 - 2026-12-13: Session 5. Session 4 handoff questions answered and applied to the private systems. #41 and #42 placed in M4. #7 updated (skip expiry, ladder restart with a larger step size). M1 flagged as at risk.
+- 2026-12-14: Archie flagged systems content in OneNote. Added as agenda item 10; nothing scoped yet.
+- 2026-12-14: Session 6. #4 found split into #53–#60. PR #50 merged; #52 and #63 waiting for review. #3 updated with rolling ledger totals and the two kinds of rotation skip. The evening turned out to depend on the gear: drafted privately per gear, and #18 updated. Habits are updated in the evening only (#43 and #44 updated). Grocery process confirmed and #14 updated: the agent fills the cart and never orders. Clothes pick and weather service moved from #44 to #43.
+- 2026-12-14: Archie asked for a one-key way to open and close MILES. Added to the master plan's parked ideas; make it an issue once #17 has merged, if Archie says go.
+- 2026-12-14: Archie proposed a pocket voice recorder (V1 push-to-talk capture, V2 MILES answers back). Added to the master plan's parked ideas. Don't raise it before ML-15 is done; V2 research waits until V1 has proved useful.
