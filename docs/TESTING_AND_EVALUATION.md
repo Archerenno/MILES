@@ -28,6 +28,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 3. [Manual Frontend Scaffold Testing (dev/test-only)](#3-manual-frontend-scaffold-testing-devtest-only)
 4. [Manual Storage Core Testing (dev/test-only)](#4-manual-storage-core-testing-devtest-only)
 5. [Manual Extract Package Testing (dev/test-only)](#5-manual-extract-package-testing-devtest-only)
+6. [Manual Notes Importer Testing (dev/test-only)](#6-manual-notes-importer-testing-devtest-only)
+7. [Manual Checklist Importer Testing (dev/test-only)](#7-manual-checklist-importer-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -143,3 +145,104 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | The first write creates the folder and file; an identical second write touches nothing; the format is right | `uv run python -c "import json, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'new' / 'notes.json'; d = StagingDocument(source='apple_notes', warnings=[StagingWarning(code='date_unparsed', file='Export ' + chr(0x2043) + '.txt', detail='Created')]); print(write_staging(d, p)); m = p.stat().st_mtime_ns; print(write_staging(d, p), p.stat().st_mtime_ns == m); b = p.read_bytes(); print(list(json.loads(b)), b.count(bytes([13])), b[:1], list(b[-2:]), chr(0x2043).encode() in b); print([x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged True`; `['schema_version', 'source', 'skipped', 'warnings'] 0 b'{' [125, 10] True`; `['notes.json']` | cli |
 | On Windows, writing while another program has the file open fails safely (CI can't check this) | On Windows: `uv run python -c "import atexit, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'notes.json'; write_staging(StagingDocument(source='apple_notes'), p); old = p.read_bytes(); h = open(p, 'rb'); atexit.register(lambda: print(p.read_bytes() == old, [x.name for x in p.parent.iterdir()])); write_staging(StagingDocument(source='apple_reminders'), p)"` | A traceback ending in a `PermissionError` line, then `True ['notes.json']` (the old content is kept and no temporary file is left). Exit code 1 | cli |
 | The guard catches a module that looks up settings | `echo "from miles.config import load_settings" > src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; rm src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; git status --porcelain src` | In the first run only `test_package_has_no_offences` fails, and it names `_tmp.py:1: miles.config`. In the second run all tests pass. `git status` prints nothing | cli |
+
+## 6. Manual Notes Importer Testing (dev/test-only)
+
+Covers the Apple Notes importer, `miles.extract.notes` (PR #66, issue #55). See [`extract-notes.md`](extract-notes.md) for the rules. The automated tests cover most of this too.
+
+Run `npm run setup` first if the worktree has no `.venv`, then run everything in **Git Bash** from the root of a clean worktree. The app doesn't need to be running. All notes are invented and go into new temporary folders. Never point a row at a real `private/` folder. A `VIRTUAL_ENV ... will be ignored` warning from uv doesn't matter.
+
+Define these helpers once per shell:
+
+```bash
+IMPORT() { uv run --frozen python -c "import sys, json, pathlib
+from miles.extract.notes import import_notes
+d = import_notes(pathlib.Path(sys.argv[1])).model_dump()
+for r in d['records']: print(*(f + '=' + json.dumps(r[f]) for f in sys.argv[2:]), sep='\n')
+print('skipped=' + json.dumps(d['skipped']), 'warnings=' + json.dumps(d['warnings']), sep='\n')" "$@"; }
+NOTE() { D=$(mktemp -d); printf "$1" > "$D/NotesExport.txt"; shift; IMPORT "$D" "$@"; }
+STAGING() { uv run --frozen python -c "import sys, pathlib
+from miles.extract.notes import import_notes
+from miles.extract.staging import to_json_bytes
+sys.stdout.buffer.write(to_json_bytes(import_notes(pathlib.Path(sys.argv[1]))))" "$1"; }
+```
+
+- `IMPORT <folder> <fields>` imports a folder and prints the named fields of each note, then `skipped=` and `warnings=`. Special characters print as codes: `\u2043` is `⁃`, `\u2022` is `•`, `\u25e6` is `◦`, `\u2713` is `✓`, `\u2013` is `–`.
+- `NOTE <text> <fields>` writes one note to a new folder and does the same.
+- `STAGING <folder>` prints the exact staging file content.
+
+Unless a row says otherwise, `IMPORT` and `NOTE` output also ends with `skipped=[]` and `warnings=[]`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Title, folder and dates are read, with a narrow or an ordinary space before PM | `NOTE '# Example note\nFolder: Notes\nCreated: 3 Jun 2031 at 7:02\xe2\x80\xafPM\nModified: 3 Jun 2031 at 7:02 PM\n\nText\n' title folder created modified extra_headers body` | `title="Example note"`, `folder="Notes"`, `created="2031-06-03T19:02"`, `modified="2031-06-03T19:02"`, `extra_headers={}`, `body="Text"` | cli |
+| Another header is kept, and missing dates are null | `NOTE '# Example\nFolder: Notes\nSource: an invented page\n\nText\n' created modified extra_headers` | `created=null`, `modified=null`, `extra_headers={"Source": "an invented page"}` | cli |
+| A title-only note has an empty body, and a cut-off title is kept as written | `NOTE '# Example cut-off ti\xe2\x80\xa6\nFolder: Notes\n' title body lines` | `title="Example cut-off ti\u2026"`, `body=""`, `lines=[]` | cli |
+| The body keeps soft breaks, fixed spaces, blank lines and trailing spaces | `NOTE '# Example\n\nSoft\xe2\x80\xa8break\n\nFixed\xc2\xa0space\nTwo spaces  \n\n' body lines` | `body="Soft\u2028break\n\nFixed\u00a0space\nTwo spaces  \n"`. `lines` has 5 entries of kind text, blank, text, text, blank, and the first has text `Soft\u2028break` | cli |
+| Every list marker is recognised | `NOTE '# Example\n\n\t\xe2\x81\x83\tA\n\xe2\x80\xa2\t\tB\n\xe2\x97\xa6 C\n\t\xe2\x9c\x93\tD\n\xe2\x80\x93 E\n- F\n\t12.\tG\n' lines` | 7 entries, A to G: bullet `\u2043`, bullet `\u2022`, check `\u25e6` with `"checked": false`, check `\u2713` with `"checked": true`, bullet `\u2013`, bullet `-`, numbered `12.` | cli |
+| Lines that only resemble list items stay text | `NOTE '# Example\n\n-5 degrees\n3.5 hours\n\t\t- two tabs\n \t \n' lines` | 4 entries: text `-5 degrees`, text `3.5 hours`, text `- two tabs`, then a blank one with text `""` | cli |
+| A damaged character is repaired and reported, and the text around it is fine | `NOTE '# Example\nCreated: 3 Jun 2031 at 7:02 PM\n\n\t\xe2\x81\x83\tIt\x92s here\n' created lines encoding_repaired` | `created="2031-06-03T19:02"`, one bullet `\u2043` with text `It\u2019s here`, `encoding_repaired=true`, and `warnings=[{"code": "encoding_repaired", "file": "NotesExport.txt", "detail": "1"}]` | cli |
+| An unreadable date is null with a warning, and a blank date is null without one | `NOTE '# Example\nCreated: tomorrow\nModified:\n\nText\n' created modified` | `created=null`, `modified=null`, and exactly one warning: `warnings=[{"code": "date_unparsed", "file": "NotesExport.txt", "detail": "Created"}]` | cli |
+| A repeated header label starts the body | `NOTE '# Example\nSource: a\nSource: b\nText\n' extra_headers body` | `extra_headers={"Source": "a"}`, `body="Source: b\nText"` | cli |
+| Files come in number order, same-title notes are both kept, and files without a title line are skipped | `D=$(mktemp -d); for n in "" -10 -2 -3; do printf '# Same title\n\nText%s\n' "$n" > "$D/NotesExport$n.txt"; done; printf '#No space\n' > "$D/NotesExport-4.txt"; : > "$D/NotesExport-5.txt"; IMPORT "$D" id title` | `id` values in this order: `NotesExport.txt`, `NotesExport-2.txt`, `NotesExport-3.txt`, `NotesExport-10.txt`, each with `title="Same title"`. Then `skipped=[{"file": "NotesExport-4.txt", "reason": "missing_header"}, {"file": "NotesExport-5.txt", "reason": "missing_header"}]` | cli |
+| A missing folder, or one with no text files, fails with a clear reason | `D=$(mktemp -d); IMPORT "$D/missing" id; touch "$D/Other.csv"; IMPORT "$D" id` | Two error traces. The first ends with `SourceFailed: input folder not found`, the second with `SourceFailed: no input files`. No `skipped=` line is printed | cli |
+| A byte-order mark and Windows newlines make no difference | `D=$(mktemp -d); mkdir "$D/a" "$D/b"; printf '# Example\nFolder: Notes\n\nOne \n\t-\tTwo\n' > "$D/a/N.txt"; printf '\xef\xbb\xbf# Example\r\nFolder: Notes\r\n\r\nOne \r\n\t-\tTwo\r\n' > "$D/b/N.txt"; STAGING "$D/a" > "$D/a.out"; STAGING "$D/b" > "$D/b.out"; cmp "$D/a.out" "$D/b.out" && echo same; grep '"body"' "$D/a.out"` | `same`, then `"body": "One \n\t-\tTwo",` | cli |
+| The staging content has the agreed shape, is the same every time, and the import changes no input | `D=$(mktemp -d); mkdir "$D/in"; printf '# Example note\nFolder: Notes\n\nIntro line\n\t-\tFirst point\n' > "$D/in/NotesExport-2.txt"; cksum "$D/in/"*; STAGING "$D/in" > "$D/1.out"; STAGING "$D/in" > "$D/2.out"; cmp "$D/1.out" "$D/2.out" && echo same; cksum "$D/in/"*; ls "$D/in"; cat "$D/1.out"` | `same`, with an identical checksum line before and after it, then only `NotesExport-2.txt`. The JSON has `schema_version` 1, `source` `apple_notes`, `records`, `skipped`, `warnings` in that order. The record's keys are `id`, `title`, `folder`, `created`, `modified`, `extra_headers`, `body`, `lines`, `encoding_repaired` in that order. The text line has only `kind` and `text`, and the bullet also has `marker` | cli |
+| A realistic amount of notes imports quickly | `uv run --frozen python -c "import sys, time, pathlib; from miles.extract.notes import import_notes; p = pathlib.Path(sys.argv[1]); [(p / f'N-{n}.txt').write_bytes(b'# Example\n\n' + b'- item\n' * (17000 if n == 700 else 20)) for n in range(1, 701)]; t = time.perf_counter(); d = import_notes(p); print(len(d.records), len(d.records[-1].body), time.perf_counter() - t < 5)" "$(mktemp -d)"` | `700 118999 True` (700 notes, one of about 120 KB, in under 5 seconds) | cli |
+
+## 7. Manual Checklist Importer Testing (dev/test-only)
+
+Covers the course checklist importer, `miles.extract.checklist` (PR #67, issue #57). See [`extract-checklist.md`](extract-checklist.md) for the rules. The automated tests cover most of this too.
+
+Run `npm run setup` first if the worktree has no `.venv`, then run everything in one **Git Bash** shell from the root of a clean worktree. The app doesn't need to be running. All data is invented and goes into new temporary folders. Never point a row at a real `private/` folder. A `VIRTUAL_ENV ... will be ignored` warning from uv doesn't matter.
+
+Define these helpers once per shell. `NEW` makes an empty folder, `PUT` writes a file into it, and `SHOW` imports the folder and prints the result.
+
+```bash
+N="Example checklist - 31S2 - Example.csv"
+NEW() { D=$(mktemp -d); }
+PUT() { printf "$2" > "$D/$1"; }
+SHOW() { uv run --frozen python -c "
+import sys, pathlib
+from miles.extract.checklist import import_checklist
+from miles.extract.staging import SourceFailed
+try:
+    d = import_checklist(pathlib.Path(sys.argv[1]))
+except SourceFailed as e:
+    sys.exit('FAILED: ' + e.reason)
+print('file', d.semester, d.year, ascii(d.source_file))
+for c in d.columns: print('col', c.col, ascii(c.heading), c.date, 'suspect' if c.suspect else 'ok')
+for c in d.courses:
+    print('course', ascii(c.code))
+    for i in c.items: print('  item', i.row, ascii(i.label), ascii(i.section), 'optional' if i.optional else '-', *(f'{m.col}={m.done}' for m in i.marks))
+for w in d.warnings: print('warn', w.code, ascii(w.file), ascii(w.detail))
+" "${1:-$D}"; }
+```
+
+An `item` line shows the row number, label, section, `optional` or `-`, then each tick as `column=True` or `column=False`. Below, `;` separates output lines. The first line (`file 31S2 2031 'Example checklist - 31S2 - Example.csv'`) is left out unless it matters.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A whole sheet: general items, a course, a section, course-level items, a legend | `NEW; PUT "$N" '  ,4/8,5/8,Notes\r\nGeneral item,TRUE,,\r\n,,,\r\nABCD123,,,\r\nPre lecture,,,\r\nOptional reading,TRUE,FALSE,\r\nTutorial,,TRUE,\r\nTest,,,\r\n,,,\r\n,Key,,'; SHOW` | `file 31S2 2031 'Example checklist - 31S2 - Example.csv'`; `col 1 '4/8' 2031-08-04 ok`; `col 2 '5/8' 2031-08-05 ok`; `col 3 'Notes' None suspect`; `course None`; `item 2 'General item' None - 1=True`; `course 'ABCD123'`; `item 6 'Optional reading' 'Pre lecture' optional 1=True 2=False`; `item 7 'Tutorial' None - 2=True`; `item 8 'Test' None -`. No `warn` line | cli |
+| The staging document's fields and their order | `NEW; PUT "$N" ',4/8\r\nGeneral item,TRUE'; uv run --frozen python -c "import sys, json, pathlib; from miles.extract.checklist import import_checklist as f; from miles.extract.staging import to_json_bytes as j; d = json.loads(j(f(pathlib.Path(sys.argv[1])))); print(list(d)); print(d['source'], d['columns'], d['courses'])" "$D"` | `['schema_version', 'source', 'source_file', 'semester', 'year', 'columns', 'courses', 'skipped', 'warnings']`; `course_checklist [{'col': 1, 'heading': '4/8', 'date': '2031-08-04', 'suspect': False}] [{'code': None, 'items': [{'row': 2, 'label': 'General item', 'section': None, 'optional': False, 'marks': [{'col': 1, 'done': True}]}]}]` | cli |
+| Only the latest semester is read or mentioned | `NEW; PUT "Zebra - 30S2 - Old.csv" ''; PUT "Zebra - 31S1 - Old.csv" ''; PUT "$N" ',4/8\r\nGeneral item,TRUE'; SHOW` | First line `file 31S2 2031 'Example checklist - 31S2 - Example.csv'`, then `col 1 '4/8' 2031-08-04 ok`; `course None`; `item 2 'General item' None - 1=True`. `Zebra` appears nowhere, and the two empty files cause no failure | cli |
+| A file without a semester code is ignored with a warning | `NEW; PUT "Example - 32s1.csv" ''; PUT "$N" ',4/8'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `warn no_semester_code 'Example - 32s1.csv' ''` | cli |
+| Each whole-source failure has its own message | `NEW; SHOW "$D/missing"; SHOW; PUT "Example.csv" ',4/8'; SHOW; PUT "$N" ''; SHOW; PUT "Other - 31S2.csv" ',4/8'; SHOW; NEW; printf 'x%.0s' $(seq 131073) > "$D/$N"; SHOW` | Six lines, in order: `FAILED: input folder not found`; `FAILED: no input files`; `FAILED: no file with a semester code`; `FAILED: checklist file is empty`; `FAILED: two files share the latest semester code`; `FAILED: checklist file is not valid CSV` | cli |
+| Older layout: the top-left cell is the first course's code | `NEW; PUT "$N" 'ABCD123,4/8\r\nLecture,\r\nExample lecture,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 3 'Example lecture' 'Lecture' - 1=True`. No `course None` line | cli |
+| Blank top-left cell followed by a blank row gives no general course | `NEW; PUT "$N" ',4/8\r\n,\r\nABCD123,\r\nExample reading,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 4 'Example reading' None - 1=True` | cli |
+| Section names are matched loosely; a test, even unticked, ends sections for the rest of the course | `NEW; PUT "$N" 'ABCD123,4/8\r\nPOST-Lecture,\r\nExample review,TRUE\r\ntest2,\r\nLater item,TRUE\r\nLecture,\r\nLast item,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 3 'Example review' 'POST-Lecture' - 1=True`; `item 4 'test2' None -`; `item 5 'Later item' None - 1=True`; `item 7 'Last item' None - 1=True` | cli |
+| Ticks, unticked and blank stay distinct; other text gives a warning without the text | `NEW; PUT "$N" ',4/8,5/8,6/8,7/8\r\nGeneral item, true ,False,,Private remark'; SHOW` | Four `col` lines ending in `ok`, then `course None`; `item 2 'General item' None - 1=True 2=False`; `warn unexpected_cell 'Example checklist - 31S2 - Example.csv' 'row 2 col 4'`. `Private remark` appears nowhere | cli |
+| Ticks on a course or section row are reported, not stored | `NEW; PUT "$N" ',4/8\r\n,\r\nABCD123,TRUE\r\nLecture,FALSE\r\nExample lecture,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 5 'Example lecture' 'Lecture' - 1=True`; `warn marks_on_heading_row 'Example checklist - 31S2 - Example.csv' 'row 3'`; the same with `'row 4'` | cli |
+| Headings that aren't real dates are suspect | `NEW; PUT "$N" ',05/08,31/2,4/13,Week 1,29/2'; SHOW` | `col 1 '05/08' 2031-08-05 ok`; `col 2 '31/2' None suspect`; `col 3 '4/13' None suspect`; `col 4 'Week 1' None suspect`; `col 5 '29/2' None suspect` | cli |
+| The year comes from the file's semester code | `NEW; PUT "Example - 32S1.csv" ',29/2'; SHOW` | `file 32S1 2032 'Example - 32S1.csv'`; `col 1 '29/2' 2032-02-29 ok` | cli |
+| Columns with the same heading stay separate; a column with no heading is listed only if ticked | `NEW; PUT "$N" ',4/8,4/8,,\r\nGeneral item,TRUE,FALSE,,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `col 2 '4/8' 2031-08-04 ok`; `col 4 '' None suspect`; `course None`; `item 2 'General item' None - 1=True 2=False 4=True`. No `col 3` line | cli |
+| Legend rows give no items and no warnings | `NEW; PUT "$N" 'ABCD123,4/8\r\nExample reading,TRUE\r\n,\r\n,Key\r\n,"Done, or not needed"'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 2 'Example reading' None - 1=True`. Nothing else | cli |
+| "Optional" counts only as a whole word | `NEW; PUT "$N" 'ABCD123,4/8\r\nReading (OPTIONAL),\r\nOptionally read,'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 2 'Reading (OPTIONAL)' None optional`; `item 3 'Optionally read' None -` | cli |
+| Line endings, a final newline and a byte-order mark make no difference | `NEW; PUT "$N" ',4/8\r\nGeneral item,TRUE'; A=$(SHOW); PUT "$N" ',4/8\nGeneral item,TRUE\n'; B=$(SHOW); PUT "$N" '\xef\xbb\xbf,4/8\r\nGeneral item,TRUE\r\n'; C=$(SHOW); [ "$A" = "$B" ] && [ "$A" = "$C" ] && echo same; echo "$A"` | `same`, then the `file` line; `col 1 '4/8' 2031-08-04 ok`; `course None`; `item 2 'General item' None - 1=True` | cli |
+| A damaged character is repaired with a warning, and importing changes no file | `NEW; PUT "$N" ',4/8\r\nExample\x92s item,TRUE'; md5sum "$D"/*; SHOW; md5sum "$D"/*; ls -A "$D"` | The two `md5sum` lines are identical and `ls` lists only the CSV. Between them: the `file` line; `col 1 '4/8' 2031-08-04 ok`; `course None`; `item 2 'Example\u2019s item' None - 1=True`; `warn encoding_repaired 'Example checklist - 31S2 - Example.csv' '1'` | cli |
+| Every date comes from the one function #58 will change (switching it off removes all dates) | `NEW; PUT "$N" ',4/8,5/8\r\nGeneral item,TRUE,'; uv run --frozen python -c "import sys, pathlib; from miles.extract import checklist as c; f = lambda: [(x.date, x.suspect) for x in c.import_checklist(pathlib.Path(sys.argv[1])).columns]; print(f()); c._assign_dates = lambda headings, year: [None] * len(headings); print(f())" "$D"` | `[('2031-08-04', False), ('2031-08-05', False)]`; `[(None, True), (None, True)]` | cli |
+| Until #58: a wrong but real date heading isn't flagged | `NEW; PUT "$N" ',3/3,4/3,4/8,5/8'; SHOW` | `col 1 '3/3' 2031-03-03 ok`; `col 2 '4/3' 2031-03-04 ok`; `col 3 '4/8' 2031-08-04 ok`; `col 4 '5/8' 2031-08-05 ok`. No `warn` line | cli |
+| Known limit: an item with a deleted label splits its course | `NEW; PUT "$N" 'ABCD123,4/8\r\nLecture,\r\nExample one,TRUE\r\n,TRUE\r\nExample three,TRUE\r\nExample four,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 3 'Example one' 'Lecture' - 1=True`; `course 'Example three'`; `item 6 'Example four' None - 1=True`; `warn marks_on_heading_row 'Example checklist - 31S2 - Example.csv' 'row 5'`. Nothing mentions row 4 | cli |
+| Known limit: an unclosed quote swallows the rows after it | `NEW; PUT "$N" ',4/8\r\n"General item,TRUE\r\nAnother item,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course None`; `item 2 'General item,TRUE\nAnother item,TRUE' None -`. One item instead of two, and no `warn` line | cli |
+| Known limit: other course-level names stay in the section | `NEW; PUT "$N" 'ABCD123,4/8\r\nPost lecture,\r\nExample review,TRUE\r\nQuiz,TRUE\r\nTest,TRUE'; SHOW` | `col 1 '4/8' 2031-08-04 ok`; `course 'ABCD123'`; `item 3 'Example review' 'Post lecture' - 1=True`; `item 4 'Quiz' 'Post lecture' - 1=True`; `item 5 'Test' None - 1=True` | cli |
+| The automated tests pass on Windows (CI only covers Linux) | On Windows: `uv run --frozen pytest -q tests/test_extract_checklist.py tests/test_extract_guard.py` | The last line reports only passed tests. Exit code 0 | cli |
