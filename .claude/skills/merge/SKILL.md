@@ -38,7 +38,8 @@ branch alone — do not try to restore state.
 
 Write `finish-cleanup` to this session's stage marker (`.claude/state/current-stage-<session id>`). This is what the
 `guard-merge` PreToolUse hook checks before it allows `git merge`, `gh pr
-merge`, or deletion of planning/summary files. No other stage may write this
+merge`, or deletion of planning/summary files. Bringing `main` into a working branch
+(`git merge origin/main`) is allowed at any stage. No other stage may write this
 value.
 ```
 mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "finish-cleanup" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"
