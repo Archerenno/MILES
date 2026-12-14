@@ -15,7 +15,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, because MILES has no backend server yet. Until one exists, `/api/...` requests return 502, so Home shows its error state and the console logs one failed `/api/health` request each time it opens. That is expected. Section 11 has a throwaway stub that stands in for the backend. The task that adds the backend server (T5 or T7 of epic #19) must add its start command here.
+This starts only the UI dev server. The backend app exists (`miles.api`), but no command starts it until T7 (#26), so `/api/...` requests return 502. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Section 12 has a throwaway script that runs the real backend, and section 11 has a stub that stands in for it. T7 must add the backend's start command here.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
@@ -34,6 +34,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 9. [Manual App Shell Testing (dev/test-only)](#9-manual-app-shell-testing-devtest-only)
 10. [Manual Migration Testing (dev/test-only)](#10-manual-migration-testing-devtest-only)
 11. [Manual Backend Status Testing (dev/test-only)](#11-manual-backend-status-testing-devtest-only)
+12. [Manual API App Testing (dev/test-only)](#12-manual-api-app-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -438,7 +439,7 @@ EOF
 
 ## 11. Manual Backend Status Testing (dev/test-only)
 
-Covers the API client and the three states of Home's backend status (PR #76, issue #30). Automated tests use invented answers and don't load the stylesheet, so the dev proxy, colours and layout are checked only here. The stub stands in for the backend until T5 (#24) and T7 (#26) add the real one. Not tried yet: whether a screen reader speaks each change (only the markup for it is checked).
+Covers the API client and the three states of Home's backend status (PR #76, issue #30). Automated tests use invented answers and don't load the stylesheet, so the dev proxy, colours and layout are checked only here. These rows use a stub, because they need a fixed answer, a delay and an off state. Home on the real backend is checked in section 12. Not tried yet: whether a screen reader speaks each change (only the markup for it is checked).
 
 Start the app as described in `Local verification setup`. Run everything in Git Bash from the worktree root.
 
@@ -499,3 +500,111 @@ Run the rows in order. Where a row says the stub is off, nothing may listen on p
 | In a narrow window the values move under their labels | Stub running (no delay). Open `/`, then run in the page: `await (async () => { const out = []; for (const w of [360, 500, 501]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;height:800px;width:' + w + 'px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1500)); const d = f.contentDocument; const under = d.querySelector('dd').getBoundingClientRect().top >= d.querySelector('dt').getBoundingClientRect().bottom; out.push(d.documentElement.scrollWidth + ' ' + (under ? 'under' : 'beside')); f.remove(); } return out.join(' ; '); })()` | Returns `360 under ; 500 under ; 501 beside` | browser |
 | Home shows a loading text until the answer arrives | Stop the stub and start the slow stub. Open `/no-such-page`, then run in the page (it takes about 5 seconds): `await (async () => { [...document.querySelectorAll('nav a')].find(a => a.textContent === 'Home').click(); await new Promise(r => setTimeout(r, 300)); const box = document.querySelector('main [role=status]'); const first = box.textContent; for (let i = 0; i < 100 && box.textContent === first; i++) await new Promise(r => setTimeout(r, 100)); return [first, box.querySelector('p').textContent, box === document.querySelector('main [role=status]')].join(' ; '); })()`. Afterwards, stop the stub | Returns `Checking the backend… ; Connected ; true`. The `true` means the status area stayed in place, which screen readers need in order to announce the change. Stopping the stub prints `{"stub": "stopped"}` | browser |
 | The three states suit the owner | At your usual window size, open `/` with the stub off (error), with the stub running (connected), and with the slow stub running (loading, for 5 seconds). Stop the stub afterwards | You're happy with the wording, the green `Connected`, the orange error and the spacing | human |
+
+## 12. Manual API App Testing (dev/test-only)
+
+Covers the app factory, startup and shutdown, the health check and Home on the real backend (PR #79, issue #24). The automated tests cover most of this through a test client. These rows use a real server, and CI runs on Linux only, so they also confirm it on Windows. The expected version and database revision are today's; update them when either changes. T7 (#26) adds the real start command. Replace the throwaway script with it then.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No command starts the backend until T7 (#26), so a small throwaway script runs it, on a temporary database in `$TEMP/miles-pr79`.
+
+Nothing else may use port 8765, so stop the stub from section 11 first. Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr79"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV MILES_PORT
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+serve() { uv run python "$W/serve.py"; }
+port() { netstat -ano | grep -E '127\.0\.0\.1:8765 .*LISTENING' || echo "port free"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port 8765 is in use"; return 1; }
+  serve > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null http://127.0.0.1:8765/api/health && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+EOF
+
+cat > "$W/serve.py" <<'EOF'
+# Runs the real MILES app. Settings come from MILES_* variables only, never from .env.
+# Creating a file named "stop" next to this script does the same as pressing Ctrl+C.
+import signal
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+
+from miles.api import create_app
+from miles.config import Settings
+
+STOP = Path(__file__).with_name("stop")
+STOP.unlink(missing_ok=True)
+
+
+def wait_for_stop():
+    while not STOP.exists():
+        time.sleep(0.2)
+    signal.raise_signal(signal.SIGINT)
+
+
+threading.Thread(target=wait_for_stop, daemon=True).start()
+uvicorn.run(create_app(Settings()), host="127.0.0.1", port=8765)
+EOF
+
+cat > "$W/routes.py" <<'EOF'
+# Prints the app's title and every address in its API description.
+import json, urllib.request
+api = json.load(urllib.request.urlopen("http://127.0.0.1:8765/openapi.json"))
+print(api["info"]["title"], list(api["paths"]))
+EOF
+
+cat > "$W/unstamp.py" <<'EOF'
+# Removes the upgrade id from the temporary database.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+db.execute("DELETE FROM alembic_version")
+db.commit()
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs the backend in the background and prints `started` when it answers. Its output goes to `server.log` in the temporary folder.
+- **`stop`** ends it the way Ctrl+C does, then prints `port free`.
+- **`port`** prints `port free`, or the line of whatever is using port 8765.
+- **The `browser` rows** also need the UI dev server from `Local verification setup`, and the backend that the rows before them left running.
+- **When finished**, run `. "$TEMP/miles-pr79/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `Application startup complete.` and `Uvicorn running on http://127.0.0.1:8765` | cli |
+| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
+| An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
+| The API documentation is at the default addresses, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs 200`, `redoc 200`, `openapi.json 200`, then `MILES ['/api/health']` | cli |
+| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No orange text | browser |
+| Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
+| Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
+| Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
+| Home shows the backend's error status | Right after the row above, open `/` (reload it if it's already open) | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 503.` in grey. No `Connected` | browser |
+| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then a long error trace that contains `DatabaseSetupError: Could not set up the MILES database at`, the folder's path and `the path is a directory, not a file. Check MILES_DB_PATH.`. Then `Application startup failed. Exiting.`, `exit 3`, `curl exit 7` (nothing is listening) and `port free`. `Uvicorn running` doesn't appear | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-pr79/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Deprecation warnings are fine | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-pr79/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
