@@ -1,0 +1,112 @@
+"""The migration runner: create the database and bring it to the latest revision.
+
+Alembic is the only thing that creates or changes schema. The app calls
+:func:`migrate_to_head` at startup; developers use the ``alembic`` CLI through
+the root ``alembic.ini``. Both run ``miles/migrations/env.py``.
+"""
+
+from pathlib import Path
+from typing import Any
+
+from alembic import command
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.util import CommandError
+from sqlalchemy import URL, Connection, Engine, NullPool, create_engine, event
+from sqlalchemy.exc import DBAPIError
+
+from miles.config import Settings
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+
+
+class DatabaseSetupError(RuntimeError):
+    """The database could not be created, opened or migrated."""
+
+
+def ensure_database_dir(settings: Settings) -> None:
+    """Create the database file's parent directory if it is missing.
+
+    Raises :class:`DatabaseSetupError` if that fails or if ``db_path`` is
+    itself a directory.
+    """
+    if settings.db_path.is_dir():
+        raise _setup_error(settings, "the path is a directory, not a file")
+    try:
+        settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise _setup_error(settings, f"can't create its folder: {error}") from error
+
+
+def create_migration_engine(settings: Settings) -> Engine:
+    """Build the short-lived engine migrations run on.
+
+    Foreign-key enforcement is left off, unlike ``create_db_engine``. Changing a
+    table in SQLite means rebuilding it, and with enforcement on, dropping the
+    old table can cascade into child rows. The pragma has no effect inside a
+    transaction, so it has to be decided per connection.
+
+    Transactions cover schema changes too, so a failed run leaves nothing
+    behind. By default the sqlite3 driver only opens one before a data change,
+    and each schema change commits on its own.
+
+    Errors don't show statement parameters, which can hold personal data.
+
+    The caller owns the engine and must ``dispose()`` it.
+    """
+    url = URL.create("sqlite", database=str(settings.db_path))
+    engine = create_engine(url, poolclass=NullPool, hide_parameters=True)
+    event.listen(engine, "connect", _disable_driver_transactions)
+    event.listen(engine, "begin", _begin_transaction)
+    return engine
+
+
+def _disable_driver_transactions(
+    dbapi_connection: Any, _connection_record: Any
+) -> None:
+    dbapi_connection.isolation_level = None
+
+
+def _begin_transaction(connection: Connection) -> None:
+    connection.exec_driver_sql("BEGIN")
+
+
+def alembic_config(settings: Settings) -> Config:
+    """Build the Alembic config in code, without reading ``alembic.ini``."""
+    config = Config()
+    # Config values are %-interpolated, so a literal % in the path is doubled.
+    config.set_main_option("script_location", str(MIGRATIONS_DIR).replace("%", "%%"))
+    config.attributes["settings"] = settings
+    return config
+
+
+def migrate_to_head(settings: Settings) -> None:
+    """Create the database if it is missing and upgrade it to the latest revision.
+
+    Idempotent, and leaves no connection open. All pending revisions run in one
+    transaction: if one fails, the schema, data and stamp stay as they were.
+    Raises :class:`DatabaseSetupError` if the database can't be created, opened
+    or migrated.
+    """
+    ensure_database_dir(settings)
+    try:
+        command.upgrade(alembic_config(settings), "head")
+    except (DBAPIError, CommandError) as error:
+        raise _setup_error(settings, str(error)) from error
+
+
+def current_revision(engine: Engine) -> str | None:
+    """Return the revision the database is stamped with, or ``None`` if unstamped.
+
+    Call :func:`migrate_to_head` first: connecting to a file that doesn't exist
+    creates an empty one, and fails if its parent directory is missing.
+    """
+    with engine.connect() as connection:
+        return MigrationContext.configure(connection).get_current_revision()
+
+
+def _setup_error(settings: Settings, reason: str) -> DatabaseSetupError:
+    return DatabaseSetupError(
+        f"Could not set up the MILES database at {settings.db_path}: {reason}. "
+        "Check MILES_DB_PATH."
+    )

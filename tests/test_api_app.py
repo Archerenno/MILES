@@ -1,0 +1,158 @@
+"""Tests for the app factory: startup, shutdown and the session dependency."""
+
+from pathlib import Path
+
+import pytest
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from sqlmodel import Session
+
+from conftest import head_revision, table_names, write_revision
+from miles.api import app as app_module
+from miles.api import create_app
+from miles.api.deps import SessionDep
+from miles.config import Settings
+from miles.db.migrate import DatabaseSetupError, current_revision
+
+
+@pytest.fixture
+def nested_settings(tmp_path: Path) -> Settings:
+    """Settings whose database folder doesn't exist yet."""
+    return Settings(db_path=tmp_path / "nested" / "deeper" / "miles.db")
+
+
+@pytest.fixture
+def startup_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Names of the startup steps the app has called, in order.
+
+    Each step is recorded when it starts and, if it succeeds, when it ends.
+    """
+    calls: list[str] = []
+
+    def spy(name: str) -> None:
+        real = getattr(app_module, name)
+
+        def wrapper(settings: Settings) -> object:
+            calls.append(f"{name} starts")
+            result = real(settings)
+            calls.append(f"{name} ends")
+            return result
+
+        monkeypatch.setattr(app_module, name, wrapper)
+
+    spy("migrate_to_head")
+    spy("create_db_engine")
+    return calls
+
+
+def test_building_the_app_creates_nothing(
+    nested_settings: Settings, tmp_path: Path
+) -> None:
+    assert isinstance(create_app(nested_settings), FastAPI)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_starting_creates_the_database_at_head(nested_settings: Settings) -> None:
+    app = create_app(nested_settings)
+    with TestClient(app):
+        assert nested_settings.db_path.is_file()
+        assert current_revision(app.state.engine) == head_revision(nested_settings)
+
+
+def test_starting_again_changes_nothing(settings: Settings, engine: Engine) -> None:
+    with TestClient(create_app(settings)):
+        pass
+    revision, tables = current_revision(engine), table_names(engine)
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/health").json()["db_revision"] == revision
+    assert current_revision(engine) == revision
+    assert table_names(engine) == tables
+
+
+def test_migration_finishes_before_the_engine_is_created(
+    app: FastAPI, startup_calls: list[str]
+) -> None:
+    with TestClient(app):
+        assert startup_calls == [
+            "migrate_to_head starts",
+            "migrate_to_head ends",
+            "create_db_engine starts",
+            "create_db_engine ends",
+        ]
+
+
+def _assert_startup_stops(app: FastAPI, error: type[Exception], match: str) -> None:
+    with pytest.raises(error, match=match) as caught:
+        with TestClient(app):
+            pytest.fail("the app started")
+    assert caught.type is error
+
+
+def test_startup_stops_on_a_database_setup_error(
+    tmp_path: Path, startup_calls: list[str]
+) -> None:
+    app = create_app(Settings(db_path=tmp_path))
+    _assert_startup_stops(app, DatabaseSetupError, "the path is a directory")
+    assert startup_calls == ["migrate_to_head starts"]
+    assert not hasattr(app.state, "engine")
+
+
+def test_startup_stops_on_any_other_migration_error(
+    app: FastAPI,
+    settings: Settings,
+    engine: Engine,
+    migrations_copy: Path,
+    startup_calls: list[str],
+) -> None:
+    baseline = head_revision(settings)
+    with TestClient(create_app(settings)):
+        pass
+    startup_calls.clear()
+    write_revision(migrations_copy, "broken", baseline, 'raise RuntimeError("boom")')
+    _assert_startup_stops(app, RuntimeError, "boom")
+    assert startup_calls == ["migrate_to_head starts"]
+    assert not hasattr(app.state, "engine")
+    assert current_revision(engine) == baseline
+
+
+def test_shutdown_disposes_the_engine(app: FastAPI, settings: Settings) -> None:
+    with TestClient(app) as client:
+        assert client.get("/api/health").status_code == 200
+        engine = app.state.engine
+        assert engine.pool.checkedin() > 0
+    assert engine.pool.checkedin() == 0
+    # Windows refuses to delete a file that is still open.
+    settings.db_path.unlink()
+    assert not settings.db_path.exists()
+
+
+def test_session_dependency(app: FastAPI) -> None:
+    sessions: list[Session] = []
+    router = APIRouter(prefix="/api")
+
+    @router.get("/test-session")
+    def use_session(session: SessionDep) -> dict[str, int]:
+        sessions.append(session)
+        connection = session.connection()
+        return {
+            "one": connection.scalar(text("SELECT 1")),
+            "foreign_keys": connection.scalar(text("PRAGMA foreign_keys")),
+            "checked_out": app.state.engine.pool.checkedout(),
+        }
+
+    app.include_router(router)
+    with TestClient(app) as client:
+        for _ in range(2):
+            response = client.get("/api/test-session")
+            assert response.status_code == 200
+            assert response.json() == {"one": 1, "foreign_keys": 1, "checked_out": 1}
+            assert app.state.engine.pool.checkedout() == 0
+    assert sessions[0] is not sessions[1]
+
+
+def test_two_apps_have_separate_engines(tmp_path: Path) -> None:
+    app_a = create_app(Settings(db_path=tmp_path / "a.db"))
+    app_b = create_app(Settings(db_path=tmp_path / "b.db"))
+    with TestClient(app_a), TestClient(app_b):
+        assert app_a.state.engine is not app_b.state.engine

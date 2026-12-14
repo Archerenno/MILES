@@ -12,6 +12,9 @@ dependencies = [
     "pywebview>=6.2.1",
 ]
 
+[project.scripts]
+miles = "miles.cli:main"
+
 [dependency-groups]
 dev = [
     "ruff>=0.17.6",

@@ -4,19 +4,31 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 ``MILES_DB_PATH`` pointing into the test's own ``tmp_path``, and the default
 ``.env`` lookup disabled. So no test, and no code under test that calls
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
-``private/`` folder, which holds personal data.
+``private/`` folder, which holds personal data. The default UI folder points at
+a missing folder in ``tmp_path``, so no test depends on whether the checkout has
+a built UI.
 """
 
+import ast
 import os
+import shutil
+import socket
+import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
 from miles import config
+from miles.api import create_app, ui
 from miles.config import Settings, load_settings
-from miles.db import create_db_engine
+from miles.db import create_db_engine, migrate
+
+SRC = Path(__file__).resolve().parent.parent / "src"
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +39,7 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path / "miles.db"))
     monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setattr(config, "default_env_file", lambda: None)
+    monkeypatch.setattr(ui, "default_ui_dir", lambda: tmp_path / "frontend" / "dist")
 
 
 @pytest.fixture
@@ -44,3 +57,89 @@ def engine(settings: Settings) -> Iterator[Engine]:
     engine = create_db_engine(settings)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def migrations_copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A temporary copy of the migrations folder, used by ``migrate_to_head``.
+
+    Tests add revisions here, never to the real folder.
+    """
+    copy = tmp_path / "migrations"
+    shutil.copytree(
+        migrate.MIGRATIONS_DIR, copy, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    monkeypatch.setattr(migrate, "MIGRATIONS_DIR", copy)
+    return copy
+
+
+@pytest.fixture
+def app(settings: Settings) -> FastAPI:
+    """The MILES app on isolated settings. Not started."""
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """A started app: migrated on entry, engine disposed on exit.
+
+    Without ``with``, the test client never starts the app, so there is no
+    engine and every database route fails.
+    """
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def free_port() -> int:
+    """A port on ``127.0.0.1`` that was free a moment ago."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def head_revision(settings: Settings) -> str:
+    """The latest revision in the migrations folder."""
+    config = migrate.alembic_config(settings)
+    head = ScriptDirectory.from_config(config).get_current_head()
+    assert head is not None
+    return head
+
+
+def table_names(engine: Engine) -> list[str]:
+    with engine.connect() as connection:
+        query = text("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return list(connection.scalars(query))
+
+
+def write_revision(
+    migrations: Path, revision: str, down_revision: str, upgrade: str
+) -> None:
+    """Add a revision to a ``migrations_copy``. ``upgrade`` is the function body."""
+    source = f"""
+import sqlalchemy as sa
+from alembic import op
+
+revision = {revision!r}
+down_revision = {down_revision!r}
+
+
+def upgrade():
+{textwrap.indent(textwrap.dedent(upgrade).strip(), "    ")}
+"""
+    path = migrations / "versions" / f"{revision}.py"
+    path.write_text(source, encoding="utf-8")
+
+
+def imported_names(path: Path) -> list[str]:
+    """Absolute dotted names of everything ``path`` imports, at any depth."""
+    package = path.relative_to(SRC).parent.parts
+    names = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            parts = package[: len(package) - node.level + 1] if node.level else ()
+            module = ".".join([*parts, *([node.module] if node.module else [])])
+            names += [f"{module}.{alias.name}" for alias in node.names]
+    return names
