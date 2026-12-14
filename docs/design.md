@@ -13,9 +13,9 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | `--color-text` | `#ecece8` | Main text |
 | `--color-muted` | `#a0a3a5` | Secondary text, labels, times, inactive sections |
 | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
+| `--color-attention` | `#f08a4b` | Warnings and debt only, never decoration |
 | Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
 | Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
-| Attention (later) | `#f08a4b` | Warnings and debt only, never decoration |
 
 Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 

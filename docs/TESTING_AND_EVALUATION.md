@@ -15,7 +15,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, because MILES has no backend server yet. Until one exists, `/api/...` requests return 502. The task that adds it (T5 or T7 of epic #19) must add its start command here.
+This starts only the UI dev server, because MILES has no backend server yet. Until one exists, `/api/...` requests return 502, so Home shows its error state and the console logs one failed `/api/health` request each time it opens. That is expected. Section 11 has a throwaway stub that stands in for the backend. The task that adds the backend server (T5 or T7 of epic #19) must add its start command here.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
@@ -33,6 +33,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 8. [Manual Reminders Importer Testing (dev/test-only)](#8-manual-reminders-importer-testing-devtest-only)
 9. [Manual App Shell Testing (dev/test-only)](#9-manual-app-shell-testing-devtest-only)
 10. [Manual Migration Testing (dev/test-only)](#10-manual-migration-testing-devtest-only)
+11. [Manual Backend Status Testing (dev/test-only)](#11-manual-backend-status-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -98,13 +99,13 @@ Run these from the repo root after `npm run setup`. Some rows create and delete 
 | Full check runs every step (Windows) | After setup, run `npm run check` in `cmd.exe` | In order: ruff prints `All checks passed!`, the format check reports everything already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, vitest exits by itself, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Production build has the MILES title | Run `npm run build`, then open `frontend\dist\index.html` in a text editor | The file exists and contains `<title>MILES</title>` and a `<script type="module" ... src="/assets/index-<hash>.js">` tag | cli |
 | Build clears stale output | Create `frontend\dist\stale.txt`, run `npm run build`, then list `frontend\dist` | `stale.txt` is gone | cli |
-| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. No console errors | browser |
+| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console error is the 502 for `/api/health` (a first visit may also log a 404 for `/favicon.ico`) | browser |
 | Dev proxy targets the default port | With no `MILES_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8765 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
 | Dev proxy follows `MILES_PORT` from `.env` | Create a repo-root `.env` with `MILES_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
 | Process env overrides `.env` | Keep `.env` with `MILES_PORT=9001`, run `set MILES_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
-| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card. The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
+| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card, which shows `Can't reach the backend` and `The request to /api/health failed with status 502.` The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
 | Typecheck catches errors | Add the line `const n: number = "x";` to the end of `frontend/src/App.tsx`, run `npm run lint`, then revert | ruff passes, then `tsc` reports a `TS2322` "Type 'string' is not assignable to type 'number'" error and the script exits non-zero | cli |
-| Failing UI test fails `npm run test` | In `frontend/src/sections/Home.tsx`, change `<h1>Home</h1>` to `<h1>Hom</h1>`, run `npm run test`, then revert | pytest passes, then vitest reports `1 failed` for `renders the MILES frame with Home in the navigation and the main area` and the script exits non-zero | cli |
+| Failing UI test fails `npm run test` | In `frontend/src/sections/Home.tsx`, change `<h1>Home</h1>` to `<h1>Hom</h1>`, run `npm run test`, then revert | pytest passes, then vitest reports `4 failed`: `renders the MILES frame with Home in the navigation and the main area` in `App.test.tsx`, and the loading, no-answer and error-status tests in `Home.test.tsx`, and the script exits non-zero | cli |
 | Generated files stay untracked | After running setup, check and build, run `git status --porcelain` | No output: `frontend/node_modules` and `frontend/dist` are ignored | cli |
 | CI frontend job on a PR | Open any PR (or look at PR #36's checks) | Two checks appear, `CI / backend` and `CI / frontend`, and they run in parallel. `frontend` runs checkout, setup-node (Node 26.x), `npm ci`, typecheck, test and build, and passes | cli |
 | CI rejects a stale npm lockfile | On a scratch branch, add a dependency to `frontend/package.json` by hand without re-locking, push, and open a draft PR | The `CI / frontend` job fails at `npm ci` with an error that `package.json` and `package-lock.json` are not in sync. `CI / backend` is unaffected | human |
@@ -313,22 +314,22 @@ Unless a row says otherwise, `RLOAD` output also ends with `skipped=[]` and `war
 
 ## 9. Manual App Shell Testing (dev/test-only)
 
-Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
+Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, which is expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
 
-Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root.
+Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Home opens in the dark MILES frame | Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters and the grey text `Welcome to MILES.` No console errors | browser |
+| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502 for `/api/health` and, on a first visit, a 404 for `/favicon.ico` | browser |
 | The page has the right structure and loads nothing from the internet | Open `/`, then run in the page: `[document.querySelectorAll('header').length, document.querySelectorAll('main').length, document.querySelectorAll('h1').length, document.querySelectorAll('nav ul > li > a[href]').length, document.querySelectorAll('img,svg').length, document.querySelector('.wordmark').textContent, [...new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).host))].join()].join(' ; ')` | Returns `1 ; 1 ; 1 ; 1 ; 0 ; MILES ; localhost:5173` | browser |
-| Text and links have enough contrast | Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Welcome to MILES. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
+| Text and links have enough contrast | Stub off. Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p, main dt, main dd')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Can't reach the backend 6.18 ; The request to /api/health failed with status 502. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
 | An unknown address shows a not-found page inside the frame, and survives a reload | Open `/no-such-page`, then reload the page | Both times, the card shows the heading `Page not found` and the text `There is nothing at this address.` The header is still there, and `home` is grey with no underline. The address is still `/no-such-page` | browser |
 | Switching page doesn't reload the app, and Back works | Open `/no-such-page` and run in the page: `window.__kept = 'yes'`. Click the `home` link and run in the page: `location.pathname + ' ' + window.__kept`. Then press the browser's Back button | After the click, the heading is `Home`, the `home` link is green and underlined, and the code returns `/ yes` (a full reload would give `/ undefined`). After Back, the address is `/no-such-page` and the heading is `Page not found` | browser |
 | The navigation works by keyboard, with a visible focus outline | Open `/no-such-page`. Without clicking in the page, press Tab once and look at the `home` link. Then press Enter | After one Tab, a solid pale green outline surrounds the `home` link. After Enter, the address is `/` and the heading is `Home` | browser |
-| The fonts load from MILES itself, and each is used where it should be | Open `/`, then run in the page: `document.fonts.ready.then(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '') + ' ' + f.weight).sort().join(' ; '))`. Then run: `['.wordmark', 'nav a', 'h1', 'main p'].map(s => getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/["']/g, '')).join(' ; ')` | The first returns `Geist 400 ; JetBrains Mono 400 ; JetBrains Mono 700 ; Michroma 400`. The second returns `JetBrains Mono ; JetBrains Mono ; Michroma ; Geist` | browser |
-| Links are easy to hit, and a narrow window doesn't scroll sideways | Open `/`, then run in the page: `(async () => { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:500px;height:800px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1000)); const d = f.contentDocument; const out = [d.documentElement.scrollWidth, d.querySelector('nav a').getBoundingClientRect().height >= 44].join(' ; '); f.remove(); return out; })()` | Returns `500 ; true` | browser |
+| The fonts load from MILES itself, and each is used where it should be | Open `/`, then run in the page: `await document.fonts.ready.then(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '') + ' ' + f.weight).sort().join(' ; '))`. Then run: `['.wordmark', 'nav a', 'h1', 'main p'].map(s => getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/["']/g, '')).join(' ; ')` | The first returns `Geist 400 ; JetBrains Mono 400 ; JetBrains Mono 700 ; Michroma 400`. The second returns `JetBrains Mono ; JetBrains Mono ; Michroma ; Geist` | browser |
+| Links are easy to hit, and a narrow window doesn't scroll sideways | Open `/`, then run in the page: `await (async () => { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:500px;height:800px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1000)); const d = f.contentDocument; const out = [d.documentElement.scrollWidth, d.querySelector('nav a').getBoundingClientRect().height >= 44].join(' ; '); f.remove(); return out; })()` | Returns `500 ; true` | browser |
 | The background is dark before the stylesheet loads | `curl -s http://localhost:5173/ \| grep -c 'background: #1a1b1d;'` | Prints `1` | cli |
-| Colours come only from the tokens, and nothing decorative crept in | `git grep -nE -e '#[0-9a-fA-F]{3,8}\b' -e 'rgba?\(' -e 'hsla?\(' -- frontend/src \| grep -v -e '--color-'; git grep -nE -e 'gradient' -e 'shadow' -e 'prefers-color-scheme' -e 'url\(' -e 'fetch\(' -- frontend/src; echo done` | Prints only `done` | cli |
+| Colours come only from the tokens, nothing decorative crept in, and only the API client calls the backend | Run this, typing each `\|` as a plain pipe: `git grep -nE -e '#[0-9a-fA-F]{3,8}\b' -e 'rgba?\(' -e 'hsla?\(' -- frontend/src \| grep -v -e '--color-'; git grep -nE -e 'gradient' -e 'shadow' -e 'prefers-color-scheme' -e 'url\(' -- frontend/src; git grep -lE -e 'fetch\(' -- frontend/src ':!*.test.ts' ':!*.test.tsx'; echo done` | Prints exactly two lines: `frontend/src/api/client.ts` and `done` | cli |
 | The look suits the owner | Open `/` and `/no-such-page` at your usual window size | You're happy with the colours, fonts, spacing and card | human |
 
 ## 10. Manual Migration Testing (dev/test-only)
@@ -434,3 +435,67 @@ EOF
 | Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
 | A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `4 files already formatted`. `git status` prints nothing | cli |
 | Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
+
+## 11. Manual Backend Status Testing (dev/test-only)
+
+Covers the API client and the three states of Home's backend status (PR #76, issue #30). Automated tests use invented answers and don't load the stylesheet, so the dev proxy, colours and layout are checked only here. The stub stands in for the backend until T5 (#24) and T7 (#26) add the real one. Not tried yet: whether a screen reader speaks each change (only the markup for it is checked).
+
+Start the app as described in `Local verification setup`. Run everything in Git Bash from the worktree root.
+
+Some rows need a stand-in backend, called the stub. Create it once, outside the repo:
+
+```bash
+cat > "$TEMP/miles-stub.py" <<'EOF'
+import http.server, json, sys, threading, time
+
+DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 0
+HEALTH = {"status": "ok", "name": "MILES", "version": "0.1.0", "db_revision": "abc123def456"}
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/health":
+            time.sleep(DELAY)
+            self.reply(200, HEALTH)
+        elif self.path == "/stop":
+            self.reply(200, {"stub": "stopped"})
+            threading.Thread(target=self.server.shutdown).start()
+        else:
+            self.reply(404, {"detail": "Not Found"})
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+http.server.ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+EOF
+```
+
+- **Start the stub:** `uv run python "$TEMP/miles-stub.py"`, in the background or a second terminal. It's ready when `curl -s http://127.0.0.1:8765/` prints `{"detail": "Not Found"}`.
+- **Start the slow stub:** `uv run python "$TEMP/miles-stub.py" 5`. It waits 5 seconds before each health answer.
+- **Stop either one:** `curl -s http://127.0.0.1:8765/stop` prints `{"stub": "stopped"}`, and the process ends by itself.
+- **Ignore** a `ConnectionAbortedError` traceback in the stub's own output. It comes from the cancelled request described below.
+
+Run the rows in order. Where a row says the stub is off, nothing may listen on port 8765.
+
+"Run in the page" means the DevTools console or the browser tool's JavaScript runner. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
+
+**Expected in the console and network list:**
+
+- With the stub off, each time Home opens, the console logs one `Failed to load resource` error with status 502 for `/api/health`. This is not a failure.
+- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request.
+- A browser that hasn't visited the app before may also log a 404 for `/favicon.ico`. This is harmless.
+- The Chrome extension doesn't list `Failed to load resource` entries. Check those parts of a row in DevTools or a separate headless Chrome.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Home shows a clear error when the backend isn't running | Stub off. Open `/` | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 502.` in grey. No `Connected`, and no `Checking the backend…`. The console logs the 502 for `/api/health` | browser |
+| Home says so when there is no answer at all | Open `/no-such-page`, then run in the page: `await (async () => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); [...document.querySelectorAll('nav a')].find(a => a.textContent === 'Home').click(); await new Promise(r => setTimeout(r, 500)); return [...document.querySelectorAll('main h1, main p')].map(e => e.textContent).join(' ; '); })()`. Reload the page afterwards to undo the change | Returns `Home ; Can't reach the backend ; The request to /api/health got no answer.` | browser |
+| Home shows the backend's details, and a reload recovers from an error | Stub off. Open `/` and see the error state. Start the stub (no delay), wait until it's ready, then reload the page | After the reload, under `Home`: `Connected` in green, then three rows with a grey label on the left and a near-white value on the right: `Name` `MILES`, `Version` `0.1.0`, `Database revision` `abc123def456`. The orange error is gone, and the reload adds no console error for `/api/health` | browser |
+| The connected state uses the guide's colours, sizes and font, inside the card | Stub running (no delay). Open `/`, then run in the page: `[document.querySelector('main .card h1').textContent, ...[...document.querySelectorAll('main .card p, main .card dt, main .card dd')].map(e => { const s = getComputedStyle(e); return [e.textContent, s.color, s.fontSize, s.fontFamily.split(',')[0].replace(/["']/g, '')].join(' '); })].join(' ; ')`. Then run the code from section 9's contrast row | The first returns `Home ; Connected rgb(140, 196, 160) 16px Geist ; Name rgb(160, 163, 165) 15px Geist ; MILES rgb(236, 236, 232) 16px Geist ; Version rgb(160, 163, 165) 15px Geist ; 0.1.0 rgb(236, 236, 232) 16px Geist ; Database revision rgb(160, 163, 165) 15px Geist ; abc123def456 rgb(236, 236, 232) 16px Geist`. The second returns `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Connected 7.70 ; Name 6.06 ; MILES 12.99 ; Version 6.06 ; 0.1.0 12.99 ; Database revision 6.06 ; abc123def456 12.99` | browser |
+| In a narrow window the values move under their labels | Stub running (no delay). Open `/`, then run in the page: `await (async () => { const out = []; for (const w of [360, 500, 501]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;height:800px;width:' + w + 'px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1500)); const d = f.contentDocument; const under = d.querySelector('dd').getBoundingClientRect().top >= d.querySelector('dt').getBoundingClientRect().bottom; out.push(d.documentElement.scrollWidth + ' ' + (under ? 'under' : 'beside')); f.remove(); } return out.join(' ; '); })()` | Returns `360 under ; 500 under ; 501 beside` | browser |
+| Home shows a loading text until the answer arrives | Stop the stub and start the slow stub. Open `/no-such-page`, then run in the page (it takes about 5 seconds): `await (async () => { [...document.querySelectorAll('nav a')].find(a => a.textContent === 'Home').click(); await new Promise(r => setTimeout(r, 300)); const box = document.querySelector('main [role=status]'); const first = box.textContent; for (let i = 0; i < 100 && box.textContent === first; i++) await new Promise(r => setTimeout(r, 100)); return [first, box.querySelector('p').textContent, box === document.querySelector('main [role=status]')].join(' ; '); })()`. Afterwards, stop the stub | Returns `Checking the backend… ; Connected ; true`. The `true` means the status area stayed in place, which screen readers need in order to announce the change. Stopping the stub prints `{"stub": "stopped"}` | browser |
+| The three states suit the owner | At your usual window size, open `/` with the stub off (error), with the stub running (connected), and with the slow stub running (loading, for 5 seconds). Stop the stub afterwards | You're happy with the wording, the green `Connected`, the orange error and the spacing | human |

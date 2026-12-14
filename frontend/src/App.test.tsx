@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import indexHtml from "../index.html?raw";
 import App from "./App";
@@ -39,6 +39,15 @@ function expectNotFoundInsideFrame() {
   }
 }
 
+// Home calls the backend on load. No test may make a real request.
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("App", () => {
   it("renders the MILES frame with Home in the navigation and the main area", () => {
     renderApp("/");
@@ -46,6 +55,13 @@ describe("App", () => {
     expect(link("Home")).toHaveAttribute("href", "/");
     expect(link("Home")).toHaveAttribute("aria-current", "page");
     expect(main().getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+  });
+
+  it("shows the backend's version from the API in the main area", async () => {
+    const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(health), { status: 200 }));
+    renderApp("/");
+    expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });
 
   it("navigates to a section added to the registry and marks it current", async () => {

@@ -7,6 +7,7 @@
   --color-text: #ecece8;
   --color-muted: #a0a3a5;
   --color-highlight: #8cc4a0;
+  --color-attention: #f08a4b;
 
   --space-1: 0.5rem;
   --space-2: 1rem;
@@ -140,4 +141,51 @@ p {
 
 .card p {
   color: var(--color-muted);
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.status-line[data-state="connected"] {
+  color: var(--color-highlight);
+}
+
+.status-line[data-state="error"] {
+  color: var(--color-attention);
+}
+
+.status-details {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+}
+
+.status-details div {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.status-details dt {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.status-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* No room for two columns: the value goes under its label. */
+@media (max-width: 31.25rem) {
+  .status-details {
+    gap: var(--space-2);
+  }
+
+  .status-details div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
