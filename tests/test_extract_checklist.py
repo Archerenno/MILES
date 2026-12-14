@@ -20,9 +20,12 @@ from miles.extract.checklist import (
 from miles.extract.staging import SourceFailed, StagingWarning, to_json_bytes
 from synthetic_exports import NBSP, write_export
 from synthetic_exports.checklist import (
+    DUPLICATE_WEEK,
+    WRONG_WEEK,
     checklist_csv,
     checklist_name,
     example_rows,
+    suspect_rows,
     write_checklists,
 )
 
@@ -373,7 +376,7 @@ def test_duplicate_headings_stay_separate(tmp_path: Path) -> None:
     rows = [["", "4/8", "4/8"], ["General item", "TRUE", "FALSE"]]
     document = _import_rows(tmp_path, rows)
     assert _columns(document) == [
-        (1, "4/8", "2031-08-04", False),
+        (1, "4/8", None, True),
         (2, "4/8", "2031-08-04", False),
     ]
     assert document.courses[0].items[0].marks == [
@@ -401,24 +404,128 @@ def test_heading_that_is_not_a_date_is_suspect(tmp_path: Path, heading: str) -> 
 
 def test_leap_day_depends_on_the_year(tmp_path: Path) -> None:
     rows = [["", "29/2"]]
-    leap = _import_rows(tmp_path / "leap", rows, "32S1")
-    assert _columns(leap) == [(1, "29/2", "2032-02-29", False)]
+    # In 2028 it is a Tuesday. In 2032 it is a Sunday, so it would be suspect.
+    leap = _import_rows(tmp_path / "leap", rows, "28S1")
+    assert _columns(leap) == [(1, "29/2", "2028-02-29", False)]
     common = _import_rows(tmp_path / "common", rows, "31S1")
     assert _columns(common) == [(1, "29/2", None, True)]
 
 
-def test_out_of_order_and_weekend_headings_keep_their_dates() -> None:
-    # Issue #58 (suspect columns) changes this: such headings become suspect.
-    assert _assign_dates(["6/8", "4/8", "9/8"], 2031) == [
-        date(2031, 8, 6),
-        date(2031, 8, 4),
-        date(2031, 8, 9),
-    ]
+def test_out_of_order_and_weekend_headings_lose_their_dates() -> None:
+    # The last date is a Saturday, so there is no trusted run.
+    assert _assign_dates(["6/8", "4/8", "9/8"], 2031) == [None, None, None]
 
 
 def test_assign_dates_gives_one_result_per_heading() -> None:
     assert _assign_dates([], 2031) == []
     assert _assign_dates(["", "4/8", "Notes"], 2031) == [None, date(2031, 8, 4), None]
+
+
+# Suspect leading columns
+
+
+def _suspect_warning(count: int) -> list[StagingWarning]:
+    """Return the expected warnings of a sheet with ``count`` suspect dates."""
+    if not count:
+        return []
+    return [_warning("suspect_date_columns", str(count))]
+
+
+@pytest.mark.parametrize("leading", [WRONG_WEEK, DUPLICATE_WEEK])
+def test_wrong_leading_week_is_suspect_and_keeps_its_marks(
+    tmp_path: Path, leading: Sequence[str]
+) -> None:
+    rows = suspect_rows(leading)
+    document = _import_rows(tmp_path, rows)
+    assert _columns(document) == [
+        *((col, heading, None, True) for col, heading in enumerate(leading, start=1)),
+        (6, "4/8", "2031-08-04", False),
+        (7, "5/8", "2031-08-05", False),
+        (8, "6/8", "2031-08-06", False),
+        (9, "7/8", "2031-08-07", False),
+        (10, "8/8", "2031-08-08", False),
+    ]
+    items = [item for course in document.courses for item in course.items]
+    assert [item.label for item in items] == [
+        "General item",
+        "Example lecture",
+        "Example notes",
+    ]
+    for item in items:
+        cells = rows[item.row - 1]
+        assert item.marks == [
+            ChecklistMark(col=col, done=cell == "TRUE")
+            for col, cell in enumerate(cells)
+            if col > 0 and cell
+        ]
+    assert document.warnings == _suspect_warning(5)
+
+
+def test_marks_under_equal_headings_stay_separate(tmp_path: Path) -> None:
+    document = _import_rows(tmp_path, suspect_rows(DUPLICATE_WEEK))
+    headings = {column.col: column.heading for column in document.columns}
+    assert headings[1] == headings[6] == "4/8"
+    marks = {mark.col: mark.done for mark in document.courses[0].items[0].marks}
+    assert (marks[1], marks[6]) == (True, False)
+
+
+def test_headings_in_order_on_weekdays_are_all_trusted(tmp_path: Path) -> None:
+    document = _import_rows(tmp_path, example_rows())
+    assert _columns(document) == [
+        (1, "4/8", "2031-08-04", False),
+        (2, "5/8", "2031-08-05", False),
+        (3, "6/8", "2031-08-06", False),
+        (4, "7/8", "2031-08-07", False),
+    ]
+    assert document.warnings == []
+
+
+@pytest.mark.parametrize(
+    ("headings", "suspect"),
+    [
+        pytest.param(["9/8", "11/8"], 1, id="leading Saturday"),
+        pytest.param(["10/8", "11/8"], 1, id="leading Sunday"),
+        pytest.param(["7/8", "9/8", "11/8"], 2, id="weekend in the middle"),
+        pytest.param(["9/8"], 1, id="only a weekend"),
+        pytest.param(["7/8", "8/8", "9/8"], 3, id="last on a weekend"),
+        pytest.param(["8/8", "11/8"], 0, id="over a weekend"),
+        pytest.param(["4/8", "25/8"], 0, id="21 days"),
+        pytest.param(["28/7", "4/8", "26/8"], 2, id="22 days"),
+        pytest.param(["6/8", "4/8", "5/8"], 1, id="later than the next"),
+        pytest.param(["4/8", "4/8"], 1, id="equal"),
+    ],
+)
+def test_only_the_trusted_run_keeps_its_dates(
+    tmp_path: Path, headings: list[str], suspect: int
+) -> None:
+    document = _import_rows(tmp_path, [["", *headings]])
+    assert [column.heading for column in document.columns] == headings
+    flags = [column.suspect for column in document.columns]
+    assert flags == [True] * suspect + [False] * (len(headings) - suspect)
+    assert [column.date is None for column in document.columns] == flags
+    assert document.warnings == _suspect_warning(suspect)
+
+
+def test_headings_that_are_not_dates_are_skipped_and_not_counted(
+    tmp_path: Path,
+) -> None:
+    rows = [
+        ["", "3/3", "Notes", "4/8", "", "5/8"],
+        ["General item", "", "", "", "TRUE", ""],
+    ]
+    document = _import_rows(tmp_path, rows)
+    assert _columns(document) == [
+        (1, "3/3", None, True),
+        (2, "Notes", None, True),
+        (3, "4/8", "2031-08-04", False),
+        (4, "", None, True),
+        (5, "5/8", "2031-08-05", False),
+    ]
+    assert document.warnings == _suspect_warning(1)
+
+
+def test_the_longest_step_is_three_weeks() -> None:
+    assert checklist.MAX_STEP_DAYS == 21
 
 
 # Legend, spacers and optional items
@@ -540,7 +647,7 @@ def test_warning_order(tmp_path: Path) -> None:
     for name in ("Example-10.csv", "Example-2.csv"):
         write_export(tmp_path, name, b"")
     data = (
-        b" ,4/8,5/8,6/8\r\nGeneral\x92s item,x,,y\r\n,,,\r\n"
+        b" ,9/8,11/8,12/8\r\nGeneral\x92s item,x,,y\r\n,,,\r\n"
         b"ABCD123,TRUE,x,y\r\nExample reading,z,,"
     )
     assert _import_bytes(tmp_path, data).warnings == [
@@ -553,6 +660,7 @@ def test_warning_order(tmp_path: Path) -> None:
         _warning(checklist.WARN_UNEXPECTED_CELL, "row 4 col 3"),
         _warning(checklist.WARN_MARKS_ON_HEADING_ROW, "row 4"),
         _warning(checklist.WARN_UNEXPECTED_CELL, "row 5 col 1"),
+        _warning(checklist.WARN_SUSPECT_DATE_COLUMNS, "1"),
     ]
 
 

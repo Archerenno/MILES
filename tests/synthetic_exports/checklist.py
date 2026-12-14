@@ -7,6 +7,12 @@ from pathlib import Path
 
 from synthetic_exports import write_export
 
+WRONG_WEEK = ("3/3", "4/3", "5/3", "6/3", "8/3")
+"""Leading headings months too early. In 2031 the last one is a Saturday."""
+
+DUPLICATE_WEEK = ("4/8", "5/8", "6/8", "7/8", "8/8")
+"""Leading headings equal to the five that follow them in ``suspect_rows``."""
+
 
 def checklist_name(
     code: str, *, title: str = "Example checklist", tab: str = "Example"
@@ -62,6 +68,24 @@ def example_rows(*, a1: str = "  ") -> list[list[str]]:
         ["", "", "", "", ""],
         ["", "Key", "", "", ""],
         ["", "Done, or not needed", "", "", ""],
+    ]
+
+
+def suspect_rows(leading: Sequence[str] = WRONG_WEEK) -> list[list[str]]:
+    """Return a small sheet whose first five date headings are wrong.
+
+    The next five are Monday to Friday in 2031. Both halves hold ticks, and no
+    item has the same ticks in both.
+    """
+    blank = [""] * 10
+    return [
+        ["", *leading, "4/8", "5/8", "6/8", "7/8", "8/8"],
+        ["General item", "TRUE", "", "FALSE", "", "", "FALSE", "", "TRUE", "", ""],
+        ["", *blank],
+        ["ABCD123", *blank],
+        ["Lecture", *blank],
+        ["Example lecture", "", "TRUE", "", "", "FALSE", "", "FALSE", "", "", "TRUE"],
+        ["Example notes", "", "", "", "TRUE", "", "TRUE", "", "", "FALSE", ""],
     ]
 
 
