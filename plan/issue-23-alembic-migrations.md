@@ -80,6 +80,7 @@ def current_revision(engine: Engine) -> str | None
 config = context.config
 settings = config.attributes.get("settings") or load_settings()
 import miles.db.models  # registers every table
+
 target_metadata = metadata
 
 if context.is_offline_mode():
@@ -89,7 +90,9 @@ ensure_database_dir(settings)
 engine = create_migration_engine(settings)
 try:
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
+        context.configure(
+            connection=connection, target_metadata=target_metadata, render_as_batch=True
+        )
         with context.begin_transaction():
             context.run_migrations()
 finally:
@@ -211,9 +214,9 @@ Existing guards keep passing unchanged: `tests/test_db_imports.py` (layering, no
 ```python
 from miles.db.migrate import DatabaseSetupError, current_revision, migrate_to_head
 
-migrate_to_head(settings)          # at startup, before the app engine is used
+migrate_to_head(settings)  # at startup, before the app engine is used
 engine = create_db_engine(settings)
-current_revision(engine)           # -> "<head id>" for /api/health
+current_revision(engine)  # -> "<head id>" for /api/health
 ```
 
 `migrate_to_head` opens and closes its own engine. It doesn't take or return the app's engine.
