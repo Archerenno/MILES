@@ -1,0 +1,23 @@
+"""The MILES HTTP API.
+
+Conventions for every route in MILES:
+
+- Build the app only with :func:`create_app`. No module creates an app or
+  settings at import time.
+- A feature exposes an ``APIRouter`` and registers it in
+  :mod:`miles.api.router`, nowhere else. Paths in the feature's router don't
+  repeat ``/api``.
+- Routes that use the database take :data:`miles.api.deps.SessionDep`. Sessions
+  don't commit by themselves.
+- Routes that touch the database are plain ``def``, not ``async def``, so they
+  don't block the event loop.
+- Within ``miles``, this package imports only ``miles`` (for ``__version__``),
+  :mod:`miles.config` and :mod:`miles.db`.
+
+The database is migrated and opened when the app starts, not when it is built.
+In tests, use ``TestClient`` as a context manager, or the app never starts.
+"""
+
+from miles.api.app import create_app
+
+__all__ = ["create_app"]
