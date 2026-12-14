@@ -44,7 +44,7 @@ Scope references: `plan/epics/issue-17-miles-chat-core/scope.md` §2.2, §3.3 ("
 | `tests/conftest.py` | Add `BASE_URL = "http://127.0.0.1"` next to `SRC`. The `client` fixture becomes `TestClient(app, base_url=BASE_URL)`. Extend its docstring: without the base address the Host check refuses every request. |
 | `tests/test_api_app.py` | Every `TestClient(...)` gets `base_url=BASE_URL` (10 call sites), imported from `conftest`. Add the Host check tests (below). |
 | `tests/test_api_health.py` | The one hand-built `TestClient` gets `base_url=BASE_URL`. Replace `test_api_docs_are_at_the_default_addresses` (below). |
-| `tests/test_api_ui.py` | Every `TestClient(...)` gets `base_url=BASE_URL` (the `ui_client` fixture and 5 others). Replace `test_the_api_docs_win_over_the_ui` (below). |
+| `tests/test_api_ui.py` | Every `TestClient(...)` gets `base_url=BASE_URL` (the `ui_client` fixture and 4 others). Replace `test_the_api_docs_win_over_the_ui` (below). |
 | `tests/test_api_imports.py` | In the subprocess script, `TestClient(create_app(settings), base_url="http://127.0.0.1")`. The literal is written out, because the script can't import `conftest`. |
 | `tests/test_db_engine.py` | Add the hidden-values test (below). |
 | `README.md` | "Backend conventions": add the Host check and `/docs` off to the **API** bullet; add the base address to the **API tests** bullet; in **UI route details**, remove the oddity about `/docs/` with a trailing slash, which no longer exists. |
