@@ -93,6 +93,15 @@ def _load_settings() -> Settings:
         ]
         lines.append("Fix it in .env or in the environment.")
         raise StartupError("\n".join(lines)) from error
+    except UnicodeDecodeError as error:
+        raise StartupError(
+            "the .env file is not valid UTF-8 text. Save it again as UTF-8."
+        ) from error
+    except OSError as error:
+        raise StartupError(
+            f"the .env file could not be read ({type(error).__name__}). Check that "
+            "you have permission to read it and that no other program has it locked."
+        ) from error
 
 
 def _describe_setting(field: str, problem: str) -> str:

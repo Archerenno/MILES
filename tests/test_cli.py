@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from miles import cli
+from miles import cli, config
 from miles.cli import main
 from miles.config import Settings
 from miles.server import HOST, bind_socket
@@ -94,6 +94,44 @@ def test_any_other_bad_setting_is_named_but_its_value_is_not_shown(
     assert "MILES_DB_PATH: " in err
     assert "MILES_PORT must be" in err
     assert "made-up" not in err
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
+def test_an_env_file_that_is_not_utf8_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys, encoding: str
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    env_file = tmp_path / ".env"
+    env_file.write_text("MILES_PORT=8765\nOTHER=made-up-sécret\n", encoding=encoding)
+    monkeypatch.setattr(config, "default_env_file", lambda: env_file)
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert err == (
+        "MILES could not start: the .env file is not valid UTF-8 text. "
+        "Save it again as UTF-8.\n"
+    )
+    assert out == ""
+    assert list(tmp_path.iterdir()) == [env_file]
+
+
+def test_an_env_file_that_cannot_be_read_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+) -> None:
+    # Raised by hand: file permissions work differently on Windows and Linux.
+    def refuse() -> Settings:
+        raise PermissionError(13, "made-up-secret", "made-up-path")
+
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setattr(cli, "load_settings", refuse)
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert err == (
+        "MILES could not start: the .env file could not be read (PermissionError). "
+        "Check that you have permission to read it and that no other program has it "
+        "locked.\n"
+    )
+    assert out == ""
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_unusable_database_path_is_reported(

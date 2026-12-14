@@ -397,6 +397,12 @@ Run the rows in order.
 - ASSUMED: The settings validator isn't changed for an empty `MILES_DB_PATH=` or `MILES_PRIVATE_DIR=` (because the database case already fails with a clear message that the command now shows, and `docs/TODO.md` gives the other to #59).
 - ASSUMED: `SIGTERM` keeps uvicorn's default behaviour (because the issue only speaks of "until interrupted").
 
+## Revision
+
+Review round 1 found a failed start that requirement 4 didn't list:
+
+- **`.env` can't be read.** `load_settings()` raises `UnicodeDecodeError` when the file isn't UTF-8 text (Windows PowerShell 5.1's `>` writes UTF-16), or `OSError` when it can't be opened. The message names `.env` and the fix, never shows the error's own text or any file content, and the exit code is 1. This happens before the port and the database.
+
 ## Open Questions
 
 None block the work. For the owner to confirm at review:
