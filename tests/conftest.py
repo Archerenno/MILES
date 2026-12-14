@@ -10,6 +10,7 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 import ast
 import os
 import shutil
+import socket
 import textwrap
 from collections.abc import Iterator
 from pathlib import Path
@@ -84,6 +85,14 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     """
     with TestClient(app) as client:
         yield client
+
+
+@pytest.fixture
+def free_port() -> int:
+    """A port on ``127.0.0.1`` that was free a moment ago."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def head_revision(settings: Settings) -> str:

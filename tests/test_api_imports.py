@@ -35,7 +35,7 @@ with TestClient(create_app(settings)) as client:
 loaded = [
     m
     for m in sys.modules
-    if m in ("miles.desktop", "miles.cli")
+    if m in ("miles.desktop", "miles.cli", "miles.server")
     or m.startswith(("miles.desktop.", "miles.cli.", "webview."))
 ]
 assert not loaded, loaded

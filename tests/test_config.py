@@ -193,6 +193,23 @@ def test_invalid_port_raises_validation_error(
         load_settings()
 
 
+@pytest.mark.parametrize("port", ["0", "-1", "65536"])
+def test_port_outside_the_range_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, port: str
+) -> None:
+    monkeypatch.setenv("MILES_PORT", port)
+    with pytest.raises(ValidationError):
+        load_settings()
+
+
+@pytest.mark.parametrize("port", ["1", "65535"])
+def test_port_at_either_end_of_the_range_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, port: str
+) -> None:
+    monkeypatch.setenv("MILES_PORT", port)
+    assert load_settings().port == int(port)
+
+
 def _parse_env_template(path: Path) -> dict[str, str]:
     values = {}
     for line in path.read_text(encoding="utf-8").splitlines():

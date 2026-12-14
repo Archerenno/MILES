@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     Always absolute once built.
     """
 
-    port: int = 8765
+    port: int = Field(default=8765, ge=1, le=65535)
     """Local port for the MILES HTTP server (``MILES_PORT``)."""
 
     @field_validator("db_path", "private_dir", mode="after")
