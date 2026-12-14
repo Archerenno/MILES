@@ -4,7 +4,9 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 ``MILES_DB_PATH`` pointing into the test's own ``tmp_path``, and the default
 ``.env`` lookup disabled. So no test, and no code under test that calls
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
-``private/`` folder, which holds personal data.
+``private/`` folder, which holds personal data. The default UI folder points at
+a missing folder in ``tmp_path``, so no test depends on whether the checkout has
+a built UI.
 """
 
 import ast
@@ -21,7 +23,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from miles import config
-from miles.api import create_app
+from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
 
@@ -36,6 +38,7 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path / "miles.db"))
     monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setattr(config, "default_env_file", lambda: None)
+    monkeypatch.setattr(ui, "default_ui_dir", lambda: tmp_path / "frontend" / "dist")
 
 
 @pytest.fixture

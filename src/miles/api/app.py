@@ -2,18 +2,24 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from miles import __version__
+from miles.api import ui
 from miles.api.router import api_router
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
 
 
-def create_app(settings: Settings) -> FastAPI:
-    """Build the MILES HTTP app. Nothing is opened until the app starts."""
+def create_app(settings: Settings, *, ui_dir: Path | None = None) -> FastAPI:
+    """Build the MILES HTTP app. Nothing is opened until the app starts.
+
+    ``ui_dir`` is the folder the built UI is served from. Leave it out for
+    ``frontend/dist`` in the repo root; tests pass a temporary folder.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -29,4 +35,6 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = FastAPI(title="MILES", version=__version__, lifespan=lifespan)
     app.include_router(api_router)
+    # Last, so every API route and FastAPI's own pages are matched first.
+    ui.add_ui_route(app, ui.default_ui_dir() if ui_dir is None else ui_dir)
     return app

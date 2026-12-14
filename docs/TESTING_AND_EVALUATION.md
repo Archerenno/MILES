@@ -19,6 +19,8 @@ This starts only the UI dev server. The backend app exists (`miles.api`), but no
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
+The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
+
 Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
 
 ## Contents
@@ -35,6 +37,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 10. [Manual Migration Testing (dev/test-only)](#10-manual-migration-testing-devtest-only)
 11. [Manual Backend Status Testing (dev/test-only)](#11-manual-backend-status-testing-devtest-only)
 12. [Manual API App Testing (dev/test-only)](#12-manual-api-app-testing-devtest-only)
+13. [Manual Built UI Serving Testing (dev/test-only)](#13-manual-built-ui-serving-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -608,3 +611,122 @@ Run the rows in order.
 | A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then a long error trace that contains `DatabaseSetupError: Could not set up the MILES database at`, the folder's path and `the path is a directory, not a file. Check MILES_DB_PATH.`. Then `Application startup failed. Exiting.`, `exit 3`, `curl exit 7` (nothing is listening) and `port free`. `Uvicorn running` doesn't appear | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-pr79/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Deprecation warnings are fine | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-pr79/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+
+## 13. Manual Built UI Serving Testing (dev/test-only)
+
+Covers the UI served by the backend, the "UI not built" page and the limits on which files can be read (PR #80, issue #25). The automated tests cover most of this with made-up files. These rows use a real build, a real server and a real browser, and CI runs on Linux only, so they also confirm it on Windows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. A small throwaway script runs the backend on port 8766, with a temporary database in `$TEMP/miles-pr80`. The UI dev server isn't needed, and the `browser` rows give full addresses because they don't use the base URL.
+
+Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr80"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+U=http://127.0.0.1:8766
+unset VIRTUAL_ENV MILES_PORT
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+port() { netstat -ano | grep -E '127\.0\.0\.1:8766 .*LISTENING' || echo "port free"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port 8766 is in use"; return 1; }
+  uv run python "$W/serve.py" > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null $U/api/health && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+# Status line, content type and cache header of a GET. -a because fonts are binary.
+head3() { curl -s -i "$1" | grep -a -i -E '^(HTTP|content-type|cache-control)'; }
+# Status line and content length of a HEAD.
+headlen() { curl -s -I "$1" | grep -i -E '^(HTTP|content-length)'; }
+# Status code only. Extra arguments go to curl, e.g. status -X POST <url>.
+status() { curl -s -o /dev/null -w "%{http_code}\n" "$@"; }
+# How many lines of the answer contain the text.
+count() { curl -s "$1" | grep -c -F -- "$2"; }
+# Name of the first built asset with this extension.
+asset() { basename "$(ls frontend/dist/assets/*."$1" | head -n 1)"; }
+# Asks for files outside the build folder in nine ways. Prints 0 for each that leaks nothing.
+escapes() {
+  local root; root="$(cygpath -m "$PWD")"
+  for p in "/../package.json" "/../../pyproject.toml" "/%2e%2e/%2e%2e/pyproject.toml" \
+    "/..%5C..%5Cpyproject.toml" "/assets/..%5C..%5C..%5Cpyproject.toml" \
+    "/assets/../../../pyproject.toml" "/$root/pyproject.toml" "/C:/Windows/win.ini" \
+    '/%5C%5C127.0.0.1%5CC$%5CWindows%5Cwin.ini'; do
+    curl -s --path-as-is "$U$p" | grep -a -c -i -E 'miles-frontend|\[project\]|\[fonts\]'
+  done
+}
+EOF
+
+cat > "$W/serve.py" <<'EOF'
+# Runs the real MILES app. Settings come from MILES_* variables only, never from .env.
+# Creating a file named "stop" next to this script does the same as pressing Ctrl+C.
+import signal
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+
+from miles.api import create_app
+from miles.config import Settings
+
+STOP = Path(__file__).with_name("stop")
+STOP.unlink(missing_ok=True)
+
+
+def wait_for_stop():
+    while not STOP.exists():
+        time.sleep(0.2)
+    signal.raise_signal(signal.SIGINT)
+
+
+threading.Thread(target=wait_for_stop, daemon=True).start()
+uvicorn.run(create_app(Settings()), host="127.0.0.1", port=8766)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs the backend in the background and prints `started` when it answers. If it prints `port 8766 is in use`, something else has the port. Report it, and don't end that process.
+- **`stop`** ends the backend the way Ctrl+C does, then prints `port free`.
+- **`port`** prints `port free`, or the line of whatever is using port 8766.
+- **The backend keeps running** from the first row until the row that stops it.
+- **When finished**, run `. "$TEMP/miles-pr80/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The app starts with no build | `. "$TEMP/miles-pr80/env.sh"; rm -rf frontend/dist; start; head3 $U/; count $U/ "npm run build"; curl -s $U/api/health` | `started`, then `HTTP/1.1 503 Service Unavailable`, `cache-control: no-store` and `content-type: text/html; charset=utf-8` (the order of the headers doesn't matter in any row), then `1`, then one line of JSON that contains `"status":"ok"` | cli |
+| The "UI not built" page looks right and loads nothing | Open `http://127.0.0.1:8766/` and take a screenshot. Then run in the page: `JSON.stringify([document.title, document.querySelector('pre').innerText, performance.getEntriesByType('resource').filter(e => e.name.startsWith('http')).map(e => new URL(e.name).host).filter(h => h !== '127.0.0.1:8766')])` | A dark page. At the top left, `miles` in lower-case monospace with a green block after it. Below, one slightly lighter rounded card fills the window. It holds the heading `The UI isn't built yet`, grey text, `> npm run build` in a darker block with a green `>`, `Then reload this page. MILES doesn't need a restart.` and a note about `npm run setup`. No orange, no borders, no shadows. The script returns `["MILES: UI not built","npm run build",[]]`. The empty list means nothing came from another host | browser |
+| A section address shows the same page when there is no build | Open `http://127.0.0.1:8766/tasks/today` | The same page as in the row above | browser |
+| Unknown API addresses stay JSON when there is no build | `. "$TEMP/miles-pr80/env.sh"; head3 $U/api/nope; curl -s $U/api/nope` | `HTTP/1.1 404 Not Found`, `content-type: application/json`, then `{"detail":"Not Found"}` | cli |
+| Building the UI needs no restart | `. "$TEMP/miles-pr80/env.sh"; npm run build; head3 $U/; count $U/ 'id="root"'` | The build ends with `built in` and a time. Then `HTTP/1.1 200 OK`, `cache-control: no-cache`, `content-type: text/html; charset=utf-8`, then `1` | cli |
+| The real UI loads from the backend | Open `http://127.0.0.1:8766/` (reload it if it's already open) and wait for `Connected`. Then run in the page: `await (async () => { await document.fonts.ready; const all = performance.getEntriesByType('resource').filter(e => e.name.startsWith('http')); return JSON.stringify({ fonts: [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')))].sort(), badFonts: all.filter(e => e.name.includes('.woff2') && e.responseStatus !== 200).length, otherHosts: all.filter(e => new URL(e.name).host !== '127.0.0.1:8766').length }); })()` | The MILES page: `miles` and `home` along the top, then a card with the heading `Home`, `Connected` in green, `Name` `MILES`, a `Version` and a `Database revision`. The script returns the three MILES fonts (Geist, JetBrains Mono and Michroma), `"badFonts":0` and `"otherHosts":0` | browser |
+| Opening or reloading an unknown address keeps the UI, and the keyboard gets you home | Open `http://127.0.0.1:8766/no/such/page`, then reload it. Then press Tab until `home` has a green outline, and press Enter | Both times the MILES page with `Page not found` and `There is nothing at this address.` Enter opens Home, the address becomes `http://127.0.0.1:8766/`, and `Connected` appears | browser |
+| Assets have the right type and are kept by the browser | `. "$TEMP/miles-pr80/env.sh"; head3 $U/assets/$(asset js); head3 $U/assets/$(asset css); head3 $U/assets/$(asset woff2)` | Three times `HTTP/1.1 200 OK` and `cache-control: public, max-age=31536000, immutable`. The content types are `text/javascript; charset=utf-8`, then `text/css; charset=utf-8`, then `font/woff2` | cli |
+| `HEAD` requests work | `. "$TEMP/miles-pr80/env.sh"; headlen $U/; wc -c < frontend/dist/index.html; headlen $U/some/section` | `HTTP/1.1 200 OK` and a `content-length`, then the same number from `wc`, then the same two lines again | cli |
+| A missing asset is "Not Found", not the UI | `. "$TEMP/miles-pr80/env.sh"; head3 $U/assets/missing-abc.js` | `HTTP/1.1 404 Not Found` and `content-type: application/json` | cli |
+| The API keeps its addresses when the build has a folder named `api` | `. "$TEMP/miles-pr80/env.sh"; mkdir -p frontend/dist/api; echo fake > frontend/dist/api/health; echo fake > frontend/dist/api/nope.json; curl -s $U/api/health; echo; head3 $U/api/nope.json; status -X POST $U/api/nope.json; status -X POST $U/api/health; status $U/docs` | JSON that contains `"status":"ok"` (not `fake`), then `HTTP/1.1 404 Not Found` and `content-type: application/json`, then `404`, `405`, `200` | cli |
+| No request gets a file from outside the build folder | `. "$TEMP/miles-pr80/env.sh"; escapes` | Nine lines, each `0` | cli |
+| A changed main page is served at once | `. "$TEMP/miles-pr80/env.sh"; echo "<!-- marker-25 -->" >> frontend/dist/index.html; count $U/ marker-25; count $U/any/route marker-25` | `1`, then `1` | cli |
+| Losing the build brings the "UI not built" page back, and a new build brings the UI back | `. "$TEMP/miles-pr80/env.sh"; rm frontend/dist/index.html; status $U/; npm run build > /dev/null; status $U/; ls frontend/dist/api` | `503`, then `200`, then `No such file or directory` (the build emptied the folder). Other lines from the build are fine | cli |
+| The server stops cleanly and frees the port | `. "$TEMP/miles-pr80/env.sh"; stop; tail -n 4 "$W/server.log"` | `port free`, then log lines that include `Application shutdown complete.` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-pr80/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Skipped tests and deprecation warnings are fine | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-pr80/env.sh"; ls -d private .env; git status --short; echo done` | `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| The "UI not built" page suits the owner | Run the block above, then `. "$TEMP/miles-pr80/env.sh"; rm -rf frontend/dist; start`. Open `http://127.0.0.1:8766/` at your usual window size. Afterwards, run `stop; rm -rf "$W"; npm run build` in the same terminal | You're happy with the wording, the layout and the spacing | human |
