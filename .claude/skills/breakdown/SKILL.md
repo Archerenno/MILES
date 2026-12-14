@@ -41,11 +41,11 @@ The path to `plan/epics/<epic-slug>/scope.md`.
    be acyclic.
 4. Isolate anything likely to be rated HIGH or CRITICAL in its own small
    task, so that waiting for review pauses as little of the epic as
-   possible. That covers both axes of the rubric in `summarize`:
-   high-risk technical work (auth, migrations, payments, infra, breaking
-   API changes) and large conceptual changes to core components of the
-   user experience (how the main workflow works, how users' data is
-   organised, core defaults and rules).
+   possible. That covers both axes of the rubric in `summarize`: work that
+   reverting the PR wouldn't undo (real data, privacy, actions outside the
+   app, money), and really big changes to how a core part of the product
+   works. When several tasks build one concept, only the one where it first
+   works end to end is HIGH.
 5. Write `plan/epics/<epic-slug>/tasks.md` in the format below.
 
 ## tasks.md format
