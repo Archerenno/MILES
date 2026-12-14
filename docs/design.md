@@ -1,0 +1,51 @@
+# MILES visual design
+
+Dark, technical and very clean, with lots of empty space. The owner cares a lot about this: polish is worth extra work. Every screen follows these rules. Show the owner a mockup or screenshot before settling a new screen's look.
+
+## Colour
+
+One dark theme. Use the custom properties in `frontend/src/styles.css`, never raw values. Add a token marked "later" when the first screen needs it.
+
+| Token | Value | Use |
+|---|---|---|
+| `--color-bg` | `#1a1b1d` | The page. Repeated in `frontend/index.html` |
+| `--color-card` | `#232527` | Cards, and the command line |
+| `--color-text` | `#ecece8` | Main text |
+| `--color-muted` | `#a0a3a5` | Secondary text, labels, times, inactive sections |
+| `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
+| Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
+| Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
+| Attention (later) | `#f08a4b` | Warnings and debt only, never decoration |
+
+Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
+
+## Type
+
+- **JetBrains Mono, lower case:** what the owner operates: the wordmark, navigation, buttons and command line. Also clock times standing on their own, so digits line up, and the timer's label. Key names such as `Ctrl K` keep their capitals.
+- **Michroma:** what MILES says: page headings, tile headings and big numbers. It has one weight and is very wide, so never use it for lists of task names or running text.
+- **Geist:** everything else, including task names in lists.
+- Body is 16px and nothing is under 15px. Page headings are 24 to 34px, tile headings 15px, big numbers 42px or more. Import only the weights in use, in `frontend/src/fonts.ts`. The fonts are bundled (`@fontsource/*` packages), so nothing loads from the internet. The build holds every language subset, but the browser fetches only what a page needs.
+- Lower case is CSS only. Write "MILES", "Home" and "Mark done" in the markup.
+
+## Layout
+
+- Sections run along the top. Content sits in cards (`.card`) with a 16px radius.
+- 24px around the page, 16px between cards, 24 to 40px inside them. When in doubt, leave more space.
+- A lone card fills the window, even with little in it.
+- The wordmark isn't a link, because Home is already first in the navigation and a link would add a Tab press. The block after it doesn't blink.
+- Controls are at least 44px high.
+
+## Parts for later screens
+
+From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
+
+- **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
+- **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text.
+- **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
+- **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
+- **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
+- **Command line (#49):** a slim card along the bottom, with a green `>` prompt and a muted `Ctrl K` hint.
+
+## Don't
+
+- No gradients, glows, shadows, card borders, filled buttons, decorative icons or extra accent colours.
