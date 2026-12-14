@@ -23,3 +23,4 @@ Don't add a framework, service or paid dependency outside this stack without rec
 5. **No ongoing sync** with Apple Notes, Apple Reminders or Structured. They're imported once. The calendar (ML-07) is the only exception: a read-only pull.
 6. Don't modify the dev pipeline (`.claude/`) as part of product work.
 7. **Manual steps are fast.** Any step the user does by hand is designed for the least time and effort: few steps, sensible defaults, no re-entering known data. The desktop UI is keyboard-first: every action works without the mouse, and once ML-28 (#49) lands, frequent actions are registered in its shared action registry with a shortcut. State how in the plan's non-functional requirements. This doesn't license extra features (rule 3) or removing enforcement, approvals or safety confirmations.
+8. **UI work follows `docs/design.md`.** The look matters to the owner, so visual polish isn't optional.
