@@ -21,8 +21,10 @@ The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.
 Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge a high PR without its formal review. Every PR opens as a draft, and finish-cleanup takes it out of draft just before it merges.
 
 **How the rating is decided.** Each change is scored on two axes, and the rating is the higher of the two:
-- **Technical risk**: how badly things break if the code is subtly wrong, and whether a rollback undoes it (data loss, migrations, CI/infra config, new vendors, criteria only a human can check).
-- **Design decisions**: how much the change alters how MILES works conceptually, whether or not the issue asked for it. A large conceptual change to a core part (the main workflow, how data is organised, core defaults or rules) is high.
+- **Technical risk**: whether reverting the PR would put things right if the code is wrong. It's high only if it wouldn't, for one of these: your real data, privacy, actions outside MILES (messages, other accounts, files it doesn't own), or money.
+- **Design decisions**: how much the change alters how MILES works conceptually, whether or not the issue asked for it. Only a really big change to a core part is high, so that reading the high reviews is enough to understand how MILES achieves its outcomes. Those summaries include a short "How it works now" section.
+
+Planner assumptions, CI changes and unchecked criteria don't make a change high on their own. Assumptions that change behaviour or stored data are listed under "Decisions made for you" in the final report.
 
 The summary's first section shows both scores. The full rubric is in `.claude/skills/summarize/SKILL.md`. The pipeline also supports a **critical** level that needs a second developer's approval, but only for team projects. MILES is set to `Team: solo` in `.claude/workflow.md`, so anything that would be critical is rated high.
 
@@ -35,7 +37,7 @@ Run it from:
 Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension, runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
 
 - **❌** goes back to Execute as a revision, which counts as a review round. Nobody edits an expected output to make a row pass.
-- If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the change becomes **high**.
+- If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks it from the code, and if it can't, the issue is marked blocked for you to check. On a high change, the row goes on your review checklist instead.
 
 **Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
 
