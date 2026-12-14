@@ -20,6 +20,13 @@ from miles.config import Settings
 HOST = "127.0.0.1"
 """The only address MILES listens on. Not a setting."""
 
+SHUTDOWN_TIMEOUT = 2
+"""Seconds that requests and connections get to finish when the server stops.
+
+On Windows, asyncio can miss that a connection has closed if the other side resets
+it at that very moment. Without a limit, uvicorn would then wait for it forever.
+"""
+
 
 class PortUnavailableError(RuntimeError):
     """The port can't be used. ``port`` holds the port number."""
@@ -54,5 +61,10 @@ def bind_socket(port: int) -> socket.socket:
 
 def build_server(settings: Settings) -> uvicorn.Server:
     """Build the uvicorn server for the MILES app. Nothing is opened or started."""
-    config = uvicorn.Config(create_app(settings), host=HOST, port=settings.port)
+    config = uvicorn.Config(
+        create_app(settings),
+        host=HOST,
+        port=settings.port,
+        timeout_graceful_shutdown=SHUTDOWN_TIMEOUT,
+    )
     return uvicorn.Server(config)
