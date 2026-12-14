@@ -13,6 +13,9 @@ Conventions for every route in MILES:
   don't block the event loop.
 - Within ``miles``, this package imports only ``miles`` (for ``__version__``),
   :mod:`miles.config` and :mod:`miles.db`.
+- The built UI is served by :mod:`miles.api.ui` for every ``GET`` outside
+  ``/api``. No feature adds a route outside ``/api``; a path there belongs to
+  the frontend's router.
 
 The database is migrated and opened when the app starts, not when it is built.
 In tests, use ``TestClient`` as a context manager, or the app never starts.
