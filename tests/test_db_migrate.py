@@ -1,11 +1,12 @@
 """Tests for the migration runner (temp directories and synthetic data only)."""
 
+import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, inspect, text
 
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
@@ -151,3 +152,144 @@ def test_config_escapes_percent_in_the_migrations_path(
     monkeypatch.setattr(migrate, "MIGRATIONS_DIR", folder)
     config = alembic_config(settings)
     assert config.get_main_option("script_location") == str(folder)
+
+
+def _write_revision(
+    migrations: Path, revision: str, down_revision: str, upgrade: str
+) -> None:
+    source = f"""
+import sqlalchemy as sa
+from alembic import op
+
+revision = {revision!r}
+down_revision = {down_revision!r}
+
+
+def upgrade():
+{textwrap.indent(textwrap.dedent(upgrade).strip(), "    ")}
+"""
+    path = migrations / "versions" / f"{revision}.py"
+    path.write_text(source, encoding="utf-8")
+
+
+CREATE_PARENT_AND_CHILD = """
+    op.create_table(
+        "test_parent",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("label", sa.String),
+    )
+    op.create_table(
+        "test_child",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column(
+            "parent_id",
+            sa.Integer,
+            sa.ForeignKey("test_parent.id", ondelete="CASCADE"),
+        ),
+    )
+    op.execute("INSERT INTO test_parent (id, label) VALUES (1, 'a'), (2, NULL)")
+    op.execute("INSERT INTO test_child (id, parent_id) VALUES (10, 1), (20, 2)")
+"""
+
+
+@pytest.fixture
+def populated_migrations(settings: Settings, migrations_copy: Path) -> Path:
+    """Migrations copy, with the database at a revision that has linked rows."""
+    _write_revision(
+        migrations_copy, "populated", _head(settings), CREATE_PARENT_AND_CHILD
+    )
+    migrate_to_head(settings)
+    return migrations_copy
+
+
+def _snapshot(engine: Engine) -> list[str]:
+    """The whole database as SQL: schema, rows and revision stamp."""
+    with engine.connect() as connection:
+        driver_connection = connection.connection.driver_connection
+        assert driver_connection is not None
+        return list(driver_connection.iterdump())
+
+
+@pytest.mark.parametrize(
+    ("failing", "corrected"),
+    [
+        pytest.param(
+            """
+            op.add_column("test_parent", sa.Column("second", sa.String))
+            op.execute("INSERT INTO test_missing VALUES (1)")
+            """,
+            """
+            op.add_column("test_parent", sa.Column("second", sa.String))
+            """,
+            id="later step fails",
+        ),
+        pytest.param(
+            """
+            with op.batch_alter_table("test_parent") as batch:
+                batch.add_column(sa.Column("second", sa.String))
+                batch.alter_column("label", nullable=False)
+            """,
+            """
+            op.execute("UPDATE test_parent SET label = 'b' WHERE label IS NULL")
+            with op.batch_alter_table("test_parent") as batch:
+                batch.add_column(sa.Column("second", sa.String))
+                batch.alter_column("label", nullable=False)
+            """,
+            id="table rebuild fails",
+        ),
+    ],
+)
+def test_failed_run_changes_nothing_and_can_be_retried(
+    settings: Settings,
+    engine: Engine,
+    populated_migrations: Path,
+    failing: str,
+    corrected: str,
+) -> None:
+    before = _snapshot(engine)
+    # The run has two pending revisions. The first works, and is undone too.
+    add_first = 'op.add_column("test_parent", sa.Column("first", sa.String))'
+    _write_revision(populated_migrations, "works", "populated", add_first)
+    _write_revision(populated_migrations, "fails", "works", failing)
+
+    _assert_setup_error(settings)
+    assert _snapshot(engine) == before
+    assert current_revision(engine) == "populated"
+
+    _write_revision(populated_migrations, "fails", "works", corrected)
+    migrate_to_head(settings)
+    assert current_revision(engine) == "fails"
+    columns = {column["name"] for column in inspect(engine).get_columns("test_parent")}
+    assert columns == {"id", "label", "first", "second"}
+
+
+def test_rebuilding_a_parent_table_keeps_its_child_rows(
+    settings: Settings, engine: Engine, populated_migrations: Path
+) -> None:
+    rebuild = """
+        with op.batch_alter_table("test_parent", recreate="always") as batch:
+            batch.add_column(sa.Column("extra", sa.String))
+    """
+    _write_revision(populated_migrations, "rebuilt", "populated", rebuild)
+    migrate_to_head(settings)
+    assert current_revision(engine) == "rebuilt"
+    with engine.connect() as connection:
+        rows = connection.execute(text("SELECT id, parent_id FROM test_child"))
+        assert sorted(map(tuple, rows)) == [(10, 1), (20, 2)]
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+
+
+def test_errors_do_not_show_statement_parameters(
+    settings: Settings, populated_migrations: Path
+) -> None:
+    insert = """
+        op.get_bind().execute(
+            sa.text("INSERT INTO test_parent (id, label) VALUES (1, :label)"),
+            {"label": "synthetic-secret"},
+        )
+    """
+    _write_revision(populated_migrations, "leaky", "populated", insert)
+    error = _assert_setup_error(settings)
+    assert "UNIQUE constraint failed" in str(error)
+    assert "synthetic-secret" not in str(error)
+    assert "synthetic-secret" not in str(error.__cause__)

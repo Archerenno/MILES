@@ -26,6 +26,9 @@ def run_migrations() -> None:
                 target_metadata=metadata,
                 # SQLite can't alter most things in place; batch mode rebuilds.
                 render_as_batch=True,
+                # Alembic assumes SQLite can't roll back schema changes. The
+                # migration engine makes sure it can, so a run is all or nothing.
+                transactional_ddl=True,
             )
             with context.begin_transaction():
                 context.run_migrations()
