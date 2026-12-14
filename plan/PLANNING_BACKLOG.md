@@ -5,10 +5,10 @@
 
 ## ▶ Resume here (as of 2026-12-14)
 
-1. **Build:** ML-01 is at 4 of 12 tasks (#20, #21, #22, #28). ML-03 (#4) is now an epic with 8 tasks (#53–#60), and #53 is done. Two PRs are built and waiting for Archie's review: #52 (app shell, #29) and #63 (extract base, #54). **#23 can launch now** and is the critical path: #23 → #24 → #3 and #5 (which also need #29 → #30). M1 is due 2027-01-31 and is **at risk**.
-2. **Waiting on Archie:** reviews of the two PRs above. The morning and evening routines are confirmed and recorded in the active system. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier. The repeat settings are confirmed (`private/planning/recurring-frequencies-draft.md`) and ready for item 4 and #10.
+1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. #17 is being split by `/autoship` now. **#3, #6, #5 and #68 can also launch** (two or three at a time, in that order). They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
+2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching. Item 1 now starts per issue: #4 has launched; #17, #3, #6, #5 and #68 can all launch once #24 and #30 have merged (suggested order, two or three at a time).
+4. **Next agenda items:** scope the "five-minute evening" idea (Archie likes it; it would change #43 and #18), then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
 
 ## How to resume a planning session
 
@@ -83,7 +83,7 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 
 ## Watch list (events that should trigger a planning session)
 
-- #24 and #30 both merged (#17, #3, #6, #5 and #68 can launch; run agenda item 1 first).
+- #17 split into an `Epic:` issue: move the M1 milestone across.
 - Any epic closing, especially #19 (ML-01), #5 (ML-07), #17 (ML-16) and #73 (ML-35 = M1 reached, so run the M1 review).
 - An executor marking an issue blocked or asking a scope question.
 - Archie introducing a new system, tool or idea. Add it to the inventory, then decide: epic, parked idea, or system definition only.
@@ -104,4 +104,5 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - 2026-12-14: Archie proposed a pocket voice recorder (V1 push-to-talk capture, V2 MILES answers back). Added to the master plan's parked ideas. Don't raise it before ML-15 is done; V2 research waits until V1 has proved useful.
 - 2026-12-14: Archie proposed a knowledge base with a graph view, replacing OneNote, with MILES establishing the links. Added to the master plan's parked ideas and linked to agenda item 10. The platform (Obsidian or built in) is still to be discussed.
 - 2026-12-14: Session 6 (cont.). Brainstorm: issued #68 (activity history, M1), #69 (learned profile, M4), #70 ("Now" card and gap filling, M3) and #71 (personal CRM, M4). Tasks split into core (#6) and extras (#72). Post-uni draft parked.
+- 2026-12-14: Session 6 (cont.). Archie's biggest annoyance is the time their systems take. Added principle 12 and a weekly time measure, did the keep, simplify or drop pass, and issued #84 (quiet email check, M3). #17, #3, #6, #5 and #68 refreshed against the built code; the credential names in #5 now start with `MILES_`.
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).

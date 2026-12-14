@@ -21,6 +21,7 @@ A second brain: one platform that holds all of my personal systems (calendar, wo
 9. **Migration is the unlock.** The app's value grows with how many of my systems have migrated into it, so migration is a priority, not an afterthought.
 10. **Life-stage agnostic.** I have about 1 more year of uni (until late 2027). Nothing in MILES may be hard-wired to uni. Deadlines, workload modes, checklists and day templates must work equally well for work life (ARRO and beyond). Uni is one source of deadlines and checklists among several.
 11. **Manual steps are fast.** Automate first (principle 2). Where I still have to do something by hand, optimise it for the least time and effort: few steps, sensible defaults, no re-entering what MILES already knows. The desktop UI is a keyboard-first GUI, with shortcuts for frequent actions and a command palette (ML-28). Deliberate friction (enforcement, approvals, safety confirmations) stays, but is itself quick to complete.
+12. **Worth its upkeep.** A feature or system must save me more time than it takes to keep up. This applies to what's already planned as well as to new ideas. If something doesn't pass, simplify it or drop it.
 
 ## Phase 0 — Systems discovery (before any build)
 
@@ -80,6 +81,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-31 | What MILES knows about me | A short, correctable profile of my habits and preferences, learned from the history, journal and conversations. Used in answers and suggestions, and summarised for planning sessions. | #69 | ML-30, 16, 24 | Issued |
 | ML-32 | "Now" card & gap filling | Home shows exactly what to work on right now and why. "I've got 15 minutes and only my phone" returns a task that fits. | #70 | ML-05, 11, 17, 30 | Issued |
 | ML-33 | Personal CRM | Friends and family: how often to be in touch, last contact, notes, and who to catch up with next. | #71 | ML-02, 05, 11, 16 | Issued |
+| ML-36 | Quiet email check | MILES checks my ARRO inbox daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -91,7 +93,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 27, 31, 33 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
@@ -103,6 +105,7 @@ The point is that MILES improves how I follow my systems, not just that features
 - **Habit streaks:** current vs previous high scores for core habits (e.g. bed time, morning no-screens).
 - **Capture coverage:** share of tasks captured in MILES rather than in old tools (should reach 100% by M2).
 - **Cost:** monthly Claude spend vs the NZ$30 cap.
+- **Time spent on my systems:** hours a week on life admin, closing steps and recurring tasks (should fall). Estimated from each task's rough length (#6) and what I completed (#68). I set a weekly limit once there's a baseline. It's a signal and never enforced, because some weeks are worse than others: going over it regularly means more needs automating or simplifying.
 
 ## Launch order
 
@@ -120,6 +123,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 5. **After ML-02 + ML-05:** ML-11 Enforcement (#7), once ML-30 is in, and ML-17 Daily plan agent (#18), once ML-16 is in.
 5b. **After ML-06 and ML-16:** ML-19 ARRO via Orbit (#38).
 5c. **After ML-17:** ML-24 Evening review (#43), then ML-25 Morning briefing (#44).
+5d. **After ML-35:** ML-36 Quiet email check (#84).
 6. **After ML-11:** ML-13 MILES v1 (#9), ML-09 Work priorities (#11) and ML-12 Automation (#14). Also ML-10 Goals (#12), which can start any time after ML-02, ML-05 and ML-16.
 6a. **After ML-11 and ML-17:** ML-32 "Now" card (#70). **In M4:** ML-33 Personal CRM (#71), and ML-31 Learned profile (#69) once there are about two months of history.
 6b. **After ML-13:** ML-26 Sick mode (#45) and ML-27 Purchase permission (#46).
@@ -225,6 +229,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-14: Each recurring task gets an overdue setting: must do, skip to next, or low gears only. Overdue must-do tasks go to the top of Deadlines but never raise the gear (#6, #7).
 - 2026-12-14: Tasks split into a core (ML-05, #6) and extras (ML-34, #72), so the core can start right after #24 and #30 and stop holding up about ten other issues. Dependencies that only worked through #6 are now listed directly (#7, #9, #10, #38).
 - 2026-12-14: MILES v0 split into a chat core (ML-16, #17) and voice and calendar (ML-35, #73), so I can type to MILES right after #24 and #30. M1 still needs both.
+- 2026-12-14: My biggest annoyance is how long my systems take to run and maintain. Added principle 12 (worth its upkeep) and a weekly measure of time spent on my systems, with a limit that signals but never enforces. My systems get a keep, simplify or drop pass before migration (#10).
+- 2026-12-14: Keep, simplify or drop pass done. Recurring tasks are combined and duplicates removed; my systems aren't simplified, and a few unused ones are dropped. Details are private.
+- 2026-12-14: Quiet email check issued (ML-36, #84): MILES checks my ARRO inbox so I don't have to, and stays silent unless something needs me. Reading that inbox, read-only, is another approved exception to "no ongoing sync".
 
 ## Open questions
 
