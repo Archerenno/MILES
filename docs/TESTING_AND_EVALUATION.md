@@ -23,7 +23,7 @@ To start the real backend for the UI dev server, run this in Git Bash from the w
 MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verify/private" MILES_PORT=8765 uv run miles serve
 ```
 
-It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout.
+It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout. Bare `miles` also opens a window.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
@@ -47,6 +47,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 12. [Manual API App Testing (dev/test-only)](#12-manual-api-app-testing-devtest-only)
 13. [Manual Built UI Serving Testing (dev/test-only)](#13-manual-built-ui-serving-testing-devtest-only)
 14. [Manual `miles serve` Testing (dev/test-only)](#14-manual-miles-serve-testing-devtest-only)
+15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -57,7 +58,7 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 | Fresh setup on Windows | In a clean checkout on Windows 11 with uv and Node 26 installed, delete `.venv\` if it exists, then run `npm run setup` in `cmd.exe` | uv creates `.venv\` using Python 3.15.x and installs packages without errors, then `npm ci` installs the frontend packages without errors. `git status` shows no change to `uv.lock` or `frontend/package-lock.json` | cli |
 | Full check passes | After setup, run `npm run check` in `cmd.exe` | `ruff check` prints `All checks passed!`, `ruff format --check` reports all files already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Version from metadata | `uv run python -c "import miles; print(miles.__version__, miles.__file__)"` | Prints `0.1.0` and a path ending in `src\miles\__init__.py` | — |
-| Webview guard fails on a top-level import | Create `src/miles/_tmp.py` containing `import webview`, run `npm run test`, then delete the file | `test_no_module_imports_webview_at_top_level` fails with `top-level webview imports found: ['src\\miles\\_tmp.py:1']` (or the `/` form on Linux) | — |
+| Webview guard fails on a top-level import | Create `src/miles/_tmp.py` containing `import webview`, run `npm run test`, then delete the file | Two tests fail. `test_no_module_imports_webview_at_top_level` fails with `top-level webview imports found: ['src\\miles\\_tmp.py:1']` (or the `/` form on Linux). `test_importing_any_miles_module_never_tries_to_import_webview` fails with a `ModuleNotFoundError` for `webview` | cli |
 | Webview guard allows a lazy import | Create `src/miles/_tmp.py` containing `def f():\n    import webview`, run `npm run test`, then delete the file | All tests pass | cli |
 | Lint failure is reported | Add a line `import os` (unused) to `src/miles/__init__.py`, run `npm run lint`, then revert | `ruff check` reports an `F401` error saying `os` is imported but unused and the script exits non-zero (the format check doesn't run) | — |
 | Format script fixes formatting | Change `__version__ = version("miles")` to `__version__=version( "miles" )`, run `npm run lint` (fails on format), then `npm run format`, then `npm run lint` again | The first lint fails with `Would reformat: src/miles/__init__.py`. `format` reports `1 file reformatted`. The second lint passes. `git diff` is empty afterwards | — |
@@ -737,7 +738,7 @@ Run the rows in order.
 
 Covers the start command: what it prints, each way a start can fail, stopping it, and Home on the real backend (PR #81, issue #26). The automated tests cover most of this. These rows use the installed command on Windows, while CI runs on Linux only. The expected version and database revision are today's; update them when either changes.
 
-**Never run `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one.
+**Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one.
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`, which installs the `miles` command. The rows use a temporary database in `$TEMP/miles-issue26` and port 8791. Only the `browser` row uses port 8765, because the UI dev server looks for the backend there.
 
@@ -851,7 +852,7 @@ Run the rows in order.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Bare `miles` shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
+| A wrong command shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles nope; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line that contains `invalid choice: 'nope'`, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-issue26/env.sh"; start; ls "$W/data"; cat "$W/server.log"` | `started`, then `miles.db`. The log contains, in this order: `MILES database: <temp>\data\miles.db`, `MILES is starting at http://127.0.0.1:8791 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
 | The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
 | Only this computer can reach it | `. "$TEMP/miles-issue26/env.sh"; listeners` | Exactly one line. Its first address is `127.0.0.1:8791` (not `0.0.0.0:8791` or `[::]:8791`) | cli |
@@ -869,3 +870,237 @@ Run the rows in order.
 | All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
 | Ctrl+C typed in a real terminal | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue26-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue26-human\private"; $env:MILES_PORT="8791"; uv run miles serve`. Check that the `MILES database:` line ends in `miles-issue26-human\miles.db`. Wait for `Application startup complete.`, press Ctrl+C, then run `$LASTEXITCODE`. Close the window afterwards, so the settings are gone | The last lines from MILES include `Application shutdown complete.` and `Finished server process`. No `Traceback`. The prompt comes back, and `$LASTEXITCODE` shows `0` | human |
+
+## 15. Manual Desktop Window Testing (dev/test-only)
+
+Covers the window that bare `miles` opens: what it shows, closing it, each way a start can fail, and the folder it deletes (PR #82, issue #27). The automated tests never open a real window, so these rows are the only check of one. The expected version and database revision are today's; update them when either changes. Two failures aren't in the table, because neither can be caused safely by hand: a server that isn't ready in time, and a window that can't be opened. Automated tests cover both.
+
+**Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one. Bare `miles` counts too: it doesn't just print a usage text. Every `cli` row sets both by loading `env.sh` first. The first `human` row sets them in its own command, and the other two `human` rows continue in the same PowerShell window. Never open the real `private/` folder.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup` and `npm run build`. The rows use `$TEMP/miles-issue27` and port 8792. They open real windows on the owner's desktop. Each row closes its own within seconds, and takes up to about 25 seconds in all.
+
+Run this block once. It must end with `ready`. Run it again to start over.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue27"
+[ -d frontend/dist ] || mv "$W/dist-aside" frontend/dist 2> /dev/null
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8792
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+win() { powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$W/win.ps1")" "$@"; }
+port() { netstat -ano | grep -E "127\.0\.0\.1:$MILES_PORT .*LISTENING" || echo "port free"; }
+# Every line that listens on the port, on any address.
+listeners() { netstat -ano | grep -E ":$MILES_PORT .*LISTENING"; }
+# Starts the real "miles", or the command given, and waits for its window.
+start_miles() {
+  [ "$(port)" = "port free" ] || { echo "port $MILES_PORT is in use"; return 1; }
+  [ $# -gt 0 ] || set -- .venv/Scripts/miles.exe
+  rm -f "$W/exit.txt"
+  ( "$@" > "$W/miles.log" 2>&1; echo "exit $?" > "$W/exit.txt" ) &
+  win wait || cat "$W/miles.log"
+}
+# Waits up to 20 seconds for MILES to end, then prints how it ended.
+ended() {
+  for _ in $(seq 40); do [ -e "$W/exit.txt" ] && break; sleep 0.5; done
+  cat "$W/exit.txt" || echo "MILES did not end"
+  port
+  win left
+}
+# Closes the window the way a click on its X does.
+close_miles() { win close; ended; }
+# Starts a "miles" that should fail. If it doesn't end by itself, stops it.
+fail_miles() {
+  rm -f "$W/failed.txt"
+  ( .venv/Scripts/miles.exe > "$W/failed.log" 2>&1; echo "exit $?" > "$W/failed.txt" ) &
+  for _ in $(seq 40); do [ -e "$W/failed.txt" ] && break; sleep 0.5; done
+  cat "$W/failed.log"
+  cat "$W/failed.txt" || { echo "STILL RUNNING, so it was stopped"; win kill; }
+}
+# Another program that uses the port, and how to end it.
+block_port() {
+  .venv/Scripts/python.exe -m http.server "$MILES_PORT" --bind 127.0.0.1 > /dev/null 2>&1 &
+  BLOCKER=$!
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] || break; sleep 0.5; done
+}
+unblock_port() {
+  kill "$BLOCKER"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+hide_build() { mv frontend/dist "$W/dist-aside" && echo "build moved aside"; }
+show_build() { mv "$W/dist-aside" frontend/dist && echo "build put back"; }
+EOF
+
+cat > "$W/win.ps1" <<'EOF'
+# Acts only on the test's own window: the title is exactly MILES, and the window
+# belongs to this worktree's python process that listens on MILES_PORT. A browser
+# tab with that title, or the owner's own MILES, is never touched.
+#   wait    waits up to 30 seconds for the window, then prints it
+#   find    prints its process and its size, without display scaling
+#   shot    waits 3 seconds, then saves a picture of that window only
+#   shrink  asks for a 300x300 window, then prints the size it got
+#   close   sends the message that a click on the X sends
+#   kill    ends the process at once, as a crash would
+#   left    waits up to 10 seconds for the test's processes to end
+param([string]$Action, [string]$Out = "")
+Add-Type -ReferencedAssemblies System.Drawing @"
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class MilesWin {
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    public static IntPtr Find(string title, uint pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            uint owner; GetWindowThreadProcessId(h, out owner);
+            if (owner != pid || !IsWindowVisible(h)) return true;
+            var text = new StringBuilder(256); GetWindowText(h, text, 256);
+            if (text.ToString() != title) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static string Size(IntPtr h) {
+        RECT r; GetWindowRect(h, out r); double scale = GetDpiForWindow(h) / 96.0;
+        return Math.Round((r.R - r.L) / scale) + "x" + Math.Round((r.B - r.T) / scale);
+    }
+    public static void Shot(IntPtr h, string path) {
+        RECT r; GetWindowRect(h, out r);
+        using (var picture = new Bitmap(r.R - r.L, r.B - r.T)) {
+            using (var g = Graphics.FromImage(picture)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+            picture.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
+    public static void Shrink(IntPtr h) { SetWindowPos(h, IntPtr.Zero, 0, 0, 300, 300, 0x0002 | 0x0004 | 0x0010); }
+    public static void Close(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+}
+"@
+[MilesWin]::SetProcessDPIAware() | Out-Null
+
+function Get-MilesProcess {
+    $venv = "$(Get-Location)\.venv\Scripts\".ToLower()
+    Get-CimInstance Win32_Process -Filter "Name='miles.exe' OR Name='python.exe' OR Name='msedgewebview2.exe'" | Where-Object {
+        $command = "$($_.CommandLine)".Replace("/", "\").ToLower()
+        $command.Contains("miles-issue27\private") -or ($command.Contains($venv) -and $command.Contains("miles.exe"))
+    }
+}
+function Get-TestProcess {
+    $line = netstat -ano | Select-String "127\.0\.0\.1:$($env:MILES_PORT) .*LISTENING\s+(\d+)" | Select-Object -First 1
+    if ($line) { Get-MilesProcess | Where-Object { $_.Name -eq "python.exe" -and $_.ProcessId -eq $line.Matches[0].Groups[1].Value } }
+}
+function Get-TestWindow {
+    $process = Get-TestProcess
+    if ($process) { [MilesWin]::Find("MILES", $process.ProcessId) } else { [IntPtr]::Zero }
+}
+
+if ($Action -eq "left") {
+    for ($i = 0; $i -lt 20 -and ($left = Get-MilesProcess); $i++) { Start-Sleep -Milliseconds 500 }
+    if ($left) { $left | ForEach-Object { "LEFT RUNNING: $($_.Name) $($_.ProcessId)" }; exit 1 }
+    "no processes left"; exit
+}
+if ($Action -eq "kill") {
+    Get-TestProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; "MILES killed" }; exit
+}
+$h = Get-TestWindow
+for ($i = 0; $Action -eq "wait" -and $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) {
+    Start-Sleep -Milliseconds 500; $h = Get-TestWindow
+}
+if ($h -eq [IntPtr]::Zero) { "no test window"; exit 1 }
+switch ($Action) {
+    { $_ -in "wait", "find" } { "window MILES, process python, size $([MilesWin]::Size($h))" }
+    "shot"   { Start-Sleep -Seconds 3; [MilesWin]::Shot($h, $Out); "picture saved" }
+    "shrink" { [MilesWin]::Shrink($h); Start-Sleep -Milliseconds 500; "size $([MilesWin]::Size($h))" }
+    "close"  { [MilesWin]::Close($h); "close sent" }
+}
+EOF
+
+cat > "$W/ctrl_c.py" <<'EOF'
+# Runs a command in a hidden terminal of its own, waits for the MILES window,
+# sends Ctrl+C to that terminal, then prints the output and the exit code.
+import ctypes, subprocess, sys, time
+from pathlib import Path
+
+LOG = Path(__file__).with_name("ctrl_c.log")
+
+if sys.argv[1] != "inside":
+    args = [sys.executable, __file__, "inside", *sys.argv[1:]]
+    subprocess.run(args, creationflags=subprocess.CREATE_NO_WINDOW)
+    print(LOG.read_text(encoding="utf-8"), end="")
+    sys.exit()
+
+wait = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+wait += [str(Path(__file__).with_name("win.ps1")), "wait"]
+console = ctypes.windll.kernel32
+with LOG.open("w", encoding="utf-8") as log:
+    console.SetConsoleCtrlHandler(None, False)  # the calling shell may ignore Ctrl+C
+    miles = subprocess.Popen(sys.argv[2:], stdout=log, stderr=log)
+    subprocess.run(wait, stdout=log, stderr=log)
+    time.sleep(2)  # let the page load
+    console.SetConsoleCtrlHandler(None, True)  # only MILES should stop
+    console.GenerateConsoleCtrlEvent(0, 0)
+    try:
+        code = miles.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(miles.pid)], stdout=log)
+        code = "nothing: it ignored Ctrl+C"
+    print(f"exited with {code}", file=log)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start_miles`** starts `miles` in the background and prints `window MILES, process python, size 1280x800` when its window exists. The size is without display scaling. If it prints `port 8792 is in use`, something else has the port. Report it, and don't end that process.
+- **`close_miles`** does what a click on the X does. MILES needs 3 to 5 seconds to end after that, and the helper waits for it. It prints `close sent`, `exit` with the exit code, `port free` and `no processes left`. The rows call these four lines, with `exit 0`, **a clean close**.
+- **A rare, harmless error when MILES stops:** if a `Traceback` ends in `ConnectionResetError` and the log also has `Cancel 0 running task(s), timeout graceful shutdown exceeded`, Windows reset a connection at the wrong moment. MILES must still end with `exit 0`. Run the row again, and report it if it happens twice in a row. Any other `Traceback` fails the row.
+- **`fail_miles`** starts a `miles` that should fail, and prints its output and exit code. `STILL RUNNING` means that it started after all, and the row fails.
+- **`win shot`** saves a picture of the test window only. Open the picture to judge the row.
+- **The helpers act only on the test's own window.** It must have the exact title `MILES` and belong to this worktree's `python` process on port 8792. A browser tab titled "MILES", and any other copy of MILES, is never touched.
+- **If a row stops halfway**, run `. "$TEMP/miles-issue27/env.sh"; win kill; show_build; port; win left`. An error from `show_build` is fine if `frontend/dist` exists.
+- **Paths:** `<temp>` stands for the temporary folder's full path, which ends in `miles-issue27`.
+- **When finished**, run `. "$TEMP/miles-issue27/env.sh"; port; win left; ls frontend/dist && rm -rf "$W"`. It must print `port free`, `no processes left` and the two names `assets` and `index.html`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Without a built UI, the window says so | `. "$TEMP/miles-issue27/env.sh"; hide_build; start_miles; win shot "$W/notbuilt.png"; close_miles; show_build; ls frontend/dist`. Then open `notbuilt.png` in `$TEMP/miles-issue27` | `build moved aside`, the `window MILES` line, `picture saved`, a clean close, `build put back`, then `assets` and `index.html`. The picture shows a window with `MILES` in its title bar and a dark page with `The UI isn't built yet` | cli |
+| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No white area below the title bar, apart from a thin edge around the window | cli |
+| The window can't be made smaller than 800 x 600 | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shrink; close_miles` | The `window MILES` line, `size 800x600`, a clean close | cli |
+| The window's data is in the private folder, and only this computer can reach the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; ls "$W/private/webview"; listeners; close_miles` | The `window MILES` line, then `EBWebView` and nothing else. Then exactly one line, whose first address is `127.0.0.1:8792` (not `0.0.0.0:8792` or `[::]:8792`). Then a clean close | cli |
+| A second copy is refused and leaves the first window open | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES could not start: port 8792 on 127.0.0.1 is not available.` with advice that mentions `MILES_PORT`, and `exit 1`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli |
+| Closing the window stops everything and lets go of the port, the database and the data folder | `. "$TEMP/miles-issue27/env.sh"; start_miles; close_miles; tail -n 3 "$W/miles.log"; grep -c Traceback "$W/miles.log"; ls -A "$W/private"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | The `window MILES` line and a clean close. The log lines include `Application shutdown complete.` and end with `Finished server process` and a number. Then `0` (no `Traceback`), and directly after it `released`: nothing is listed in between, because the `webview` folder is gone. Windows refuses to move a file that is still open, so `released` shows that the database is free | cli |
+| A port used by another program gives a message, and no window or database | `. "$TEMP/miles-issue27/env.sh"; export MILES_DB_PATH="$W/other/miles.db"; block_port; fail_miles; unblock_port; ls "$W/other"` | `MILES could not start: port 8792 on 127.0.0.1 is not available.` and the advice, `exit 1`, `port free`. `ls` says `No such file or directory` | cli |
+| A data folder that holds something else stops the start, and nothing in it is deleted | `. "$TEMP/miles-issue27/env.sh"; mkdir -p "$W/private/webview"; echo made-up > "$W/private/webview/keep.txt"; fail_miles; mkdir "$W/private/webview/EBWebView"; fail_miles; cat "$W/private/webview/keep.txt"; rm -r "$W/private/webview"; port` | Twice the same: the two lines `MILES database:` and `MILES is opening its window at`, then `MILES could not start: the folder <temp>\private\webview is not MILES's own.` with advice that ends in `Move or delete it, then start MILES again.`, then `exit 1`. No `Traceback`. Then `made-up` and `port free` | cli |
+| After a crash, the next start works and the next close cleans up | `. "$TEMP/miles-issue27/env.sh"; start_miles; win kill; ended; ls "$W/private/webview"; start_miles; close_miles; ls -A "$W/private"; echo done` | The `window MILES` line, `MILES killed`, `exit` with a number that isn't 0, `port free`, `no processes left`, and `EBWebView` (left behind). Then the `window MILES` line, a clean close, and `done` with nothing listed before it | cli |
+| A bad port setting gives a short message without the value | `. "$TEMP/miles-issue27/env.sh"; MILES_PORT=abc fail_miles` | `MILES could not start: MILES_PORT must be a whole number from 1 to 65535.`, `Fix it in .env or in the environment.` and `exit 1`. No `abc` and no `Traceback` | cli |
+| It also works when started with `uv run miles` | `. "$TEMP/miles-issue27/env.sh"; start_miles uv run miles; close_miles` | The `window MILES` line and a clean close | cli |
+| Ctrl+C in the terminal closes the window and removes the data folder, also with `uv run` | `. "$TEMP/miles-issue27/env.sh"; .venv/Scripts/python.exe "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe"; ls -A "$W/private"; echo ---; .venv/Scripts/python.exe "$W/ctrl_c.py" uv run miles; ls -A "$W/private"; echo ---; port; win left` | Two logs, each followed by `---`. Each contains the `window MILES` line, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Nothing is listed between `exited with 0` and `---`, because the `webview` folder is gone. Then `port free` and `no processes left` | cli |
+| A wrong command and the help text open nothing | `. "$TEMP/miles-issue27/env.sh"; uv run miles nope; echo "exit $?"; uv run miles --help; echo "exit $?"; uv run miles serve --help; echo "exit $?"; port` | A `usage: miles` line, an error with `invalid choice: 'nope'`, `exit 2`. Then a help text with `Open the MILES window. "miles serve" runs MILES without one.` and `exit 0`. Then a `usage: miles serve` line, a help text and `exit 0`. Then `port free` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-issue27/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-issue27/env.sh"; ls -d private .env webview; git status --short; echo done` | `ls` says `No such file or directory` for all three. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| The window appears without a white flash | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue27-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue27-human\private"; $env:MILES_PORT="8792"; uv run miles`. Check that the `MILES database:` line ends in `miles-issue27-human\miles.db`, and watch the window as it appears | Below the title bar, the window is dark from the first moment, then shows Home. No white or light flash. Leave it open for the next row | human |
+| The window looks right and resizes well | In the window that the row "The window appears without a white flash" left open, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is a generic one. Note whether you want either changed. Leave it open for the next row | human |
+| Closing by hand and Ctrl+C both end MILES | Close the window that the row above left open with the X, then run `$LASTEXITCODE`. In the same PowerShell window, where the temporary settings from the row "The window appears without a white flash" still apply, run `uv run miles` again. Click the terminal, press Ctrl+C, then run `$LASTEXITCODE`. Close the terminal afterwards, so the settings are gone | Both times the window disappears at once or within a second, and the prompt comes back within about five seconds with no `Traceback`. `$LASTEXITCODE` shows `0` both times | human |
