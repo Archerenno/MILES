@@ -1,6 +1,6 @@
 # PR #52: App shell, section registry and the MILES look
 
-Issue #29 (T10 of epic #19) · Branch `feat/issue-29-app-shell-frame` · Plan `plan/issue-29-app-shell-frame.md` · Review: restyle approved at `d3dbf32`; the font change after it is pending review
+Issue #29 (T10 of epic #19) · Branch `feat/issue-29-app-shell-frame` · Plan `plan/issue-29-app-shell-frame.md` · Review: approved at `4c4d7b6`; only wording in this summary changed after it
 
 This replaces the earlier summary. The owner reviewed the first version, disliked its look, and asked for the new design to be built in this PR.
 
@@ -9,7 +9,7 @@ Criticality: high
 
 - Technical risk: med. Every later screen sits inside this frame, so a mistake here shows up everywhere. It handles no data and contacts no server, and a revert fully undoes it. It adds three packages that contain only font files.
 - Design decisions: high. It sets the look of the whole product and how you move around it. The owner approved a final mockup, but should see the built version before it merges.
-- Criteria resting only on testing-table rows: 2, 3, 6, 7, 8, 9, 10, 11. The automated tests don't load the stylesheet, so they can't see colours, fonts, contrast or layout.
+- Criteria resting only on testing-table rows: 2, 3, 6, 7, 8, 10, 11. The automated tests don't load the stylesheet, so they can't see colours, fonts, contrast or layout.
 
 ## 2. What was built
 
@@ -78,7 +78,7 @@ For Finish & Cleanup to apply. Nothing here is applied yet.
    > | `--color-text` | `#ecece8` | Main text |
    > | `--color-muted` | `#a0a3a5` | Secondary text, labels, times, inactive sections |
    > | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
-   > | Outline (later) | `#62676b` | Outline of secondary buttons |
+   > | Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
    > | Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
    > | Attention (later) | `#f08a4b` | Warnings and debt only, never decoration |
    >
@@ -86,7 +86,7 @@ For Finish & Cleanup to apply. Nothing here is applied yet.
    >
    > ## Type
    >
-   > - **JetBrains Mono, lower case:** what the owner operates: the wordmark, navigation, buttons and command line. Also clock times, so digits line up.
+   > - **JetBrains Mono, lower case:** what the owner operates: the wordmark, navigation, buttons and command line. Also clock times standing on their own, so digits line up, and the timer's label. Key names such as `Ctrl K` keep their capitals.
    > - **Michroma:** what MILES says: page headings, tile headings and big numbers. It has one weight and is very wide, so never use it for lists of task names or running text.
    > - **Geist:** everything else, including task names in lists.
    > - Body is 16px and nothing is under 15px. Page headings are 24 to 34px, tile headings 15px, big numbers 42px or more. Import only the weights in use, in `frontend/src/fonts.ts`.
@@ -102,7 +102,7 @@ For Finish & Cleanup to apply. Nothing here is applied yet.
    >
    > From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
    >
-   > - **Main card:** a small highlight line such as "Now, until 11:00", then the current task as a page heading in Michroma.
+   > - **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
    > - **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text.
    > - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
    > - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
@@ -159,4 +159,4 @@ Start the app as described in `Local verification setup`. `browser` rows use pat
 
 ## 8. Ready to merge?
 
-Not yet. It needs an independent review of the font change, and the owner's look at row 13.
+Not yet. The independent review is done. It needs the owner's look at row 13 and their formal approval.
