@@ -7,17 +7,25 @@ Every test runs with no inherited ``MILES_*`` environment variables,
 ``private/`` folder, which holds personal data.
 """
 
+import ast
 import os
 import shutil
+import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
 
 from miles import config
+from miles.api import create_app
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+
+SRC = Path(__file__).resolve().parent.parent / "src"
 
 
 @pytest.fixture(autouse=True)
@@ -59,3 +67,67 @@ def migrations_copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     )
     monkeypatch.setattr(migrate, "MIGRATIONS_DIR", copy)
     return copy
+
+
+@pytest.fixture
+def app(settings: Settings) -> FastAPI:
+    """The MILES app on isolated settings. Not started."""
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """A started app: migrated on entry, engine disposed on exit.
+
+    Without ``with``, the test client never starts the app, so there is no
+    engine and every database route fails.
+    """
+    with TestClient(app) as client:
+        yield client
+
+
+def head_revision(settings: Settings) -> str:
+    """The latest revision in the migrations folder."""
+    config = migrate.alembic_config(settings)
+    head = ScriptDirectory.from_config(config).get_current_head()
+    assert head is not None
+    return head
+
+
+def table_names(engine: Engine) -> list[str]:
+    with engine.connect() as connection:
+        query = text("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return list(connection.scalars(query))
+
+
+def write_revision(
+    migrations: Path, revision: str, down_revision: str, upgrade: str
+) -> None:
+    """Add a revision to a ``migrations_copy``. ``upgrade`` is the function body."""
+    source = f"""
+import sqlalchemy as sa
+from alembic import op
+
+revision = {revision!r}
+down_revision = {down_revision!r}
+
+
+def upgrade():
+{textwrap.indent(textwrap.dedent(upgrade).strip(), "    ")}
+"""
+    path = migrations / "versions" / f"{revision}.py"
+    path.write_text(source, encoding="utf-8")
+
+
+def imported_names(path: Path) -> list[str]:
+    """Absolute dotted names of everything ``path`` imports, at any depth."""
+    package = path.relative_to(SRC).parent.parts
+    names = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            parts = package[: len(package) - node.level + 1] if node.level else ()
+            module = ".".join([*parts, *([node.module] if node.module else [])])
+            names += [f"{module}.{alias.name}" for alias in node.names]
+    return names

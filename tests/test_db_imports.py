@@ -3,24 +3,10 @@
 import ast
 import subprocess
 import sys
-from pathlib import Path
 
-SRC = Path(__file__).resolve().parent.parent / "src"
+from conftest import SRC, imported_names
+
 DB_PACKAGE = SRC / "miles" / "db"
-
-
-def _imported_names(path: Path) -> list[str]:
-    """Absolute dotted names of everything ``path`` imports, at any depth."""
-    package = path.relative_to(SRC).parent.parts
-    names = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names += [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            parts = package[: len(package) - node.level + 1] if node.level else ()
-            module = ".".join([*parts, *([node.module] if node.module else [])])
-            names += [f"{module}.{alias.name}" for alias in node.names]
-    return names
 
 
 def _is_allowed(name: str) -> bool:
@@ -52,7 +38,7 @@ def test_db_imports_only_config_from_miles() -> None:
     offenders = [
         f"{path.relative_to(SRC)}: {name}"
         for path in paths
-        for name in _imported_names(path)
+        for name in imported_names(path)
         if not _is_allowed(name)
     ]
     assert offenders == []

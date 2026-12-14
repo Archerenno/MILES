@@ -1,13 +1,12 @@
 """Tests for the migration runner (temp directories and synthetic data only)."""
 
-import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 
+from conftest import head_revision, table_names, write_revision
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
 from miles.db.migrate import (
@@ -32,36 +31,24 @@ def nested_engine(nested_settings: Settings) -> Iterator[Engine]:
     engine.dispose()
 
 
-def _head(settings: Settings) -> str:
-    head = ScriptDirectory.from_config(alembic_config(settings)).get_current_head()
-    assert head is not None
-    return head
-
-
-def _tables(engine: Engine) -> list[str]:
-    with engine.connect() as connection:
-        query = text("SELECT name FROM sqlite_master WHERE type = 'table'")
-        return list(connection.scalars(query))
-
-
 def test_creates_directory_and_database_at_head(
     nested_settings: Settings, nested_engine: Engine
 ) -> None:
     assert not nested_settings.db_path.parent.parent.exists()
     migrate_to_head(nested_settings)
     assert nested_settings.db_path.is_file()
-    assert current_revision(nested_engine) == _head(nested_settings)
+    assert current_revision(nested_engine) == head_revision(nested_settings)
 
 
 def test_second_call_changes_nothing(
     nested_settings: Settings, nested_engine: Engine
 ) -> None:
     migrate_to_head(nested_settings)
-    revision, tables = current_revision(nested_engine), _tables(nested_engine)
+    revision, tables = current_revision(nested_engine), table_names(nested_engine)
     assert tables == ["alembic_version"]
     migrate_to_head(nested_settings)
     assert current_revision(nested_engine) == revision
-    assert _tables(nested_engine) == tables
+    assert table_names(nested_engine) == tables
 
 
 def test_database_is_created_where_miles_db_path_points(
@@ -80,7 +67,7 @@ def test_current_revision_is_none_when_never_migrated(
     assert current_revision(engine) is None
     # An empty file counts as a new database.
     migrate_to_head(settings)
-    assert current_revision(engine) == _head(settings)
+    assert current_revision(engine) == head_revision(settings)
 
 
 def test_no_connection_is_left_open(settings: Settings) -> None:
@@ -154,24 +141,6 @@ def test_config_escapes_percent_in_the_migrations_path(
     assert config.get_main_option("script_location") == str(folder)
 
 
-def _write_revision(
-    migrations: Path, revision: str, down_revision: str, upgrade: str
-) -> None:
-    source = f"""
-import sqlalchemy as sa
-from alembic import op
-
-revision = {revision!r}
-down_revision = {down_revision!r}
-
-
-def upgrade():
-{textwrap.indent(textwrap.dedent(upgrade).strip(), "    ")}
-"""
-    path = migrations / "versions" / f"{revision}.py"
-    path.write_text(source, encoding="utf-8")
-
-
 CREATE_PARENT_AND_CHILD = """
     op.create_table(
         "test_parent",
@@ -195,8 +164,8 @@ CREATE_PARENT_AND_CHILD = """
 @pytest.fixture
 def populated_migrations(settings: Settings, migrations_copy: Path) -> Path:
     """Migrations copy, with the database at a revision that has linked rows."""
-    _write_revision(
-        migrations_copy, "populated", _head(settings), CREATE_PARENT_AND_CHILD
+    write_revision(
+        migrations_copy, "populated", head_revision(settings), CREATE_PARENT_AND_CHILD
     )
     migrate_to_head(settings)
     return migrations_copy
@@ -249,14 +218,14 @@ def test_failed_run_changes_nothing_and_can_be_retried(
     before = _snapshot(engine)
     # The run has two pending revisions. The first works, and is undone too.
     add_first = 'op.add_column("test_parent", sa.Column("first", sa.String))'
-    _write_revision(populated_migrations, "works", "populated", add_first)
-    _write_revision(populated_migrations, "fails", "works", failing)
+    write_revision(populated_migrations, "works", "populated", add_first)
+    write_revision(populated_migrations, "fails", "works", failing)
 
     _assert_setup_error(settings)
     assert _snapshot(engine) == before
     assert current_revision(engine) == "populated"
 
-    _write_revision(populated_migrations, "fails", "works", corrected)
+    write_revision(populated_migrations, "fails", "works", corrected)
     migrate_to_head(settings)
     assert current_revision(engine) == "fails"
     columns = {column["name"] for column in inspect(engine).get_columns("test_parent")}
@@ -270,7 +239,7 @@ def test_rebuilding_a_parent_table_keeps_its_child_rows(
         with op.batch_alter_table("test_parent", recreate="always") as batch:
             batch.add_column(sa.Column("extra", sa.String))
     """
-    _write_revision(populated_migrations, "rebuilt", "populated", rebuild)
+    write_revision(populated_migrations, "rebuilt", "populated", rebuild)
     migrate_to_head(settings)
     assert current_revision(engine) == "rebuilt"
     with engine.connect() as connection:
@@ -288,7 +257,7 @@ def test_errors_do_not_show_statement_parameters(
             {"label": "synthetic-secret"},
         )
     """
-    _write_revision(populated_migrations, "leaky", "populated", insert)
+    write_revision(populated_migrations, "leaky", "populated", insert)
     error = _assert_setup_error(settings)
     assert "UNIQUE constraint failed" in str(error)
     assert "synthetic-secret" not in str(error)
