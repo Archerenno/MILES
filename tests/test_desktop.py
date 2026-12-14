@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from conftest import SRC, SlowServer, imported_names
+from conftest import SRC, SlowServer, imported_names, lose_connections
 from miles import desktop
 from miles.config import Settings
 from miles.server import bind_socket, build_server
@@ -44,6 +44,10 @@ def open_window(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 def _assert_stopped(port: int, threads_before: set[threading.Thread]) -> None:
+    # The server tells its request threads to stop, but doesn't wait for them.
+    for thread in set(threading.enumerate()) - threads_before:
+        if thread.name == "AnyIO worker thread":
+            thread.join(timeout=10)
     assert set(threading.enumerate()) <= threads_before
     bind_socket(port).close()
 
@@ -68,6 +72,26 @@ def test_the_window_opens_on_a_ready_server_which_stops_when_it_closes(
     assert seen == [threading.main_thread(), 200]
     open_window.assert_called_once_with(f"http://127.0.0.1:{port}/", storage_dir)
     _assert_stopped(port, threads)
+
+
+def test_a_lost_connection_does_not_hold_up_closing(
+    monkeypatch: pytest.MonkeyPatch,
+    desktop_settings: Settings,
+    storage_dir: Path,
+    open_window: Mock,
+    capsys,
+) -> None:
+    lose_connections(monkeypatch)
+    closed_at = []
+    open_window.side_effect = lambda *args: closed_at.append(time.monotonic())
+    threads = set(threading.enumerate())
+    with bind_socket(desktop_settings.port) as sock:
+        desktop.run(build_server(desktop_settings), sock, storage_dir)
+    assert time.monotonic() - closed_at[0] < desktop.STOP_TIMEOUT / 2
+    _assert_stopped(desktop_settings.port, threads)
+    log = capsys.readouterr().err
+    assert "timeout graceful shutdown exceeded" in log  # the wait was really forced
+    assert "Application shutdown complete" in log
 
 
 def test_a_window_error_keeps_only_the_type_and_stops_the_server(

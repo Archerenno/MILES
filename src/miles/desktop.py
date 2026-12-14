@@ -29,6 +29,8 @@ WEBVIEW2_DIR_NAME = "EBWebView"
 
 READY_TIMEOUT = 15.0
 STOP_TIMEOUT = 15.0
+"""A last resort, well above the server's own ``miles.server.SHUTDOWN_TIMEOUT``."""
+
 _POLL_INTERVAL = 0.02
 _HEALTH_TIMEOUT = 2.0
 

@@ -11,6 +11,7 @@ if the code under test calls it by mistake.
 """
 
 import ast
+import asyncio
 import os
 import shutil
 import socket
@@ -103,6 +104,33 @@ class SlowServer:
     def run(self, sockets: list[socket.socket]) -> None:
         while not self.should_exit:
             time.sleep(0.01)
+
+
+def lose_connections(patch: pytest.MonkeyPatch) -> None:
+    """Make asyncio wait forever for connections that are already gone.
+
+    On Windows, closing a connection can raise if the other side resets it at that
+    very moment. asyncio then never counts it as closed. The moment is too short to
+    hit on purpose, so this raises the same error from the same call. On other
+    systems asyncio doesn't make that call, so there the wait itself never ends.
+    """
+    if sys.platform != "win32":
+
+        async def wait_forever(server: asyncio.Server) -> None:
+            await asyncio.Event().wait()
+
+        patch.setattr(asyncio.Server, "wait_closed", wait_forever)
+        return
+
+    # Keeping the errors keeps their connections alive, through the traceback.
+    # asyncio stops waiting for a connection that was garbage collected.
+    errors = []
+
+    def reset(sock: socket.socket, how: int) -> None:
+        errors.append(ConnectionResetError(10054, "made-up reset"))
+        raise errors[-1]
+
+    patch.setattr(socket.socket, "shutdown", reset)
 
 
 @pytest.fixture

@@ -188,12 +188,49 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
     tmp_path: Path, free_port: int
 ) -> None:
     db_path = tmp_path / "data" / "miles.db"
+    exit_code, text, _ = _serve_and_interrupt(tmp_path, db_path, free_port)
+    assert exit_code == 0, text
+    database_line = text.index(f"MILES database: {db_path}")
+    address_line = text.index(f"MILES is starting at http://127.0.0.1:{free_port} ")
+    assert database_line < address_line < text.index("Application startup complete")
+    assert "Application shutdown complete" in text
+    assert "Traceback" not in text
+    assert db_path.is_file()
+    _assert_port_is_free(free_port)
+
+
+def test_a_lost_connection_does_not_hold_up_stopping_serve(
+    tmp_path: Path, free_port: int
+) -> None:
+    exit_code, text, seconds = _serve_and_interrupt(
+        tmp_path,
+        tmp_path / "miles.db",
+        free_port,
+        setup=f"import sys; sys.path.insert(0, {str(Path(__file__).parent)!r}); "
+        "import conftest, pytest; "
+        "conftest.lose_connections(pytest.MonkeyPatch()); ",
+    )
+    assert exit_code == 0, text
+    assert seconds < 10
+    assert "timeout graceful shutdown exceeded" in text  # the wait was really forced
+    assert "Application shutdown complete" in text
+    _assert_port_is_free(free_port)
+
+
+def _serve_and_interrupt(
+    tmp_path: Path, db_path: Path, port: int, setup: str = ""
+) -> tuple[int, str, float]:
+    """Run ``miles serve`` in a child process and interrupt it once it answers.
+
+    ``setup`` is code the child runs first. Gives the exit code, the output and
+    the seconds it took to stop.
+    """
     # The child is outside the autouse isolation, so it needs all three settings
     # here. The environment wins over the repo root's .env.
     env = {
         "MILES_DB_PATH": str(db_path),
         "MILES_PRIVATE_DIR": str(tmp_path / "private"),
-        "MILES_PORT": str(free_port),
+        "MILES_PORT": str(port),
     }
     for key in ("SYSTEMROOT", "PATH"):  # needed for Python to start on Windows
         if key in os.environ:
@@ -207,7 +244,7 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
 
     log = tmp_path / "server.log"
     # Without "webview", a bug that starts desktop mode here can't open a window.
-    code = (
+    code = setup + (
         "import sys; sys.modules['webview'] = None; "
         "from miles.cli import main; sys.exit(main(['serve']))"
     )
@@ -220,23 +257,17 @@ def test_serve_runs_until_interrupted_and_exits_cleanly(
             creationflags=flags,
         )
     try:
-        _wait_for_health(process, free_port, log)
+        _wait_for_health(process, port, log)
+        start = time.monotonic()
         process.send_signal(interrupt)
         exit_code = process.wait(timeout=30)
+        seconds = time.monotonic() - start
     finally:
         if process.poll() is None:
             process.kill()
             process.wait()
 
-    text = log.read_text(encoding="utf-8")
-    assert exit_code == 0, text
-    database_line = text.index(f"MILES database: {db_path}")
-    address_line = text.index(f"MILES is starting at http://127.0.0.1:{free_port} ")
-    assert database_line < address_line < text.index("Application startup complete")
-    assert "Application shutdown complete" in text
-    assert "Traceback" not in text
-    assert db_path.is_file()
-    _assert_port_is_free(free_port)
+    return exit_code, log.read_text(encoding="utf-8"), seconds
 
 
 def _wait_for_health(process: subprocess.Popen, port: int, log: Path) -> None:

@@ -413,3 +413,12 @@ None blocks the work. Each has an assumption that the plan follows.
 - ASSUMED: Desktop mode prints the `MILES is opening its window at ...` line (because `miles serve` prints the address and the owner may want to open the same address in a browser).
 - ASSUMED: The README change is limited to "Backend conventions" (because the issue leaves the README's setup text to T12, #31, while every earlier task kept that section current).
 - ASSUMED: The AST import guard isn't widened; a runtime guard is added instead (because this task uses no guarded import, and the runtime test covers what the issue's acceptance criterion asks).
+
+## Revision: closing always ends quickly
+
+Found while preparing the summary. On Windows, if the other side resets a connection at the very moment asyncio closes it, asyncio never counts it as closed. uvicorn then waited for it forever: closing the window took the full `STOP_TIMEOUT`, and `miles serve` never stopped on Ctrl+C.
+
+- `build_server` sets `timeout_graceful_shutdown` to `SHUTDOWN_TIMEOUT` (2 seconds), so the window and `miles serve` both get the limit. A normal close is as fast as before.
+- `STOP_TIMEOUT` stays at 15 seconds, as a last resort well above that limit.
+- [ ] pytest: with the fault forced, closing the window and interrupting `miles serve` both end within a few seconds, with an orderly shutdown.
+- ASSUMED: A request still running 2 seconds after the stop is cancelled (because MILES's requests are short, and closing should be quick). Revisit when an epic adds long requests, such as AI calls.
