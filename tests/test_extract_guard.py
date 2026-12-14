@@ -53,7 +53,7 @@ def find_offences(source: str, *, is_main: bool = False) -> list[str]:
 
 def test_package_has_no_offences() -> None:
     paths = sorted(PACKAGE_DIR.rglob("*.py"))
-    assert {"text.py", "staging.py"} <= {path.name for path in paths}
+    assert {"__main__.py", "text.py", "staging.py"} <= {path.name for path in paths}
     offences = [
         f"{path.name}:{offence}"
         for path in paths
