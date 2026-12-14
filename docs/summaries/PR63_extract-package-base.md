@@ -3,15 +3,15 @@
 Issue #54 (task T2 of epic #4, ML-03 one-off data extraction). Branch `feat/issue-54-extract-package-base`. Plan: `plan/issue-54-extract-package-base.md`. Review: approved in rounds 1 and 2, with no declined round (round 2 covered the small follow-up described in §3.5). CI `backend` and `frontend` green.
 
 ## 1. Criticality
-Criticality: high
+Criticality: med
 
-- Why high: the skill's rubric gave med, and the pipeline's floor raised it. The floor rates a change at least high when a planner assumption changes what is stored. This plan has such assumptions: they set the format of the staging files (§2.2, §2.3), which ML-04 (#10) will read. You should accept that format before the importers are built on it.
+- Re-rated from high to med on 2026-12-14 at the owner's request, under the rules in `c6041ab` on `main`. It was high only because planner assumptions set the staging file format (§2.2, §2.3), and that now gives at least med. No high criterion is met: reverting the PR undoes it completely, no real data is stored in this format yet, and it is plumbing, not a big change to how MILES works.
 - Technical risk: med by the rubric. This is the shared base that three importers (#55, #56, #57) and the command (#59) will be written against, so it meets the "shared/core utilities" criterion. A subtle mistake would put wrong characters, missing dates or the wrong reminder order into the staging files without an error. The damage is contained: nothing calls this code yet, it never changes the exports, staging can be rebuilt by running the import again, and reverting the PR removes it completely.
 - Design decisions: low. Nothing in MILES behaves differently after this merge. The choices that will show up later are small (§2).
 - Considered higher: no. No critical criterion is met: nothing is stored in this format yet, so a mistake can be undone by reverting the code.
 - Criteria resting only on testing-table rows: 8, 9, 10, 11, 12 (of §7)
 
-### 1.1 Formal review checklist
+### 1.1 Review checklist (optional at med)
 
 A and B need no code reading. All examples are invented.
 
@@ -110,7 +110,7 @@ The helpers include three special spaces that look like ordinary ones on screen.
 - **Badly damaged large files are slow.** The time grows with the square of the number of invalid bytes. Measured here: 120 KB (about the largest real note, per the scope) with every byte invalid took about 0.5 s, and with 1 byte in 100 invalid it was too fast to register. A 1 MB file with every byte invalid hadn't finished when the two-minute limit on the whole check ran out. This doesn't matter for these exports.
 ## 5. Anything the human should check
 
-- **Do the formal review in §1.1 first.** The main decision is whether you accept the staging format.
+- **The staging format (§1.1 A).** A med change doesn't wait for a formal review, but this is the cheapest time to object to the format.
 - **`main` has moved on.** PR #62 was merged after this branch started. GitHub reports no conflicts, and the reviewer applied `main`'s changes to a scratch copy of this branch, where pytest passed.
 - **Not verified: the real exports.** This PR was tested with invented data only, as the rules require. That the date form, encoding and file names match the real files rests on the scope's earlier check (its §2.5 and §2.6). The first real proof is your own run of the finished import (#59).
 - **Usage notes for #55, #56, #57 and #59.** The plan's "How an importer uses it" notes (for example, when to add a warning and how to format dates) go away with the plan file at cleanup, and those issues don't repeat them. The docstrings cover most of it. Whoever plans those tasks can read the rest in git history.
@@ -147,9 +147,10 @@ There is no command or screen yet, so every row is a shell check. Run them in Gi
 - ✅ 12 · ❌ 0 · 👤 1 (of which 1 was an automatable row that could not be completed)
 - Row 9 👤: its last step compares the output with the plan's "Public API" section, and the Verify stage isn't allowed to read the plan. The command ran, and everything written out in the row's expected output matched. Still to do: compare the two type names (`Source`, `WriteResult`) and the nine signatures with the plan.
 - The app was not started, because no row needs it.
+- Row 9 follow-up, 2026-12-14: Claude Code compared the two type names and nine signatures in the source with the plan's "Public API" section, outside the Verify stage. All match.
 
 ## 8. Ready to merge? / Suggested further changes?
 
-**Ready to merge** once Verify has passed and you have done the formal review in §1.1. A high rating means it is merged by hand, not automatically.
+**Ready to merge** once the thorough review that every med change gets has passed. It hasn't been run yet.
 
 No further changes are suggested. The earlier suggestion about the special spaces in the test helper was done in commit `3054741` (§3.5).
