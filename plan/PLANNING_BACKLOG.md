@@ -8,11 +8,11 @@
 1. **Build:** ML-01 is at 4 of 12 tasks (#20, #21, #22, #28). ML-03 (#4) is now an epic with 8 tasks (#53–#60), and #53 is done. Two PRs are built and waiting for Archie's review: #52 (app shell, #29) and #63 (extract base, #54). **#23 can launch now** and is the critical path: #23 → #24 → #3 and #5 (which also need #29 → #30). M1 is due 2027-01-31 and is **at risk**.
 2. **Waiting on Archie:** reviews of the two PRs above. The morning and evening routines are confirmed and recorded in the active system. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier. The repeat settings are confirmed (`private/planning/recurring-frequencies-draft.md`) and ready for item 4 and #10.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** 8 (post-uni draft), 9 (pipeline fixes), 10 (OneNote), and the one check left in 6 (grocery agent). Item 1 now starts per issue: #4 has launched; #3 and #5 wait for #24 and #30.
+4. **Next agenda items:** 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching. Item 1 now starts per issue: #4 has launched; #3, #5, #6 and #68 can all launch once #24 and #30 have merged.
 
 ## How to resume a planning session
 
-1. Read `plan/MASTER_PLAN.md` and this file. Personal context is in `private/SYSTEMS_INVENTORY.md` and `private/systems/`.
+1. Read `plan/MASTER_PLAN.md` and this file. Before suggesting ideas, read `private/planning/idea-feedback.md` (what Archie liked and dropped) and keep it updated. Personal context is in `private/SYSTEMS_INVENTORY.md` and `private/systems/`.
 2. Run the **Start-of-session check** below.
 3. Work through the **Agenda**, top-down. Items marked 🗣 need Archie's input. Items marked 🤖 the planning agent can prep alone first.
 4. Before closing: update this file (move done items to the log at the bottom) and the master plan's decisions log.
@@ -31,7 +31,7 @@
 The export is in `private/reminders/` (one text file per open reminder) and its findings are applied to the private systems and to #4, #6 and #7. The export has no repeat settings, so the planning agent drafted guesses for Archie to correct. Once corrected, use them for item 4 (routines) and for migration (#10).
 
 ### 1. 🤖 Pre-launch refresh of the M1 issues, as their ML-01 tasks merge
-#4 has launched. Refresh #3 and #5 once #24 and #30 have merged, and #17 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
+#4 has launched. Refresh #3, #5, #6 and #68 once #24 and #30 have merged, and #17 before it launches. Re-read each against the merged core platform, and fix any mismatches in naming, models or conventions. These are the next issues to launch, so the impact is highest.
 Done early for #3 (2026-12-14): rolling totals with a cap, and skipping a rotation item with or without it losing its turn.
 
 ### 2. ✅ Rule enforceability pass: done 2026-12-07 (see log)
@@ -65,8 +65,9 @@ Decided 2026-12-14: a Claude in Chrome agent adds the items to the cart and stop
 ### 7. ✅ Security and safety review of MILES's AI surface: done 2026-12-11 (see log)
 MILES will read text written by other people (Orbit tickets by teammates, imported notes) and has tools that act on Archie's data. Add a constraint to the relevant issues: external text is data, never instructions; write tools need confirmation thresholds; the API key and budget stay safe. Also check that `private/` never leaks through logs, exports or the AI context sent to the API beyond what's needed.
 
-### 8. 🗣 Post-uni system draft, early thinking (#37)
-Start sketching work-life equivalents now: an ARRO day template, work deadlines driving gears, and what replaces the course checklist. It's cheap to think about early, and it keeps principle 10 honest while the engine is being built.
+### 8. ⏸ Post-uni system draft (#37): parked 2026-12-14
+Archie doesn't know yet what work will look like after uni, so detailed planning is premature. Don't raise it again until he knows, or until #37's trial step comes up (second half of 2027). Until then, only keep new issues free of uni-specific assumptions (principle 10).
+For later: gear 4 can't become "overdue Orbit tasks", because an overdue task already counts as due and triggers a higher gear. It needs a different trigger.
 
 ### 9. Pipeline and process improvements (raise with Archie; small issues)
 - `guard-merge.sh` false positive: it matches "rm " followed later by "plan/" anywhere in a command, including issue or PR text. Tighten it to real `rm` invocations.
@@ -78,10 +79,11 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - Which notebooks or sections hold systems content, and which of those are worth bringing in. The rest stays in OneNote.
 - What integration means for the parts that matter: a one-off import like the other sources (the default under principle 4), or something else.
 - How to get the content out, and where the work goes: added to #4/#10, or its own issue. Best settled before migration (#10) is finished, so it can share that import.
+- How this fits the parked **knowledge base with a graph view** idea (master plan, 2026-12-14). That covers all of the OneNote content, not just systems, and Archie would leave OneNote for a good enough replacement. So "the rest stays in OneNote" may only be temporary, and one export could serve both.
 
 ## Watch list (events that should trigger a planning session)
 
-- #24 and #30 both merged (#3 and #5 can launch; run agenda item 1 first).
+- #24 and #30 both merged (#3, #5, #6 and #68 can launch; run agenda item 1 first).
 - Any epic closing, especially #19 (ML-01), #5 (ML-07) and #17 (ML-16 = M1 reached, so run the M1 review).
 - An executor marking an issue blocked or asking a scope question.
 - Archie introducing a new system, tool or idea. Add it to the inventory, then decide: epic, parked idea, or system definition only.
@@ -100,3 +102,5 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - 2026-12-14: Session 6. #4 found split into #53–#60. PR #50 merged; #52 and #63 waiting for review. #3 updated with rolling ledger totals and the two kinds of rotation skip. The evening turned out to depend on the gear: drafted privately per gear, and #18 updated. Habits are updated in the evening only (#43 and #44 updated). Grocery process confirmed and #14 updated: the agent fills the cart and never orders. Clothes pick and weather service moved from #44 to #43.
 - 2026-12-14: Archie asked for a one-key way to open and close MILES. Added to the master plan's parked ideas; make it an issue once #17 has merged, if Archie says go.
 - 2026-12-14: Archie proposed a pocket voice recorder (V1 push-to-talk capture, V2 MILES answers back). Added to the master plan's parked ideas. Don't raise it before ML-15 is done; V2 research waits until V1 has proved useful.
+- 2026-12-14: Archie proposed a knowledge base with a graph view, replacing OneNote, with MILES establishing the links. Added to the master plan's parked ideas and linked to agenda item 10. The platform (Obsidian or built in) is still to be discussed.
+- 2026-12-14: Session 6 (cont.). Brainstorm: issued #68 (activity history, M1), #69 (learned profile, M4), #70 ("Now" card and gap filling, M3) and #71 (personal CRM, M4). Tasks split into core (#6) and extras (#72). Post-uni draft parked.
