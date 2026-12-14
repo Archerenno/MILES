@@ -10,16 +10,16 @@ The owner reviewed this PR, disliked its look, chose a new one and asked for it 
 Requirements:
 
 - [ ] R1. One dark theme, charcoal and not pure black, with no light theme or toggle. Colours are custom properties on `:root`; no colour value appears elsewhere in `frontend/src`.
-- [ ] R2. JetBrains Mono for the wordmark and navigation, IBM Plex Sans for everything else. Both are bundled (`@fontsource/*` packages, font files only, OFL-1.1) and served locally, in the weights in use. No request to a font service.
+- [ ] R2. JetBrains Mono for the wordmark and navigation, Michroma for page headings, Geist for other text (the owner's final choice, replacing IBM Plex Sans). All are bundled (`@fontsource/*` packages, font files only, OFL-1.1) and served locally, in the weights in use. No request to a font service.
 - [ ] R3. One header row: the wordmark, then the sections. The current section is pale green and underlined. The wordmark and section names are shown in lower case by CSS only, so the text in the markup stays "MILES" and "Home". A static green block follows the wordmark.
 - [ ] R4. Content sits in a rounded card, set apart by space and background colour, with no borders, shadows or gradients.
 - [ ] R5. The first paint is already dark: `index.html` sets the background before the stylesheet loads, and a test keeps the two values equal.
 - [ ] R6. Text contrast is at least 4.5:1 and the focus outline at least 3:1. Links are at least 44px high. No sideways scrolling at 500px wide.
 - [ ] R7. The registry, routing, landmarks, keyboard behaviour and `aria-current` requirements below still hold.
 
-Not included: a timer or any other future Home card (the owner rejected a large circular timer; the main card is undecided), buttons, and the command line, which belongs to #49.
+Not included: the timer, tiles and buttons from the approved mockup, because MILES has no data or actions for them yet (their style goes in the drafted `docs/design.md`), and the command line, which belongs to #49.
 
-- ASSUMED: the Fontsource packages are acceptable dependencies (because they are free, openly licensed font files, not a framework or service). Flag for review.
+- The owner approved bundling fonts through Fontsource packages (free, openly licensed font files) on 2026-12-14.
 
 ## Problem statement
 
