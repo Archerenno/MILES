@@ -5,6 +5,7 @@ All values are invented, and every run works on folders under ``tmp_path``.
 
 import dataclasses
 import json
+import os
 import re
 import subprocess
 import sys
@@ -555,6 +556,7 @@ def test_missing_repo_root_is_one_line(
     ],
 )
 def test_check_private_dir(tmp_path: Path, folder: str, accepted: bool) -> None:
+    (tmp_path / "repo").mkdir()
     reason = check_private_dir(tmp_path / folder, tmp_path / "repo")
     if accepted:
         assert reason is None
@@ -567,6 +569,7 @@ def test_check_private_dir(tmp_path: Path, folder: str, accepted: bool) -> None:
 
 def test_a_private_folder_above_the_repo_does_not_count(tmp_path: Path) -> None:
     root = tmp_path / "private" / "repo"
+    root.mkdir(parents=True)
     assert check_private_dir(root / "data", root) is not None
 
 
@@ -602,6 +605,140 @@ def test_unignored_private_folder_is_refused_before_any_work(
     assert captured.out == ""
     assert captured.err == f"error: {check_private_dir(folder, root)}\n"
     assert not list(root.rglob("staging"))
+
+
+@pytest.fixture
+def made_up_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A made-up repo root with exports in ``data`` and in ``private``."""
+    root = tmp_path.resolve() / "repo"
+    build_exports(root / "data")
+    build_exports(root / "private")
+    monkeypatch.setattr(command, "find_repo_root", lambda: root)
+    return root
+
+
+def _assert_refused(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    folder: str,
+) -> str:
+    """The command refuses ``folder`` before any work. Returns the error line."""
+    with monkeypatch.context() as patch:
+        _forbid_work(patch)
+        assert main(["--private-dir", folder]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: ")
+    assert captured.err.count("\n") == 1
+    assert not list(root.rglob("*.json"))
+    return captured.err
+
+
+def test_repo_root_is_recognised_by_identity_not_text(
+    made_up_root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Runs everywhere: ``alias`` stands in for another spelling of the root."""
+    alias = tmp_path.resolve() / "alias"
+    build_exports(alias / "private")
+    samefile = os.path.samefile
+
+    def same(first: Path, second: Path) -> bool:
+        return samefile(made_up_root if first == alias else first, second)
+
+    monkeypatch.setattr(command.os.path, "samefile", same)
+    # Neither folder exists yet, so missing ancestors are skipped.
+    folder = str(alias / "data" / "exports")
+    error = _assert_refused(made_up_root, monkeypatch, capsys, folder)
+    assert "is inside the repository" in error
+    assert not (alias / "data").exists()
+    assert main(["--private-dir", str(alias / "private")]) == 0
+
+
+def _admin_share(path: Path) -> str:
+    return f"\\\\localhost\\{path.drive[0]}$\\{path.relative_to(path.anchor)}"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows path spellings")
+@pytest.mark.parametrize(
+    "spell", [lambda path: f"\\\\?\\{path}", _admin_share], ids=["extended", "unc"]
+)
+def test_other_windows_spellings_of_the_repo(
+    made_up_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    spell: Callable[[Path], str],
+) -> None:
+    if not os.path.isdir(spell(made_up_root)):
+        pytest.skip("the administrative share isn't reachable")
+    for name in ("data", "not there yet"):
+        folder = spell(made_up_root / name)
+        error = _assert_refused(made_up_root, monkeypatch, capsys, folder)
+        assert "is inside the repository" in error
+    assert main(["--private-dir", spell(made_up_root / "private")]) == 0
+    assert len(list((made_up_root / "private" / "staging").iterdir())) == 3
+
+
+def _link_folder(link: Path, target: Path) -> None:
+    """Make ``link`` lead to ``target``. A junction needs no rights on Windows."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_staging_link_to_an_unignored_folder_is_refused(
+    made_up_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    target = made_up_root / "data" / "staging"
+    target.mkdir()
+    private = made_up_root / "private"
+    _link_folder(private / "staging", target)
+    error = _assert_refused(made_up_root, monkeypatch, capsys, str(private))
+    assert str(target) in error
+
+
+@pytest.mark.parametrize("error", [PermissionError(SECRET), OSError(SECRET)])
+def test_failed_folder_check_is_refused(
+    made_up_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: OSError,
+) -> None:
+    monkeypatch.setattr(command.os.path, "samefile", _raiser(error))
+    folder = str(made_up_root / "private")
+    assert _assert_refused(made_up_root, monkeypatch, capsys, folder) == (
+        "error: cannot check the settings and private folder "
+        f"({type(error).__name__}); nothing was read or written\n"
+    )
+
+
+def test_missing_root_folder_is_not_taken_as_outside(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        check_private_dir(tmp_path / "repo" / "data", tmp_path / "repo")
+
+
+def test_env_file_that_is_not_utf8_is_one_line(
+    private: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    env_file = tmp_path / "invalid.env"
+    env_file.write_bytes(b"MILES_PORT=secret\xff\n")
+    monkeypatch.setattr(config, "default_env_file", lambda: env_file)
+    _forbid_work(monkeypatch)
+    assert main([]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: the .env file is not valid UTF-8\n"
 
 
 def test_gitignore_covers_the_folder_name_the_check_relies_on() -> None:

@@ -12,6 +12,7 @@ This is the only module of the package that looks up settings or the repo root.
 """
 
 import argparse
+import os
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -80,9 +81,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         private_dir = args.private_dir or load_settings().private_dir
         private_dir = private_dir.resolve()
-        refusal = check_private_dir(private_dir, find_repo_root().resolve())
+        repo_root = find_repo_root()
+        # The staging folder may be a link that leads somewhere else.
+        staging = (private_dir / STAGING_FOLDER).resolve()
+        refusal = check_private_dir(private_dir, repo_root) or check_private_dir(
+            staging, repo_root
+        )
     except ValidationError as exc:
         refusal = _describe_invalid_settings(exc)
+    except UnicodeDecodeError:
+        refusal = "the .env file is not valid UTF-8"
+    except OSError as exc:
+        refusal = (
+            f"cannot check the settings and private folder ({type(exc).__name__}); "
+            "nothing was read or written"
+        )
     except RuntimeError as exc:  # no repo root
         refusal = str(exc)
     if refusal is not None:
@@ -101,11 +114,22 @@ def check_private_dir(private_dir: Path, repo_root: Path) -> str | None:
     """Return why ``private_dir`` is unsafe, or ``None`` if it is fine.
 
     Inside this public repo, only a folder that ``.gitignore`` covers may hold
-    personal files. Both paths must already be resolved; nothing on disk is read.
+    personal files. ``private_dir`` must already be resolved; it need not exist.
+
+    The repo root is recognised on disk, not by its text, because Windows has
+    several spellings of one path, such as network and extended-length paths.
+    Raises ``OSError`` if that comparison fails, which must not count as safe.
     """
-    if not private_dir.is_relative_to(repo_root):
+    repo_root.stat()  # A missing root would look like a missing ancestor below.
+    for ancestor in (private_dir, *private_dir.parents):
+        try:
+            if os.path.samefile(ancestor, repo_root):
+                break
+        except FileNotFoundError:
+            continue
+    else:
         return None
-    if IGNORED_FOLDER in private_dir.relative_to(repo_root).parts:
+    if IGNORED_FOLDER in private_dir.relative_to(ancestor).parts:
         return None
     return (
         f"private folder {private_dir} is inside the repository but not under a "
