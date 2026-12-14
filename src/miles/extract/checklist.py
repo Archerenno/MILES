@@ -31,6 +31,9 @@ WARN_UNEXPECTED_CELL = "unexpected_cell"
 WARN_MARKS_ON_HEADING_ROW = "marks_on_heading_row"
 """Warning code: a course or section row holds ticks. ``detail`` is the row."""
 
+WARN_SUSPECT_DATE_COLUMNS = "suspect_date_columns"
+"""Warning code: dated columns before the trusted run. ``detail`` is their count."""
+
 REASON_NO_SEMESTER_FILE = "no file with a semester code"
 """``SourceFailed`` reason: no CSV's name holds a semester code."""
 
@@ -45,6 +48,11 @@ REASON_EMPTY_FILE = "checklist file is empty"
 
 SECTION_NAMES = frozenset({"pre lecture", "lecture", "post lecture"})
 """Labels, normalised, that open a section inside a course block."""
+
+# An assumption awaiting the owner's answer: a real break longer than this marks
+# every earlier column suspect.
+MAX_STEP_DAYS = 21
+"""Most days between neighbouring dates in the trusted run."""
 
 _SEMESTER_CODE = re.compile(r"[0-9]{2}S[12]")
 _DAY_MONTH = re.compile(r"([0-9]{1,2})/([0-9]{1,2})")
@@ -116,13 +124,27 @@ def import_checklist(folder: Path) -> ChecklistDocument:
         )
     rows = _read_rows(decoded.text)
     courses, row_warnings = _read_courses(rows, path.name)
+    warnings.extend(row_warnings)
+    columns = _build_columns(rows[0], courses, year)
+    suspect_dates = sum(
+        column.suspect and _parse_heading(column.heading, year) is not None
+        for column in columns
+    )
+    if suspect_dates:
+        warnings.append(
+            StagingWarning(
+                code=WARN_SUSPECT_DATE_COLUMNS,
+                file=path.name,
+                detail=str(suspect_dates),
+            )
+        )
     return ChecklistDocument(
         source_file=path.name,
         semester=code,
         year=year,
-        columns=_build_columns(rows[0], courses, year),
+        columns=columns,
         courses=courses,
-        warnings=warnings + row_warnings,
+        warnings=warnings,
     )
 
 
@@ -281,20 +303,45 @@ def _build_columns(
     ]
 
 
+def _parse_heading(heading: str, year: int) -> date | None:
+    """Return the date a ``D/M`` heading names in ``year``, or ``None``."""
+    match = _DAY_MONTH.fullmatch(heading)
+    if match is None:
+        return None
+    try:
+        return date(year, int(match[2]), int(match[1]))
+    except ValueError:
+        return None  # e.g. 31/2
+
+
+def _trusted_start(days: Sequence[date]) -> int:
+    """Return the index where the trusted run starts, or ``len(days)``.
+
+    The run is the longest one that ends at the last date, holds only weekdays,
+    and goes forward by 1 to ``MAX_STEP_DAYS`` days at every step.
+    """
+    start = len(days)
+    for index in range(len(days) - 1, -1, -1):
+        if days[index].weekday() >= 5:
+            break
+        if start < len(days):
+            step = (days[start] - days[index]).days
+            if not 0 < step <= MAX_STEP_DAYS:
+                break
+        start = index
+    return start
+
+
 def _assign_dates(headings: Sequence[str], year: int) -> list[date | None]:
     """Return the date of each column, or ``None`` for a suspect one.
 
-    ``headings`` are the listed columns' headings in order. This is the only
-    place a column's date is decided.
+    ``headings`` are the listed columns' headings in order. The first headings of
+    a sheet can be left over from an earlier one, so a date counts only inside the
+    trusted run (see :func:`_trusted_start`). Headings that aren't dates are
+    skipped by the run. This is the only place a column's date is decided.
     """
-    dates: list[date | None] = []
-    for heading in headings:
-        match = _DAY_MONTH.fullmatch(heading)
-        day: date | None = None
-        if match is not None:
-            try:
-                day = date(year, int(match[2]), int(match[1]))
-            except ValueError:
-                pass  # e.g. 31/2
-        dates.append(day)
-    return dates
+    parsed = [_parse_heading(heading, year) for heading in headings]
+    dated = [index for index, day in enumerate(parsed) if day is not None]
+    start = _trusted_start([day for day in parsed if day is not None])
+    trusted = set(dated[start:])
+    return [day if index in trusted else None for index, day in enumerate(parsed)]

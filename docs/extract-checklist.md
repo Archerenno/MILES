@@ -1,6 +1,6 @@
 # Course checklist importer
 
-`miles.extract.checklist` turns the latest semester's checklist CSV into the `course_checklist` staging document (ML-03, epic #4). #58 adds suspect-date detection, the import command (#59) calls it, and the migration (ML-04, #10) reads its output. The shared base, staging envelope and JSON format are in [`extract-package.md`](extract-package.md). All values below are invented. (From PR #67, issue #57.)
+`miles.extract.checklist` turns the latest semester's checklist CSV into the `course_checklist` staging document (ML-03, epic #4). The import command (#59) calls it, and the migration (ML-04, #10) reads its output. The shared base, staging envelope and JSON format are in [`extract-package.md`](extract-package.md). All values below are invented. (From PR #67, issue #57, and PR #75, issue #58.)
 
 ## Use
 
@@ -86,7 +86,25 @@ Ticks never decide a row's role, so a test with no ticks yet is still an item. A
 
 A heading is a date if it is `D/M`, one or two digits each, and that day exists in `year`. Anything else gives `date: null, suspect: true` and no warning.
 
-Dates are decided only in `_assign_dates`. It doesn't yet notice a heading that is a real date but the wrong one: such a column gets the wrong date and `suspect: false`. #58 changes that. Columns before the last run of plausible dates become suspect, keeping their marks and heading, and a `suspect_date_columns` warning gives their count. The document format stays the same.
+A sheet's first date headings can be left over from an earlier sheet: real dates, but the wrong ones. So only dates in the **trusted run** are kept. It is the longest run of dated columns that ends at the last one and in which:
+
+- every date is a Monday to Friday,
+- each date is later than the one before (an equal date ends the run),
+- no step is more than `MAX_STEP_DAYS` (21) days.
+
+Headings that aren't dates are skipped: they neither end the run nor join it, because otherwise one `Notes` column at the end would remove every date. Every dated column before the run gets `date: null, suspect: true`. Its heading and marks are kept, it isn't corrected to a guessed date (a wrong guess would look like real data), and one `suspect_date_columns` warning gives the number of such columns:
+
+```json
+"columns": [
+  {"col": 1, "heading": "3/3", "date": null, "suspect": true},
+  {"col": 2, "heading": "4/8", "date": "2031-08-04", "suspect": false}
+],
+"warnings": [
+  {"code": "suspect_date_columns", "file": "Example checklist - 31S2 - Example.csv", "detail": "1"}
+]
+```
+
+The 21 days are a guess that the owner hasn't confirmed. Dates are decided only in `_assign_dates`.
 
 ## Warnings and failures
 
@@ -96,8 +114,9 @@ Dates are decided only in `_assign_dates`. It doesn't yet notice a heading that 
 | `encoding_repaired` | Invalid bytes were repaired (shared code) | number of bytes |
 | `unexpected_cell` | A cell on a labelled row is neither a tick nor blank. Its text is left out | `row 2 col 3` |
 | `marks_on_heading_row` | A course or section row has ticks. They aren't stored | `row 4` |
+| `suspect_date_columns` | Dated columns before the trusted run have no date (see [Dates](#dates)) | number of columns |
 
-They are listed in that order, except that the last two are mixed together in row order.
+They are listed in that order, except that `unexpected_cell` and `marks_on_heading_row` are mixed together in row order.
 
 | `SourceFailed` reason | Cause |
 |---|---|
@@ -118,4 +137,8 @@ A bad chosen file fails the source instead of falling back to an older semester,
 - **Blank file.** A chosen CSV holding only a line break or spaces counts as one blank row, so it isn't `checklist file is empty`. It gives a document with no columns, no courses and no warning. The import command (#59) must not let that replace good staging.
 - **Free-text columns.** Each filled cell on a labelled row gives its own `unexpected_cell` warning, so one column can give many.
 - **Repeated course codes** give two courses, in sheet order, with no warning.
+- **Long breaks.** A step of more than 21 days makes every earlier date suspect. Three whole weeks off, from a Friday to a Monday, is 24 days; two weeks off is 17 and fine.
+- **Wrong date late in the sheet.** A wrong or weekend date in the middle makes every date before it suspect too. If the last date is on a weekend, every date is suspect. If the last date is wrong but on a weekday, it is trusted and the right ones before it are suspect.
+- **Sheets that run into January.** Every date gets the semester code's year, so January dates come out a year early and are trusted, and the earlier ones are suspect.
+- **Wrong dates that fit the rule** (weekdays, in order, within 21 days of the right ones) aren't noticed.
 - The importer has been tested with invented data only. The first proof against the real sheet is the owner's run of the finished command (#59).
