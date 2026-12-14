@@ -70,7 +70,7 @@ NOT_BUILT_PAGE = """\
         align-items: center;
         gap: 0.25rem;
         margin: 0;
-        padding: 0.625rem 0.5rem;
+        padding: 0.8125rem 0.5rem;
         color: #ecece8;
         font: 700 1.125rem/1 Consolas, monospace;
         text-transform: lowercase;
@@ -98,7 +98,8 @@ NOT_BUILT_PAGE = """\
       }
       p { margin: 0; color: #a0a3a5; }
       pre {
-        margin: 0;
+        max-width: 40rem;
+        margin: 0.5rem 0;
         padding: 1rem 1.5rem;
         border-radius: 0.75rem;
         background: #1a1b1d;
