@@ -36,7 +36,13 @@ This page assumes the default folder. If `.env` sets `MILES_PRIVATE_DIR`, the pl
 
 Line 1 must start with `# `, or the file is skipped. Dates must look like `3 Jun 2031 at 7:02 PM`. Any other form is left out, with a `date_unparsed` warning. A note with no body is fine.
 
-**To redo this export**, check that the previous files are in `private/notes/`, and only then empty the iCloud Drive folder and run the Shortcut again. Replace all the files in `private/notes/` with the new ones instead of adding to them, or old and new notes get mixed. For a later catch-up, follow [the last section](#a-later-catch-up-export-51) instead.
+**To redo this export**, set the old files aside. Don't delete them, because the new export may be incomplete. For a later catch-up, follow [the last section](#a-later-catch-up-export-51) instead.
+
+1. Check that every file in the iCloud Drive folder is also in `private/notes/`. Only then, empty the iCloud Drive folder.
+2. Move everything in `private/notes/` into a new dated folder under `private/`, for example `private/old-exports-2032-05-20/notes/`.
+3. Run the Shortcut again, and copy the new files into the empty `private/notes/`.
+4. Copy any file the Shortcut didn't make (its name doesn't start with `NotesExport`) from the dated folder back into `private/notes/`. A new run won't recreate it.
+5. Before importing, compare the number of files in the two folders. If `private/notes/` has fewer than you expect, the new export may be incomplete.
 
 ## Reminders (iPhone Shortcut)
 
@@ -60,7 +66,7 @@ Line 1 must start with `# `, or the file is skipped. Dates must look like `3 Jun
 
 The first line and the order of the seven labels are fixed. A file that differs is skipped (`bad_layout`). A label stays even when its value is blank. The number in each file name carries the order of the reminders, so don't rename the files. Repeat settings, priority, flags and due times aren't in the export.
 
-**To redo this export**, do the same as for the notes: check that the previous files are in `private/reminders/`, only then empty the iCloud Drive folder, run the Shortcut again, and replace all the files in `private/reminders/` instead of adding to them.
+**To redo this export**, follow the same five steps as for the notes, with these names: `private/reminders/`, `private/old-exports-2032-05-20/reminders/` and `RemindersExport`. Here too, move the old files aside and don't delete them. Fewer files is normal if you completed reminders since the last export.
 
 ## Course checklist (Google Sheets)
 
@@ -121,7 +127,7 @@ To see the exit code in PowerShell, run `$LASTEXITCODE` straight after the comma
 
 The first staging files are the baseline that later steps compare against. Running the plain command on a new export would overwrite them, so a later export gets its own dated folder.
 
-1. Check that all the files of the previous exports are safely under `private/`. The first ones belong in `private/notes/` and `private/reminders/`.
+1. Check that every file in the two iCloud Drive export folders is also safely under `private/`. The files of the first exports belong in `private/notes/` and `private/reminders/`.
 2. Only then, empty the two iCloud Drive export folders. Otherwise the new files land beside the old ones, and the import doesn't warn about the mix.
 3. Run both Shortcuts again.
 4. Put the new files in a new dated folder under `private/`, with `notes` and `reminders` folders inside. For example, `private/catch-up-2032-05-20/notes/` and `private/catch-up-2032-05-20/reminders/`. Leave `private/notes/` and `private/reminders/` as they are.
