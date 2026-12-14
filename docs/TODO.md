@@ -20,6 +20,12 @@ Open follow-ups that were deferred rather than fixed.
 - **Worker-thread test.** `test_session_is_usable_from_a_worker_thread` still passes if `check_same_thread=False` is removed from `create_db_engine`, because the locked SQLAlchemy version already defaults to it for file databases. Assert the setting directly. (From PR #50.)
 - **T12 (#31) storage docs:** cover the conventions in the `miles.db` docstrings, plus these, which aren't there. Hand-written SQL doesn't update `updated_at` (the model and SQLAlchemy's `update()` do), so data migrations must set it. `created_at` is set when the object is built, not when it's saved. Sessions don't auto-commit because that would hide where writes happen; T5 or a later epic can add commit-on-success on purpose. Naive datetimes are refused because guessing a zone would hide bugs in calendar and rule code. No SQLite tuning beyond foreign keys is set (no WAL mode or busy timeout). Test-only tables use a `test_` prefix and `create_all(tables=[...])`. (From PR #50.)
 - **T12 (#31) docs:** cover `cp .env.example .env`, `MILES_DB_PATH`/`MILES_PRIVATE_DIR`/`MILES_PORT`, and the settings conventions now in the README's "Backend conventions".
+- **Trailing slash on sections.** `/section/` opens the section but doesn't mark its link as current, because every `NavLink` uses `end`. Decide how to handle it when the second section is added. (From PR #52.)
+- **Keyboard and screen reader follow-ups.** Reconsider a skip link, and moving focus or announcing the page after switching section, once there are several sections. (From PR #52.)
+- **Styling has no automated tests** beyond the first-paint colour. A regression in fonts, contrast, link height or layout would pass CI, so it rests on the manual rows. (From PR #52.)
+- **T12 (#31) docs:** cover the section registry (one entry adds both the link and the route), exact-path matching with no sub-pages, and `App`'s `sections` prop for tests. (From PR #52.)
+- **Section registry limits.** Sections can't have sub-pages (paths match exactly), so the first epic that needs them extends the format. Duplicate ids or paths aren't detected. (From PR #52.)
+- **T6 (#25) must return the UI for unknown non-API addresses**, so that opening or reloading a section's address works once the backend serves the UI. T11 (#30) keeps Home's heading and card. (From PR #52.)
 
 ## Data extraction (ML-03)
 
