@@ -3,6 +3,7 @@
 import mimetypes
 import os
 import re
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -328,6 +329,25 @@ def test_a_symlink_out_of_the_build_is_not_served(
         pytest.skip("creating symlinks needs a privilege on Windows")
     assert ui.resolve_ui_file(ui_dir, name) is None
     assert SECRET not in ui_client.get(f"/{name}").text
+
+
+def test_a_linked_folder_out_of_the_build_is_not_served(
+    ui_client: TestClient, ui_dir: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text(SECRET, encoding="utf-8")
+    link = ui_dir / "linked"
+    if sys.platform == "win32":
+        import _winapi
+
+        # Unlike a symlink, a junction needs no privilege.
+        _winapi.CreateJunction(str(outside), str(link))
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+    assert (link / "secret.txt").is_file()
+    assert ui.resolve_ui_file(ui_dir, "linked/secret.txt") is None
+    _assert_index(ui_client, "/linked/secret.txt")
 
 
 # Factory
