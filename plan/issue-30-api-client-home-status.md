@@ -203,7 +203,13 @@ The worktree has no backend to start. The dev proxy targets `http://127.0.0.1:87
 ```python
 import http.server, json, os, time
 
-BODY = {"status": "ok", "name": "MILES", "version": "0.1.0", "db_revision": "abc123def456"}
+BODY = {
+    "status": "ok",
+    "name": "MILES",
+    "version": "0.1.0",
+    "db_revision": "abc123def456",
+}
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -215,6 +221,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
 
 http.server.ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
 ```
