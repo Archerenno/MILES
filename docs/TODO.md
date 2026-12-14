@@ -20,3 +20,8 @@ Open follow-ups that were deferred rather than fixed.
 - **Worker-thread test.** `test_session_is_usable_from_a_worker_thread` still passes if `check_same_thread=False` is removed from `create_db_engine`, because the locked SQLAlchemy version already defaults to it for file databases. Assert the setting directly. (From PR #50.)
 - **T12 (#31) storage docs:** cover the conventions in the `miles.db` docstrings, plus these, which aren't there. Hand-written SQL doesn't update `updated_at` (the model and SQLAlchemy's `update()` do), so data migrations must set it. `created_at` is set when the object is built, not when it's saved. Sessions don't auto-commit because that would hide where writes happen; T5 or a later epic can add commit-on-success on purpose. Naive datetimes are refused because guessing a zone would hide bugs in calendar and rule code. No SQLite tuning beyond foreign keys is set (no WAL mode or busy timeout). Test-only tables use a `test_` prefix and `create_all(tables=[...])`. (From PR #50.)
 - **T12 (#31) docs:** cover `cp .env.example .env`, `MILES_DB_PATH`/`MILES_PRIVATE_DIR`/`MILES_PORT`, and the settings conventions now in the README's "Backend conventions".
+
+## Data extraction (ML-03)
+
+- **#59: handle `OSError` from `write_staging`.** On Windows it raises `PermissionError` when the staging file is open in another program. (From PR #63.)
+- **Check the package against the real exports.** It has been tested with invented data only. When the owner first runs the import command (#59), look for `date_unparsed` and `encoding_repaired` warnings. (From PR #63.)
