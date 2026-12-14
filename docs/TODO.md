@@ -7,8 +7,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Widen the pywebview import guard before T8.** `tests/test_no_toplevel_webview.py` only checks direct module-level statements. A `webview` import nested in a module-level `if`/`try` block, or `importlib.import_module("webview")` at module level, still runs at import time but passes the test. If T8 (desktop window) puts the import in a guarded block, extend the test to walk those blocks. (From PR #33.)
 - **Bump `astral-sh/setup-uv` by hand.** It is pinned to the exact tag `v10.4.2` in `.github/workflows/ci.yml` because no floating major tag exists, so it never updates itself. A commit-SHA pin was considered and not adopted. (From PR #33.)
 - **Owner to confirm PR #33 assumptions** if not already done: ruff rule set `E, F, I, B, UP`, the extra `npm run format` script, and the third-party `astral-sh/setup-uv` action.
-- **Friendly errors for bad settings in T7 (#26).** An invalid value (`MILES_PORT=abc`, or an empty `MILES_PORT=`) makes `load_settings()` raise a raw pydantic `ValidationError`, and there is no port range check. `miles serve` should turn these into a clear message. (From PR #35.)
-- **Empty `MILES_DB_PATH=` or `MILES_PRIVATE_DIR=` points at the repo root folder.** Each becomes `Path(".")`, which resolves to the repo root directory. For the database, `migrate_to_head` now stops with a clear error ("the path is a directory, not a file"), but the settings still accept the value. For `MILES_PRIVATE_DIR` nothing stops it, so personal files could be read from and written to the repo root, outside the gitignored folder. Reject both in the `Settings` validator, or handle them with T7's startup errors (#26). The import command (#59) must handle `MILES_PRIVATE_DIR` before it writes any staging file. (From PR #35, PR #62 and PR #77.)
+- **Empty `MILES_DB_PATH=` or `MILES_PRIVATE_DIR=` points at the repo root folder.** Each becomes `Path(".")`, which resolves to the repo root directory. For the database, `miles serve` stops with a clear message ("the path is a directory, not a file"), but the settings still accept the value. For `MILES_PRIVATE_DIR` nothing stops it, so personal files could be read from and written to the repo root, outside the gitignored folder. `miles serve` doesn't use that folder, so it doesn't check it. Reject both in the `Settings` validator, or have the import command (#59) handle `MILES_PRIVATE_DIR` before it writes any staging file. (From PR #35, PR #62, PR #77 and PR #81.)
 - **A `MILES_PRIVATE_DIR` inside the repo but outside `private/` isn't gitignored.** `.gitignore` covers only `private/`, so with a value such as `data/exports`, personal exports and staging files would show up as untracked files in a public repo. `~` isn't expanded either: `~/exports` means a folder literally named `~` under the repo root. Consider both when the import command (#59) handles the empty value. (From PR #62.)
 - **Later ML-01 tasks must count three settings.** #22 to #26 and #31 were planned when `Settings` had only `db_path` and `port`. Any that pins the list of settings, the `.env.example` keys or the settings docs must include `private_dir`. (From PR #62.)
 - **Cosmetic, from PR #35's review:** `default_env_file()` in `src/miles/config.py` is annotated `-> Path | None` though only the test patch returns `None`, and the `settings` parameter of `test_settings_fixture_is_outside_private` has no type annotation. From PR #62: the docstrings in `tests/conftest.py` mention only the database path, though the fixture now redirects the private folder too.
@@ -29,11 +28,11 @@ Open follow-ups that were deferred rather than fixed.
 - **A wrong `MILES_DB_PATH` can change another app's database.** If it points at another program's SQLite file, MILES adds an `alembic_version` table to it without warning. Consider refusing a database that has tables but no `alembic_version`. (From PR #77.)
 - **Read ML-02's (#3) first generated revision closely.** The baseline is empty, so that is the first use of autogenerate and table rebuilds on real models. (From PR #77.)
 - **Test gap: `isolation_level = None` in `create_migration_engine`.** No test fails if it's removed, because the explicit `BEGIN` is enough on the current driver. It's kept because SQLAlchemy recommends the two together. (From PR #77.)
-- **T12 (#31) migration docs:** say that migrations run automatically on the real database at startup with no backup (once T7, #26, adds the start command), that a failed run changes nothing but a successful wrong one can't be undone, and that migrations are online only. Cover the two migration bullets in the README's "Backend conventions". (From PR #77.)
+- **T12 (#31) migration docs:** say that migrations run automatically on the real database at every `miles serve` with no backup, that a failed run changes nothing but a successful wrong one can't be undone, and that migrations are online only. Cover the two migration bullets in the README's "Backend conventions". (From PR #77.)
 - **ML-02 (#3), with the first table: test that `env.py` loads `miles.db.models`.** Today, removing that import (`src/miles/migrations/env.py`, line 9) breaks no test, and the drift check would miss a model that isn't registered. (From PR #77.)
 - **Small test gap in the migration runner.** `NullPool` or `dispose()` in `src/miles/db/migrate.py` can be removed without a test failing. (From PR #77.)
 - **T12 (#31) docs:** cover the API client. Every backend call goes through `apiFetch` in `frontend/src/api/client.ts` with a path relative to `/api`, an error status arrives as `ApiError`, no answer arrives as the browser's own error, and each response has one hand-written type. (From PR #76.)
-- **Home checks the backend only when it opens.** There is no "Try again" button and no repeated check; reloading the page does it. There is no timeout either, so a backend that accepts the request but never answers leaves Home on "Checking the backend…". Decide whether it needs any of these once T7 (#26) starts the backend. (From PR #76.)
+- **Home checks the backend only when it opens.** There is no "Try again" button and no repeated check; reloading the page does it. There is no timeout either, so a backend that accepts the request but never answers leaves Home on "Checking the backend…". Decide whether it needs any of these, now that `miles serve` starts the backend. (From PR #76.)
 - **The API client doesn't check response shapes and drops error details.** On Home, a missing field shows as blank, but a `null` body would crash the page, because there is no error boundary. `ApiError` has only the status. Decide these in the first epic whose backend returns real error messages. (From PR #76.)
 - **Home's error wording is loose in two cases.** "Can't reach the backend" also appears when the backend answered with an error status, and a successful answer that isn't JSON is reported as "got no answer". Tidy it if the wording is revised. (From PR #76's review.)
 - **Test gap: a cancelled health request.** `Home.test.tsx` proves the request is cancelled when Home closes, but not that its late result is ignored. Rendering Home in `StrictMode` would cover it. (From PR #76's review.)
@@ -42,13 +41,60 @@ Open follow-ups that were deferred rather than fixed.
 - **Turn FastAPI's telemetry off explicitly.** It exports nothing today, because `FASTAPI_OTEL_AUTO_CONFIGURE` isn't set and the export packages aren't installed. Passing `telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False}` to `FastAPI()` in `src/miles/api/app.py` would keep it off whatever the environment. (From PR #79.)
 - **Test that a request's session never commits by itself.** With the first route that writes, add an API test that unsaved changes are dropped, both after a normal answer and after an error. It was tried by hand and works. (From PR #79's review.)
 - **Starlette's test client wants `httpx2`.** Tests print a deprecation warning about `httpx`. Switch when dependencies are next changed. (From PR #79.)
-- **T7 (#26): friendly startup errors.** A failed migration stops the app with a full traceback and, under `uvicorn.run`, exit code 3. Turn `DatabaseSetupError` into a short message and keep a non-zero exit code. `create_app` passes the original error through on purpose, because the command owns the wording. (From PR #79.)
-- **T7 (#26): add the backend's start command** to "Local verification setup" in `docs/TESTING_AND_EVALUATION.md`, and use it in section 12 in place of the throwaway script. (From PR #79.)
-- **T7 (#26) is the first time MILES opens the owner's real database.** Starting the app upgrades whatever `MILES_DB_PATH` points at, with no backup. PR #79 tried it only on temporary databases, so check the first real start by hand. (From PR #79.)
+- **Owner: do the first real start of MILES by hand.** `miles serve` creates or upgrades the real database, `private/miles.db`, with no backup. It has only been tried on temporary databases. It opens the database as soon as it starts, so check the path first: pressing Ctrl+C when you see it is too late. In PowerShell, in the main MILES folder, with `main` checked out and up to date, do steps 1 to 4 in the same window:
+
+  1. Install the command, build the UI, then clear settings left over from testing:
+
+     ```powershell
+     npm run setup
+     npm run build
+     Remove-Item Env:MILES_DB_PATH, Env:MILES_PRIVATE_DIR, Env:MILES_PORT -ErrorAction SilentlyContinue
+     ```
+
+  2. Check which database and port `.env` sets:
+
+     ```powershell
+     if (Test-Path .env) { Select-String -Path .env -Pattern 'MILES_DB_PATH|MILES_PORT' | ForEach-Object Line } else { "No .env file, so MILES uses private\miles.db and port 8765." }
+     ```
+
+     Go on if it prints nothing, the "No .env file" line, or `MILES_DB_PATH=private/miles.db`. If `MILES_DB_PATH` has any other value, stop and correct `.env` first. If `MILES_PORT` isn't 8765, use that port in the steps below.
+  3. Copy the database if there is one:
+
+     ```powershell
+     if (Test-Path private\miles.db) { Copy-Item private\miles.db "private\miles-backup-$(Get-Date -Format yyyyMMdd-HHmmss).db"; Get-ChildItem private\miles*.db } else { "No database yet, nothing to copy." }
+     ```
+
+  4. Start MILES:
+
+     ```powershell
+     uv run miles serve
+     ```
+
+     `MILES database:` shows `private\miles.db` in this folder, then `MILES is starting at http://127.0.0.1:8765` follows, and `Application startup complete.` appears.
+  5. Open the printed address in a browser. Home shows `Connected` in green, with a version and a database revision. If the page says the UI isn't built, run `npm run build` in a second window and reload.
+  6. In a second PowerShell window, run `Invoke-RestMethod http://127.0.0.1:8765/api/health`. It shows `status` `ok`, `name` `MILES`, a `version` and a `db_revision`.
+  7. Press Ctrl+C in the first window. The last line from MILES is `Finished server process`, with no `Traceback`.
+
+  If something looks wrong, stop MILES and copy the backup back over `private\miles.db`. (From PR #79 and PR #81.)
+- **Decide on a backup before MILES holds real data (ML-02, #3).** Every start upgrades the database with no copy first. That is harmless while there are no tables. Once there is data, a wrong upgrade that succeeds can't be undone. (From PR #81.)
+- **Windows: a program listening on all addresses on the same port isn't detected.** If it listens on `0.0.0.0` or `[::]`, `miles serve` starts anyway and takes the `127.0.0.1` traffic. Trying a connection first would catch it, but adds about two seconds to every start and leaves a gap between the check and the bind. (From PR #81.)
+- **A startup failure inside uvicorn still shows a traceback** before the `MILES could not start:` message. It needs the command's own upgrade to pass and the app's to fail, so it's rare. Fixing it means changing the app's startup in `src/miles/api/app.py`. (From PR #81.)
+- **The "not a database" message is three lines long.** `migrate_to_head` in `src/miles/db/migrate.py` puts SQLAlchemy's whole text in `DatabaseSetupError`, including a "Background on this error" link. Use only the database's own message (`error.orig`) for a `DBAPIError`. A locked database also ends with "Check MILES_DB_PATH.", which is misleading there, because the path is right and another program has the file open. Give that case its own advice. (From PR #81.)
+- **T8 (#27): reuse the server code from `miles serve`.**
+  - `_prepared_server()` in `src/miles/cli.py` does every check and gives the server and its bound socket. Use it for desktop mode too, so `main` reports failures the same way. Pass both to `miles.desktop` as arguments: if `miles.desktop` imported `miles.cli`, the two would import each other.
+  - Run `server.run(sockets=[sock])` on the thread, inside the `with` block. The window must stay on the main thread.
+  - The server is ready when `server.started` is true. If its startup fails, it raises `SystemExit` inside the thread, which ends silently. So wait for `server.started` or the end of the thread, whichever comes first.
+  - The socket already listens while the database is upgraded, so an early request waits and is answered once the server is ready.
+  - To stop, set `server.should_exit = True` and join the thread before leaving the `with` block. The port is then free at once.
+  - uvicorn handles Ctrl+C only on the main thread, so desktop mode must handle it itself. `_ctrl_break_as_ctrl_c()` also works only there.
+  - Bare `miles` now exits with code 2, and `test_no_command_or_an_unknown_one_is_a_usage_error` checks that. Change both when it opens the window. (From PR #81.)
+- **T12 (#31) docs:** cover `miles serve`, its exit codes and the "Starting MILES" bullet in the README's "Backend conventions". (From PR #81.)
+- **Test gap: one test could hang instead of failing.** In `tests/test_cli.py`, `test_any_other_upgrade_error_shows_only_its_type` would start a real server and hang if the command stopped calling `migrate_to_head`. Patch `build_server` there to raise an error, so that it fails fast. (From PR #81's review.)
+- **Owner to confirm two choices in `miles serve`, if wanted:** Ctrl+C ends with exit code 0, and every start prints the database path. (From PR #81.)
 - **Owner to confirm the "UI not built" page**, if not already done: its look and wording. The choices behind it are easy to change too: it has status 503, it appears at every address outside `/api`, and a missing file under `/assets/` is a "Not Found" instead of the UI. (From PR #80.)
 - **T12 (#31) docs:** cover the "Serving the UI" bullet in the README's "Backend conventions". (From PR #80.)
-- **Once T7 (#26) adds a start command, decide what Verify should test.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
-- **Check the served UI once it can really be started.** PR #80 was verified with a throwaway script and an ordinary browser only. Try the built UI with the real start command (T7, #26) and in the desktop window (T8, #27). (From PR #80.)
+- **Decide what Verify should test, now that `miles serve` exists.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
+- **T8 (#27): check the served UI in the desktop window.** PR #80 was verified in an ordinary browser only. The owner's first real start, above, covers the built UI with the real start command. (From PR #80.)
 
 ## Data extraction (ML-03)
 

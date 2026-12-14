@@ -15,7 +15,15 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server. The backend app exists (`miles.api`), but no command starts it until T7 (#26), so `/api/...` requests return 502. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Section 12 has a throwaway script that runs the real backend, and section 11 has a stub that stands in for it. T7 must add the backend's start command here.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8765. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Sections that need a backend say how to start it.
+
+To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
+
+```bash
+MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verify/private" MILES_PORT=8765 uv run miles serve
+```
+
+It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
@@ -38,6 +46,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 11. [Manual Backend Status Testing (dev/test-only)](#11-manual-backend-status-testing-devtest-only)
 12. [Manual API App Testing (dev/test-only)](#12-manual-api-app-testing-devtest-only)
 13. [Manual Built UI Serving Testing (dev/test-only)](#13-manual-built-ui-serving-testing-devtest-only)
+14. [Manual `miles serve` Testing (dev/test-only)](#14-manual-miles-serve-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -506,9 +515,9 @@ Run the rows in order. Where a row says the stub is off, nothing may listen on p
 
 ## 12. Manual API App Testing (dev/test-only)
 
-Covers the app factory, startup and shutdown, the health check and Home on the real backend (PR #79, issue #24). The automated tests cover most of this through a test client. These rows use a real server, and CI runs on Linux only, so they also confirm it on Windows. The expected version and database revision are today's; update them when either changes. T7 (#26) adds the real start command. Replace the throwaway script with it then.
+Covers the app factory, startup and shutdown, the health check and Home on the real backend (PR #79, issue #24). The automated tests cover most of this through a test client. These rows use a real server, and CI runs on Linux only, so they also confirm it on Windows. The expected version and database revision are today's; update them when either changes.
 
-Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No command starts the backend until T7 (#26), so a small throwaway script runs it, on a temporary database in `$TEMP/miles-pr79`.
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The rows run `miles serve` on a temporary database in `$TEMP/miles-pr79`. **Never run `miles serve` without loading `env.sh` first.** Without it, the command creates or upgrades the checkout's own database.
 
 Nothing else may use port 8765, so stop the stub from section 11 first. Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
 
@@ -519,17 +528,18 @@ rm -rf "$W" && mkdir -p "$W"
 cat > "$W/env.sh" <<EOF
 cd "$(cygpath -m "$PWD")"
 W="$W"
-unset VIRTUAL_ENV MILES_PORT
+unset VIRTUAL_ENV
 export MILES_DB_PATH="\$W/data/miles.db"
 export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8765
 EOF
 
 cat >> "$W/env.sh" <<'EOF'
-serve() { uv run python "$W/serve.py"; }
+serve() { uv run miles serve; }
 port() { netstat -ano | grep -E '127\.0\.0\.1:8765 .*LISTENING' || echo "port free"; }
 start() {
   [ "$(port)" = "port free" ] || { echo "port 8765 is in use"; return 1; }
-  serve > "$W/server.log" 2>&1 &
+  uv run python "$W/run.py" > "$W/server.log" 2>&1 &
   for _ in $(seq 60); do
     curl -s -o /dev/null http://127.0.0.1:8765/api/health && { echo started; return; }
     sleep 0.5
@@ -543,31 +553,23 @@ stop() {
 }
 EOF
 
-cat > "$W/serve.py" <<'EOF'
-# Runs the real MILES app. Settings come from MILES_* variables only, never from .env.
-# Creating a file named "stop" next to this script does the same as pressing Ctrl+C.
-import signal
-import threading
-import time
+cat > "$W/run.py" <<'EOF'
+# Runs the real "miles serve". When a file named "stop" appears next to this
+# script, it sends the server Ctrl+Break, which stops it the way Ctrl+C does.
+import signal, subprocess, time
 from pathlib import Path
 
-import uvicorn
-
-from miles.api import create_app
-from miles.config import Settings
-
-STOP = Path(__file__).with_name("stop")
-STOP.unlink(missing_ok=True)
-
-
-def wait_for_stop():
-    while not STOP.exists():
-        time.sleep(0.2)
-    signal.raise_signal(signal.SIGINT)
-
-
-threading.Thread(target=wait_for_stop, daemon=True).start()
-uvicorn.run(create_app(Settings()), host="127.0.0.1", port=8765)
+stop = Path(__file__).with_name("stop")
+stop.unlink(missing_ok=True)
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+while server.poll() is None and not stop.exists():
+    time.sleep(0.2)
+if server.poll() is None:
+    server.send_signal(signal.CTRL_BREAK_EVENT)
+print(f"miles serve exited with {server.wait()}", flush=True)
 EOF
 
 cat > "$W/routes.py" <<'EOF'
@@ -599,7 +601,7 @@ Run the rows in order.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `Application startup complete.` and `Uvicorn running on http://127.0.0.1:8765` | cli |
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
 | The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
 | An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
 | The API documentation is at the default addresses, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs 200`, `redoc 200`, `openapi.json 200`, then `MILES ['/api/health']` | cli |
@@ -608,7 +610,7 @@ Run the rows in order.
 | Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
 | Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
 | Home shows the backend's error status | Right after the row above, open `/` (reload it if it's already open) | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 503.` in grey. No `Connected` | browser |
-| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then a long error trace that contains `DatabaseSetupError: Could not set up the MILES database at`, the folder's path and `the path is a directory, not a file. Check MILES_DB_PATH.`. Then `Application startup failed. Exiting.`, `exit 3`, `curl exit 7` (nothing is listening) and `port free`. `Uvicorn running` doesn't appear | cli |
+| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then `MILES database:` and the folder's path, then `MILES could not start: Could not set up the MILES database at`, the same path and `the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `curl exit 7` (nothing is listening) and `port free` | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-pr79/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Deprecation warnings are fine | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-pr79/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
 
@@ -730,3 +732,140 @@ Run the rows in order.
 | All automated checks pass on Windows | `. "$TEMP/miles-pr80/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Skipped tests and deprecation warnings are fine | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-pr80/env.sh"; ls -d private .env; git status --short; echo done` | `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
 | The "UI not built" page suits the owner | Run the block above, then `. "$TEMP/miles-pr80/env.sh"; rm -rf frontend/dist; start`. Open `http://127.0.0.1:8766/` at your usual window size. Afterwards, run `stop; rm -rf "$W"; npm run build` in the same terminal | You're happy with the wording, the layout and the spacing | human |
+
+## 14. Manual `miles serve` Testing (dev/test-only)
+
+Covers the start command: what it prints, each way a start can fail, stopping it, and Home on the real backend (PR #81, issue #26). The automated tests cover most of this. These rows use the installed command on Windows, while CI runs on Linux only. The expected version and database revision are today's; update them when either changes.
+
+**Never run `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`, which installs the `miles` command. The rows use a temporary database in `$TEMP/miles-issue26` and port 8791. Only the `browser` row uses port 8765, because the UI dev server looks for the backend there.
+
+Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue26"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8791
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+port() { netstat -ano | grep -E "127\.0\.0\.1:$MILES_PORT .*LISTENING" || echo "port free"; }
+# Every line that listens on the port, on any address.
+listeners() { netstat -ano | grep -E ":$MILES_PORT .*LISTENING"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port $MILES_PORT is in use"; return 1; }
+  uv run python "$W/run.py" > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null "http://127.0.0.1:$MILES_PORT/api/health" && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+# Runs MILES with a made-up .env saved as UTF-16, then removes that file.
+bad_env() {
+  [ ! -e .env ] || { echo "STOP: a .env file already exists"; return 1; }
+  printf 'MILES_PORT=8791\nOTHER=made-up-secret\n' | iconv -f UTF-8 -t UTF-16 > .env
+  uv run miles serve; echo "exit $?"
+  rm -f .env
+}
+EOF
+
+cat > "$W/run.py" <<'EOF'
+# Runs the real "miles serve". When a file named "stop" appears next to this
+# script, it sends the server Ctrl+Break, which stops it the way Ctrl+C does.
+import signal, subprocess, time
+from pathlib import Path
+
+stop = Path(__file__).with_name("stop")
+stop.unlink(missing_ok=True)
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+while server.poll() is None and not stop.exists():
+    time.sleep(0.2)
+if server.poll() is None:
+    server.send_signal(signal.CTRL_BREAK_EVENT)
+print(f"miles serve exited with {server.wait()}", flush=True)
+EOF
+
+cat > "$W/ctrl_c.py" <<'EOF'
+# Runs a command in a hidden terminal of its own, waits until MILES answers,
+# sends Ctrl+C to that terminal, then prints the output and the exit code.
+import ctypes, os, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+LOG = Path(__file__).with_name("ctrl_c.log")
+
+if sys.argv[1] != "inside":
+    args = [sys.executable, __file__, "inside", *sys.argv[1:]]
+    subprocess.run(args, creationflags=subprocess.CREATE_NO_WINDOW)
+    print(LOG.read_text(encoding="utf-8"), end="")
+    sys.exit()
+
+url = f"http://127.0.0.1:{os.environ['MILES_PORT']}/api/health"
+console = ctypes.windll.kernel32
+with LOG.open("w", encoding="utf-8") as log:
+    console.SetConsoleCtrlHandler(None, False)  # the calling shell may ignore Ctrl+C
+    server = subprocess.Popen(sys.argv[2:], stdout=log, stderr=log)
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(url)
+            break
+        except OSError:
+            time.sleep(0.5)
+    console.SetConsoleCtrlHandler(None, True)  # only the server should stop
+    console.GenerateConsoleCtrlEvent(0, 0)
+    try:
+        code = server.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(server.pid)], stdout=log)
+        code = "nothing: it ignored Ctrl+C"
+    print(f"exited with {code}", file=log)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs `miles serve` in the background and prints `started` when it answers. Its output goes to `server.log` in the temporary folder. If it prints `port 8791 is in use`, something else has the port. Report it, and don't end that process.
+- **`stop`** interrupts it with Ctrl+Break, then prints `port free`. The helper starts `miles.exe` directly, because Ctrl+Break also ends `uv` itself, which then reports its own exit code.
+- **`port`** prints `port free`, or the line of whatever is using the port.
+- **Paths:** `<temp>` stands for the temporary folder's full path, which ends in `miles-issue26`.
+- **When finished**, run `. "$TEMP/miles-issue26/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Bare `miles` shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-issue26/env.sh"; start; ls "$W/data"; cat "$W/server.log"` | `started`, then `miles.db`. The log contains, in this order: `MILES database: <temp>\data\miles.db`, `MILES is starting at http://127.0.0.1:8791 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
+| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
+| Only this computer can reach it | `. "$TEMP/miles-issue26/env.sh"; listeners` | Exactly one line. Its first address is `127.0.0.1:8791` (not `0.0.0.0:8791` or `[::]:8791`) | cli |
+| A second copy is refused and leaves the first one running | `. "$TEMP/miles-issue26/env.sh"; uv run miles serve; echo "exit $?"; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8791/api/health` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and advice that mentions `MILES_PORT`. No `Traceback` and no `MILES database:`. Then `exit 1` and `200` | cli |
+| An interrupt stops it cleanly and lets go of the port and the database file | `. "$TEMP/miles-issue26/env.sh"; stop; sleep 1; tail -n 4 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.` and end with `miles serve exited with 0`. No `Traceback`. Then `released` (Windows refuses to move a file that is still open) | cli |
+| Starting again at once works and changes nothing in the database | `. "$TEMP/miles-issue26/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical; stop` | `started`, `identical`, `port free` | cli |
+| A port used by another program is reported, and no database is created | `. "$TEMP/miles-issue26/env.sh"; export MILES_DB_PATH="$W/other/miles.db"; .venv/Scripts/python.exe -m http.server 8791 --bind 127.0.0.1 > /dev/null 2>&1 & sleep 3; uv run miles serve; echo "exit $?"; kill $!; sleep 1; port; ls "$W/other"` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and the same advice as in the row "A second copy is refused". Then `exit 1` and `port free`. `ls` says `No such file or directory` | cli |
+| A bad port setting gives a short message without the value | `. "$TEMP/miles-issue26/env.sh"; for v in abc "" 0 70000; do MILES_PORT="$v" uv run miles serve; echo "exit $?"; done` | Four times the same three lines: `MILES could not start: MILES_PORT must be a whole number from 1 to 65535.`, `Fix it in .env or in the environment.` and `exit 1`. `abc`, `70000` and `Traceback` don't appear | cli |
+| A `.env` file that isn't UTF-8 gives a short message without its content | `. "$TEMP/miles-issue26/env.sh"; bad_env; ls .env` | `MILES could not start: the .env file is not valid UTF-8 text. Save it again as UTF-8.`, then `exit 1`. No `Traceback`, no `made-up-secret` and no `MILES database:`. `ls` says `No such file or directory`, because the helper removed its file | cli |
+| A database path that is a folder gives a short message | `. "$TEMP/miles-issue26/env.sh"; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" uv run miles serve; echo "exit $?"; port; ls -A "$W/folder"; echo done` | `MILES database: <temp>\folder`, then `MILES could not start: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `port free` and `done`, with nothing listed before `done` | cli |
+| A file that isn't a database gives a short message and is left alone | `. "$TEMP/miles-issue26/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; MILES_DB_PATH="$W/notes.txt" uv run miles serve; echo "exit $?"; cat "$W/notes.txt"` | `MILES database: <temp>\notes.txt`, then a message of about three lines that starts with `MILES could not start: Could not set up the MILES database at <temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.` No `Traceback`. Then `exit 1` and the made-up text, unchanged | cli |
+| Ctrl+C stops it cleanly, also when it was started with `uv run` | `. "$TEMP/miles-issue26/env.sh"; uv run python "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe" serve; echo ---; uv run python "$W/ctrl_c.py" uv run miles serve; port` | Two logs with `---` between them. Each contains `Application startup complete.`, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` | cli |
+| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No orange text. Afterwards `port free` | browser |
+| The address it prints opens the built UI | `. "$TEMP/miles-issue26/env.sh"; npm run build; start; curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/; stop` | The build ends with `built in` and a time. Then `started`, `200 text/html; charset=utf-8` and `port free` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| Ctrl+C typed in a real terminal | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue26-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue26-human\private"; $env:MILES_PORT="8791"; uv run miles serve`. Check that the `MILES database:` line ends in `miles-issue26-human\miles.db`. Wait for `Application startup complete.`, press Ctrl+C, then run `$LASTEXITCODE`. Close the window afterwards, so the settings are gone | The last lines from MILES include `Application shutdown complete.` and `Finished server process`. No `Traceback`. The prompt comes back, and `$LASTEXITCODE` shows `0` | human |
