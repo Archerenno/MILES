@@ -99,6 +99,7 @@ npm run dev:ui   # Vite dev server for the UI
 - **CI actions.** `astral-sh/setup-uv` is pinned to an exact tag (`v10.4.2`) because the action publishes no floating major tag, so it must be bumped by hand. `actions/checkout` is pinned to major `v7`.
 - **Line endings.** `.gitattributes` stores text files as LF (`* text=auto eol=lf`). `.python-version` has no trailing newline on purpose; uv accepts it.
 - **Ignore rules.** `.gitignore` ignores `*.db`, `*.sqlite*`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere in the tree, so a file legitimately named e.g. `release-journal` would be ignored silently.
+- **Extract package.** `miles.extract` modules take explicit paths; only its `__main__` may call `load_settings()` (`tests/test_extract_guard.py` enforces this). Read exports as bytes through `miles.extract.text`, and never use `str.splitlines()`, which splits on U+2028. Synthetic exports are built as bytes into `tmp_path` with the helpers in `tests/synthetic_exports/`; no fixture file is committed. The public API, importer usage notes and staging file format are in [`docs/extract-package.md`](docs/extract-package.md).
 
 ### Frontend conventions
 

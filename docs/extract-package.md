@@ -1,0 +1,111 @@
+# The `miles.extract` package
+
+Shared base for the one-off data importers (ML-03, epic #4): Notes (#55), Reminders (#56), the course checklist (#57) and the import command (#59). The importers are built in parallel against the names below, so **don't rename or change a public name** without updating every importer. The docstrings in `src/miles/extract/text.py` and `src/miles/extract/staging.py` define each name's behaviour. This page covers how they fit together and why. (From PR #63, issue #54.)
+
+## Public API
+
+Import the modules (`from miles.extract import staging, text`) or the names directly. `__init__.py` re-exports nothing. Anything prefixed `_` is private.
+
+`miles.extract.text`:
+
+| Name | Signature or fields |
+|---|---|
+| `DecodedText` | frozen dataclass: `text: str`, `repaired_bytes: int` |
+| `decode_export` | `(data: bytes) -> DecodedText` |
+| `read_export` | `(path: Path) -> DecodedText` |
+| `split_lines` | `(text: str) -> list[str]` |
+| `parse_export_date` | `(value: str) -> datetime \| None` |
+| `list_export_files` | `(folder: Path, suffix: str) -> list[Path]`; the suffix includes the dot; raises `SourceFailed`, never returns `[]` |
+
+`miles.extract.staging`:
+
+| Name | Signature, fields or value |
+|---|---|
+| `SCHEMA_VERSION` | `1` |
+| `Source` | `Literal["apple_notes", "apple_reminders", "course_checklist"]` |
+| `WriteResult` | `Literal["written", "unchanged"]` |
+| `WARN_ENCODING_REPAIRED` | `"encoding_repaired"` |
+| `WARN_DATE_UNPARSED` | `"date_unparsed"` |
+| `REASON_FOLDER_MISSING` | `"input folder not found"` |
+| `REASON_NO_FILES` | `"no input files"` |
+| `StagingModel` | pydantic base for every staging model; unknown fields are rejected |
+| `SkippedFile` | `file: str`, `reason: str` |
+| `StagingWarning` | `code: str`, `file: str`, `detail: str = ""` |
+| `StagingDocument` | `schema_version: Literal[1] = 1`, `source: Source`, `skipped: list[SkippedFile] = []`, `warnings: list[StagingWarning] = []` |
+| `SourceFailed` | exception: `SourceFailed(reason: str)`, with `.reason` |
+| `format_datetime` | `(value: datetime) -> str`, e.g. `2031-06-03T19:02` |
+| `format_date` | `(value: date) -> str`, e.g. `2031-06-03` |
+| `to_json_bytes` | `(document: StagingDocument) -> bytes` |
+| `write_staging` | `(document: StagingDocument, path: Path) -> WriteResult`; `path` is the target file |
+
+`text` imports `staging`; `staging` doesn't import `text`. Importers import both. Only `__main__` (#59) may use `miles.config`.
+
+## How an importer uses it
+
+- **Document model.** Subclass `StagingDocument` in the importer's own module, narrow `source` and add the body fields. Record models subclass `StagingModel`.
+
+  ```python
+  class NotesDocument(StagingDocument):
+      source: Literal["apple_notes"] = "apple_notes"
+      records: list[NoteRecord] = Field(default_factory=list)
+  ```
+
+- **Reading a folder.** Loop over `text.list_export_files(folder, ".txt")` and call `text.read_export(path)` on each. If `repaired_bytes` isn't zero, set `encoding_repaired` on the record and add `StagingWarning(code=WARN_ENCODING_REPAIRED, file=path.name, detail=str(decoded.repaired_bytes))`.
+- **Lines.** Use `text.split_lines`, never `str.splitlines()`. Text ending in a newline gives a last empty string, and each importer applies its own rule for it.
+- **Dates.** A blank value is null with no warning. A non-blank value for which `parse_export_date` returns `None` is null with `StagingWarning(code=WARN_DATE_UNPARSED, file=path.name, detail=<field label>)`, e.g. `Created`. Convert parsed dates with `format_datetime` or `format_date` before building the record, and declare the fields `str | None`. A `datetime` or `date` object in a staging model would be written in pydantic's own form, with seconds.
+- **File names.** `file` in `SkippedFile` and `StagingWarning`, and a record's `id`, are `path.name`, never a path.
+- **Source failure.** `list_export_files` already raises `SourceFailed` for a missing folder and for no matching file. An importer with its own whole-source failure raises `SourceFailed` with a fixed, short ASCII reason holding no file name, path or export text, because the command prints it (next to the folder it already knows).
+- **CSV (#57).** Pass the decoded text to `csv.reader(io.StringIO(decoded.text, newline=""))`.
+- **Writing.** An importer returns its document and writes nothing. The command (#59) calls `write_staging`. Nothing in the package prints, except the command.
+- **Warning codes.** The two codes shared by several importers are constants in `staging`. Codes used by one source stay in that importer.
+- **Tests.** Each importer adds its own builder module to `tests/synthetic_exports/` (`notes.py`, `reminders.py`, `checklist.py`) and doesn't edit that package's `__init__.py`, which holds the shared `write_export`, `export_date` and special spaces. Write invisible characters as escapes such as `\u202f`; a test fails if the shared ones change.
+
+## Staging file format
+
+```json
+{
+  "schema_version": 1,
+  "source": "apple_notes",
+  "records": [
+    {
+      "id": "Export-2.txt",
+      "title": "Example ⁃ note",
+      "created": null
+    }
+  ],
+  "skipped": [
+    {
+      "file": "Export-3.txt",
+      "reason": "missing_header"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "date_unparsed",
+      "file": "Export-2.txt",
+      "detail": "Created"
+    }
+  ]
+}
+```
+
+- Key order is `schema_version`, `source`, the importer's own fields in declaration order, then `skipped` and `warnings`. The writer moves those two last. A `dict` field is written in insertion order, so fill it in a deterministic order (file order).
+- A missing value is written as `null` and an empty list as `[]`, never left out.
+- A warning's `detail` is always text, so a count of 5 is `"5"`.
+- Dates are text with no seconds or time zone.
+- The file is UTF-8 without a BOM, with LF, two-space indent, non-ASCII written as itself and one final newline. The same document always gives the same bytes.
+
+## Why it works this way
+
+- **Invalid bytes are repaired one by one.** Falling back to cp1252 for the whole file would fix one bad byte and garble every bullet and date around it. The count is of bytes, not damaged places, and a BOM isn't counted. Only a UTF-8 BOM is handled.
+- **Dates are matched strictly.** Only `3 Jun 2031 at 7:02 PM` is read, with any kind of space. `Sept`, `jun` or a 24-hour time becomes null with a warning, because a wrong guess would look like real data. A later export (#51) from a phone with other region settings could lose its dates this way, but the warnings would show it. `strptime` isn't used because it follows the machine's locale.
+- **Files sort by number, not text.** The number in the file name carries the reminder order, and a text sort puts `Export-10` before `Export-2`. No number counts as 1, and `Export.txt` comes before `Export-1.txt`. The order is the same on Windows and Linux.
+- **Missing and empty folders fail in one place**, so three importers can't word the same failure differently, and an empty folder never produces an empty staging file.
+- **Writes are skipped if nothing changed, and atomic otherwise.** `write_staging` compares full bytes, then writes a temporary file and swaps it in.
+
+## Known limits
+
+- On Windows, `write_staging` raises `PermissionError` if the staging file is open in another program. The old file stays intact.
+- Killing the process mid-write can leave a `<name>.<random>.tmp` file in the staging folder. The real file is intact and nothing reads `.tmp` files.
+- Decoding time grows with the square of the number of invalid bytes. 120 KB with every byte invalid took about 0.5 s, and 1 MB with every byte invalid didn't finish within two minutes. This doesn't matter for the exports being imported.
+- The package has been tested with invented data only. The first proof against the real exports is the owner's run of the finished command (#59).
