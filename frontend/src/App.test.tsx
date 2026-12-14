@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -95,5 +97,13 @@ describe("App", () => {
 
   it("sets the document title to MILES", () => {
     expect(indexHtml).toContain("<title>MILES</title>");
+  });
+
+  it("paints the first frame in the stylesheet's background colour", () => {
+    // Read from disk: vitest replaces imported stylesheets with empty ones.
+    const styles = readFileSync("src/styles.css", "utf8");
+    const background = /--color-bg: (#[0-9a-f]{6});/.exec(styles)?.[1];
+    expect(background).toBeDefined();
+    expect(indexHtml).toContain(`background: ${background};`);
   });
 });

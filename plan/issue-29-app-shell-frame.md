@@ -3,6 +3,24 @@
 Issue: #29 (T10 of epic #19, ML-01 Core platform). Depends on #28 (frontend scaffold, already on `main`).
 Scope: `plan/epics/issue-2-core-platform/scope.md` §3.8 ("Frame", "Section registry", "Unknown routes"), §3.12 item 4, §4 (Accessibility, Naming), §5.
 
+## Revision 2026-12-14: visual design (owner's request)
+
+The owner reviewed this PR, disliked its look, chose a new one and asked for it to be built here and not as a follow-up. **Where this section and the rest of the plan disagree, this section wins.** In particular it replaces: the left-hand navigation column, the light palette, the system font, "No dependency change" and "Nothing outside `frontend/src/` changes".
+
+Requirements:
+
+- [ ] R1. One dark theme, charcoal and not pure black, with no light theme or toggle. Colours are custom properties on `:root`; no colour value appears elsewhere in `frontend/src`.
+- [ ] R2. JetBrains Mono for the wordmark and navigation, IBM Plex Sans for everything else. Both are bundled (`@fontsource/*` packages, font files only, OFL-1.1) and served locally, in the weights in use. No request to a font service.
+- [ ] R3. One header row: the wordmark, then the sections. The current section is pale green and underlined. The wordmark and section names are shown in lower case by CSS only, so the text in the markup stays "MILES" and "Home". A static green block follows the wordmark.
+- [ ] R4. Content sits in a rounded card, set apart by space and background colour, with no borders, shadows or gradients.
+- [ ] R5. The first paint is already dark: `index.html` sets the background before the stylesheet loads, and a test keeps the two values equal.
+- [ ] R6. Text contrast is at least 4.5:1 and the focus outline at least 3:1. Links are at least 44px high. No sideways scrolling at 500px wide.
+- [ ] R7. The registry, routing, landmarks, keyboard behaviour and `aria-current` requirements below still hold.
+
+Not included: a timer or any other future Home card (the owner rejected a large circular timer; the main card is undecided), buttons, and the command line, which belongs to #49.
+
+- ASSUMED: the Fontsource packages are acceptable dependencies (because they are free, openly licensed font files, not a framework or service). Flag for review.
+
 ## Problem statement
 
 The frontend scaffold from T9 renders a bare `<h1>MILES</h1>`. Later epics (systems, tasks, calendar, chat) each need somewhere to put a section, and they must be able to add one without touching the layout or the router. This task builds the MILES-branded frame they plug into: a persistent layout, one typed section registry that drives both the navigation and the routes, a Home section, and a not-found view for unknown paths.
