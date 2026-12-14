@@ -32,6 +32,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 7. [Manual Checklist Importer Testing (dev/test-only)](#7-manual-checklist-importer-testing-devtest-only)
 8. [Manual Reminders Importer Testing (dev/test-only)](#8-manual-reminders-importer-testing-devtest-only)
 9. [Manual App Shell Testing (dev/test-only)](#9-manual-app-shell-testing-devtest-only)
+10. [Manual Migration Testing (dev/test-only)](#10-manual-migration-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -329,3 +330,107 @@ Start the app as described in `Local verification setup`. `browser` rows use pat
 | The background is dark before the stylesheet loads | `curl -s http://localhost:5173/ \| grep -c 'background: #1a1b1d;'` | Prints `1` | cli |
 | Colours come only from the tokens, and nothing decorative crept in | `git grep -nE -e '#[0-9a-fA-F]{3,8}\b' -e 'rgba?\(' -e 'hsla?\(' -- frontend/src \| grep -v -e '--color-'; git grep -nE -e 'gradient' -e 'shadow' -e 'prefers-color-scheme' -e 'url\(' -e 'fetch\(' -- frontend/src; echo done` | Prints only `done` | cli |
 | The look suits the owner | Open `/` and `/no-such-page` at your usual window size | You're happy with the colours, fonts, spacing and card | human |
+
+## 10. Manual Migration Testing (dev/test-only)
+
+Covers the migration runner, the Alembic environment and command line, and the empty baseline revision (PR #77, issue #23). The automated tests cover most of this too. CI runs on Linux only, so the rows also confirm it on Windows.
+
+The expected ids, tables and file lists are those of the baseline; update them when a revision is added.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app running. All databases are made up and live in `$TEMP/miles-pr77`.
+
+Run this block once. It must end with `ready`. To repeat any row, run the block again first, then every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr77"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV MILES_PRIVATE_DIR
+export MILES_DB_PATH="\$W/default/miles.db"
+migrate() { uv run python "\$W/migrate.py" "\$@"; }
+show() { uv run python "\$W/show.py"; }
+EOF
+
+cat > "$W/migrate.py" <<'EOF'
+# Does what the app will do at startup. Optional argument: another migrations folder.
+import sys
+from pathlib import Path
+from miles.config import load_settings
+from miles.db import migrate
+
+if len(sys.argv) > 1:
+    migrate.MIGRATIONS_DIR = Path(sys.argv[1])
+try:
+    migrate.migrate_to_head(load_settings())
+    print("migrated")
+except migrate.DatabaseSetupError as error:
+    print("DatabaseSetupError:", error)
+EOF
+
+cat > "$W/show.py" <<'EOF'
+# Prints the whole database as SQL: tables, rows and revision id.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+print("\n".join(" ".join(line.split()) for line in db.iterdump()))
+EOF
+
+cat > "$W/folders.py" <<'EOF'
+# Copies the real migrations folder and adds made-up revisions to the copies.
+import shutil, sys
+from pathlib import Path
+from alembic.script import ScriptDirectory
+from miles.db.migrate import MIGRATIONS_DIR
+
+W = Path(sys.argv[1])
+
+def add(folder, name, after, *steps):
+    if not (W / folder).exists():
+        shutil.copytree(W / "start" if folder != "start" else MIGRATIONS_DIR, W / folder)
+    head = f"import sqlalchemy as sa\nfrom alembic import op\nrevision = {name!r}\ndown_revision = {after!r}\ndef upgrade():\n"
+    (W / folder / "versions" / f"{name}.py").write_text(head + "".join(f"    {s}\n" for s in steps))
+
+add("start", "start", ScriptDirectory(str(MIGRATIONS_DIR)).get_current_head(),
+    'op.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY, label VARCHAR)")',
+    'op.execute("CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id) ON DELETE CASCADE)")',
+    'op.execute("INSERT INTO parent VALUES (1, \'one\')")',
+    'op.execute("INSERT INTO child VALUES (10, 1)")')
+for folder in ("broken", "fixed"):
+    add(folder, "step1", "start", 'op.add_column("parent", sa.Column("first", sa.String))')
+second = 'op.add_column("parent", sa.Column("second", sa.String))'
+add("broken", "step2", "step1", second, 'op.execute("INSERT INTO missing VALUES (1)")')
+add("fixed", "step2", "step1", second)
+add("rebuild", "rebuild", "start",
+    'with op.batch_alter_table("parent", recreate="always") as batch:',
+    '    batch.add_column(sa.Column("extra", sa.String))')
+add("secret", "secret", "start",
+    'op.get_bind().execute(sa.text("INSERT INTO parent VALUES (1, :label)"), {"label": "made-up-secret"})')
+EOF
+
+. "$W/env.sh" && uv run python "$W/folders.py" "$W" && echo ready
+```
+
+- **Every row starts by loading `env.sh`.** It goes to the worktree and points `MILES_DB_PATH` at the temporary folder, so no row can touch a real database.
+- **`migrate`** does what the app will do at startup. **`show`** prints the whole database.
+- **`<temp>`** in an expected output stands for the full Windows path of the `miles-pr77` folder.
+- **npm** also prints the command it runs, as lines starting with `>`. Ignore those.
+- **When finished:** `rm -rf "$TEMP/miles-pr77"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| First run creates the missing folders and the database, with no tables except Alembic's own | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with exactly one `CREATE TABLE` line, for `alembic_version`, and one `INSERT` line with the value `0ce10d6767db` | cli |
+| Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
+| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `0ce10d6767db (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
+| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `0ce10d6767db (head)` | cli |
+| An upgrade that fails partway leaves the database exactly as it was | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/start"; show > "$W/before.txt"; migrate "$W/broken"; show > "$W/after.txt"; cmp "$W/before.txt" "$W/after.txt" && echo unchanged; cat "$W/after.txt"` | `migrated`, then an error starting `DatabaseSetupError: Could not set up the MILES database at <temp>\fail\miles.db:` that contains `no such table: missing`, then `unchanged`. The SQL shows `alembic_version` with the value `start`, and `parent` with only the columns `id` and `label` (no `first` or `second`) | cli |
+| After a failed upgrade, a corrected one runs normally | Right after the row "An upgrade that fails partway leaves the database exactly as it was": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/fixed"; show` | `migrated`. The SQL shows `alembic_version` with the value `step2`, `parent` with the columns `id`, `label`, `first` and `second`, and the rows `VALUES(1,'one',NULL,NULL)` in `parent` and `VALUES(10,1)` in `child` | cli |
+| Rebuilding a table keeps the records linked to it | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/rebuild-db/miles.db"; migrate "$W/start"; migrate "$W/rebuild"; show` | `migrated` twice. The SQL shows `parent` with the columns `id`, `label` and `extra`, and `child` still has its row, `VALUES(10,1)` | cli |
+| An error doesn't show the values a migration was saving | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/secret-db/miles.db"; migrate "$W/start"; migrate "$W/secret"` | `migrated`, then a `DatabaseSetupError` that contains `UNIQUE constraint failed: parent.id` and `SQL parameters hidden`. The text `made-up-secret` doesn't appear | cli |
+| Clear error when the database's folder can't be created | `. "$TEMP/miles-pr77/env.sh"; echo hello > "$W/blocker"; export MILES_DB_PATH="$W/blocker/miles.db"; migrate; cat "$W/blocker"` | `DatabaseSetupError: Could not set up the MILES database at <temp>\blocker\miles.db: can't create its folder:`, then a Windows error, ending with `Check MILES_DB_PATH.`. The last line is `hello` | cli |
+| Clear error when the path is a folder | `. "$TEMP/miles-pr77/env.sh"; mkdir -p "$W/folder"; export MILES_DB_PATH="$W/folder"; migrate; ls -A "$W/folder"; echo done` | `DatabaseSetupError: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.`, then `done` with nothing listed before it | cli |
+| Clear error when the file isn't a database, and the file is left alone | `. "$TEMP/miles-pr77/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; export MILES_DB_PATH="$W/notes.txt"; migrate; cat "$W/notes.txt"` | A `DatabaseSetupError` that names `<temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.`. The last line is the made-up text, unchanged | cli |
+| Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
+| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `4 files already formatted`. `git status` prints nothing | cli |
+| Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
