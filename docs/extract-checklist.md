@@ -134,7 +134,7 @@ A bad chosen file fails the source instead of falling back to an older semester,
 - **Second group of general items.** General items after a spacer but before the first course are read as a course, for the same reason.
 - **Other course-level names.** A row such as `Quiz` or `Assignment 1 (draft)` stays in the current section, with no warning.
 - **Unclosed quote.** In a damaged CSV, an opening quote with no closing one merges all following rows into one cell, usually without a failure. In a label, it gives one very long label and no warning.
-- **Blank file.** A chosen CSV holding only a line break or spaces counts as one blank row, so it isn't `checklist file is empty`. It gives a document with no columns, no courses and no warning. The import command (#59) must not let that replace good staging.
+- **Blank file.** A chosen CSV holding only a line break or spaces counts as one blank row, so it isn't `checklist file is empty`. It gives a document with no columns, no courses and no warning. The import command refuses to write a document with no courses, so it can't replace good staging.
 - **Free-text columns.** Each filled cell on a labelled row gives its own `unexpected_cell` warning, so one column can give many.
 - **Repeated course codes** give two courses, in sheet order, with no warning.
 - **Long breaks.** A step of more than 21 days makes every earlier date suspect. Three whole weeks off, from a Friday to a Monday, is 24 days; two weeks off is 17 and fine.
