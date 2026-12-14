@@ -70,7 +70,7 @@ Archie doesn't know yet what work will look like after uni, so detailed planning
 For later: gear 4 can't become "overdue Orbit tasks", because an overdue task already counts as due and triggers a higher gear. It needs a different trigger.
 
 ### 9. Pipeline and process improvements (raise with Archie; small issues)
-- `guard-merge.sh` false positive: it matches "rm " followed later by "plan/" anywhere in a command, including issue or PR text. Tighten it to real `rm` invocations.
+- ✅ `guard-merge.sh` fixed 2026-12-14: it reads commands instead of matching words anywhere, and merging `main` into a working branch is allowed. Tests: `.claude/hooks/test-guard-merge.sh`.
 - `/autoship` epic split: carry the milestone (and labels) over to the new `Epic:` issue automatically.
 - Consider how many `/autoship` sessions to run in parallel per milestone, to hit the dates without merge churn.
 
