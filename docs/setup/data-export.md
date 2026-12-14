@@ -14,6 +14,8 @@ Everything goes in the gitignored `private/` folder of the main MILES folder. Ne
 | Structured export, as it is | `private/archive/structured/` |
 | Staging files (written by the import) | `private/staging/` |
 
+This page assumes the default folder. If `.env` sets `MILES_PRIVATE_DIR`, the plain import command reads and writes there instead.
+
 ## Notes (iPhone Shortcut)
 
 1. In the Shortcuts app, make a new Shortcut. Add **Find Notes** with no filter and the limit off.
@@ -33,6 +35,8 @@ Everything goes in the gitignored `private/` folder of the main MILES folder. Ne
 5. Run it. Copy all the `.txt` files from iCloud Drive into `private/notes/` on the PC, without renaming them.
 
 Line 1 must start with `# `, or the file is skipped. Dates must look like `3 Jun 2031 at 7:02 PM`. Any other form is left out, with a `date_unparsed` warning. A note with no body is fine.
+
+**To redo this export**, check that the previous files are in `private/notes/`, and only then empty the iCloud Drive folder and run the Shortcut again. Replace all the files in `private/notes/` with the new ones instead of adding to them, or old and new notes get mixed. For a later catch-up, follow [the last section](#a-later-catch-up-export-51) instead.
 
 ## Reminders (iPhone Shortcut)
 
@@ -55,6 +59,8 @@ Line 1 must start with `# `, or the file is skipped. Dates must look like `3 Jun
 5. Run it. Copy all the `.txt` files into `private/reminders/` on the PC, without renaming them.
 
 The first line and the order of the seven labels are fixed. A file that differs is skipped (`bad_layout`). A label stays even when its value is blank. The number in each file name carries the order of the reminders, so don't rename the files. Repeat settings, priority, flags and due times aren't in the export.
+
+**To redo this export**, do the same as for the notes: check that the previous files are in `private/reminders/`, only then empty the iCloud Drive folder, run the Shortcut again, and replace all the files in `private/reminders/` instead of adding to them.
 
 ## Course checklist (Google Sheets)
 
@@ -115,15 +121,17 @@ To see the exit code in PowerShell, run `$LASTEXITCODE` straight after the comma
 
 The first staging files are the baseline that later steps compare against. Running the plain command on a new export would overwrite them, so a later export gets its own dated folder.
 
-1. Run both Shortcuts again.
-2. Put the new files in a new dated folder under `private/`, with `notes` and `reminders` folders inside. For example, `private/catch-up-2032-05-20/notes/` and `private/catch-up-2032-05-20/reminders/`. Leave `private/notes/` and `private/reminders/` as they are.
-3. In the main MILES folder, run the import on that folder, naming the two sources:
+1. Check that all the files of the previous exports are safely under `private/`. The first ones belong in `private/notes/` and `private/reminders/`.
+2. Only then, empty the two iCloud Drive export folders. Otherwise the new files land beside the old ones, and the import doesn't warn about the mix.
+3. Run both Shortcuts again.
+4. Put the new files in a new dated folder under `private/`, with `notes` and `reminders` folders inside. For example, `private/catch-up-2032-05-20/notes/` and `private/catch-up-2032-05-20/reminders/`. Leave `private/notes/` and `private/reminders/` as they are.
+5. In the main MILES folder, run the import on that folder, naming the two sources:
 
    ```powershell
    uv run python -m miles.extract notes reminders --private-dir private/catch-up-2032-05-20
    ```
 
-4. Find the new staging files in `private/catch-up-2032-05-20/staging/`. `private/staging/` is untouched.
+6. Find the new staging files in `private/catch-up-2032-05-20/staging/`. `private/staging/` is untouched.
 
 - **Run it from the main MILES folder**, because a relative `--private-dir` starts from the current folder.
 - **Name both sources, together, before `--private-dir`**, which takes one folder. `notes --private-dir <folder> reminders` is refused. Without the names, the checklist is reported as failed, because the dated folder has no `sheets`.
