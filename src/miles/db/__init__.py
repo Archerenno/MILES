@@ -7,7 +7,7 @@ Conventions for every table in MILES:
 - Import the module that defines the table in :mod:`miles.db.models`, so
   Alembic sees it.
 - Never call ``create_all`` in production code. The schema comes from Alembic
-  migrations; only tests create tables directly.
+  migrations, run by :mod:`miles.db.migrate`; only tests create tables directly.
 - Datetimes are timezone-aware UTC. Use :class:`UTCDateTime` for any further
   datetime column; it rejects naive values.
 - Sessions never commit on their own. Callers commit explicitly.
