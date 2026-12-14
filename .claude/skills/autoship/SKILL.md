@@ -233,26 +233,33 @@ They can only raise the rating, never lower it:
 - More than one review round (verification failures included) → at least
   **med**.
 - Any `ASSUMED:` that changes user-visible behaviour, security,
-  permissions, persisted data or money → at least **high**.
+  permissions, persisted data or money → at least **med**. It is **high**
+  only if it meets a high criterion in the `summarize` rubric.
 - The summary lists any item under "Anything the human should check" that
   it could not verify itself → at least **med**.
 - Any row in the summary's "Criteria resting only on testing-table rows"
   line isn't ✅ (Verify skipped, couldn't run it, or it's a `human` row) →
-  at least **high**. Nobody has checked that criterion.
+  at least **med**. Nobody has checked that criterion yet, so on a med change
+  the thorough review below must. On a high or critical change, add the row
+  to the summary's formal review checklist instead.
 
-The floors never produce **critical** on their own. Only the rubric does,
-so critical stays reserved for changes with a nameable, serious harm.
+The floors never produce **high** or **critical**. Only the rubric does, so
+high stays reserved for changes that are hard to undo, or that the human
+needs to read about to understand how the product works.
 
 **Thorough review (med only).** If the rating is now **med**, spawn a fresh
-`reviewer` subagent with the plan path, PR number and `MODE=thorough`. Don't
-give it the earlier reviewers' output: the point is a read that isn't
+`reviewer` subagent with the plan path, PR number and `MODE=thorough`, plus
+the acceptance criteria behind any unchecked rows as `UNCHECKED CRITERIA:`.
+Don't give it the earlier reviewers' output: the point is a read that isn't
 anchored on theirs.
+- `CANNOT_CHECK: <criteria>` with `APPROVED`: escalate, giving those criteria
+  as the reason, so the human can check them. The rating stays med.
 - `ESCALATE: <level>` raises the rating to that level (in a solo project,
   `critical` becomes `high`).
 - `DECLINED` sends its numbered list to an Execute **revision**, then one
   normal reviewer round, Step 4, Step 5, and thorough mode again. Each of
   these counts toward the 3-round limit in Step 3.
-- `APPROVED`: continue.
+- `APPROVED` on its own: continue.
 
 If you raised the rating anywhere in this step, append a line saying so to
 the summary's criticality section, then commit and push it. If it is now
@@ -282,10 +289,12 @@ report below. The epic loop does its own reporting.
 ## Escalation
 
 Any blocked stage, exhausted review loop (verification failures included),
-`TABLE_WRONG` from Execute, or failed merge:
+`TABLE_WRONG` from Execute, `CANNOT_CHECK` from the thorough review, or
+failed merge:
 1. Leave the branch, worktree and PR exactly as they are. Don't try to clean up.
 2. Set the issue **blocked**, and comment on it with the reason.
-3. Report criticality as **high (escalated)** with the reason.
+3. Report the task as **BLOCKED** with the reason, plus its rating if it has
+   one. Being blocked doesn't make it high.
 
 ## Final report (single issue)
 
@@ -297,8 +306,8 @@ Any blocked stage, exhausted review loop (verification failures included),
    `#13 HIGH, needs your formal review: PR #42 turns projects into shared workspaces`
    or `#14 LOW, merged: PR #43 CSV export`.
 3. Print in the terminal:
-   - `CRITICALITY: LOW | MED | HIGH | CRITICAL` on its own line, with a
-     one-sentence reason, then the two axes: `Technical risk: <level>` and
+   - `CRITICALITY: LOW | MED | HIGH | CRITICAL` on its own line (preceded by
+     `BLOCKED: <reason>` if it escalated), with a one-sentence reason, then the two axes: `Technical risk: <level>` and
      `Design decisions: <level>`, one line each
    - tracker, issue id and its new status
    - PR number/link, and whether it was merged
@@ -307,8 +316,10 @@ Any blocked stage, exhausted review loop (verification failures included),
      readable in the PR's commits.
    - verification result (`PASS`/`FAILED`/`PARTIAL`/`SKIPPED`, ✅/❌/👤
      counts, and the reason for each 👤 on a `browser`/`cli` row)
-   - review rounds taken (and the thorough pass, for med); planner
-     assumptions; any model fallback
+   - review rounds taken (and the thorough pass, for med); any model fallback
+   - **Decisions made for you**: each planner assumption that changes
+     behaviour or stored data, one plain line each, so the human can object
+     even after the merge
    - For **high** and **critical**, the next steps: work through the
      summary's formal review checklist. For high, record it as a PR comment
      starting `Formal review: approved`. For critical, get another developer

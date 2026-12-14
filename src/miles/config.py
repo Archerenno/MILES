@@ -12,8 +12,9 @@ Sources, highest precedence first:
    :func:`load_settings`); a missing file is not an error;
 4. field defaults.
 
-A relative ``db_path`` is resolved against the repo root (the nearest ancestor
-of this package holding ``pyproject.toml``), never the current directory.
+A relative ``db_path`` or ``private_dir`` is resolved against the repo root (the
+nearest ancestor of this package holding ``pyproject.toml``), never the current
+directory.
 """
 
 from enum import Enum
@@ -65,10 +66,16 @@ class Settings(BaseSettings):
     db_path: Path = Field(default=Path("private/miles.db"), validate_default=True)
     """SQLite database file (``MILES_DB_PATH``). Always absolute once built."""
 
+    private_dir: Path = Field(default=Path("private"), validate_default=True)
+    """Folder for personal data: exports and staging (``MILES_PRIVATE_DIR``).
+
+    Always absolute once built.
+    """
+
     port: int = 8765
     """Local port for the MILES HTTP server (``MILES_PORT``)."""
 
-    @field_validator("db_path", mode="after")
+    @field_validator("db_path", "private_dir", mode="after")
     @classmethod
     def _resolve_against_repo_root(cls, value: Path) -> Path:
         # Join only; no Path.resolve(), so nothing on disk is touched.

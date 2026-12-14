@@ -121,16 +121,19 @@ balances two things, because the human doesn't read the code but users do
 feel what breaks:
 
 - **Technical risk**: how badly users or the business get hurt if this
-  code is subtly wrong (data exposed or lost, money moved wrongly,
-  production down), and how hard that is to undo. This is mostly invisible
-  in the diff to a non-reader, which is exactly why the rating has to flag
-  it.
+  code is subtly wrong, and above all whether reverting the PR would put
+  things right. This is mostly invisible in the diff to a non-reader, which
+  is exactly why the rating has to flag it.
 - **Design decisions**: how much the change alters the *concept* of the
-  product for users, meaning how its core parts work, behave or fit
-  together from the user's point of view. A large conceptual change to a
-  core component deserves the human's eyes even when the issue asked for it
-  exactly, because it reshapes the product. Whether the issue described the
-  change doesn't matter.
+  product, meaning how its core parts work and achieve their outcomes. The
+  human reads only the high reviews, and relies on them to keep a high-level
+  picture of the product and adjust it. A really big conceptual change
+  deserves their eyes even when it is easy to revert, and even when the
+  issue asked for it exactly.
+
+So a change is **high** for one of two reasons only: it is hard or
+impossible to undo, or the human needs to read about it to understand how
+the product works. Everything else is med or low.
 
 Score each axis separately. **The rating is the higher of the two.** Design
 decisions can reach **high** but never **critical**: a conceptual change
@@ -180,20 +183,26 @@ not critical. Rate those on what they actually do.
   - breaking changes to a public/external API, webhook, or file format that
     other systems consume
   - rewriting or replacing a core service wholesale
-- **high**: expensive or awkward to undo, but contained and reversible:
-  - additive migrations (new tables, columns, indexes) that don't touch
-    existing rows or policies
-  - CI, staging-only or non-release environment config, observability wiring
-  - auth or deploy code that is touched but not changed in behaviour (a
-    move, a rename, an added env var)
-  - a new external service or vendor integration
-  - the implementation diverged materially from the plan
-  - an acceptance criterion is covered neither by an automated test nor by
-    a `browser`/`cli` row of the manual testing table, i.e. only a human can
-    check it
+- **high**: ask "if this is wrong, would reverting the PR fail to put things
+  right?" It is high only when the answer is yes and you can name the damage
+  that would remain, in one of these areas:
+  - **real data**: deleting, overwriting or migrating the user's real data,
+    or storing it for the first time in a format that is costly to change
+    later. Data that can be rebuilt by running something again doesn't
+    count, and neither does a schema or format that holds no real data yet.
+  - **privacy**: personal data or credentials could reach a public repo,
+    logs or a new outside service
+  - **actions outside the app**: sending messages, changing things in other
+    accounts or services, or deleting files the app doesn't own
+  - **money**: a new paid service, or automated paid calls (e.g. to an AI
+    API) without a spending limit
 - **med**: normal feature work with contained blast radius:
   - changes spanning several modules, or touching shared/core utilities
   - new third-party dependencies
+  - additive migrations that don't touch existing rows or policies
+  - CI or environment config that could break setup, checks or releases
+  - the implementation diverged materially from the plan
+  - an acceptance criterion that no automated test covers
   - more than one review round was needed
 - **low**: isolated and well-tested: internal refactors with unchanged
   behaviour, test-only changes, docs, small bug fixes confined to one
@@ -202,22 +211,25 @@ not critical. Rate those on what they actually do.
 #### Design decisions
 
 Score from the Design decisions section of this summary. Judge the *size of
-the conceptual change* and *how core the component is* to the user's
-experience: the parts users rely on most or that the rest of the product
-builds on (e.g. the main workflow, how their data is organised, how
-accounts, billing or navigation work). Don't count every visible tweak; ask
-whether a regular user would have to think about the product differently
-afterwards.
+the conceptual change* and *how core the component is*: the parts users rely
+on most or that the rest of the product builds on. Don't count every visible
+tweak, and don't add small decisions up into a big one.
 
-- **high**: a large conceptual change to a core component, such as:
-  - the main workflow or a core flow works differently (new steps, a
-    different order, a different model of how it works)
-  - the way users' data or content is structured, grouped or owned changes
-    (e.g. projects become workspaces, items move from per-user to shared)
-  - a core feature is added, removed, merged or split in a way that changes
-    how users navigate or think about the product
-  - a core default or rule users rely on changes (what's automatic vs.
-    manual, what's visible by default, what happens on save or delete)
+- **high**: a really big change to how the product works. The test: without
+  reading about it, the human's high-level picture of how the product
+  achieves its outcomes would be wrong, or missing a major piece. Such as:
+  - a core capability works for the first time, or is removed, merged or
+    split
+  - the main workflow or a core flow follows a different model
+  - the way users' data is structured, grouped or owned changes
+  - what is decided by AI, by code or by the user changes in a core part
+  - a core rule or default that users rely on changes
+
+  Not high: layout, navigation placement, wording and styling; plumbing,
+  shared libraries and file formats; a planner assumption that only fills in
+  a detail; or work on a concept that an earlier high review already
+  explained. When several tasks of an epic build one concept, only the task
+  where it first works end to end is high.
 - **med**: a conceptual change to a non-core component, or a contained
   change to a core one that users will notice but won't have to rethink
   (a new option or setting, a new view of existing data, an extra step in
@@ -231,22 +243,26 @@ afterwards.
 ## 1. Criticality
 Criticality: <low|med|high|critical>
 
-- Technical risk: <level>. <reasons, naming the specific risk>
+- Technical risk: <level>. <reasons, naming the specific risk, and whether reverting the PR would put things right>
 - Design decisions: <level>. <reasons, pointing at §N.M entries>
 - Considered higher: <level and why it didn't apply, or "no">
 - Criteria resting only on testing-table rows: <row numbers, or "none">
 ```
 
 The last line lists the `browser`/`cli` rows that are the *only* check of
-some acceptance criterion (no automated test covers it). `/autoship` raises the
-rating to high if any of them isn't ✅ after Verify, because then nobody has
-actually checked that criterion.
+some acceptance criterion (no automated test covers it). If any of them isn't
+✅ after Verify, nobody has actually checked that criterion. `/autoship` then
+has the thorough reviewer check it, and blocks the task if it can't.
 
 For **high** and **critical**, end section 1 with `### 1.1 Formal review
 checklist`: the specific things the reviewer must check, namely the risky
 hunks, the design decisions to confirm, and the rows of the manual testing
 table to run themselves. For a solo project's high that met a critical
 criterion, list each irreversible risk here too.
+
+When the **design** axis is high, also add `### 1.2 How it works now`: at most
+200 words, with no code or file names, on what outcome this part achieves,
+how it gets there step by step, and what the human could choose to adjust.
 
 ### Draft state follows criticality
 

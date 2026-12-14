@@ -54,6 +54,11 @@ that. Do everything above, and also:
   `ESCALATE: <level> because <reason>`. A design decision the summary
   missed counts too. Same rule as the
   rubric: if you're on the fence, don't escalate.
+- If you are given `UNCHECKED CRITERIA:`, nobody has tested these yet. Check
+  each one from the plan, the code, its tests and CI, and say what shows it
+  is met. If one isn't met, decline. If you can't tell without running the
+  app or a human looking, don't guess: list it on its own line,
+  `CANNOT_CHECK: <criteria>`, just before your final decision.
 
 Decline for any uncovered edge case that could corrupt data or produce a
 wrong result a user would act on. Note lesser gaps without declining.

@@ -205,7 +205,9 @@ out. A later `/autoship <epic-id>` resumes it.
      next step (formal review for HIGH, a second developer's approval for
      CRITICAL, then `/finish-cleanup` or `/execute`; afterwards run
      `/autoship <epic-id>` to resume)
-   - planner and breakdown assumptions, and any model fallbacks
+   - **Decisions made for you**: each planner or breakdown assumption that
+     changes behaviour or stored data, one plain line each, with its PR
+   - any model fallbacks
 
 ## Epic escalation
 
