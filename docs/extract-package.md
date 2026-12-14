@@ -60,6 +60,32 @@ Import the modules (`from miles.extract import staging, text`) or the names dire
 - **Warning codes.** The two codes shared by several importers are constants in `staging`. Codes used by one source stay in that importer.
 - **Tests.** Each importer adds its own builder module to `tests/synthetic_exports/` (`notes.py`, `reminders.py`, `checklist.py`) and doesn't edit that package's `__init__.py`, which holds the shared `write_export`, `export_date` and special spaces. Write invisible characters as escapes such as `\u202f`; a test fails if the shared ones change.
 
+## The import command
+
+`src/miles/extract/__main__.py` is what the owner runs (PR #78, issue #59):
+
+```
+uv run python -m miles.extract [notes] [reminders] [checklist] [--private-dir PATH]
+```
+
+No source named means all three. They always run in that order, once each. Source names must be together: `notes --private-dir X checklist` is refused. `main(argv) -> int` returns the exit code, so another entry point can call it.
+
+**Folders.** Input is `notes`, `reminders` and `sheets` under the private folder. Output is `staging/notes.json`, `staging/reminders.json` and `staging/checklist.json`. With `--private-dir`, settings aren't loaded at all, and a relative path starts from the current directory.
+
+**Folder check.** Before anything is read or written, `check_private_dir` makes sure that personal files can't land where git would track them. A folder inside the repo must be in or under one named exactly `private`, the name in `.gitignore` (a test pins that line). The resolved `staging` folder gets the same check, because it may be a link. The repo is recognised with `os.path.samefile` and not by comparing text, because Windows has several spellings of one path. The function reads the disk and may raise `OSError`, which `main` treats as a refusal. An empty `MILES_PRIVATE_DIR=` means the repo root, so it is refused too.
+
+**Failures.** Each source stands alone. A failed one prints `<name>: FAILED <reason> in <folder>`, keeps its staging file, and the others still run. An `OSError` or any other exception shows only its class name, because its message can quote an export. A checklist with no courses fails, so a blank sheet can't replace good staging.
+
+**Summary.** One line per source, then one line per warning code with its count. The checklist line counts courses that have a code, and all items including general ones. `suspect_date_columns` shows the number of columns and not of warnings. The output is ASCII and never holds text or file names from an export. Paths are printed in full.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every requested source was staged and no file was skipped. Warnings don't matter |
+| 1 | A source failed, or a file was skipped, also when staging is `unchanged` |
+| 2 | Refused: bad arguments, settings, `.env` or private folder. Nothing was read or written |
+
+**Trying it out.** `uv run python tests/build_synthetic_exports.py <folder>` writes an invented set of all three exports to a folder outside the checkout. Then run the command with `--private-dir <folder>`.
+
 ## Staging file format
 
 ```json
@@ -105,7 +131,13 @@ Import the modules (`from miles.extract import staging, text`) or the names dire
 
 ## Known limits
 
-- On Windows, `write_staging` raises `PermissionError` if the staging file is open in another program. The old file stays intact.
+- On Windows, `write_staging` raises `PermissionError` if the staging file is open in another program. The command reports that source as failed, and the old file stays intact.
 - Killing the process mid-write can leave a `<name>.<random>.tmp` file in the staging folder. The real file is intact and nothing reads `.tmp` files.
 - Decoding time grows with the square of the number of invalid bytes. 120 KB with every byte invalid took about 0.5 s, and 1 MB with every byte invalid didn't finish within two minutes. This doesn't matter for the exports being imported.
-- The package has been tested with invented data only. The first proof against the real exports is the owner's run of the finished command (#59).
+- The package has been tested with invented data only. The first proof against the real exports is the owner's first run of the command.
+- The folder check knows only the checkout it runs from. A folder inside another checkout or worktree counts as outside the repo. So does a network share whose own root is a subfolder of the repo.
+- Only the exact name `private` counts. `Private` is refused, although git on Windows ignores it too. `~` isn't expanded.
+- A notes or reminders run in which every file is skipped still overwrites staging, with no records. Put the right exports back and run it again.
+- A checklist with only general items, or with one stray label (read as a course), is written with exit code 0. The counts show it.
+- The builder script compares path text in its own inside-the-checkout check. It handles invented data only.
+- The tests for the `\\?\` and `\\localhost` spellings of a path run only on Windows, so CI skips them. Another test covers the same logic everywhere. After changing the folder check, run `npm run check` on Windows.
