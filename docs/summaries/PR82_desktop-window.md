@@ -1,11 +1,11 @@
 # PR #82: MILES opens in its own window
 
-Issue #27, task T8 of epic #19. Plan: `plan/issue-27-desktop-window.md`. Review: approved in round 1.
+Issue #27, task T8 of epic #19. Plan: `plan/issue-27-desktop-window.md`. Review: approved in rounds 1 and 2, with one revision between them (§4.2).
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first use of the window library (pywebview), and no automated test can open a real window. Closing can rarely take 15 seconds (§4.2), which is annoying but harmless. The library also deletes a folder inside the owner's private folder every time the window closes. The harm to fear is losing a file the owner put there. MILES refuses to start when that folder holds anything else, and the folder exists only for this purpose, so a file could be lost only if it were added while MILES runs. Bare `miles` upgrades the real database, as `miles serve` already does. MILES has no tables yet, so that can't damage any records. Reverting the PR would put things right.
+- Technical risk: med. This is the first use of the window library (pywebview), and no automated test can open a real window. The library also deletes a folder inside the owner's private folder every time the window closes. The harm to fear is losing a file the owner put there. MILES refuses to start when that folder holds anything else, and the folder exists only for this purpose, so a file could be lost only if it were added while MILES runs. Bare `miles` upgrades the real database, as `miles serve` already does. MILES has no tables yet, so that can't damage any records. The PR also changes how `miles serve` stops: a request still running after 2 seconds is cut off (§4.2). No request takes that long today. Reverting the PR would put things right.
 - Design decisions: med. The everyday way to open MILES works for the first time (§3.1). It shows the same screens as the browser tab, so nothing about how MILES does its job changes.
 - Considered higher: high for technical risk, because of the folder that is deleted. It didn't apply, because no damage that can be expected would remain after a revert. High for design was considered, because the window is the main way in. It didn't apply, because the window is a new frame around screens that already exist, and the approved scope describes it.
 - Criteria resting only on testing-table rows: 2, 6, 14, 16
@@ -14,7 +14,7 @@ Criticality: med
 
 ### 2.1 `miles` opens a window
 
-Until now MILES ran only in a browser tab, and typing `miles` on its own gave a usage error. Now `uv run miles` opens a window titled `MILES` that shows the same interface. Closing the window stops everything: the server ends, the port is free, the command finishes with exit code 0, and nothing keeps running in the background.
+Until now MILES ran only in a browser tab, and typing `miles` on its own gave a usage error. Now `uv run miles` opens a window titled `MILES` that shows the same interface. Closing the window stops everything within seconds: the server ends, the port is free, the command finishes with exit code 0, and nothing keeps running in the background.
 
 Behind the window is the same server that `miles serve` runs, so the two can't drift apart. It runs inside the same process. `src/miles/desktop.py` holds the window part, and `src/miles/cli.py` holds the command and all the messages.
 
@@ -32,7 +32,7 @@ Deleting a folder is only safe if nothing else is in it. So MILES starts only if
 
 ### 2.4 Compared with the plan
 
-Built as planned, with three differences that the review accepted:
+Built as planned, with three differences that the review accepted. The plan also got a revision after the first review: stopping now has a time limit (§4.2).
 
 - **A stricter folder check.** The plan's requirement 10 accepted any folder that contains `EBWebView`. A file of the owner's next to it would then have been deleted. Read the requirement as: the folder must be missing, empty, or a real folder that holds a real `EBWebView` folder and nothing else. The doc drafts in §6 use this wording.
 - **Tests can't open a window.** Loading the window library fails in every test, so a mistake can't open one on the owner's screen.
@@ -46,8 +46,8 @@ Still open: the permanent docs are drafted in §6 and applied at the merge stage
 
 - **Component:** how the owner opens and uses MILES. Every later screen appears in it.
 - **Before:** start `miles serve`, then open the address in a browser.
-- **After:** one command opens the window, and closing it stops MILES. Nothing runs in the background, so anything that should happen on its own later needs the window open, until the always-on box (ML-15). The terminal that started it stays open beside it.
-- **Who chose:** the approved scope and the issue. The planner chose to leave the terminal visible.
+- **After:** one command opens the window, and closing it stops MILES. Nothing runs in the background, so anything that should happen on its own later needs the window open, until the always-on box (ML-15). The terminal that started it stays open beside it. Closing doesn't wait for long work: anything still running after 2 seconds is cut off or abandoned (§4.2). Nothing takes that long today.
+- **Who chose:** the approved scope and the issue. The planner chose to leave the terminal visible. The 2 seconds were chosen in the revision.
 
 ### 3.2 The window has no browser extras
 
@@ -75,20 +75,25 @@ Still open: the permanent docs are drafted in §6 and applied at the merge stage
 
 ### 4.1 Choices worth knowing
 
-- **The window runs on the main thread and the server on a second one.** The window library requires this. The server can't notice Ctrl+C there, so MILES tells it to stop when the window closes. If it doesn't stop within 15 seconds, the program ends anyway.
+- **The window runs on the main thread and the server on a second one.** The window library requires this. The server can't notice Ctrl+C there, so MILES tells it to stop when the window closes. The server itself waits 2 seconds at most (§4.2). If it hasn't stopped after 15 seconds, the program ends anyway, as a last resort.
 - **Ctrl+C in the terminal closes the window** and gives exit code 0. Ctrl+Break isn't handled: it ends MILES at once and leaves the `webview` folder behind until the next normal close.
 - **The page gets no access to Python.** A fault in the interface can't reach the computer through the window. File addresses are refused too.
 - **No dependency changed.** pywebview was already declared.
 - **Closing takes a few seconds in the terminal.** The window disappears at once, then MILES waits for the browser engine to let go of its files.
 
-### 4.2 Closing can occasionally take 15 seconds
+### 4.2 Stopping has a 2-second limit
 
-Found while trying the testing table. The first run of row 14 failed in one test, `test_a_started_server_without_a_healthy_database_opens_no_window`, because the server's thread was still running after 15 seconds. The next 8 full test runs passed, so it's rare.
+The first version of this PR had a rare fault, found while trying the testing table. It's fixed.
 
-- **Cause:** if a connection is cut off at the wrong moment, Python's network code on Windows (asyncio) can fail to mark it as closed. The server (uvicorn) then waits for it forever. I forced that error three times with the window stubbed, and each time closing took 15.0 seconds instead of 0.2.
-- **What the owner would see:** the window disappears, but the terminal is busy for 15 more seconds and shows an error trace. MILES then ends with exit code 0 and the port is free. The server's own orderly shutdown is skipped. No data is at risk today.
-- **`miles serve` uses the same server,** so Ctrl+C there could probably wait until it's pressed again. I didn't try that.
-- **Suggested fix:** give uvicorn a limit for this wait, `timeout_graceful_shutdown` in `build_server` (`src/miles/server.py`), for example 2 seconds. I tried that value in a throwaway script: the forced error then closed in about 2 seconds, with an orderly shutdown. It needs a test that forces the same error.
+- **The fault:** if a connection is cut off at the wrong moment, Python's network code on Windows (asyncio) can fail to mark it as closed. The server (uvicorn) then waited for it forever. Closing the window took 15 seconds, and `miles serve` never stopped on Ctrl+C. It also made one automated test fail now and then.
+- **The fix:** the server now waits at most 2 seconds for open connections and requests, then goes on with its orderly shutdown (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`). The window and `miles serve` share this code, so both have the limit. A normal close is as fast as before.
+- **Checked with the fault forced:** the window closes in 2.2 seconds, and `miles serve` stops in about 2.5. Both exit with 0. The real moment can't be hit on purpose, so one new test for each raises the same error from the same call.
+- **What the owner may still see, rarely:** an error trace that ends in `ConnectionResetError`, and the line `Cancel 0 running task(s), timeout graceful shutdown exceeded`. Both are harmless. The trace comes from Python, and the fix doesn't hide it.
+- **The cost:** a request that is still running 2 seconds after the stop is cut off. That doesn't matter today, because MILES's requests are short. It will matter for long ones, such as AI calls. I tried it with a small server that has the same limit and no MILES code:
+  - The client gets a 500 error in every case.
+  - An `async` request is cancelled.
+  - A plain `def` request isn't. Its thread keeps running: cut off when the process exits in window mode, and finished first under `miles serve`, which delays the exit.
+- **A test helper changed too.** After a stop, the server tells its request threads to end but doesn't wait for them. The tests now do, so a thread that is just ending no longer fails them.
 
 ### 4.3 Known gaps
 
@@ -99,11 +104,12 @@ All of these go to `docs/TODO.md` (§6.3).
 - **The "UI not built" page gives advice the window can't follow.** It says "Then reload this page. MILES doesn't need a restart.", but the window has no reload key.
 - **A link that opens a new window goes to the default browser unchecked.** MILES has no such links. It matters once MILES shows imported or outside content.
 - **Two copies on different ports share the `webview` folder.** Closing one can disturb the other.
+- **Long requests are cut off when MILES stops** (§4.2). This matters once MILES has any.
 - **A missing or failing WebView2 isn't noticed.** Without it, the library falls back to the old Internet Explorer engine. If it fails to start, the window stays empty. Windows 11 includes WebView2.
 
 ## 5. Anything the human should check
 
-- **Whether to fix the slow close first** (§4.2). I suggest it, because it also makes `npm run check` fail now and then.
+- **Is 2 seconds right?** (§4.2) It's an assumption in the plan. Nothing in MILES runs that long today, so there is nothing to decide now.
 - **The look** (rows 17 and 18): the window's first moment, its size, the title bar and the icon. The table can't judge these. The decision about a dark title bar and an icon is still open.
 - **Closing it by hand** (row 19). Rows 6 and 12 send the same signals from a script, but nobody has clicked the X or pressed Ctrl+C for this table.
 - **The first start on the real database.** Nobody has done this, on purpose. §6.3 has the steps for after the merge, and one session covers both `miles serve` and the window.
@@ -149,6 +155,18 @@ with
 
 ```markdown
 **Both commands create or upgrade the configured database with no backup. In the main checkout
+```
+
+and, at the end of the same bullet, replace
+
+```markdown
+With a socket passed in, uvicorn doesn't log the address, so the command prints it.
+```
+
+with
+
+```markdown
+With a socket passed in, uvicorn doesn't log the address, so the command prints it. **Stopping has a 2-second limit, with and without the window** (`SHUTDOWN_TIMEOUT` in `miles.server`): the server stops waiting for connections and requests that are still open by then. The limit exists because asyncio on Windows can miss that a connection has closed if it's reset at that very moment, and uvicorn would then wait for it forever. When that happens, the log shows a traceback that ends in `ConnectionResetError`, and `Cancel 0 running task(s), timeout graceful shutdown exceeded`. Both are harmless, and the exit code is still 0. A number above 0 means that a real request was cut off.
 ```
 
 Insert this bullet directly before the bullet that starts with `- **Import pywebview lazily.**`:
@@ -269,7 +287,7 @@ with
      `MILES database:` shows `private\miles.db` in this folder, then `MILES is starting at http://127.0.0.1:8765` follows, and `Application startup complete.` appears.
   5. Open the printed address in a browser. Home shows `Connected` in green, with a version and a database revision. If the page says the UI isn't built, run `npm run build` in a second PowerShell window and reload.
   6. In a second PowerShell window, run `Invoke-RestMethod http://127.0.0.1:8765/api/health`. It shows `status` `ok`, `name` `MILES`, a `version` and a `db_revision`.
-  7. Press Ctrl+C in the first window. The last line from MILES is `Finished server process`, with no `Traceback`.
+  7. Press Ctrl+C in the first window. The last line from MILES is `Finished server process`, with no `Traceback`. One that ends in `ConnectionResetError` is rare and harmless.
   8. Open the desktop window:
 
      ```powershell
@@ -277,7 +295,7 @@ with
      ```
 
      A window titled `MILES` opens, dark from the first moment, and shows the same Home as the browser did. Resize it, maximise it and restore it. Look at the title bar and the icon for the decision in the next item.
-  9. Close the window with the X. The prompt comes back within about five seconds, with no `Traceback`. Then run `$LASTEXITCODE; Test-Path private\webview`. It shows `0` and `False`.
+  9. Close the window with the X. The prompt comes back within about five seconds, with no `Traceback` (the same exception as in step 7). Then run `$LASTEXITCODE; Test-Path private\webview`. It shows `0` and `False`.
 
   If something looks wrong, stop MILES and copy the backup back over `private\miles.db`. (From PR #79, PR #81 and PR #82.)
 - **Owner to decide: a dark title bar and a MILES icon?** The title bar follows the Windows setting for apps, so it's light above the dark page on a PC where apps are set to light. The icon is a generic one. The owner has been asked and hasn't answered yet. A bar that is always dark needs Windows-specific code or a window without the Windows frame, and an icon needs artwork. (From PR #82.)
@@ -287,7 +305,7 @@ with
 - **The "UI not built" page gives advice the window can't follow.** It says to reload the page, but the window has no reload key, so MILES must be restarted. Change the wording in `src/miles/api/ui.py`, or add a reload key with the shared shortcuts (ML-28, #49). (From PR #82.)
 - **Two copies of MILES on different ports share the window's folder.** Both use `<MILES_PRIVATE_DIR>/webview`, so closing one can delete data that the other is using. On the same port, the second copy is refused before that. (From PR #82.)
 - **A missing or failing WebView2 isn't noticed.** Without it, pywebview silently uses the old Internet Explorer engine. If it fails to start, the window stays empty and only pywebview's log says why. Windows 11 includes WebView2, so this is unlikely. (From PR #82.)
-- **Closing MILES can occasionally take 15 seconds on Windows.** If a connection is reset at the wrong moment, asyncio doesn't count it as closed and uvicorn waits for it. The window is gone, but the terminal waits for `STOP_TIMEOUT` and shows a traceback. `miles serve` probably has the same problem with Ctrl+C. It also makes `test_a_started_server_without_a_healthy_database_opens_no_window` fail now and then. Set `timeout_graceful_shutdown` in `build_server` (`src/miles/server.py`), and test it with a forced reset. (From PR #82. Leave this item out if the PR fixes it before the merge.)
+- **Decide what happens to long requests when MILES stops, before adding any (such as AI calls).** The server waits 2 seconds (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`), then cuts off what is still running, and the client gets a 500. An `async` request is cancelled, so it must be able to stop halfway without leaving anything half done. A plain `def` request isn't cancelled: its thread keeps running after the server's own shutdown. In window mode it's cut off when the process exits. Under `miles serve` it finishes first, which delays the exit. Don't just raise the limit: a lost connection on Windows makes every stop that it affects take the full time. (From PR #82.)
 - **Smaller limits of the desktop window.** Ctrl+Break, or ending the process, leaves the `webview` folder behind until the next normal close. If the server stops while the window is open, the window stays open on a dead backend. (From PR #82.)
 ````
 
@@ -357,7 +375,7 @@ At the end of the file, add this heading and introduction:
 Covers the window that bare `miles` opens: what it shows, closing it, each way a start can fail, and the folder it deletes (PR #82, issue #27). The automated tests never open a real window, so these rows are the only check of one. The expected version and database revision are today's; update them when either changes.
 ```
 
-Then copy §7.1 and the table in §7.2, without their headings and without the `#` and `Verified` columns. Leave out row 16, which is about this branch only. In row 14, also leave out the last sentence of the expected output if §4.2 is fixed.
+Then copy §7.1 and the table in §7.2, without their headings and without the `#` and `Verified` columns. Leave out row 16, which is about this branch only.
 
 ## 7. Manual testing for this branch
 
@@ -562,6 +580,7 @@ echo ready
 - **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
 - **`start_miles`** starts `miles` in the background and prints `window MILES, process python, size 1280x800` when its window exists. The size is without display scaling. If it prints `port 8792 is in use`, something else has the port. Report it, and don't end that process.
 - **`close_miles`** does what a click on the X does. MILES needs 3 to 5 seconds to end after that, and the helper waits for it. It prints `close sent`, `exit` with the exit code, `port free` and `no processes left`. The rows call these four lines, with `exit 0`, **a clean close**.
+- **A rare, harmless error when MILES stops:** if a `Traceback` ends in `ConnectionResetError` and the log also has `Cancel 0 running task(s), timeout graceful shutdown exceeded`, Windows reset a connection at the wrong moment. MILES must still end with `exit 0`. Run the row again, and report it if it happens twice in a row. Any other `Traceback` fails the row.
 - **`fail_miles`** starts a `miles` that should fail, and prints its output and exit code. `STILL RUNNING` means that it started after all, and the row fails.
 - **`win shot`** saves a picture of the test window only. Open the picture to judge the row.
 - **The helpers act only on the test's own window.** It must have the exact title `MILES` and belong to this worktree's `python` process on port 8792. A browser tab titled "MILES", and any other copy of MILES, is never touched.
@@ -588,21 +607,19 @@ Run the rows in order.
 | 11 | It also works when started with `uv run miles` | `. "$TEMP/miles-issue27/env.sh"; start_miles uv run miles; close_miles` | The `window MILES` line and a clean close | cli | pending |
 | 12 | Ctrl+C in the terminal closes the window, also with `uv run` | `. "$TEMP/miles-issue27/env.sh"; .venv/Scripts/python.exe "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe"; echo ---; .venv/Scripts/python.exe "$W/ctrl_c.py" uv run miles; port; win left` | Two logs with `---` between them. Each contains the `window MILES` line, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` and `no processes left` | cli | pending |
 | 13 | A wrong command and the help text open nothing | `. "$TEMP/miles-issue27/env.sh"; uv run miles nope; echo "exit $?"; uv run miles --help; echo "exit $?"; uv run miles serve --help; echo "exit $?"; port` | A `usage: miles` line, an error with `invalid choice: 'nope'`, `exit 2`. Then a help text with `Open the MILES window. "miles serve" runs MILES without one.` and `exit 0`. Then a `usage: miles serve` line, a help text and `exit 0`. Then `port free` | cli | pending |
-| 14 | All automated checks pass on Windows | `. "$TEMP/miles-issue27/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. If only `test_a_started_server_without_a_healthy_database_opens_no_window` fails, that's the fault in §4.2: record the row as failed and say so | cli | pending |
+| 14 | All automated checks pass on Windows | `. "$TEMP/miles-issue27/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli | pending |
 | 15 | No real data or repo file was touched | `. "$TEMP/miles-issue27/env.sh"; ls -d private .env webview; git status --short; echo done` | `ls` says `No such file or directory` for all three. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli | pending |
 | 16 | This branch changes no dependency | `. "$TEMP/miles-issue27/env.sh"; git fetch -q origin main; git diff --stat origin/main...HEAD -- pyproject.toml uv.lock; echo done` | Only `done` | cli | pending |
 | 17 | The window appears without a white flash | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue27-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue27-human\private"; $env:MILES_PORT="8792"; uv run miles`. Check that the `MILES database:` line ends in `miles-issue27-human\miles.db`, and watch the window as it appears | Below the title bar, the window is dark from the first moment, then shows Home. No white or light flash. Leave it open for the next row | human | 👤 human |
 | 18 | The window looks right and resizes well | In the window from row 17, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is a generic one. Note whether you want either changed | human | 👤 human |
 | 19 | Closing by hand and Ctrl+C both end MILES | Close the window from row 17 with the X, then run `$LASTEXITCODE`. In the same PowerShell window, where the settings from row 17 still apply, run `uv run miles` again. Click the terminal, press Ctrl+C, then run `$LASTEXITCODE`. Close the terminal afterwards, so the settings are gone | Both times the window disappears at once or within a second, and the prompt comes back within about five seconds with no `Traceback`. `$LASTEXITCODE` shows `0` both times | human | 👤 human |
 
-Each `cli` row was tried as written while this summary was prepared. All passed at the first try except row 14, which failed once (§4.2) and passed when it was run again. Verify still has to run them.
+Row 14 was run again on the revised code and passed: 569 backend tests passed and 2 were skipped, and 19 frontend tests passed. The other `cli` rows haven't changed. Each passed as written on the first version, before the 2-second limit, and wasn't run again. Verify has to run them all on the current code.
 
 Not in the table, because neither can be caused safely by hand: a server that isn't ready in time, and a window that can't be opened. Automated tests cover both.
 
 ## 8. Ready to merge?
 
-**Almost.** Everything the issue asks for works. One small change is suggested first: limit how long the server may wait when it stops (§4.2). It is one setting in `src/miles/server.py` plus a test. Without it, closing can rarely take 15 seconds, and `npm run check` can rarely fail.
+**Yes, once Verify has run the testing table.** Everything the issue asks for works. The slow close that the previous version of this summary suggested fixing is fixed and tested (§4.2). I suggest no further changes.
 
-Merging as it is would also be safe. In that case the fault goes to `docs/TODO.md`, where §6.3 has the item.
-
-Nothing else has to be decided first. A dark title bar or a MILES icon would be a follow-up, whatever the owner answers.
+Nothing has to be decided first. A dark title bar or a MILES icon would be a follow-up, whatever the owner answers.
