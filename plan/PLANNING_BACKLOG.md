@@ -5,10 +5,10 @@
 
 ## ▶ Resume here (as of 2026-12-14)
 
-1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. #17 is being split by `/autoship` now. **#3, #6, #5 and #68 can also launch** (two or three at a time, in that order). They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
+1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. `/autoship` is working on #17, #3 and #6. **#5 and #68 can also launch**, once reviews of those three are manageable. They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
 2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** scope the "five-minute evening" idea (Archie likes it; it would change #43 and #18), then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
+4. **Next agenda items:** first, carry on the day walkthrough with Archie, one small question at a time (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
 
 ## How to resume a planning session
 
@@ -105,4 +105,5 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - 2026-12-14: Archie proposed a knowledge base with a graph view, replacing OneNote, with MILES establishing the links. Added to the master plan's parked ideas and linked to agenda item 10. The platform (Obsidian or built in) is still to be discussed.
 - 2026-12-14: Session 6 (cont.). Brainstorm: issued #68 (activity history, M1), #69 (learned profile, M4), #70 ("Now" card and gap filling, M3) and #71 (personal CRM, M4). Tasks split into core (#6) and extras (#72). Post-uni draft parked.
 - 2026-12-14: Session 6 (cont.). Archie's biggest annoyance is the time their systems take. Added principle 12 and a weekly time measure, did the keep, simplify or drop pass, and issued #84 (quiet email check, M3). #17, #3, #6, #5 and #68 refreshed against the built code; the credential names in #5 now start with `MILES_`.
+- 2026-12-14: Five-minute evening scoped into #43 (one prepared summary; journaling stays outside MILES) and #85 (paper work journal photos to tasks, M3). Personal email added to #84. Also changed: #70 (life admin jobs one at a time, with reserved time and an overrun prompt) and #72 (suggested length and place). #18 needed no change.
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
