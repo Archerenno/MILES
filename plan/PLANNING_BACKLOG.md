@@ -1,14 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-14.
+> Last updated: 2026-12-16.
 
 ## ▶ Resume here (as of 2026-12-14)
 
 1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. `/autoship` is working on #17, #3 and #6. **#5 and #68 can also launch**, once reviews of those three are manageable. They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
 2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** first, carry on the day walkthrough with Archie, one small question at a time (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
+4. **Next agenda items:** first, item 11 (what the #1 goal needs, added 2026-12-16). Then carry on the day walkthrough with Archie, one small question at a time (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
 
 ## How to resume a planning session
 
@@ -81,6 +81,15 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - How to get the content out, and where the work goes: added to #4/#10, or its own issue. Best settled before migration (#10) is finished, so it can share that import.
 - How this fits the parked **knowledge base with a graph view** idea (master plan, 2026-12-14). That covers all of the OneNote content, not just systems, and Archie would leave OneNote for a good enough replacement. So "the rest stays in OneNote" may only be temporary, and one export could serve both.
 
+### 11. 🗣🤖 Work out what the #1 goal needs (do this first)
+Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the features and changes that support it to the next planning sessions. Nothing below is decided. Private details and the open question are in `private/planning/2026-12-16-number-one-goal-handoff.md`.
+- **Measure it:** no success measure covers hours worked or studied. Suggested: productive hours per week, as the main one.
+- **Find the rest balance:** nothing compares sleep and rest with later output, or suggests adjustments. It depends on the measure above, so plan them together.
+- **Hold the balance:** some current rules have no lower limit on sleep or rest. Archie decides whether to add one.
+- **Develop the systems sooner:** MILES's suggestions for improving systems mostly arrive in M4. Consider a small early version.
+- **Bad habits:** not listed yet, and no epic targets them directly.
+- **Check the existing epics** and their order against the goal.
+
 ## Watch list (events that should trigger a planning session)
 
 - #17 split into an `Epic:` issue: move the M1 milestone across.
@@ -107,3 +116,4 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - 2026-12-14: Session 6 (cont.). Archie's biggest annoyance is the time their systems take. Added principle 12 and a weekly time measure, did the keep, simplify or drop pass, and issued #84 (quiet email check, M3). #17, #3, #6, #5 and #68 refreshed against the built code; the credential names in #5 now start with `MILES_`.
 - 2026-12-14: Five-minute evening scoped into #43 (one prepared summary; journaling stays outside MILES) and #85 (paper work journal photos to tasks, M3). Personal email added to #84. Also changed: #70 (life admin jobs one at a time, with reserved time and an overrun prompt) and #72 (suggested length and place). #18 needed no change.
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
+- 2026-12-16: Archie stated the #1 goal: long-term productivity. Added to the top of the master plan, `CLAUDE.md` and the README. Rest has a minimum: the least that sustains productivity over the long term, which MILES helps Archie find and hold. Still to settle: the actual sleep and rest minimums (private), which bad habits to target, and a success measure for productive hours (there isn't one yet).

@@ -4,6 +4,23 @@
 
 > Status: **Scoped. Build in progress.** Upcoming planning work, feature ideas and the session checklist are in [`plan/PLANNING_BACKLOG.md`](PLANNING_BACKLOG.md).
 
+## The #1 goal: make me more productive
+
+This is the most important thing about the project. Everything else in this plan serves it.
+
+MILES exists to maximise the time I spend working, studying and on other productive things, over the long term. Rest and all other activities are kept to a minimum to make room for it.
+
+**The balance:** the minimum is the least rest that keeps my productivity high over the long term, not the least possible on any one day. Cutting too far costs more productive time later than it gains now. MILES is designed to help me find that balance and hold to it, in both directions: no more rest than I need, and no less.
+
+MILES does this in four ways:
+
+1. **Enforce my existing systems.** They only work if I follow them, so MILES holds me to them.
+2. **Keep developing my systems.** This is the crucial one. MILES keeps finding ways to improve my systems, so that my productivity keeps rising over the years. Rebuilding what I already have is only the starting point.
+3. **Get rid of bad habits** that hold my productivity back today.
+4. **Cut the time my systems take to run.** This matters, but it's only one part of the goal.
+
+**Using it to decide:** when priorities, scope or designs compete, choose what adds the most productive time over the long term. A feature can earn its place by winning back time for work, not only by saving admin time (principle 12).
+
 ## Vision
 
 A second brain: one platform that holds all of my personal systems (calendar, work priorities, day scheduling, goals and more over time). The platform understands the rules behind each system, enforces them strictly, and automates the processes that are well defined (e.g. grocery shopping). Once migration is done, everything goes through it. I talk to MILES conversationally, and it helps me improve my systems over time.
@@ -235,6 +252,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-14: Quiet email check issued (ML-36, #84): MILES checks my ARRO and personal inboxes so I don't have to, and stays silent unless something needs me. Reading them, read-only, is another approved exception to "no ongoing sync".
 - 2026-12-14: The evening review (#43) is redesigned to take under five minutes on top of the journal. MILES fills in the rest and I approve it once. My work journal, which holds only tasks, stays on paper, because it lets me capture something without picking up a screen and losing focus: MILES reads photos of it (ML-37, #85) and never replaces it, unless one day with a physical device of its own. Life admin stays a real block of work, and the "Now" card (#70) feeds me its jobs one at a time.
 - 2026-12-14: Life admin overruns because my time estimates are off, and doing a task on the spot is easier than filing it. So MILES suggests a length and a place for every new task, filed with one key (#72), learns from how long things really take, offers to file a task that runs over, and keeps time back for messages and emails (#70).
+- 2026-12-16: The #1 goal is written down at the top of this plan: make me more productive over the long term, by enforcing my systems, continually developing them, getting rid of bad habits and cutting upkeep. Saving time on my systems is only one part of it. Rest is kept to the least that sustains productivity over the long term, and MILES helps me find and hold that balance.
 
 ## Open questions
 

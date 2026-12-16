@@ -1,6 +1,8 @@
 # MILES
 
-**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
+**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it.
+
+**Its #1 goal is to make me more productive over the long term**, by enforcing my systems, continually improving them, getting rid of bad habits and cutting the time my systems take to run. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
 
 The code is public. Personal data lives in the gitignored `private/` folder and is never committed.
 
