@@ -100,6 +100,8 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-33 | Personal CRM | Friends and family: how often to be in touch, last contact, notes, and who to catch up with next. | #71 | ML-02, 05, 11, 16 | Issued |
 | ML-36 | Quiet email check | MILES checks my ARRO and personal inboxes daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
+| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | Issued |
+| ML-39 | "Losing focus" button | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. | #122 | ML-38, 11 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -110,14 +112,15 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 27, 31, 33 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
 
 ### Success measures (reviewed at each milestone)
 The point is that MILES improves how I follow my systems, not just that features ship. We review these with the planning session at each milestone, using MILES's own data where it exists and my habit tracker as the baseline:
+- **Productive hours (the main measure):** actual hours worked or studied per week, and the average per working day, from the focus timer (#121). Days off are left out. My planned time today is about 8–10 hours a day, but that includes time off task and burnout rest, so there is no real baseline until the timer has run for a few weeks.
 - **Planning adherence:** % of days with an approved plan for tomorrow.
 - **Time lost:** weekly productivity-debt accrued, and the debt balance trend (should fall).
 - **Habit streaks:** current vs previous high scores for core habits (e.g. bed time, morning no-screens).
@@ -134,6 +137,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 1. **Now:** ML-01 (epic #19, in progress) and ML-03 Extraction (#4), in parallel.
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
 1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-34 Tasks extras (#72).
+1e. **After ML-28 and ML-30:** ML-38 Focus timer (#121), early, because productive hours that weren't recorded can't be recovered. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
 1d. **After ML-05:** ML-20 Phone capture bridge (#39) and ML-06 Workspaces (#8), in parallel.
 2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-16 Chat core (#17), ML-02 Framework (#3), ML-05 Tasks core (#6), ML-07 Calendar (#5) and ML-30 Activity history (#68). All five can run in parallel, but two or three at a time, in that order, keeps reviews manageable. ← first time I can type to MILES
 3. **After ML-07, ML-16, ML-30 and desktop mode (#27):** ML-35 Voice & calendar (#73). ← first time I can talk to MILES
@@ -164,7 +168,6 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - **Always-listening wake word** for MILES voice.
 - **Phone activity detection** for productivity debt (after ML-14).
 - **Structured history import** (the export is archived privately).
-- **Focus mode / work-block runtime:** live work-block timer with the 15-min interval stopwatch, a "losing focus" command serving the next burnout-ladder step, skip counters. Low priority; value unsure (2026-12-11).
 - **Milestone review dashboard:** a view of the success measures for milestone reviews. Value unsure (2026-12-11).
 - **One-key show/hide:** a single key press, from anywhere in Windows, brings MILES up instantly, and the same key hides it again. Wanted, for later (2026-12-14). To feel instant, MILES has to keep running in the background, so the key hides the window instead of quitting; that probably means starting with Windows too. Needs the desktop window (#27), and is best done after ML-35 (#73), which builds the first system-wide hotkey (push-to-talk). Which key is still to be chosen.
 - **Pocket voice recorder:** a small device I carry for when I don't have my phone or laptop, or don't want to use my phone. Wanted, as a fun project for much later (2026-12-14), because it's only useful once most of the software is built. Only a physical device like this, separate from my phone and laptop, could ever replace my paper journal, so it would have to cause as little focus shift as paper does.
@@ -253,6 +256,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-14: The evening review (#43) is redesigned to take under five minutes on top of the journal. MILES fills in the rest and I approve it once. My work journal, which holds only tasks, stays on paper, because it lets me capture something without picking up a screen and losing focus: MILES reads photos of it (ML-37, #85) and never replaces it, unless one day with a physical device of its own. Life admin stays a real block of work, and the "Now" card (#70) feeds me its jobs one at a time.
 - 2026-12-14: Life admin overruns because my time estimates are off, and doing a task on the spot is easier than filing it. So MILES suggests a length and a place for every new task, filed with one key (#72), learns from how long things really take, offers to file a task that runs over, and keeps time back for messages and emails (#70).
 - 2026-12-16: The #1 goal is written down at the top of this plan: make me more productive over the long term, by enforcing my systems, continually developing them, getting rid of bad habits and cutting upkeep. Saving time on my systems is only one part of it. Rest is kept to the least that sustains productivity over the long term, and MILES helps me find and hold that balance.
+- 2026-12-17: Rest has a lower limit on sleep now: a cap on short nights in a row (details private), which gear 7 overrides. Long stretches in gear 3 and up get no cap, because months of them didn't burn me out; the burnout list and the productive-hours trend handle it. No Garmin data: the limit starts from my experience and is tuned later from MILES's own data.
+- 2026-12-17: Focus mode taken out of the parked ideas, because nothing measured my real productive hours. Issued as the focus timer (ML-38, #121, M2), which makes productive hours per week the main success measure, and the "losing focus" button (ML-39, #122, M3).
 
 ## Open questions
 
