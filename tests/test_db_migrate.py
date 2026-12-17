@@ -45,10 +45,10 @@ def test_second_call_changes_nothing(
 ) -> None:
     migrate_to_head(nested_settings)
     revision, tables = current_revision(nested_engine), table_names(nested_engine)
-    assert tables == ["alembic_version"]
+    assert sorted(tables) == ["ai_call", "alembic_version", "sqlite_sequence"]
     migrate_to_head(nested_settings)
     assert current_revision(nested_engine) == revision
-    assert table_names(nested_engine) == tables
+    assert sorted(table_names(nested_engine)) == sorted(tables)
 
 
 def test_database_is_created_where_miles_db_path_points(
