@@ -8,7 +8,7 @@
 1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. `/autoship` is working on #17, #3 and #6. **#5 and #68 can also launch**, once reviews of those three are manageable. They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
 2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items:** first, item 11 (what the #1 goal needs, added 2026-12-16). Then carry on the day walkthrough with Archie, one small question at a time (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and the one check left in 6 (grocery agent) waits until #14 is close to launching.
+4. **Next agenda items (as of 2026-12-17):** read `private/planning/2026-12-17-session-7-handoff.md` first. Item 11 is done apart from tuning the rest balance (waits for data). Next is Archie's choice between item 12 (rank automation candidates; the planning agent drafts it alone) and the day walkthrough (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and 6 (grocery) is deprioritised.
 
 ## How to resume a planning session
 
