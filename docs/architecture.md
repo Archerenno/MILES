@@ -141,6 +141,23 @@ CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `fronten
 
 The two `miles` commands and `npm run alembic -- upgrade` or `downgrade` act on the configured database.
 
+## Design decisions
+
+Choices made when the core platform was scoped (ML-01, epic #19), with the reasons later work should respect.
+
+- **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
+- **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime.
+- **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
+- **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
+- **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
+- **A root `package.json` as the task runner.** It holds scripts only. It exists so that local checks and CI run the same commands, and because the pipeline's execute agent may run `npm` but not `uv`. npm runs scripts through `cmd.exe` on Windows, so scripts may use `&&` but not POSIX-only syntax such as inline environment variables, `rm` or globs.
+- **No frontend linter.** The TypeScript compiler is the only static check, so React mistakes such as wrong hook dependencies aren't caught.
+- **CI runs on Linux only.** Windows-only failures (paths, WebView2, file locks) show up only on the owner's machine. A test that uses a database in a temporary folder must dispose its engine before the folder is removed, or Windows can't delete the file.
+- **Python 3.15 is new.** Before adding a dependency, check that it installs on 3.15 on both Windows and Linux; compiled packages such as ctranslate2 (for faster-whisper) are the likely problems. If a stack dependency fails on 3.15, ask the owner rather than switch library or Python version.
+
+Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, start-on-login, global hotkeys, background jobs or a scheduler (nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
+
 ## Hazards
 
 - **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.
