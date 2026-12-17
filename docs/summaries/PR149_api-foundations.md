@@ -1,11 +1,11 @@
 # PR #149 summary: API foundations for ML-02 (#109)
 
-Task T1 of epic #3 (ML-02 systems framework). Plan: `plan/issue-109-api-foundations.md`. Branch: `feat/issue-109-api-foundations`. Review: approved in round 1, no declined rounds. Team setting: solo.
+Task T1 of epic #3 (ML-02 systems framework). Plan: `plan/issue-109-api-foundations.md`. Branch: `feat/issue-109-api-foundations`. Review: two rounds. Round 1: normal review approved and Verify passed (4 of 4), but the thorough review declined because the PR conflicted with `main` in the README "API" bullet, CI hadn't run on the current head, and the `docs/TODO.md` line about #141 was stale. The revision merged `origin/main`, fixed the README and the TODO line, and CI is green. Round 2: approved, with one minor note (§5 item 3). Team setting: solo.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The change sits in the app factory and the shared engine factory, which every request and every database call passes through, and it spans several modules (`miles.api`, `miles.db`, five test files, four docs). A mistake in the new validation handler would show up on every route that takes input, but no such route exists yet (health is the only route), so today nothing a user does reaches it. There is no real data behind the API, nothing is migrated, and no paid call or outside action is involved. Reverting the PR puts everything back exactly. One review round, and every acceptance criterion has an automated test.
+- Technical risk: med. The change sits in the app factory and the shared engine factory, which every request and every database call passes through, and it spans several modules (`miles.api`, `miles.db`, five test files, four docs). A mistake in the new validation handler would show up on every route that takes input, but no such route exists yet (health is the only route), so today nothing a user does reaches it. There is no real data behind the API, nothing is migrated, and no paid call or outside action is involved. Reverting the PR puts everything back exactly. A second review round was needed, but only for a merge conflict and stale doc wording, not for code; every acceptance criterion has an automated test.
 - Design decisions: med. The PR fixes the error contract that every ML-02 route and, later, the UI will rely on (§3.1), and it is the first of two planned contracts, which still clash with epic #17's (§3.1, §5). Turning off the documentation pages (§3.3) and putting settings where routes can reach them (§3.2) are plumbing. Nothing changes how the product achieves its outcomes for the owner yet.
 - Considered higher: high, on both axes. Technically, `Settings` on `app.state` now holds the Claude API key (merged in #141), which is a privacy area; it didn't apply because the key is a pydantic secret that never prints, no route returns the object, and a revert removes it. On design, the open clash between this error shape and epic #17's planned one needs an owner decision; it didn't apply because it is a plumbing contract, not a change to how the product works, and nothing on either side reads it yet. It is raised in §5 and in `docs/TODO.md` instead.
 - Criteria resting only on testing-table rows: none
@@ -19,7 +19,7 @@ Everything in the plan was built as written. PR #126 (#86) had not merged when t
 None in behaviour. Two small differences in form:
 
 - `clean_loc` takes the error's `type` as a third argument (the plan's signature had two), because the walk needs to know whether an error is `missing` or `json_invalid`.
-- `main` has moved on since the branch was cut: #141 (AI settings) and #147 merged. The branch has not merged `main`; the reviewer merged it locally, found no conflict and the tests green.
+- `main` moved on while the PR was open: #141 (AI settings), #147 and #143 (the `miles.ai` package) merged. The revision merged `origin/main` into the branch. The only conflict was the README "API" bullet, resolved by keeping `main`'s service-package wording and adding this PR's `SettingsDep`, settings-on-`app.state` and `/docs`, `/redoc` notes. No code under `src/miles/api` or `src/miles/db` changed in the revision. CI is green on the merged head.
 
 ## 3. Design decisions
 
@@ -82,19 +82,21 @@ New `tests/test_api_errors.py` mounts test-only routes whose body model has a le
 
 ## 5. What the human should check before merging
 
+Items 1 and 2 are owner decisions that the thorough reviewer marked CANNOT_CHECK: no reviewer can settle them, so they rest on you.
+
 1. **Decide the error shape across epics.** This PR's body is `{detail: "<sentence>", code, errors?}`. Epic #17 plans `{detail: {code, message}}` in #93 and reads it in the frontend in #102; neither has started. If this shape stays, #93 and #102 need their text changed before they are planned. Recorded in `docs/TODO.md`.
 2. **Decide `Settings` on `app.state`.** This PR puts the whole object there, Claude API key included (as a secret). #87 (merged in #141) and #93 say it must not be there. Keep it with the README rule, or expose only the fields routes need (today, just `private_dir`). Recorded in `docs/TODO.md`.
 3. **Merge order with PR #126.** Both turn the pages off and hide values with identical code. Whichever merges second resolves trivial conflicts and, if #126 is second, adds `base_url=BASE_URL` to this PR's new `TestClient`s.
-4. Confirm the three fixed texts ("The request isn't valid.", "The body isn't valid JSON.", "This value isn't valid.") read well. They can change later without breaking anything, since callers match on `code` and `type`.
+4. **The `docs/TODO.md` entry "Owner to confirm `/docs` and `/redoc` stay off" credits #86** for turning the pages off, though this PR is what turns them off if it merges before #126. Round 2's reviewer accepted it until #126 lands; §6 item 1 corrects it at Finish & Cleanup if #126 is still open then.
+5. Confirm the three fixed texts ("The request isn't valid.", "The body isn't valid JSON.", "This value isn't valid.") read well. They can change later without breaking anything, since callers match on `code` and `type`.
 
 ## 6. Proposed doc changes
 
 The branch already updates `README.md`, `docs/architecture.md`, `docs/TODO.md`, `docs/TESTING_AND_EVALUATION.md` and `src/miles/api/__init__.py` as the plan required. Remaining corrections for Finish & Cleanup:
 
-1. `docs/TODO.md`, the "`Settings` is on `app.state`" entry: replace "Once PR #141 merges it also holds the Claude API key" with "Since PR #141 it also holds the Claude API key", because #141 has merged.
-2. `docs/TESTING_AND_EVALUATION.md`, the PR #79 row "The API documentation pages are off…": it says "(Changed by #86, which turned the pages off.)", copied from #126 on purpose. If this PR merges before #126, change it to "(Changed by #109, which turned the pages off.)". Same for the `docs/TODO.md` entry "Owner to confirm `/docs` and `/redoc` stay off", which says "#86 turned them off".
-3. `docs/TESTING_AND_EVALUATION.md`: add the rows in §7 as a new section "Manual API Foundations Testing (PR #149)". They are new rows; the only existing row they touch is the PR #79 row above, which the branch already replaced.
-4. Optional, from the reviewer: once a test pins what an empty body answers, one line about it in the README "API errors" bullet.
+1. `docs/TESTING_AND_EVALUATION.md`, the PR #79 row "The API documentation pages are off…": it says "(Changed by #86, which turned the pages off.)", copied from #126 on purpose. If this PR merges before #126, change it to "(Changed by #109, which turned the pages off.)". Same for the `docs/TODO.md` entry "Owner to confirm `/docs` and `/redoc` stay off", which says "#86 turned them off".
+2. `docs/TESTING_AND_EVALUATION.md`: add the rows in §7 as a new section "Manual API Foundations Testing (PR #149)". They are new rows; the only existing row they touch is the PR #79 row above, which the branch already replaced.
+3. Optional, from the reviewer: once a test pins what an empty body answers, one line about it in the README "API errors" bullet.
 
 ## 7. Manual testing for this branch
 
@@ -102,16 +104,12 @@ Start the backend as in `Local verification setup` (the `MILES_DB_PATH=... MILES
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli | ✅ auto: docs 503, redoc 503, docs/oauth2-redirect 503, grep count 0 |
-| 2 | The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli | ✅ auto: 200, then ['/api/health'] |
-| 3 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli | ✅ auto: HTTP/1.1 200 OK, application/json, body {"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"} |
-| 4 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli | ✅ auto: 404 {"detail":"Not Found"}; 405 {"detail":"Method Not Allowed"} |
+| 1 | FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli | pending |
+| 2 | The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli | pending |
+| 3 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli | pending |
+| 4 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli | pending |
 
-### Verification run
-- Commit: 49202f2 · Date: 2026-12-17 · Result: PASS
-- ✅ 4 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
-- `frontend/dist` was moved aside for the run (the section requires no UI build) and restored afterwards.
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the owner has answered §5 items 1 and 2, or has chosen to merge now and settle them when #93 is planned (nothing on either side reads the shape yet, so changing it later is cheap). The doc fixes in §6 items 1 and 2 are wording only and belong in Finish & Cleanup. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
+Ready to merge once the owner has answered §5 items 1 and 2, or has chosen to merge now and settle them when #93 is planned (nothing on either side reads the shape yet, so changing it later is cheap). The README conflict and the stale #141 line from round 1 are fixed. The remaining doc fix (§6 item 1, the #86 credit) is wording only and belongs in Finish & Cleanup. The §7 rows need a fresh Verify run on the merged head. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
