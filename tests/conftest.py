@@ -174,9 +174,12 @@ def upgrade():
     path.write_text(source, encoding="utf-8")
 
 
-def imported_names(path: Path) -> list[str]:
-    """Absolute dotted names of everything ``path`` imports, at any depth."""
-    package = path.relative_to(SRC).parent.parts
+def imported_names(path: Path, root: Path = SRC) -> list[str]:
+    """Absolute dotted names of everything ``path`` imports, at any depth.
+
+    Relative imports resolve from ``path``'s place below ``root``.
+    """
+    package = path.relative_to(root).parent.parts
     names = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
