@@ -50,6 +50,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
 16. [Manual Import Command Testing (dev/test-only)](#16-manual-import-command-testing-devtest-only)
 17. [Manual AI Package Testing (dev/test-only)](#17-manual-ai-package-testing-devtest-only)
+18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1164,3 +1165,79 @@ Covers the import rule of the `miles.ai` service package (issue #88). The automa
 | The worst-case estimate of a long message uses Haiku's higher prices | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import worst_case_cost; print(worst_case_cost('claude-haiku-5-5', sent_chars=300003, max_output_tokens=2000, nzd_per_usd=D('1.80')))"` | Prints `Cost(usd_micros=55001, nzd_micros=99001)` | cli |
 | An unknown model is refused, never priced as free | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import cost; cost('claude-haiku-4-5', input_tokens=1, cache_write_5m_tokens=0, cache_write_1h_tokens=0, cache_read_tokens=0, output_tokens=0, nzd_per_usd=D('1.80'))" 2>&1 \| tail -1` | Prints `miles.ai.pricing.UnknownModel: no price for model 'claude-haiku-4-5'` | cli |
 | The AI package adds no dependency | On a branch that changes `miles.ai`: `git fetch -q origin; git diff --quiet origin/main...HEAD -- pyproject.toml uv.lock && echo unchanged` | Prints `unchanged`, unless the branch is meant to add a dependency | cli |
+
+## 18. Manual Claude Client Testing (dev/test-only)
+
+Covers `miles.ai.client` (issue #89). No row calls Claude or needs a key: each send goes to a fake Claude inside the same Python process. Run everything in Git Bash from the repo root. First create the probe script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue89" && cat > "$TEMP/miles-issue89/probe.py" <<'EOF'
+# Sends one message through the real client to a fake Claude inside this
+# process (an httpx2 mock transport), so nothing leaves the machine.
+# Usage: python probe.py ok|401|429|500|connect [root-debug]
+import logging
+import sys
+
+if sys.argv[2:] == ["root-debug"]:
+    logging.basicConfig(level=logging.DEBUG)
+
+import anthropic
+import httpx2
+from pydantic import SecretStr
+
+from miles.ai.client import AIUnavailable, AnthropicClaudeClient, Turn
+
+KEY = "sk-ant-invented-miles-000"
+MODE = sys.argv[1]
+calls = []
+
+
+def handler(request):
+    calls.append(request)
+    if MODE == "connect":
+        raise httpx2.ConnectError("refused")
+    if MODE != "ok":
+        error = {"type": "error", "request_id": "req_test",
+                 "error": {"type": "api_error", "message": "SERVER-MARKER"}}
+        return httpx2.Response(int(MODE), json=error)
+    return httpx2.Response(200, json={
+        "id": "msg_test", "type": "message", "role": "assistant",
+        "model": "claude-haiku-5-5", "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "content": [{"type": "thinking", "thinking": "", "signature": "s"},
+                    {"type": "text", "text": "Hello from the fake."}],
+        "usage": {"input_tokens": 12, "output_tokens": 7}})
+
+
+client = AnthropicClaudeClient(
+    SecretStr(KEY),
+    http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+)
+try:
+    reply = client.send(model="claude-haiku-5-5", system="",
+                        messages=[Turn("user", "PROMPT-MARKER")], max_tokens=64)
+    print(f"reply: {reply.text!r} {reply.stop_reason} in={reply.usage.input_tokens} out={reply.usage.output_tokens}")
+except AIUnavailable as error:
+    print(f"failure: {error} billed={error.may_be_billed}")
+request = calls[0]
+print(f"requests: {len(calls)}")
+print(f"url: {request.url}")
+print(f"x-api-key is the MILES key: {request.headers.get('x-api-key') == KEY}")
+print(f"authorization header: {'authorization' in request.headers}")
+EOF
+```
+
+`uv run` may print a warning about `VIRTUAL_ENV` first if another environment is active; ignore it.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The SDK is locked at the planned version | `grep -A1 '^name = "anthropic"$' uv.lock` | Two lines: `name = "anthropic"` then `version = "2.22.0"` | cli |
+| The lock only adds the SDK and its own packages, changing no existing version | `git fetch -q origin; git diff origin/main...HEAD -- uv.lock \| grep -E '^\+name = ' \| sed 's/+name = //' \| tr '\n' ' '; echo; git diff origin/main...HEAD -- uv.lock \| grep -cE '^-[^-]'` (on the PR branch, before merge) | First line exactly `"anthropic" "docstring-parser" "httpcore2" "httpx2" "httpx2-jsfetch" "jiter" "sniffio" "truststore"`, second line `0` (no removed lines) | cli |
+| A reply comes back as plain text, without the thinking block, sent to Claude's address with the MILES key | `uv run python "$TEMP/miles-issue89/probe.py" ok` | Exactly five lines: `reply: 'Hello from the fake.' end_turn in=12 out=7`, `requests: 1`, `url: https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| Other Anthropic variables don't change the key, address or auth header | `ANTHROPIC_API_KEY=sk-ant-invented-other-111 ANTHROPIC_AUTH_TOKEN=invented-token ANTHROPIC_BASE_URL=http://127.0.0.1:9 uv run python "$TEMP/miles-issue89/probe.py" ok` | The same five lines as the row above: URL `https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| A rate limit is one request, not billed, with no server text | `uv run python "$TEMP/miles-issue89/probe.py" 429` | First two lines: `failure: Claude is unavailable (rate_limited: RateLimitError) billed=False` and `requests: 1`. `SERVER-MARKER` appears nowhere | cli |
+| A server error is one request and may be billed | `uv run python "$TEMP/miles-issue89/probe.py" 500` | First two lines: `failure: Claude is unavailable (unreachable: InternalServerError) billed=True` and `requests: 1` | cli |
+| A lost connection is one request, not retried | `uv run python "$TEMP/miles-issue89/probe.py" connect` | First two lines: `failure: Claude is unavailable (unreachable: APIConnectionError) billed=True` and `requests: 1` | cli |
+| `ANTHROPIC_LOG=debug` logs no key, prompt or server text, even with the root logger at DEBUG | `ANTHROPIC_LOG=debug uv run python "$TEMP/miles-issue89/probe.py" 401 root-debug > "$TEMP/miles-issue89/debug.txt" 2>&1; grep -c 'auth: AuthenticationError' "$TEMP/miles-issue89/debug.txt"; grep -cE 'sk-ant-invented-miles-000\|PROMPT-MARKER\|SERVER-MARKER' "$TEMP/miles-issue89/debug.txt"` | Two lines: `1` (the call ran and failed as `auth`), then `0` (no key or marker anywhere in the output) | cli |
+| A key with an inner space is refused without being shown | `uv run python -c "from pydantic import SecretStr; from miles.ai.client import AnthropicClaudeClient; AnthropicClaudeClient(SecretStr('sk-ant invented'))" 2>&1 \| tail -1` | `miles.ai.client.InvalidApiKey: the Claude API key is empty or contains spaces, control characters or non-ASCII characters` | cli |
+| The guard catches another module importing the SDK | Create `src/miles/_tmp.py` containing `import anthropic`, run `uv run pytest -q tests/test_ai_imports.py`, then delete the file | `1 failed`, and the failure is `test_only_the_client_imports_anthropic`, naming `miles/_tmp.py`. After deleting the file, `git status --short` shows nothing new | cli |
