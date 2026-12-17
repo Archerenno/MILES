@@ -42,6 +42,7 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
+| `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
 | `miles.ai` | `miles.config`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
