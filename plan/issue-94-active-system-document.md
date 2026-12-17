@@ -66,8 +66,9 @@ Rejected: leaving the function in `miles.extract` and re-exporting it (the layer
 Public names:
 
 ```python
-DOCUMENT_NAME = "Active system"          # heading of text before the first heading
-MAX_DOCUMENT_BYTES = 1024 * 1024         # starting value
+DOCUMENT_NAME = "Active system"  # heading of text before the first heading
+MAX_DOCUMENT_BYTES = 1024 * 1024  # starting value
+
 
 class DocumentState(StrEnum):
     LOADED = "loaded"
@@ -77,18 +78,21 @@ class DocumentState(StrEnum):
     TOO_LARGE = "too_large"
     UNSAFE_LOCATION = "unsafe_location"
 
+
 @dataclass(frozen=True, slots=True)
 class DocumentPart:
-    heading_path: tuple[str, ...]        # never empty
-    text: str                            # may be ""
+    heading_path: tuple[str, ...]  # never empty
+    text: str  # may be ""
 
     @property
-    def heading(self) -> str: ...        # " > ".join(heading_path)
+    def heading(self) -> str: ...  # " > ".join(heading_path)
+
 
 @dataclass(frozen=True, slots=True)
 class SystemDocument:
     state: DocumentState
-    parts: tuple[DocumentPart, ...]      # () unless state is LOADED
+    parts: tuple[DocumentPart, ...]  # () unless state is LOADED
+
 
 def load_system_document(settings: Settings) -> SystemDocument: ...
 def split_document(text: str) -> tuple[DocumentPart, ...]: ...
