@@ -81,7 +81,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 
 ### Tables and the base model
 
-Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datetimes are timezone-aware UTC through `UTCDateTime`. A naive datetime is refused, because guessing a zone would hide bugs in calendar and rule code. Constraint names come from `NAMING_CONVENTION`; a `CheckConstraint` needs an explicit name.
+Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datetimes are timezone-aware UTC through `UTCDateTime`. A naive datetime is refused, because guessing a zone would hide bugs in calendar and rule code. Constraint names come from `NAMING_CONVENTION`; a `CheckConstraint` needs an explicit name. An exact decimal is stored as text through `DecimalText`, because SQLite has no decimal type.
 
 - `created_at` is set when the object is built, not when it's saved.
 - `updated_at` is updated by the model and by SQLAlchemy's `update()`, but not by hand-written SQL. A data migration that changes rows must set it itself.
@@ -90,7 +90,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. No table is registered yet.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. One table is registered: `ai_call`, the Claude call log, in `miles.db.ai_call`.
 
 ### Migrations
 
