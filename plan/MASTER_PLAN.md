@@ -102,6 +102,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
 | ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | Issued |
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
+| ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the final Notes catch-up (#51), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -112,7 +113,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 27, 31, 33 | Rule answers come from the engine, not advisory reasoning. The first automation runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
@@ -138,6 +139,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
 1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-34 Tasks extras (#72).
 1e. **After ML-28 and ML-30:** ML-38 Focus timer (#121), early, because productive hours that weren't recorded can't be recovered. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
+1f. **After ML-16 and ML-30:** ML-40 System changes by request (#146), so it's ready before the final Notes catch-up (#51).
 1d. **After ML-05:** ML-20 Phone capture bridge (#39) and ML-06 Workspaces (#8), in parallel.
 2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-16 Chat core (#17), ML-02 Framework (#3), ML-05 Tasks core (#6), ML-07 Calendar (#5) and ML-30 Activity history (#68). All five can run in parallel, but two or three at a time, in that order, keeps reviews manageable. ← first time I can type to MILES
 3. **After ML-07, ML-16, ML-30 and desktop mode (#27):** ML-35 Voice & calendar (#73). ← first time I can talk to MILES
@@ -259,6 +261,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-17: Rest has a lower limit on sleep now: a cap on short nights in a row (details private), which gear 7 overrides. Long stretches in gear 3 and up get no cap, because months of them didn't burn me out; the burnout list and the productive-hours trend handle it. No Garmin data: the limit starts from my experience and is tuned later from MILES's own data.
 - 2026-12-17: Focus mode taken out of the parked ideas, because nothing measured my real productive hours. Issued as the focus timer (ML-38, #121, M2), which makes productive hours per week the main success measure, and the "losing focus" button (ML-39, #122, M3).
 - 2026-12-17: Bad habits started (details private). Short-form video is blocked outside MILES with free tools. In-person chats during work count as debt past a buffer, so the timer (#121) has two kinds of pause, and #122 turns off-task time into debt.
+- 2026-12-17: I tweak my systems at least twice a week, from ideas noted in my journal or reminders, and each edit takes 5–15 minutes in Apple Notes. After the final catch-up (#51), my system documents in MILES are the one place my systems live, and I change them by request (ML-40, #146). This is the early version of "keep developing my systems": MILES applies my ideas first, and suggests its own later (#9, #69). Editing structured definitions after migration (#10) gets scoped when #10 lands.
 
 ## Open questions
 

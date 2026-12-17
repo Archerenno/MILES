@@ -86,8 +86,8 @@ Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the fe
 - ✅ **Measure it** (2026-12-17): productive hours per week is the main success measure, fed by the focus timer (#121). The "losing focus" button is #122.
 - **Find the rest balance:** compare sleep and rest with later output. Not before the timer (#121) and bed times (#68) have a few weeks of data. Then tune the short-night limit.
 - ✅ **Hold the balance** (2026-12-17): a cap on short nights in a row added privately, and gear 7 overrides it. No cap on long gear 3+ stretches.
-- **Develop the systems sooner:** MILES's suggestions for improving systems mostly arrive in M4. Consider a small early version.
-- **Bad habits:** not listed yet, and no epic targets them directly.
+- ✅ **Develop the systems sooner** (2026-12-17): system changes by request (#146, M2). When #10 lands, scope the same flow for structured definitions.
+- ✅ **Bad habits** (2026-12-17): listed privately. Short-form video blocked outside MILES; chats count as debt (#121, #122); invites parked as Archie's call.
 - **Check the existing epics** and their order against the goal.
 
 ## Watch list (events that should trigger a planning session)
@@ -117,4 +117,4 @@ Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the fe
 - 2026-12-14: Five-minute evening scoped into #43 (one prepared summary; journaling stays outside MILES) and #85 (paper work journal photos to tasks, M3). Personal email added to #84. Also changed: #70 (life admin jobs one at a time, with reserved time and an overrun prompt) and #72 (suggested length and place). #18 needed no change.
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
 - 2026-12-16: Archie stated the #1 goal: long-term productivity. Added to the top of the master plan, `CLAUDE.md` and the README. Rest has a minimum: the least that sustains productivity over the long term, which MILES helps Archie find and hold. Still to settle: the actual sleep and rest minimums (private), which bad habits to target, and a success measure for productive hours (there isn't one yet).
-- 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure.
+- 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure. Bad habits listed and handled (Shorts and Reels blocked, chats count as debt). #146 (system changes by request, M2) issued.
