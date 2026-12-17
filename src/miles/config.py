@@ -15,12 +15,16 @@ Sources, highest precedence first:
 A relative ``db_path`` or ``private_dir`` is resolved against the repo root (the
 nearest ancestor of this package holding ``pyproject.toml``), never the current
 directory.
+
+The Claude API key is held as a pydantic secret, so printing the settings never
+shows it, and a blank or whitespace-only key counts as no key.
 """
 
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE_NAME = ".env"
@@ -74,6 +78,25 @@ class Settings(BaseSettings):
 
     port: int = Field(default=8765, ge=1, le=65535)
     """Local port for the MILES HTTP server (``MILES_PORT``)."""
+
+    anthropic_api_key: SecretStr | None = None
+    """Claude API key (``MILES_ANTHROPIC_API_KEY``). ``None`` when unset or blank."""
+
+    ai_monthly_cap_nzd: Decimal = Field(default=Decimal("30"), gt=0)
+    """Monthly budget cap for Claude calls, NZ dollars (``MILES_AI_MONTHLY_CAP_NZD``)."""
+
+    ai_hard_stop: bool = False
+    """Refuse every Claude call once the cap is reached (``MILES_AI_HARD_STOP``)."""
+
+    ai_nzd_per_usd: Decimal = Field(default=Decimal("1.80"), gt=0)
+    """Fixed NZ dollars per US dollar, for costing calls (``MILES_AI_NZD_PER_USD``)."""
+
+    @field_validator("anthropic_api_key", mode="before")
+    @classmethod
+    def _blank_key_is_no_key(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("db_path", "private_dir", mode="after")
     @classmethod

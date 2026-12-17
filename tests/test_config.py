@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 from miles.config import Settings, find_repo_root, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+FAKE_KEY = "sk-ant-invented-000"
 
 
 def _write_env(path: Path, lines: list[str]) -> Path:
@@ -19,7 +21,15 @@ def _write_env(path: Path, lines: list[str]) -> Path:
 
 
 def test_settings_has_exactly_expected_fields() -> None:
-    assert set(Settings.model_fields) == {"db_path", "private_dir", "port"}
+    assert set(Settings.model_fields) == {
+        "db_path",
+        "private_dir",
+        "port",
+        "anthropic_api_key",
+        "ai_monthly_cap_nzd",
+        "ai_hard_stop",
+        "ai_nzd_per_usd",
+    }
 
 
 def test_find_repo_root_is_directory_holding_pyproject() -> None:
@@ -225,14 +235,115 @@ def test_env_example_matches_settings_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     example = REPO_ROOT / ".env.example"
-    assert set(_parse_env_template(example)) == {
+    values = _parse_env_template(example)
+    assert set(values) == {
         "MILES_DB_PATH",
         "MILES_PRIVATE_DIR",
         "MILES_PORT",
+        "MILES_ANTHROPIC_API_KEY",
+        "MILES_AI_MONTHLY_CAP_NZD",
+        "MILES_AI_HARD_STOP",
+        "MILES_AI_NZD_PER_USD",
     }
+    assert values["MILES_ANTHROPIC_API_KEY"] == ""
 
     monkeypatch.delenv("MILES_DB_PATH")
     monkeypatch.delenv("MILES_PRIVATE_DIR")
     from_example = load_settings(env_file=example)
     defaults = load_settings(env_file=None)
     assert from_example == defaults
+
+
+def test_ai_defaults() -> None:
+    settings = load_settings()
+    assert settings.anthropic_api_key is None
+    assert settings.ai_monthly_cap_nzd == Decimal("30")
+    assert settings.ai_hard_stop is False
+    assert settings.ai_nzd_per_usd == Decimal("1.80")
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_blank_key_in_environment_is_no_key(
+    monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
+    defaults = load_settings()
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", blank)
+    settings = load_settings()
+    assert settings.anthropic_api_key is None
+    assert settings == defaults
+
+
+@pytest.mark.parametrize(
+    "line", ["MILES_ANTHROPIC_API_KEY=", 'MILES_ANTHROPIC_API_KEY="  "']
+)
+def test_blank_key_in_env_file_is_no_key(tmp_path: Path, line: str) -> None:
+    env_file = _write_env(tmp_path / ".env", [line])
+    settings = load_settings(env_file=env_file)
+    assert settings.anthropic_api_key is None
+    assert settings == load_settings(env_file=None)
+
+
+def test_key_is_kept_as_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    settings = load_settings()
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
+    assert FAKE_KEY not in repr(settings)
+    assert FAKE_KEY not in str(settings)
+
+
+def test_environment_key_overrides_env_file_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = _write_env(
+        tmp_path / ".env", ["MILES_ANTHROPIC_API_KEY=sk-ant-invented-111"]
+    )
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    settings = load_settings(env_file=env_file)
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
+
+
+@pytest.mark.parametrize("field", ["ai_monthly_cap_nzd", "ai_nzd_per_usd"])
+@pytest.mark.parametrize("value", ["0", "-1", "-0.01", "NaN", "Infinity", "", "lots"])
+def test_bad_cap_or_rate_is_rejected_without_showing_the_key(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    monkeypatch.setenv(f"MILES_{field.upper()}", value)
+    with pytest.raises(ValidationError) as caught:
+        load_settings()
+    errors = caught.value.errors()
+    assert [error["loc"] for error in errors] == [(field,)]
+    assert FAKE_KEY not in str(caught.value)
+    assert FAKE_KEY not in repr(errors)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("ai_monthly_cap_nzd", "0.01"),
+        ("ai_monthly_cap_nzd", "45.50"),
+        ("ai_nzd_per_usd", "1.65"),
+    ],
+)
+def test_cap_and_rate_are_exact_decimals(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setenv(f"MILES_{field.upper()}", value)
+    loaded = getattr(load_settings(), field)
+    assert isinstance(loaded, Decimal)
+    assert loaded == Decimal(value)
+
+
+def test_hard_stop_can_be_turned_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_AI_HARD_STOP", "true")
+    assert load_settings().ai_hard_stop is True
+
+
+def test_hard_stop_that_is_not_a_boolean_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MILES_AI_HARD_STOP", "maybe")
+    with pytest.raises(ValidationError):
+        load_settings()

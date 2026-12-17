@@ -16,16 +16,29 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PRIVATE_DIR = REPO_ROOT / "private"
 
 
+_OUTER_VARIABLES = {
+    "MILES_PORT": "9999",
+    "ANTHROPIC_API_KEY": "sk-ant-invented-000",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+    "ANTHROPIC_LOG": "debug",
+}
+
+
 @pytest.fixture(scope="module", autouse=True)
-def _outer_miles_port() -> Iterator[None]:
-    """Simulate a ``MILES_PORT`` set in the developer's shell before the test."""
-    previous = os.environ.get("MILES_PORT")
-    os.environ["MILES_PORT"] = "9999"
+def _outer_variables() -> Iterator[None]:
+    """Simulate variables set in the developer's shell before the test.
+
+    ``monkeypatch`` can't be used at module scope, so each variable's previous
+    value is saved and put back by hand.
+    """
+    previous = {name: os.environ.get(name) for name in _OUTER_VARIABLES}
+    os.environ.update(_OUTER_VARIABLES)
     yield
-    if previous is None:
-        del os.environ["MILES_PORT"]
-    else:
-        os.environ["MILES_PORT"] = previous
+    for name, value in previous.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
 
 
 def test_no_argument_load_settings_stays_in_tmp_path(tmp_path: Path) -> None:
@@ -43,6 +56,15 @@ def test_default_env_file_is_disabled() -> None:
 def test_outer_miles_port_is_not_visible() -> None:
     assert "MILES_PORT" not in os.environ
     assert load_settings().port == 8765
+
+
+def test_outer_anthropic_variables_are_not_visible() -> None:
+    names = [name for name in os.environ if name.upper().startswith("ANTHROPIC_")]
+    assert names == []
+
+
+def test_outer_anthropic_key_is_not_taken_as_the_miles_key() -> None:
+    assert load_settings().anthropic_api_key is None
 
 
 def test_unpatched_default_env_file_points_at_repo_root() -> None:
