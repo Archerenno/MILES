@@ -6,11 +6,9 @@ Open follow-ups that were deferred rather than fixed.
 
 - **Small gap in the pywebview import guard.** A test now imports every `miles` module and catches any attempt to load `webview`. It skips the migration scripts and `__main__` modules, and doesn't cover `tests/`. There, only a direct module-level import is caught, not one inside `if` or `try`. (From PR #33 and PR #82.)
 - **Bump `astral-sh/setup-uv` by hand.** It is pinned to the exact tag `v10.4.2` in `.github/workflows/ci.yml` because no floating major tag exists, so it never updates itself. A commit-SHA pin was considered and not adopted. (From PR #33.)
-- **Owner to confirm the ML-01 scope's additions to the approved stack**, if not already done: `pydantic-settings` for settings, React Router for the UI, and a root `package.json` as the task runner. Also whether the TypeScript typecheck is enough as the frontend's lint, or ESLint should be added. The first three are already in use; `CLAUDE.md` asks for additions outside the stack to be flagged. (From the ML-01 scope.)
 - **Owner to confirm PR #33 assumptions** if not already done: ruff rule set `E, F, I, B, UP`, the extra `npm run format` script, and the third-party `astral-sh/setup-uv` action.
 - **Empty `MILES_DB_PATH=` points at the repo root folder.** It becomes `Path(".")`, which resolves to the repo root directory. `miles serve` stops with a clear message ("the path is a directory, not a file"), but the settings still accept the value. Reject it in the `Settings` validator. (From PR #35, PR #77 and PR #81.)
 - **`Settings` accepts an unsafe `MILES_PRIVATE_DIR`.** An empty value means the repo root, and a value such as `data/exports` or `~/exports` (`~` isn't expanded) means a folder in the public repo that git doesn't ignore. The import command refuses all of these with `check_private_dir`, which is now shared in `miles.privatefiles`, but `Settings` itself still doesn't check. Any other code that reads or writes `private_dir` must call it. The desktop window already does without it: it writes its temporary data to `<private_dir>/webview` and deletes that folder when it closes. With an unsafe value, that data sits in a folder git doesn't ignore while MILES runs, for example `webview` in the repo root. Follow-up: call `miles.privatefiles.check_private_dir` before the window starts. `miles serve` doesn't use the folder. (From PR #62, PR #78, PR #81 and PR #82, and the PR for #110.)
-- **Later ML-01 tasks must count three settings.** #22 to #26 and #31 were planned when `Settings` had only `db_path` and `port`. Any that pins the list of settings, the `.env.example` keys or the settings docs must include `private_dir`. (From PR #62.)
 - **Cosmetic, from PR #35's review:** `default_env_file()` in `src/miles/config.py` is annotated `-> Path | None` though only the test patch returns `None`, and the `settings` parameter of `test_settings_fixture_is_outside_private` has no type annotation. From PR #62: the docstrings in `tests/conftest.py` mention only the database path, though the fixture now redirects the private folder too.
 - **Standalone `npm run build` doesn't typecheck.** `vite build` never runs `tsc`, so a build on its own can succeed with type errors; `npm run check` and CI run the typecheck as a separate step. Once TypeScript 7's ecosystem settles, consider adding `tsc --noEmit` to `build`. (From PR #36.)
 - **Decide on id reuse before ML-02's (#3) first table.** Without `AUTOINCREMENT`, SQLite gives a deleted highest id to the next row. Foreign keys protect links inside the database, but an id kept elsewhere (a log, an export, the AI's notes) could end up pointing at a different record. (From PR #50.)
@@ -39,51 +37,6 @@ Open follow-ups that were deferred rather than fixed.
 - **Starlette's test client wants `httpx2`.** Tests print a deprecation warning about `httpx`. Switch when dependencies are next changed. (From PR #79.)
 - **`MilesModel` docstring on `created_at`.** The docstring in `src/miles/db/base.py` says `created_at` "is set on insert", but its `default_factory` sets it when the object is built. Correct the wording. (From PR #123's review.)
 - **Keep `docs/architecture.md` current.** It names the one route (`GET /api/health`), "no table registered yet" and the three settings. Each later epic that adds a table, route or setting should update the page, or it will drift. (From PR #123.)
-- **Owner to decide (raised for ML-01's (#19) close-out, still open after it):** (1) move the README's "Backend conventions" and "Frontend conventions" into `docs/architecture.md` once #86 to #88 have merged; (2) add a line to `CLAUDE.md` pointing agents at `docs/architecture.md` before backend or frontend work; (3) delete the "Later ML-01 tasks must count three settings" bullet above, which is stale now that #31 has merged. (From PR #123.)
-- **Owner: do the first real start of MILES by hand.** `miles` and `miles serve` both create or upgrade the real database, `private/miles.db`, with no backup. They have only been tried on temporary databases. The database is opened as soon as either one starts, so do steps 1 to 3 first: pressing Ctrl+C when you see the path is too late. In PowerShell, in the main MILES folder, with `main` checked out and up to date, do every step in the same PowerShell window unless it says otherwise:
-
-  1. Install the command, build the UI, then clear settings left over from testing:
-
-     ```powershell
-     npm run setup
-     npm run build
-     Remove-Item Env:MILES_DB_PATH, Env:MILES_PRIVATE_DIR, Env:MILES_PORT -ErrorAction SilentlyContinue
-     ```
-
-  2. Check which database, private folder and port `.env` sets:
-
-     ```powershell
-     if (Test-Path .env) { Select-String -Path .env -Pattern 'MILES_DB_PATH|MILES_PRIVATE_DIR|MILES_PORT' | ForEach-Object Line } else { "No .env file, so MILES uses private\miles.db and port 8765." }
-     ```
-
-     Go on if it prints nothing, the "No .env file" line, or only `MILES_DB_PATH=private/miles.db`, `MILES_PRIVATE_DIR=private` and a port. If either of the first two has another value, or none, stop and correct `.env` first. If `MILES_PORT` isn't 8765, use that port in the steps below.
-  3. Copy the database if there is one:
-
-     ```powershell
-     if (Test-Path private\miles.db) { Copy-Item private\miles.db "private\miles-backup-$(Get-Date -Format yyyyMMdd-HHmmss).db"; Get-ChildItem private\miles*.db } else { "No database yet, nothing to copy." }
-     ```
-
-  4. Start MILES without the window:
-
-     ```powershell
-     uv run miles serve
-     ```
-
-     `MILES database:` shows `private\miles.db` in this folder, then `MILES is starting at http://127.0.0.1:8765` follows, and `Application startup complete.` appears.
-  5. Open the printed address in a browser. Home shows `Connected` in green, with a version and a database revision. If the page says the UI isn't built, run `npm run build` in a second PowerShell window and reload.
-  6. In a second PowerShell window, run `Invoke-RestMethod http://127.0.0.1:8765/api/health`. It shows `status` `ok`, `name` `MILES`, a `version` and a `db_revision`.
-  7. Press Ctrl+C in the first PowerShell window. The last line from MILES is `Finished server process`, with no `Traceback`. One that ends in `ConnectionResetError` is rare and harmless.
-  8. Open the desktop window, and watch it as it appears:
-
-     ```powershell
-     uv run miles
-     ```
-
-     A window titled `MILES` opens. Below the title bar it's dark from the first moment, with no white flash, then it shows the same Home as the browser did. Resize it, maximise it and restore it: the page follows smoothly. Look at the title bar and the icon for the decision in the next item.
-  9. Close the window with the X. The prompt comes back within about five seconds, with no `Traceback` (the same exception as in step 7). Then run `$LASTEXITCODE; Test-Path private\webview`. It shows `0` and `False`. If it shows `True`, that's harmless: the folder holds only the window's temporary data, and the next normal close removes it.
-  10. Run `uv run miles` again. When the window shows Home, click the terminal and press Ctrl+C. The window closes within about a second and the prompt comes back within about five. Then run `$LASTEXITCODE`. It shows `0`.
-
-  If something looks wrong, stop MILES and copy the backup back over `private\miles.db`. (From PR #79, PR #81 and PR #82.)
 - **Owner to decide: a dark title bar and a MILES icon?** The title bar follows the Windows setting for apps, so it's light above the dark page on a PC where apps are set to light. The icon is a generic one. The owner has been asked and hasn't answered yet. A bar that is always dark needs Windows-specific code or a window without the Windows frame, and an icon needs artwork. (From PR #82.)
 - **Owner to confirm the 2-second limit on stopping, if wanted.** Closing the window or pressing Ctrl+C waits at most 2 seconds for open requests (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`). That number is an assumption and easy to change. (From PR #82.)
 - **Decide what happens to long requests when MILES stops, before adding any (such as AI calls).** The server waits 2 seconds (`SHUTDOWN_TIMEOUT` in `src/miles/server.py`), then cuts off what is still running, and the client gets a 500. An `async` request is cancelled, so it must be able to stop halfway without leaving anything half done. A plain `def` request isn't cancelled: its thread keeps running after the server's own shutdown. In window mode it's cut off when the process exits. Under `miles serve` it finishes first, which delays the exit. Don't just raise the limit: a lost connection on Windows makes every stop that it affects take the full time. (From PR #82.)
@@ -126,3 +79,14 @@ Open follow-ups that were deferred rather than fixed.
 - **ML-04 (#10) and the catch-up (#51): don't read hand-added notes as deleted.** A catch-up export holds only what the Shortcut makes. A note file that was added to `private/notes/` by hand, whose name doesn't start with `NotesExport`, won't be in it. The comparison must not report such a note as deleted. (From PR #83.)
 - **ML-04 (#10): match records between exports by their fields, not by `id`.** Ids are file names and shift between exports, and note titles aren't unique. See "What staging can't tell ML-04" in [`extract-package.md`](extract-package.md). (From the ML-03 scope.)
 - **Small gaps in the export guide, if wanted.** It doesn't say when the `private/old-exports-<date>/` folders are safe to delete. It doesn't say outright when to redo an export (the first one was wrong) rather than do a catch-up (newer data); a redo replaces the baseline `private/staging/`. A second redo on the same day suggests the same folder name; Windows asks before replacing, but the guide could say to add a suffix. (From PR #83's review.)
+
+## Chat core (ML-16)
+
+- **T4 (#89): decide on a key with surrounding spaces.** `MILES_ANTHROPIC_API_KEY` is kept exactly as typed, so a pasted key with a leading or trailing space reaches the client as is. Strip it, or reject it with a clear message, when the client is built. (From PR #141's review.)
+- **A raw `ValidationError` shows a rejected cap or rate.** `str(error)` includes `input_value='0'` for a bad `MILES_AI_MONTHLY_CAP_NZD`, as it already does for a bad port. `miles serve` prints only the field's message, but the alembic CLI path (`src/miles/migrations/env.py`) shows the raw value on a bad setting. The key is never shown. If later code logs a raw `ValidationError`, the same applies. (From PR #141's review.)
+- **Test gap: `tests/test_isolation.py` restoring the developer's variables.** Its module fixture changes the real `os.environ` and puts each `ANTHROPIC_*` value back afterwards. No test checks the restore (it would have to run after the module); the reviewer read it. (From PR #141.)
+- **Undocumented accepted spellings.** `MILES_AI_MONTHLY_CAP_NZD=1e2` is read as 100, and `MILES_AI_HARD_STOP` accepts `yes`, `on` and `1` (pydantic defaults). The README's summary says "a cap or rate of 0 or below stops the start"; `NaN`, blank and words do too. Tidy the wording if wanted. (From PR #141.)
+- **The client task: `CLAUDE_*` variables and stored sign-ins.** Tests clear only `ANTHROPIC_*`. The task that builds the Claude client should build it from an explicit key and address so nothing else leaks in. (From PR #141.)
+- **Owner to check [`docs/setup/claude-api-key.md`](setup/claude-api-key.md) against the real Console** the first time a key is made: the address `https://platform.claude.com` and the "API keys" wording. Also confirm the defaults: NZ$30 a month, hard stop off (MILES keeps answering in a cheaper form past the cap) and 1.80 NZD per USD. The guide describes behaviour at the cap that later #17 tasks build; its status line says so. (From PR #141.)
+- **Remove a stray `import pytest`.** It sits inside the script string that `test_health_works_without_webview_or_a_higher_layer` in `tests/test_api_imports.py` runs in a subprocess. Harmless but unintended; remove it in the next task that touches the file. (From PR #143's review.)
+- **Owner to check the Claude price table** in `src/miles/ai/pricing.py` (Haiku $0.10 / $0.50 per million tokens up to 100,000 prompt tokens and $0.50 / $2.50 above; Sonnet $2 / $10; cache writes 1.25x and 2x; cache reads 0.1x Haiku, 0.05x Sonnet) whenever prices may have changed, and bump `PRICES_AS_OF`. Nothing checks it automatically; see the hazard in [`architecture.md`](architecture.md#hazards). (From PR #143.)

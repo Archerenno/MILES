@@ -37,14 +37,15 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.api` ← `miles.server` ← `miles.cli`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
 | `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.ai` | `miles.config`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -63,6 +64,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies | `src/miles/api/deps.py` |
 | UI serving | `src/miles/api/ui.py` |
@@ -105,7 +107,7 @@ Build the app only with `create_app(settings)` from `miles.api`. A feature expos
 
 ### Settings
 
-A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Three exist: `db_path`, `private_dir` and `port` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`). Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
+A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Seven exist: `db_path`, `private_dir`, `port`, `anthropic_api_key`, `ai_monthly_cap_nzd`, `ai_hard_stop` and `ai_nzd_per_usd` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`, `MILES_ANTHROPIC_API_KEY`, `MILES_AI_MONTHLY_CAP_NZD`, `MILES_AI_HARD_STOP`, `MILES_AI_NZD_PER_USD`). The key is a pydantic secret and is `None` when unset or blank. A field validator turns a blank or whitespace-only key into `None`; the model-wide `env_ignore_empty` was not used because it would also change how a blank `MILES_PORT=` or `MILES_DB_PATH=` behaves, and misses whitespace-only values. A non-blank key is kept exactly as typed. The cap and the rate are `Decimal` with `gt=0`, not floats, because later tasks multiply money with them; pydantic refuses `NaN` and infinity for `Decimal`. There is no upper limit or decimal-place rule, as the issue gives none. `hide_input_in_errors` is not set: a key can't fail validation, and the CLI prints only each field's message, never `str(error)`, so a raw `ValidationError` shows a rejected cap or rate but never the key. Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
 
 MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
 
@@ -119,7 +121,23 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+
+### Service packages
+
+A service package's import rule is an allow-list: besides `miles.config` and `miles.db` it may import only itself, so not bare `miles`, `miles.__version__` or a sibling service package. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+
+### AI costs
+
+`miles.ai.pricing` prices Claude calls for the two models MILES uses, `claude-haiku-5-5` and `claude-sonnet-5-5`. `cost` prices a finished call from its five token counts (uncached input, 5-minute and 1-hour cache writes, cache reads, output); `worst_case_cost` estimates the most a call could cost before it's sent. Both return whole US and NZ micro-dollars, always rounded up, so spend is never undercounted.
+
+- Prices are `Decimal` values built from strings; no float appears in the module (a test checks). USD per million tokens equals micro-dollars per token, so a cost is a plain sum. Sums run in a private 80-digit decimal context, so the caller's decimal settings don't change the result.
+- Haiku charges its long-prompt prices when the prompt (uncached input plus both cache writes plus cache reads) is strictly over 100,000 tokens, and they then apply to the whole request, output included. Sonnet has no long-prompt tier.
+- Cache writes cost 1.25x (5 minutes) and 2x (1 hour) the input price; cache reads 0.1x on Haiku and 0.05x on Sonnet.
+- NZD is the exact USD figure times the rate, rounded up once. Rounding USD first would overcharge tiny calls.
+- The rate must be a finite `Decimal` above zero; floats, ints and strings are refused, and so are negative or non-int token counts. An unknown model raises `UnknownModel`; it is never priced as free.
+- The worst case counts one input token per three characters sent, as uncached input, plus the full output limit, and applies Haiku's tier rule.
+- `_price` uses `except KeyError, TypeError:` without brackets (PEP 758, Python 3.14+). It is valid on 3.15 and catches both.
 
 ## Commands
 
@@ -165,4 +183,6 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
 - Migrations run at every start, with no backup. See [Migrations](#migrations).
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
+- **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
+- **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. A budget check could then let through a call that goes slightly over the cap.
 - **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.
