@@ -76,14 +76,39 @@ The merge-guard hook needs `jq` (`winget install jqlang.jq`) on Git Bash's PATH,
 
 Requires [uv](https://docs.astral.sh/uv/) and Node.js 26 (see `.node-version`; for the npm task runner and the frontend). uv provisions Python 3.15 from `.python-version`.
 
+**First time.** From the repo root:
+
 ```powershell
 npm run setup    # uv sync (creates .venv), then npm ci in frontend/
-npm run check    # ruff, typecheck, pytest, vitest and the frontend build; run setup first
-npm run format   # apply ruff formatting
-npm run dev:ui   # Vite dev server for the UI
+npm run build    # builds the UI into frontend/dist, which the backend serves
+uv run miles     # opens the MILES window
 ```
 
+Without the build, MILES starts but shows a "UI not built" page.
+
+**Running MILES.** `uv run miles` opens the desktop window; closing it stops MILES. `uv run miles serve` runs the server only, until Ctrl+C; open `http://127.0.0.1:8765` in a browser. **Both commands create or upgrade the configured database with no backup. In the main checkout that is the real `private/miles.db`, so set `MILES_DB_PATH` (and `MILES_PRIVATE_DIR`) to a temporary location first when you only want to try something.**
+
+**Checks.**
+
+```powershell
+npm run check    # lint, test and build: the same checks as CI; run setup first
+npm run lint     # ruff check, ruff format check and the TypeScript typecheck
+npm run test     # pytest, then vitest
+npm run format   # apply ruff formatting
+npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" running for /api calls
+```
+
+**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has three keys:
+
+- `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
+- `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
+- `MILES_PORT`: the local port for the HTTP server (default `8765`).
+
+Environment variables beat `.env`, which beats the defaults. A relative path resolves against the repo root. `.env` is gitignored.
+
 `uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
+
+How the parts fit together, and what later work must follow: [`docs/architecture.md`](docs/architecture.md).
 
 ### Backend conventions
 

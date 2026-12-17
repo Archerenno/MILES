@@ -1,0 +1,150 @@
+# MILES architecture
+
+How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in the README's ["Backend conventions"](../README.md#backend-conventions) and ["Frontend conventions"](../README.md#frontend-conventions); this page states each rule briefly and links there.
+
+## Components
+
+MILES is one Python process.
+
+```text
+ uv run miles                          uv run miles serve
+      │                                        │
+      └──────────────┬─────────────────────────┘
+                     ▼
+ miles.cli      checks the settings, binds the port (miles.server.bind_socket),
+                migrates the database, builds the server (miles.server.build_server)
+                     │
+      ┌──────────────┴───────────────┐
+      ▼                              ▼
+ miles.desktop.run              server.run() in the foreground
+ server on a background thread, until Ctrl+C
+ pywebview window on the main thread
+      │                              │
+      └──────────────┬───────────────┘
+                     ▼
+ uvicorn on 127.0.0.1:<MILES_PORT>
+                     │
+                     ▼
+ miles.api.create_app(settings)       on start: migrate to head, open the one engine
+      ├── /api/*          JSON routers → SessionDep → miles.db → SQLite (MILES_DB_PATH)
+      └── any other GET   the built UI in frontend/dist (miles.api.ui)
+                     ▲
+      ┌──────────────┴───────────────┐
+ pywebview window                browser tab
+```
+
+The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the README's "Desktop window" bullets.
+
+## Dependency rule
+
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.api` ← `miles.server` ← `miles.cli`.
+
+| Module | May import from MILES | Enforced by |
+|---|---|---|
+| `miles.config` | nothing | |
+| `miles.db` | `miles.config` | `tests/test_db_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
+| `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
+| `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
+
+Only `miles.desktop.open_window` imports `webview`, and only inside the function (`tests/test_no_toplevel_webview.py`). Core code never imports `miles.desktop`, `miles.cli` or `webview`.
+
+Why: the same HTTP API must run with no window, for the phone app (ML-14) and the always-on box (ML-15).
+
+`miles.extract` (ML-03) sits outside this chain. It's a one-off import package; see [`docs/extract-package.md`](extract-package.md).
+
+## Where code goes
+
+| Kind of code | Place |
+|---|---|
+| A setting | a field on `Settings` in `src/miles/config.py`, plus a line in `.env.example` |
+| A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
+| Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
+| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
+| Shared route dependencies | `src/miles/api/deps.py` |
+| UI serving | `src/miles/api/ui.py` |
+| Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
+| Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
+| A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
+| The shell (navigation, not-found page) | `frontend/src/shell/` |
+| API calls and response types | `frontend/src/api/` |
+| Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
+| Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
+| CI | `.github/workflows/ci.yml` |
+| Task runner | the root `package.json` |
+
+## Conventions for later epics
+
+### Tables and the base model
+
+Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datetimes are timezone-aware UTC through `UTCDateTime`. A naive datetime is refused, because guessing a zone would hide bugs in calendar and rule code. Constraint names come from `NAMING_CONVENTION`; a `CheckConstraint` needs an explicit name.
+
+- `created_at` is set when the object is built, not when it's saved.
+- `updated_at` is updated by the model and by SQLAlchemy's `update()`, but not by hand-written SQL. A data migration that changes rows must set it itself.
+- No SQLite tuning beyond foreign keys is set: no WAL mode and no busy timeout.
+- Test-only tables use a `test_` prefix and are created with `create_all(tables=[...])`.
+
+### Model registry
+
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. No table is registered yet.
+
+### Migrations
+
+Alembic is the only thing that creates or changes schema. Never call `create_all` outside tests. For a new revision, run `npm run alembic -- revision --autogenerate -m "..."`, then read the result before committing it. Migrations are online only: `--sql` isn't supported.
+
+> **Warning: migrations run automatically on the configured database at every start (`miles` and `miles serve`), with no backup.** In the main checkout that is the real `private/miles.db`. A failed run changes nothing, because all pending revisions share one transaction. A wrong migration that succeeds can't be undone.
+
+The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
+
+### API routes
+
+Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps` and are plain `def`. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. `GET /api/health` is the one route so far. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
+
+### Settings
+
+A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Three exist: `db_path`, `private_dir` and `port` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`). Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
+
+MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
+
+### UI sections
+
+One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. Paths match exactly, so a section has no sub-pages yet. Duplicate ids or paths aren't detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
+
+### API client
+
+Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). A non-2xx status arrives as `ApiError`, which has a `status`. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
+
+### Test isolation
+
+An autouse fixture in `tests/conftest.py` clears `MILES_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+
+## Commands
+
+The first-time flow is in the README's [Local setup](../README.md#local-setup).
+
+| Command | What it does |
+|---|---|
+| `npm run setup` | `uv sync` (creates `.venv`), then `npm ci` in `frontend/` |
+| `npm run build` | builds the UI into `frontend/dist`, which the backend serves |
+| `uv run miles` | migrates the database, then opens the MILES window; closing it stops MILES |
+| `uv run miles serve` | migrates the database, then runs the server only, until Ctrl+C |
+| `npm run check` | lint, then test, then build: the same checks as CI |
+| `npm run lint` | ruff check, ruff format check, TypeScript typecheck |
+| `npm run test` | pytest, then vitest |
+| `npm run format` | applies ruff formatting |
+| `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
+| `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
+
+CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
+
+The two `miles` commands and `npm run alembic -- upgrade` or `downgrade` act on the configured database.
+
+## Hazards
+
+- **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.
+- `.gitignore` also ignores `*.db`, `*.sqlite*`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
+- Migrations run at every start, with no backup. See [Migrations](#migrations).
+- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
+- **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.
