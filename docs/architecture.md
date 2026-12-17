@@ -88,7 +88,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. No table is registered yet.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`.
 
 ### Migrations
 
