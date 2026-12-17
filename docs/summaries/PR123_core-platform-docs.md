@@ -1,13 +1,13 @@
 # PR #123: The architecture page and README "Local setup" for the core platform
 
-Issue #31, task T12 of epic #19 (ML-01 Core platform), the last task of the epic. Plan: `plan/issue-31-core-platform-docs.md`. Review: approved in round 1, no declined rounds. Documentation only: no code, test, config or CI file changes. Team setting: solo.
+Issue #31, task T12 of epic #19 (ML-01 Core platform), the last task of the epic. Plan: `plan/issue-31-core-platform-docs.md`. Review: two rounds. Round 1 approved; Verify then failed testing row 3 because the row's search scope was wrong (the docs were fine), which counts as a declined round. After revision `14db155` (the `*.sqlite` fix) and `c8bd84f` (row 3's scope, approved by the owner), round 2 approved. Documentation only: no code, test, config or CI file changes. Team setting: solo.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. Nothing in MILES can break, because no code changes, and reverting the PR puts everything back. It is above low for one reason only: every acceptance criterion is about documents and commands, and no automated test covers any of them (rubric: "an acceptance criterion that no automated test covers"). If a documented command or rule were wrong, a later epic could put code in the wrong place or the owner could run a command that doesn't work. The worst realistic case is the owner running `uv run miles` in the main checkout and so migrating the real database, which is the intended everyday use; the docs warn about it in bold in both places (§2.1, §2.2).
+- Technical risk: med. Nothing in MILES can break, because no code changes, and reverting the PR puts everything back. It is above low for two reasons: every acceptance criterion is about documents and commands, and no automated test covers any of them (rubric: "an acceptance criterion that no automated test covers"); and a second review round was needed after Verify failed row 3 (rubric: "more than one review round was needed"). The second round was caused by the test row's own scope, not by a defect in the docs. If a documented command or rule were wrong, a later epic could put code in the wrong place or the owner could run a command that doesn't work. The worst realistic case is the owner running `uv run miles` in the main checkout and so migrating the real database, which is the intended everyday use; the docs warn about it in bold in both places (§2.1, §2.2).
 - Design decisions: low. Nothing about how MILES works changes. The page describes the core platform that tasks T1 to T11 already built and that their reviews already explained (§3).
-- Considered higher: high on the design axis, because the page is the first single map of the platform. It didn't apply: it adds no concept, it only writes down the existing ones, and the rubric excludes work on a concept that an earlier high review already explained. Low on the technical axis was considered too, because the rubric lists "docs" as low; it didn't fit, because the med criterion about untested acceptance criteria clearly applies.
+- Considered higher: high on the design axis, because the page is the first single map of the platform. It didn't apply: it adds no concept, it only writes down the existing ones, and the rubric excludes work on a concept that an earlier high review already explained. Low on the technical axis was considered too, because the rubric lists "docs" as low; it didn't fit, because the med criteria about untested acceptance criteria and a second review round clearly apply.
 - Criteria resting only on testing-table rows: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15
 
 ## 2. What was built
@@ -37,7 +37,7 @@ The seven `docs/TODO.md` bullets that began "T12 (#31)" asked this task to docum
 
 ### 2.4 Compared with the plan
 
-Everything planned is there, and nothing else. The PR's own command check (run by the executor with temporary settings) found no documented command that fails. The only point it couldn't observe unattended was the window's title and clean close for `uv run miles`; row 12 below checks that automatically with the section 15 helpers, so it is no longer a `human` row.
+Everything planned is there, and nothing else. The one revision after round 1 fixed the reviewer's non-blocking note: the Hazards list now names `*.sqlite` and `*.sqlite3`, matching `.gitignore` (§4). The PR's own command check (run by the executor with temporary settings) found no documented command that fails. The only point it couldn't observe unattended was the window's title and clean close for `uv run miles`; row 12 below checks that automatically with the section 15 helpers, so it is no longer a `human` row.
 
 Five places where the code differs from the epic scope are listed in the PR description and described as the code has them: routers are registered in `src/miles/api/router.py` rather than in the app factory; there is a `miles.server` layer the scope's diagram lacks; `Settings` has three fields, not two; `package.json` has `format` and `alembic` scripts the scope doesn't list; and the package also holds `miles.extract`.
 
@@ -48,7 +48,8 @@ None. Nothing about how MILES works for the owner changes; the PR only documents
 ## 4. Technical notes
 
 - **Planner assumptions, all docs scope.** Only the README intro is rewritten; the convention subsections are byte-for-byte unchanged. The page states conventions briefly and links. The seven "T12 (#31)" bullets are deleted. The docs cover the three settings and `miles.server`, which the scope doesn't name. `miles.extract` gets one line and a link. `npm run format` and `npm run alembic` are documented. The first-time block stays PowerShell and uses `cp .env.example .env` (works in PowerShell and Git Bash). No new section in `docs/TESTING_AND_EVALUATION.md`, and `CLAUDE.md` isn't edited. The command check ran on the Windows dev machine only, since CI is Linux.
-- **One small inaccuracy (reviewer, non-blocking).** `docs/architecture.md` line 147 lists `*.sqlite*` among the gitignored patterns. The real `.gitignore` patterns are `*.sqlite` and `*.sqlite3`. `*.sqlite*` would suggest that files such as `x.sqlite-backup` are ignored, which they aren't. If someone relied on it, such a file could be committed to the public repo. The fix is one word (see §6).
+- **Gitignore patterns, fixed in revision `14db155`.** Round 1's reviewer noted that the Hazards list said `*.sqlite*`, which would suggest files such as `x.sqlite-backup` are ignored when they aren't; relying on that could put such a file in the public repo. The list now names the real `.gitignore` patterns, `*.sqlite` and `*.sqlite3`.
+- **Testing row 3's scope, changed in `c8bd84f`.** The row's `git grep` for `requirements.txt` searched all of `docs`, including this summary, which quotes the command and so made the row fail on itself. With the owner's approval it now excludes `docs/summaries/`; the expected output is unchanged, and the two documents under test are still searched.
 - **Markdown and ruff.** `ruff format --check` also reads Python code blocks in Markdown. The new docs have none: the diagram is a `text` block and the commands are `powershell`, so `npm run check` is unaffected.
 - **Byte-for-byte check base.** Compare the README against `origin/main` (`b3309f4`), not local `main`, which has an unpushed pipeline commit that changes the README's pipeline sections. Row 1 uses the commit hash directly.
 - **Parallel sessions.** If #86, #87 or #88 merge first and add README convention bullets, this PR doesn't conflict: it doesn't touch those subsections. The byte-for-byte check would then need the new `main` as its base.
@@ -56,7 +57,7 @@ None. Nothing about how MILES works for the owner changes; the PR only documents
 
 ## 5. Before deciding to merge
 
-- Decide whether to fix the `*.sqlite*` line now (one word, via Execute on this branch) or leave it as a TODO. It is the only known inaccuracy.
+- Check that row 3 passes when Verify re-runs it against `c8bd84f`. It is the only row not yet verified on the current revision's scope.
 - Skim `docs/architecture.md` once: it is the page every later epic's planner will read first, so its tone and level of detail will be copied.
 - The plan's three open questions are still open and can wait for the epic close-out:
   1. Move the README's "Backend conventions" and "Frontend conventions" into `docs/architecture.md` once #86 to #88 have merged?
@@ -67,7 +68,6 @@ None. Nothing about how MILES works for the owner changes; the PR only documents
 
 Drafted here, not applied.
 
-- **`docs/architecture.md`, Hazards:** change `` `*.sqlite*` `` to `` `*.sqlite`, `*.sqlite3` `` so the list matches `.gitignore`. Best done on this branch before the merge; if not, add a TODO bullet.
 - **`docs/TESTING_AND_EVALUATION.md`:** no new section (plan assumption). The rows below are one-off checks that this PR's text matches the code; the commands themselves are already covered by sections 1 to 15 (`miles serve` in section 14, the window in section 15). No existing rows change, and "Local verification setup" doesn't change, because how the app starts doesn't change.
 - **`docs/TODO.md` (optional, at the epic close-out):** delete the "Later ML-01 tasks must count three settings" bullet (open question 3).
 - **`CLAUDE.md` (optional, owner's decision):** one line pointing to `docs/architecture.md` (open question 2).
@@ -114,4 +114,4 @@ Acceptance criteria and their rows: architecture page coverage (5), README cover
 
 ## 8. Ready to merge?
 
-Yes, after one optional fix. The docs match the plan and the code, review approved in one round, and no documented command failed in the executor's check. Suggested further change: replace `*.sqlite*` with `*.sqlite` and `*.sqlite3` in the Hazards list of `docs/architecture.md` (§4, §6). It's small enough to fix in Finish & Cleanup if Execute isn't run again.
+Yes, once Verify passes row 3 on the new head. The docs match the plan and the code, the reviewer's one inaccuracy (`*.sqlite*`) is fixed, review approved in round 2, and no documented command failed in the executor's check or in Verify's first run. No further changes suggested.
