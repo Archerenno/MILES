@@ -1,6 +1,6 @@
 # PR #148 summary: systems storage, the four tables and the epic's one Alembic revision (#111)
 
-Task T3 of epic #3 (ML-02, the systems framework). Plan: `plan/issue-111-systems-storage.md`. Branch: `feat/issue-111-systems-storage`. Review: approved in round 1, no declined rounds. Team setting: solo. CI (`backend`, `frontend`) is green. `main` has moved since the branch was cut (#141 merged); the branch still merges cleanly and the Alembic head on `main` is still the baseline `0ce10d6767db`, so the new revision's parent is correct.
+Task T3 of epic #3 (ML-02, the systems framework). Plan: `plan/issue-111-systems-storage.md`. Branch: `feat/issue-111-systems-storage`. Review: approved in round 1, no declined rounds. Team setting: solo. CI (`backend`, `frontend`) is green. `main` has moved since the branch was cut (#141, #143, #144, #145 and #147 merged) and was merged into the branch. The only conflict was the README's "API" bullet, which `main` rewrote for service packages; the merge keeps `main`'s wording and this PR's "Systems tables" bullet above it, with no code change. The Alembic head on `main` is still the baseline `0ce10d6767db`, so the new revision's parent is correct.
 
 ## 1. Criticality
 Criticality: med
@@ -152,7 +152,7 @@ Add §6's setup block and rows 1 to 8 as a new section, "Manual Systems Storage 
   - "The developer commands work from the repo root" and "The command line finds the migrations from another folder": `current` prints `7029ccf01790 (head)`.
   - "A new revision is created with one command and is already lint-clean": `ls` also lists `7029ccf01790_systems_tables.py`, and ruff reports `5 files already formatted`.
   - The made-up revisions in that section's setup are added after the current head, so they still work unchanged.
-- §11, §14 and §15 rows that pin `"db_revision":"0ce10d6767db"` or Home's `Database revision` `0ce10d6767db` (lines with the health body and Home's details): the value becomes `7029ccf01790`.
+- §12, §14 and §15 rows that pin `"db_revision":"0ce10d6767db"` or Home's `Database revision` `0ce10d6767db` (lines with the health body and Home's details): the value becomes `7029ccf01790`.
 
 ### 7.3 Nothing else
 
