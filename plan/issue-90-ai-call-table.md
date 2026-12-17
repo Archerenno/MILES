@@ -78,7 +78,9 @@ class AICall(MilesModel, table=True):
             "origin <> 'owner' OR essential = 1", name="owner_is_essential"
         ),
         CheckConstraint("outcome IN (...six values...)", name="outcome_valid"),
-        CheckConstraint("...each token column IS NULL OR >= 0...", name="tokens_not_negative"),
+        CheckConstraint(
+            "...each token column IS NULL OR >= 0...", name="tokens_not_negative"
+        ),
         CheckConstraint(
             "cost_usd_micros >= 0 AND cost_nzd_micros >= 0", name="costs_not_negative"
         ),
