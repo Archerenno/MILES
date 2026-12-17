@@ -23,7 +23,7 @@ Import the modules (`from miles.extract import staging, text`) or the names dire
 |---|---|
 | `SCHEMA_VERSION` | `1` |
 | `Source` | `Literal["apple_notes", "apple_reminders", "course_checklist"]` |
-| `WriteResult` | `Literal["written", "unchanged"]` |
+| `WriteResult` | `Literal["written", "unchanged"]`, re-exported from `miles.privatefiles` |
 | `WARN_ENCODING_REPAIRED` | `"encoding_repaired"` |
 | `WARN_DATE_UNPARSED` | `"date_unparsed"` |
 | `REASON_FOLDER_MISSING` | `"input folder not found"` |
@@ -36,7 +36,7 @@ Import the modules (`from miles.extract import staging, text`) or the names dire
 | `format_datetime` | `(value: datetime) -> str`, e.g. `2031-06-03T19:02` |
 | `format_date` | `(value: date) -> str`, e.g. `2031-06-03` |
 | `to_json_bytes` | `(document: StagingDocument) -> bytes` |
-| `write_staging` | `(document: StagingDocument, path: Path) -> WriteResult`; `path` is the target file |
+| `write_staging` | `(document: StagingDocument, path: Path) -> WriteResult`; `path` is the target file. A thin caller of `miles.privatefiles.write_bytes_atomic` |
 
 `text` imports `staging`; `staging` doesn't import `text`. Importers import both. Only `__main__` (#59) may use `miles.config`.
 
@@ -74,7 +74,7 @@ No source named means all three. They always run in that order, once each. Sourc
 
 **Folders.** Input is `notes`, `reminders` and `sheets` under the private folder. Output is `staging/notes.json`, `staging/reminders.json` and `staging/checklist.json`. With `--private-dir`, settings aren't loaded at all, and a relative path starts from the current directory.
 
-**Folder check.** Before anything is read or written, `check_private_dir` makes sure that personal files can't land where git would track them. A folder inside the repo must be in or under one named exactly `private`, the name in `.gitignore` (a test pins that line). The resolved `staging` folder gets the same check, because it may be a link. The repo is recognised with `os.path.samefile` and not by comparing text, because Windows has several spellings of one path. The function reads the disk and may raise `OSError`, which `main` treats as a refusal. An empty `MILES_PRIVATE_DIR=` means the repo root, so it is refused too.
+**Folder check.** Before anything is read or written, `check_private_dir` (in `miles.privatefiles`, re-exported from `miles.extract.__main__` with `IGNORED_FOLDER`) makes sure that personal files can't land where git would track them. A folder inside the repo must be in or under one named exactly `private`, the name in `.gitignore` (a test pins that line). The resolved `staging` folder gets the same check, because it may be a link. The repo is recognised with `os.path.samefile` and not by comparing text, because Windows has several spellings of one path. The function reads the disk and may raise `OSError`, which `main` treats as a refusal. An empty `MILES_PRIVATE_DIR=` means the repo root, so it is refused too.
 
 **Failures.** Each source stands alone. A failed one prints `<name>: FAILED <reason> in <folder>`, keeps its staging file, and the others still run. An `OSError` or any other exception shows only its class name, because its message can quote an export. A checklist with no courses fails, so a blank sheet can't replace good staging.
 
@@ -129,7 +129,7 @@ No source named means all three. They always run in that order, once each. Sourc
 - **Dates are matched strictly.** Only `3 Jun 2031 at 7:02 PM` is read, with any kind of space. `Sept`, `jun` or a 24-hour time becomes null with a warning, because a wrong guess would look like real data. A later export (#51) from a phone with other region settings could lose its dates this way, but the warnings would show it. `strptime` isn't used because it follows the machine's locale.
 - **Files sort by number, not text.** The number in the file name carries the reminder order, and a text sort puts `Export-10` before `Export-2`. No number counts as 1, and `Export.txt` comes before `Export-1.txt`. The order is the same on Windows and Linux.
 - **Missing and empty folders fail in one place**, so three importers can't word the same failure differently, and an empty folder never produces an empty staging file.
-- **Writes are skipped if nothing changed, and atomic otherwise.** `write_staging` compares full bytes, then writes a temporary file and swaps it in.
+- **Writes are skipped if nothing changed, and atomic otherwise.** `write_staging` compares full bytes, then writes a temporary file and swaps it in. The mechanics are `miles.privatefiles.write_bytes_atomic`.
 - **One JSON file per source, rebuilt whole on every run.** One file per record would leave orphans when an export file is removed, and a crash could leave a half-updated set. SQLite tables weren't used because the issue asked for JSON and the importers don't need the database. A run time or content hash in the document would stop a re-run from giving the same bytes, which is the simple proof that it changed nothing.
 - **A setting, not a path built from the repo root.** The command finds the private folder through `MILES_PRIVATE_DIR`, because the test fixture can redirect a setting into `tmp_path`. A `find_repo_root() / "private"` inside the command would make a test that runs it with no arguments read the real exports and overwrite real staging. `tests/test_extract_guard.py` keeps the other modules from doing that.
 - **Test exports are built in code, never committed.** `.gitattributes` would turn a committed CRLF file into LF, and might treat invalid bytes unpredictably. `.gitignore` ignores a folder named `private` at any depth, so a fixture folder with that name would be left out of commits silently, and tests would pass locally and fail in CI.

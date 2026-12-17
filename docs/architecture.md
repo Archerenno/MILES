@@ -42,6 +42,7 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.api` ← `mil
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
+| `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
