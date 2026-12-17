@@ -16,9 +16,13 @@ Conventions for every route in MILES:
 - The built UI is served by :mod:`miles.api.ui` for every ``GET`` outside
   ``/api``. No feature adds a route outside ``/api``; a path there belongs to
   the frontend's router.
+- A request must name ``127.0.0.1`` or ``localhost`` (any port) as its
+  ``Host``; any other host gets 400 before routing.
+- FastAPI's ``/docs`` and ``/redoc`` pages are off. ``/openapi.json`` stays.
 
 The database is migrated and opened when the app starts, not when it is built.
-In tests, use ``TestClient`` as a context manager, or the app never starts.
+In tests, use ``TestClient`` as a context manager, or the app never starts, and
+give it ``base_url="http://127.0.0.1"``, or the Host check refuses every request.
 """
 
 from miles.api.app import create_app

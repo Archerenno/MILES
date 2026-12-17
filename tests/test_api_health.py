@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from conftest import head_revision, write_revision
+from conftest import BASE_URL, head_revision, write_revision
 from miles.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +35,7 @@ def test_db_revision_follows_the_database(
 ) -> None:
     create_table = 'op.create_table("test_table", sa.Column("id", sa.Integer))'
     write_revision(migrations_copy, "made_up", head_revision(settings), create_table)
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         assert client.get("/api/health").json()["db_revision"] == "made_up"
 
 
@@ -57,8 +57,16 @@ def test_unknown_api_path_is_a_json_404(client: TestClient, path: str) -> None:
     assert response.json() == {"detail": "Not Found"}
 
 
-def test_api_docs_are_at_the_default_addresses(client: TestClient) -> None:
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
+def test_api_docs_pages_are_off(client: TestClient, path: str) -> None:
+    # With no build, an address the API doesn't own gets the "UI not built" page.
+    response = client.get(path)
+    assert response.status_code == 503
+    for word in ("swagger", "redoc", "openapi.json"):
+        assert word not in response.text.lower()
+
+
+def test_the_api_schema_is_still_served(client: TestClient) -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200
     assert "/api/health" in response.json()["paths"]
-    assert client.get("/docs").status_code == 200
