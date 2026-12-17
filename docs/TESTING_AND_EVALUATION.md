@@ -48,6 +48,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 13. [Manual Built UI Serving Testing (dev/test-only)](#13-manual-built-ui-serving-testing-devtest-only)
 14. [Manual `miles serve` Testing (dev/test-only)](#14-manual-miles-serve-testing-devtest-only)
 15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
+16. [Manual Import Command Testing (dev/test-only)](#16-manual-import-command-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1104,3 +1105,37 @@ Run the rows in order.
 | The window appears without a white flash | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue27-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue27-human\private"; $env:MILES_PORT="8792"; uv run miles`. Check that the `MILES database:` line ends in `miles-issue27-human\miles.db`, and watch the window as it appears | Below the title bar, the window is dark from the first moment, then shows Home. No white or light flash. Leave it open for the next row | human |
 | The window looks right and resizes well | In the window that the row "The window appears without a white flash" left open, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is a generic one. Note whether you want either changed. Leave it open for the next row | human |
 | Closing by hand and Ctrl+C both end MILES | Close the window that the row above left open with the X, then run `$LASTEXITCODE`. In the same PowerShell window, where the temporary settings from the row "The window appears without a white flash" still apply, run `uv run miles` again. Click the terminal, press Ctrl+C, then run `$LASTEXITCODE`. Close the terminal afterwards, so the settings are gone | Both times the window disappears at once or within a second, and the prompt comes back within about five seconds with no `Traceback`. `$LASTEXITCODE` shows `0` both times | human |
+
+## 16. Manual Import Command Testing (dev/test-only)
+
+Covers the import command, `python -m miles.extract` (PR #78, issue #59; this section from issue #60). See [`extract-package.md`](extract-package.md#the-import-command) for how it works and [`setup/data-export.md`](setup/data-export.md) for the owner's guide. The automated tests cover most of this, but CI runs on Linux only, so these rows are the Windows run.
+
+Run `npm run setup` first if the worktree has no `.venv`, then run everything in one **Git Bash** shell on Windows, from the root of a clean worktree. The app doesn't need to be running. A `VIRTUAL_ENV ... will be ignored` warning from uv doesn't matter.
+
+All data is invented and goes into new temporary folders. **Never leave out `--private-dir`, and never point it at a real `private/` folder.** Without it, the command reads the checkout's own private folder.
+
+Define these helpers once per shell:
+
+```bash
+unset VIRTUAL_ENV
+NEW() { D="$(mktemp -d)/exports"; uv run --frozen python tests/build_synthetic_exports.py "$D"; }
+RUN() { uv run --frozen python -m miles.extract "$@"; echo "exit $?"; }
+```
+
+- `NEW` makes a fresh set of invented exports and puts its folder in `$D`. It prints `wrote synthetic exports to <D>`. The expected outputs leave that line out.
+- `RUN` runs the command and prints its exit code.
+- `<D>` stands for that folder's Windows path, and `<repo>` for the worktree's.
+
+The rows don't depend on each other.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The builder script makes a full set, and the command imports all of it | `NEW; RUN --private-dir "$D"; ls "$D"; ls "$D/staging"` | `notes: 10 files, 10 records, 0 skipped, 1 warning -> <D>\staging\notes.json (written)`, then `  encoding_repaired: 1`, `reminders: 5 files, 5 records, 0 skipped, 0 warnings -> <D>\staging\reminders.json (written)`, `checklist: 1 file, 2 courses, 13 items, 0 skipped, 0 warnings -> <D>\staging\checklist.json (written)`, `exit 0`. Then `notes`, `reminders`, `sheets`, `staging`, and `checklist.json`, `notes.json`, `reminders.json` | cli |
+| A second run changes nothing | `NEW; RUN --private-dir "$D" > /dev/null; cksum "$D/staging/"* > "$D/before"; RUN --private-dir "$D"; cksum "$D/staging/"* > "$D/after"; cmp "$D/before" "$D/after" && echo same` | The same summary as the first row, but all three sources end with `(unchanged)`. Then `exit 0` and `same` | cli |
+| Only the named sources run, in a fixed order and once each; the others' staging is left alone | `NEW; mkdir "$D/staging"; echo old > "$D/staging/reminders.json"; RUN --private-dir "$D" checklist notes checklist; ls "$D/staging"; cat "$D/staging/reminders.json"` | The `notes:` line with `  encoding_repaired: 1`, then one `checklist:` line, both `(written)`. No `reminders:` line. `exit 0`, then `checklist.json`, `notes.json`, `reminders.json`, and last `old` | cli |
+| A removed export is gone from staging after the next run | `NEW; RUN --private-dir "$D" notes; grep -c 'NotesExport-2.txt' "$D/staging/notes.json"; rm "$D/notes/NotesExport-2.txt"; RUN --private-dir "$D" notes; grep -c 'NotesExport-2.txt' "$D/staging/notes.json"` | First `10 files, 10 records`, `exit 0` and `1`. Then `notes: 9 files, 9 records, 0 skipped, 1 warning -> <D>\staging\notes.json (written)`, `  encoding_repaired: 1`, `exit 0` and `0` | cli |
+| A missing or empty export folder fails only its own source and keeps its old staging | `NEW; mkdir "$D/staging"; echo old > "$D/staging/notes.json"; echo old > "$D/staging/reminders.json"; rm -r "$D/notes"; rm "$D/reminders/"*; RUN --private-dir "$D"; cat "$D/staging/notes.json" "$D/staging/reminders.json"` | `notes: FAILED input folder not found in <D>\notes`, `reminders: FAILED no input files in <D>\reminders`, the `checklist:` line of the first row with `(written)`, `exit 1`, `old`, `old` | cli |
+| Files that can't be understood are left out, listed in staging, and give exit code 1 every time | `NEW; printf 'no title line\n' > "$D/notes/Odd.txt"; printf 'no layout\n' > "$D/reminders/Odd.txt"; RUN --private-dir "$D"; RUN --private-dir "$D"; grep -A5 '"skipped"' "$D/staging/notes.json"; grep -A5 '"skipped"' "$D/staging/reminders.json"` | Both runs: `notes: 11 files, 10 records, 1 skipped, 1 warning`, `  encoding_repaired: 1`, `reminders: 6 files, 5 records, 1 skipped, 0 warnings`, the `checklist:` line of the first row, and `exit 1`. The first run says `(written)`, the second `(unchanged)`. Then two `"skipped"` lists, each with `"file": "Odd.txt"`: the first with `"reason": "missing_header"`, the second with `"reason": "bad_layout"` | cli |
+| If every file is skipped, good staging is replaced by an empty set (a known decision; the guide says to keep the exports) | `NEW; RUN --private-dir "$D" notes; rm "$D/notes/"*; printf 'no title line\n' > "$D/notes/Odd.txt"; RUN --private-dir "$D" notes; grep '"records"' "$D/staging/notes.json"` | The first run has `10 records` and `exit 0`. The second prints `notes: 1 file, 0 records, 1 skipped, 0 warnings -> <D>\staging\notes.json (written)` and `exit 1`. The last line is `  "records": [],` | cli |
+| A later export in its own folder leaves the first staging alone | `NEW; RUN --private-dir "$D" > /dev/null; cksum "$D/staging/"* > "$D/before"; C="$D/catch-up-2032-05-20"; mkdir "$C"; cp -r "$D/notes" "$D/reminders" "$C"; rm "$C/notes/NotesExport-2.txt"; RUN --private-dir "$C" notes reminders; cksum "$D/staging/"* > "$D/after"; cmp "$D/before" "$D/after" && echo same; ls "$C/staging"` | `notes: 9 files, 9 records, 0 skipped, 1 warning -> <D>\catch-up-2032-05-20\staging\notes.json (written)`, `  encoding_repaired: 1`, `reminders: 5 files, 5 records, 0 skipped, 0 warnings -> <D>\catch-up-2032-05-20\staging\reminders.json (written)`, `exit 0`, `same`. Then `notes.json`, `reminders.json` | cli |
+| A folder inside the repo that git doesn't ignore is refused, and nothing is created | `for P in . data/exports; do RUN --private-dir "$P"; done; ls -d staging data; git status --short; echo done` | Twice `error: private folder <path> is inside the repository but not under a folder named "private"; nothing was read or written` and `exit 2`, where `<path>` is `<repo>` and `<repo>\data\exports`. Then two `No such file or directory` errors, for `staging` and `data`. `git status` lists neither (it lists nothing in a clean worktree, or only a PR summary file that Verify has edited). Then `done` | cli |
