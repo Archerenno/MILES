@@ -101,7 +101,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-36 | Quiet email check | MILES checks my ARRO and personal inboxes daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
 | ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | Issued |
-| ML-39 | "Losing focus" button | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. | #122 | ML-38, 11 | Issued |
+| ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -258,6 +258,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-16: The #1 goal is written down at the top of this plan: make me more productive over the long term, by enforcing my systems, continually developing them, getting rid of bad habits and cutting upkeep. Saving time on my systems is only one part of it. Rest is kept to the least that sustains productivity over the long term, and MILES helps me find and hold that balance.
 - 2026-12-17: Rest has a lower limit on sleep now: a cap on short nights in a row (details private), which gear 7 overrides. Long stretches in gear 3 and up get no cap, because months of them didn't burn me out; the burnout list and the productive-hours trend handle it. No Garmin data: the limit starts from my experience and is tuned later from MILES's own data.
 - 2026-12-17: Focus mode taken out of the parked ideas, because nothing measured my real productive hours. Issued as the focus timer (ML-38, #121, M2), which makes productive hours per week the main success measure, and the "losing focus" button (ML-39, #122, M3).
+- 2026-12-17: Bad habits started (details private). Short-form video is blocked outside MILES with free tools. In-person chats during work count as debt past a buffer, so the timer (#121) has two kinds of pause, and #122 turns off-task time into debt.
 
 ## Open questions
 
