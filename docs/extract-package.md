@@ -68,6 +68,8 @@ Import the modules (`from miles.extract import staging, text`) or the names dire
 uv run python -m miles.extract [notes] [reminders] [checklist] [--private-dir PATH]
 ```
 
+The owner's steps for producing the exports and running the command are in [`setup/data-export.md`](setup/data-export.md).
+
 No source named means all three. They always run in that order, once each. Source names must be together: `notes --private-dir X checklist` is refused. `main(argv) -> int` returns the exit code, so another entry point can call it.
 
 **Folders.** Input is `notes`, `reminders` and `sheets` under the private folder. Output is `staging/notes.json`, `staging/reminders.json` and `staging/checklist.json`. With `--private-dir`, settings aren't loaded at all, and a relative path starts from the current directory.
