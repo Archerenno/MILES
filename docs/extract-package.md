@@ -130,6 +130,15 @@ No source named means all three. They always run in that order, once each. Sourc
 - **Files sort by number, not text.** The number in the file name carries the reminder order, and a text sort puts `Export-10` before `Export-2`. No number counts as 1, and `Export.txt` comes before `Export-1.txt`. The order is the same on Windows and Linux.
 - **Missing and empty folders fail in one place**, so three importers can't word the same failure differently, and an empty folder never produces an empty staging file.
 - **Writes are skipped if nothing changed, and atomic otherwise.** `write_staging` compares full bytes, then writes a temporary file and swaps it in.
+- **One JSON file per source, rebuilt whole on every run.** One file per record would leave orphans when an export file is removed, and a crash could leave a half-updated set. SQLite tables weren't used because the issue asked for JSON and the importers don't need the database. A run time or content hash in the document would stop a re-run from giving the same bytes, which is the simple proof that it changed nothing.
+- **A setting, not a path built from the repo root.** The command finds the private folder through `MILES_PRIVATE_DIR`, because the test fixture can redirect a setting into `tmp_path`. A `find_repo_root() / "private"` inside the command would make a test that runs it with no arguments read the real exports and overwrite real staging. `tests/test_extract_guard.py` keeps the other modules from doing that.
+- **Test exports are built in code, never committed.** `.gitattributes` would turn a committed CRLF file into LF, and might treat invalid bytes unpredictably. `.gitignore` ignores a folder named `private` at any depth, so a fixture folder with that name would be left out of commits silently, and tests would pass locally and fail in CI.
+- **Imported text is data.** Titles, bodies, notes and labels are stored verbatim and never interpreted. A later epic that passes them to the AI must treat them as data, never as instructions.
+
+## What staging can't tell ML-04 (#10)
+
+- **Ids don't survive a new export.** A record's `id` is its file name. The Notes export numbers files newest-modified first, so editing one note renumbers others, and adding a reminder shifts the reminder numbers. Note titles aren't unique either. Matching records between two exports is ML-04's job, using the fields staging keeps (title, created date, list, parent).
+- **The exports drop things without a trace.** Attachments and images in a note leave no placeholder, so their loss can't be detected. Reminders lose repeat settings, due times, priority, flags and every completed reminder. The checklist CSV loses colours, cell notes and formatting. Only the `recurring` list is flagged (`repeat_unknown`).
 
 ## Known limits
 
