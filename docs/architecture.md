@@ -37,13 +37,14 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.api` ← `miles.server` ← `miles.cli`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.ai` | `miles.config`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -62,6 +63,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies | `src/miles/api/deps.py` |
 | UI serving | `src/miles/api/ui.py` |

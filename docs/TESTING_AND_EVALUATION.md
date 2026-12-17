@@ -49,6 +49,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 14. [Manual `miles serve` Testing (dev/test-only)](#14-manual-miles-serve-testing-devtest-only)
 15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
 16. [Manual Import Command Testing (dev/test-only)](#16-manual-import-command-testing-devtest-only)
+17. [Manual AI Package Testing (dev/test-only)](#17-manual-ai-package-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1139,3 +1140,12 @@ The rows don't depend on each other.
 | If every file is skipped, good staging is replaced by an empty set (a known decision; the guide says to keep the exports) | `NEW; RUN --private-dir "$D" notes; rm "$D/notes/"*; printf 'no title line\n' > "$D/notes/Odd.txt"; RUN --private-dir "$D" notes; grep '"records"' "$D/staging/notes.json"` | The first run has `10 records` and `exit 0`. The second prints `notes: 1 file, 0 records, 1 skipped, 0 warnings -> <D>\staging\notes.json (written)` and `exit 1`. The last line is `  "records": [],` | cli |
 | A later export in its own folder leaves the first staging alone | `NEW; RUN --private-dir "$D" > /dev/null; cksum "$D/staging/"* > "$D/before"; C="$D/catch-up-2032-05-20"; mkdir "$C"; cp -r "$D/notes" "$D/reminders" "$C"; rm "$C/notes/NotesExport-2.txt"; RUN --private-dir "$C" notes reminders; cksum "$D/staging/"* > "$D/after"; cmp "$D/before" "$D/after" && echo same; ls "$C/staging"` | `notes: 9 files, 9 records, 0 skipped, 1 warning -> <D>\catch-up-2032-05-20\staging\notes.json (written)`, `  encoding_repaired: 1`, `reminders: 5 files, 5 records, 0 skipped, 0 warnings -> <D>\catch-up-2032-05-20\staging\reminders.json (written)`, `exit 0`, `same`. Then `notes.json`, `reminders.json` | cli |
 | A folder inside the repo that git doesn't ignore is refused, and nothing is created | `for P in . data/exports; do RUN --private-dir "$P"; done; ls -d staging data; git status --short; echo done` | Twice `error: private folder <path> is inside the repository but not under a folder named "private"; nothing was read or written` and `exit 2`, where `<path>` is `<repo>` and `<repo>\data\exports`. Then two `No such file or directory` errors, for `staging` and `data`. `git status` lists neither (it lists nothing in a clean worktree, or only a PR summary file that Verify has edited). Then `done` | cli |
+
+## 17. Manual AI Package Testing (dev/test-only)
+
+Covers the import rule of the `miles.ai` service package (issue #88). The automated guard proves itself on a temporary tree; these rows check the real one.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Import guard fails on a forbidden import | Create `src/miles/ai/_tmp.py` containing `import fastapi`, run `npm run test`, then delete the file | The static test in `tests/test_ai_imports.py` fails and names `miles/ai/_tmp.py: fastapi`. Nothing else fails. | cli |
+| Import guard allows the lower layers | Create `src/miles/ai/_tmp.py` containing `from miles.config import Settings`, run `npm run test`, then delete the file | All tests pass | cli |
