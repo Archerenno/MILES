@@ -56,7 +56,7 @@ These came out of Phase 0 and fill gaps that no epic covers yet:
 
 </details>
 
-### 6. 🗣🤖 Grocery automation definition (for #14, before M4)
+### 6. ⏸ Grocery automation definition: deprioritised 2026-12-17 (see item 12)
 Process confirmed 2026-12-14 (private details in `private/systems/domain-systems.md`): products are chosen on the supermarket's website at home, then bought in person. The minimum output is an exact shopping list. #14 updated.
 Feasibility so far: no official API found. `robots.txt` disallows the shop's search pages, and the online shop's terms page returned a 403 to an automated fetch, so those terms are **unread**. MILES must not work around blocks.
 Decided 2026-12-14: a Claude in Chrome agent adds the items to the cart and stops there. It never orders. Archie chose not to chase the unread terms. If the site blocks the agent, MILES falls back to the plain list.
@@ -88,7 +88,10 @@ Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the fe
 - ✅ **Hold the balance** (2026-12-17): a cap on short nights in a row added privately, and gear 7 overrides it. No cap on long gear 3+ stretches.
 - ✅ **Develop the systems sooner** (2026-12-17): system changes by request (#146, M2). When #10 lands, scope the same flow for structured definitions.
 - ✅ **Bad habits** (2026-12-17): listed privately. Short-form video blocked outside MILES; chats count as debt (#121, #122); invites parked as Archie's call.
-- **Check the existing epics** and their order against the goal.
+- ✅ **Check the existing epics** (2026-12-17): #71 and #46 moved to Later; #14's first process now comes from item 12.
+
+### 12. 🤖🗣 Rank automation candidates (for #14, before M4)
+Archie asked for this on 2026-12-17: grocery shopping isn't important enough to go first. Go through every sub-system in `private/systems/` and the inventory, and rank each one as a candidate to automate, by productive time won back over the long term (the #1 goal), then by how well defined it is and how feasible. The planning agent drafts the ranking alone; Archie reviews it. Write the top candidate's process into #14 before it launches. Not urgent: #14 waits for #7.
 
 ## Watch list (events that should trigger a planning session)
 
@@ -117,4 +120,4 @@ Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the fe
 - 2026-12-14: Five-minute evening scoped into #43 (one prepared summary; journaling stays outside MILES) and #85 (paper work journal photos to tasks, M3). Personal email added to #84. Also changed: #70 (life admin jobs one at a time, with reserved time and an overrun prompt) and #72 (suggested length and place). #18 needed no change.
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
 - 2026-12-16: Archie stated the #1 goal: long-term productivity. Added to the top of the master plan, `CLAUDE.md` and the README. Rest has a minimum: the least that sustains productivity over the long term, which MILES helps Archie find and hold. Still to settle: the actual sleep and rest minimums (private), which bad habits to target, and a success measure for productive hours (there isn't one yet).
-- 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure. Bad habits listed and handled (Shorts and Reels blocked, chats count as debt). #146 (system changes by request, M2) issued.
+- 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure. Bad habits listed and handled (Shorts and Reels blocked, chats count as debt). #146 (system changes by request, M2) issued. Epics checked: #71 and #46 to Later, and #14's first process to come from a ranking of automation candidates (new item 12).
