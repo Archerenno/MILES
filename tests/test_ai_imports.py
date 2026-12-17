@@ -85,7 +85,7 @@ def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
 
 def test_importing_ai_loads_no_http_window_or_higher_layer() -> None:
     code = (
-        "import sys, miles.ai, miles.ai.pricing\n"
+        "import sys, miles.ai, miles.ai.pricing, miles.ai.documents\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview')\n"
         "loaded = [m for m in sys.modules\n"
