@@ -144,7 +144,7 @@ The two `miles` commands and `npm run alembic -- upgrade` or `downgrade` act on 
 ## Hazards
 
 - **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.
-- `.gitignore` also ignores `*.db`, `*.sqlite*`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
+- `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
 - Migrations run at every start, with no backup. See [Migrations](#migrations).
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
 - **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.
