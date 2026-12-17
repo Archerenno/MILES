@@ -104,7 +104,7 @@ Build the app only with `create_app(settings)` from `miles.api`. A feature expos
 
 ### Settings
 
-A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Three exist: `db_path`, `private_dir` and `port` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`). Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
+A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Seven exist: `db_path`, `private_dir`, `port`, `anthropic_api_key`, `ai_monthly_cap_nzd`, `ai_hard_stop` and `ai_nzd_per_usd` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`, `MILES_ANTHROPIC_API_KEY`, `MILES_AI_MONTHLY_CAP_NZD`, `MILES_AI_HARD_STOP`, `MILES_AI_NZD_PER_USD`). The key is a pydantic secret and is `None` when unset or blank. Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
 
 MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
 
@@ -118,7 +118,7 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
 
 ## Commands
 

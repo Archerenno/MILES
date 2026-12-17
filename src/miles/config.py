@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     """Claude API key (``MILES_ANTHROPIC_API_KEY``). ``None`` when unset or blank."""
 
     ai_monthly_cap_nzd: Decimal = Field(default=Decimal("30"), gt=0)
-    """Monthly budget cap for Claude calls, NZ dollars (``MILES_AI_MONTHLY_CAP_NZD``)."""
+    """Monthly cap for Claude calls, NZ dollars (``MILES_AI_MONTHLY_CAP_NZD``)."""
 
     ai_hard_stop: bool = False
     """Refuse every Claude call once the cap is reached (``MILES_AI_HARD_STOP``)."""

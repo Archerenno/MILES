@@ -70,7 +70,7 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 
 ## 2. Manual Settings and Test Isolation Testing (dev/test-only)
 
-Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
+Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53) and the Claude settings (issue #87). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
 
 Run these from the repo root after `npm run setup`, with synthetic values only. Several rows create and delete `.env`, so use a separate clean worktree, or move any real `.env` aside first (`move .env .env.bak` / `mv .env .env.bak`) and restore it afterwards.
 
@@ -95,6 +95,10 @@ It prints three lines: the private folder, the database path, and whether the pr
 | `.env.example` matches the defaults | `cp .env.example .env`, run the first command, then delete `.env` | Prints exactly the same as the "Defaults" row | cli |
 | Tests don't see the developer's shell or real `.env` | Create `.env` with `MILES_PORT=1234`, then in bash run `MILES_PORT=4321 npm run check` (PowerShell: set `$env:MILES_PORT='4321'` first) | All checks and tests pass. Afterwards no `private/miles.db` exists (`dir private` / `ls private` shows no new `.db` file) | cli |
 | Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff, the format check and the typecheck pass, pytest and vitest report that all tests passed, and the frontend builds. Exit code 0 | cli |
+| AI settings: `.env.example` gives the same defaults as no `.env` | With no `.env`, run `uv run python -c "from miles.config import load_settings as l; s=l(); print(s.anthropic_api_key, s.ai_monthly_cap_nzd, s.ai_hard_stop, s.ai_nzd_per_usd)"`. Then `cp .env.example .env`, run it again, then delete `.env` | Both runs print `None 30 False 1.80` | cli |
+| AI settings: the key is never printed | Create `.env` containing `MILES_ANTHROPIC_API_KEY=sk-ant-invented-000`, run `uv run python -c "from miles.config import load_settings; print(load_settings())"`, then delete `.env` | Prints `anthropic_api_key=SecretStr('**********')`; `sk-ant-invented-000` appears nowhere | cli |
+| AI settings: a cap of 0 stops the start | In bash, `MILES_DB_PATH="$TEMP/miles-cap/m.db" MILES_AI_MONTHLY_CAP_NZD=0 uv run miles serve; echo $?; ls "$TEMP/miles-cap"` | Prints `MILES could not start: MILES_AI_MONTHLY_CAP_NZD: Input should be greater than 0`, then `Fix it in .env or in the environment.`, then `1`. `ls` reports that the folder doesn't exist | cli |
+| Tests don't see the developer's Claude variables | In bash, `ANTHROPIC_API_KEY=invented ANTHROPIC_BASE_URL=http://127.0.0.1:9 npm run check` | All checks and tests pass | cli |
 | Private folder: default, nothing created | `SHOW; ls -d private` | `<repo root>\private`, `<repo root>\private\miles.db`, `False`. Then `ls` reports that `private` doesn't exist | cli |
 | Private folder: a relative value resolves against the repo root, not the cwd | `(cd src && MILES_PRIVATE_DIR=data/exports SHOW)` | First line is `<repo root>\data\exports`, with no `src` in it. Third line is `False` | cli |
 | Private folder: an absolute value is kept, and the database doesn't follow it | `MILES_PRIVATE_DIR=C:/invented/exports SHOW` | `C:\invented\exports`, then `<repo root>\private\miles.db`, then `False` | cli |
