@@ -12,7 +12,7 @@ This is the only module of the package that looks up settings or the repo root.
 """
 
 import argparse
-import os
+import os as os  # Kept: tests patch ``command.os.path.samefile``.
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -36,6 +36,8 @@ from miles.extract.staging import (
     WriteResult,
     write_staging,
 )
+from miles.privatefiles import IGNORED_FOLDER as IGNORED_FOLDER
+from miles.privatefiles import check_private_dir
 
 EXIT_OK = 0
 """Every requested source was staged and no file was skipped."""
@@ -45,9 +47,6 @@ EXIT_INCOMPLETE = 1
 
 EXIT_REFUSED = 2
 """Bad arguments, settings or private folder; nothing was read or written."""
-
-IGNORED_FOLDER = "private"
-"""The folder name ``.gitignore`` keeps out of the repo."""
 
 STAGING_FOLDER = "staging"
 
@@ -108,33 +107,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     # A list, so that every source runs even after one has failed.
     complete = [_run_source(source, private_dir) for source in requested]
     return EXIT_OK if all(complete) else EXIT_INCOMPLETE
-
-
-def check_private_dir(private_dir: Path, repo_root: Path) -> str | None:
-    """Return why ``private_dir`` is unsafe, or ``None`` if it is fine.
-
-    Inside this public repo, only a folder that ``.gitignore`` covers may hold
-    personal files. ``private_dir`` must already be resolved; it need not exist.
-
-    The repo root is recognised on disk, not by its text, because Windows has
-    several spellings of one path, such as network and extended-length paths.
-    Raises ``OSError`` if that comparison fails, which must not count as safe.
-    """
-    repo_root.stat()  # A missing root would look like a missing ancestor below.
-    for ancestor in (private_dir, *private_dir.parents):
-        try:
-            if os.path.samefile(ancestor, repo_root):
-                break
-        except FileNotFoundError:
-            continue
-    else:
-        return None
-    if IGNORED_FOLDER in private_dir.relative_to(ancestor).parts:
-        return None
-    return (
-        f"private folder {private_dir} is inside the repository but not under a "
-        f'folder named "{IGNORED_FOLDER}"; nothing was read or written'
-    )
 
 
 def _parser() -> argparse.ArgumentParser:
