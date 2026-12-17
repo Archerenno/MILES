@@ -306,6 +306,7 @@ def test_never_loads_settings(
         raise AssertionError("load_settings was called")
 
     monkeypatch.setattr(config, "load_settings", refuse)
+    assert not hasattr(documents, "load_settings")
     assert _load(settings, SAMPLE).state is DocumentState.LOADED
 
 
