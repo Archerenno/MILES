@@ -55,7 +55,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 20. [Manual API Foundations Testing (dev/test-only)](#20-manual-api-foundations-testing-devtest-only)
 21. [Manual Frontend Foundations Testing (dev/test-only)](#21-manual-frontend-foundations-testing-devtest-only)
 22. [Manual Budget Service Testing (dev/test-only)](#22-manual-budget-service-testing-devtest-only)
-23. [Manual Task Storage Testing (dev/test-only)](#23-manual-task-storage-testing-devtest-only)
+23. [Manual Calendar Storage Testing (dev/test-only)](#23-manual-calendar-storage-testing-devtest-only)
+24. [Manual Task Storage Testing (dev/test-only)](#24-manual-task-storage-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -164,7 +165,7 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A check constraint with no name is refused | `uv run python -c $'from sqlalchemy import CheckConstraint\nfrom miles.db import MilesModel\ntry:\n    class Thing(MilesModel, table=True):\n        __table_args__ = (CheckConstraint("size > 0"),)\n        size: int\n    print("accepted")\nexcept Exception as x:\n    print(type(x).__name__, x)'` | Prints `InvalidRequestError Naming convention including %(constraint_name)s token requires that constraint is explicitly named.` Doesn't print `accepted` | cli |
 | A session opened on one thread works on another | `uv run python -c $'import tempfile, pathlib\nfrom concurrent.futures import ThreadPoolExecutor\nfrom sqlalchemy import text\nfrom sqlmodel import Session\nfrom miles.config import Settings\nfrom miles.db import create_db_engine\ne = create_db_engine(Settings(db_path=pathlib.Path(tempfile.mkdtemp()) / "t.db"))\nwith Session(e) as s, ThreadPoolExecutor(1) as pool:\n    print(s.scalar(text("SELECT 1")), pool.submit(s.scalar, text("SELECT 2")).result())\ne.dispose()'` | Prints `1 2` with no error | cli |
 | The shared test fixture releases the database file before its folder is deleted (run on Windows; Linux can't show a failure) | `D="$(cygpath -m "$(mktemp -d)")/bt"; uv run pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed --basetemp="$D" tests/test_db_engine.py tests/test_db_base.py; echo "leftover databases:"; find "$D" -name '*.db'` | pytest reports that all tests passed. `leftover databases:` is the last line, with no file paths after it | cli |
-| The table list holds ML-02's four tables, `ai_call` and ML-05's eleven, and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'checklist_item', 'checklist_occurrence', 'checklist_occurrence_task', 'checklist_section', 'checklist_series', 'checklist_template', 'ledger_entry', 'system', 'system_primitive', 'tag', 'task', 'task_list', 'task_occurrence', 'task_tag'] []` | cli |
+| The table list holds ML-02's four tables, `ai_call`, the three calendar tables and ML-05's eleven, and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'checklist_item', 'checklist_occurrence', 'checklist_occurrence_task', 'checklist_section', 'checklist_series', 'checklist_template', 'ledger_entry', 'system', 'system_primitive', 'tag', 'task', 'task_list', 'task_occurrence', 'task_tag'] []` | cli |
 | The backend tests pass without creating a real database | `uv run pytest -q; ls private` | pytest reports that all tests passed. `ls` then reports `No such file or directory`, because a fresh worktree has no `private` folder and the tests don't create one | cli |
 | The full check passes on Windows | On Windows 11: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest and vitest each report that all tests passed, Vite reports a build into `dist/`, and the last line is `exit 0` | cli |
 
@@ -458,13 +459,13 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `checklist_item`, `checklist_occurrence`, `checklist_occurrence_task`, `checklist_section`, `checklist_series`, `checklist_template`, `ledger_entry`, `system`, `system_primitive`, `tag`, `task`, `task_list`, `task_occurrence` and `task_tag` (no others), where `ai_call` starts `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` and has seven `CONSTRAINT ck_ai_call_` checks, one `INSERT` line with the value `eefb818b2246`, and `DELETE FROM "sqlite_sequence";` | cli |
+| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `checklist_item`, `checklist_occurrence`, `checklist_occurrence_task`, `checklist_section`, `checklist_series`, `checklist_template`, `ledger_entry`, `system`, `system_primitive`, `tag`, `task`, `task_list`, `task_occurrence` and `task_tag` (no others), where `ai_call` starts `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` and has seven `CONSTRAINT ck_ai_call_` checks, one `INSERT` line with the value `eefb818b2246`, and `DELETE FROM "sqlite_sequence";` | cli |
 | Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
 | The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `eefb818b2246 (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
 | The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `eefb818b2246 (head)` | cli |
-| One step down removes only the eleven task and checklist tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | 17 `CREATE TABLE` lines, one of them `CREATE TABLE task ( id INTEGER`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `ledger_entry`, `system` and `system_primitive` only, the value `ebd7a3d25ed5` and `DELETE FROM "sqlite_sequence";`. Then `ebd7a3d25ed5` | cli |
+| One step down removes only the eleven task and checklist tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | 20 `CREATE TABLE` lines, one of them `CREATE TABLE task ( id INTEGER`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `ledger_entry`, `system` and `system_primitive` only (nine lines), the value `7353c1d58eb8` and `DELETE FROM "sqlite_sequence";`. Then `7353c1d58eb8` | cli |
 | A database at the baseline upgrades through every later revision | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/owner-like/miles.db"; npm run alembic -- upgrade 0ce10d6767db; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE ai_call"` | `0ce10d6767db`, then `eefb818b2246 (head)`, then `1` | cli |
-| A database at PR #148's revision upgrades to the latest one, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `eefb818b2246 (head)`, then `17` | cli |
+| A database at PR #148's revision upgrades to the latest one, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `eefb818b2246 (head)`, then `20` | cli |
 | The database refuses an unknown origin by the check's name | After the row "The developer commands work from the repo root": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; uv run python -c $'import os, sqlite3\nc = sqlite3.connect(os.environ["MILES_DB_PATH"])\ntry:\n    c.execute("INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (\'2026-01-01 00:00:00\', \'2026-01-01 00:00:00\', \'chat\', \'user\', 1, \'synthetic-model\', \'started\', 0, 0, 1, \'1.80\')")\n    print("accepted")\nexcept sqlite3.IntegrityError as e:\n    print(e)'` | Prints `CHECK constraint failed: ck_ai_call_origin_valid` | cli |
 | The health check reports the new revision | `D="$(cygpath -m "$TEMP")/miles-pr151"; rm -rf "$D"; MILES_DB_PATH="$D/miles.db" MILES_PRIVATE_DIR="$D/private" MILES_PORT=8765 uv run miles serve > "$D.log" 2>&1 & P=$!; for i in $(seq 30); do curl -s http://127.0.0.1:8765/api/health && break; sleep 1; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"eefb818b2246"}` | cli |
 | An upgrade that fails partway leaves the database exactly as it was | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/start"; show > "$W/before.txt"; migrate "$W/broken"; show > "$W/after.txt"; cmp "$W/before.txt" "$W/after.txt" && echo unchanged; cat "$W/after.txt"` | `migrated`, then an error starting `DatabaseSetupError: Could not set up the MILES database at <temp>\fail\miles.db:` that contains `no such table: missing`, then `unchanged`. The SQL shows `alembic_version` with the value `start`, and `parent` with only the columns `id` and `label` (no `first` or `second`) | cli |
@@ -475,7 +476,7 @@ EOF
 | Clear error when the path is a folder | `. "$TEMP/miles-pr77/env.sh"; mkdir -p "$W/folder"; export MILES_DB_PATH="$W/folder"; migrate; ls -A "$W/folder"; echo done` | `DatabaseSetupError: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.`, then `done` with nothing listed before it | cli |
 | Clear error when the file isn't a database, and the file is left alone | `. "$TEMP/miles-pr77/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; export MILES_DB_PATH="$W/notes.txt"; migrate; cat "$W/notes.txt"` | A `DatabaseSetupError` that names `<temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.`. The last line is the made-up text, unchanged | cli |
 | Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
-| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py`, `ebd7a3d25ed5_ai_call_table.py`, `eefb818b2246_task_and_checklist_tables.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `7 files already formatted`. `git status` prints nothing | cli |
+| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py`, `ebd7a3d25ed5_ai_call_table.py`, `7353c1d58eb8_calendar_tables.py`, `eefb818b2246_task_and_checklist_tables.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `8 files already formatted`. `git status` prints nothing | cli |
 | Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
 
 ## 11. Manual Backend Status Testing (dev/test-only)
@@ -1298,13 +1299,13 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `eefb818b2246 (head)`. Then exactly 18 lines: `active_system True`, `ai_call True`, `alembic_version False`, `checklist_item True`, `checklist_occurrence True`, `checklist_occurrence_task False`, `checklist_section True`, `checklist_series True`, `checklist_template True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`, `tag True`, `task True`, `task_list True`, `task_occurrence True`, `task_tag False` | cli |
+| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `eefb818b2246 (head)`. Then exactly 21 lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `checklist_item True`, `checklist_occurrence True`, `checklist_occurrence_task False`, `checklist_section True`, `checklist_series True`, `checklist_template True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`, `tag True`, `task True`, `task_list True`, `task_occurrence True`, `task_tag False` | cli |
 | The models and the revision agree | After the first row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- check; echo "exit $?"` | `No new upgrade operations detected.`, then `exit 0` | cli |
-| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `eefb818b2246 (head)` and the same 18 lines as the first row | cli |
-| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `eefb818b2246 (head)` and the same 18 lines as the first row | cli |
+| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `eefb818b2246 (head)` and the same 21 lines as the first row | cli |
+| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `eefb818b2246 (head)` and the same 21 lines as the first row | cli |
 | The active-system table holds one row at most | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/one/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import ActiveSystem\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    s.commit()\n    print("first row", s.get(ActiveSystem, 1) is not None)\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    try:\n        s.commit()\n        print("saved")\n    except Exception as x:\n        print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, `first row True`, then `IntegrityError CHECK constraint failed: ck_active_system_single_row`. Doesn't print `saved` | cli |
 | A primitive's definition can't be left empty, and a primitive can't point at a missing system | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/json/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import System, SystemPrimitive\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    sy = System(uid="s1", name="Synthetic")\n    s.add(sy)\n    s.commit()\n    sid = sy.id\nfor system_id, definition in ((sid, None), (999, {})):\n    with Session(e) as s:\n        s.add(SystemPrimitive(uid="p1", system_id=system_id, kind="k", schema_version=1, name="n", definition=definition))\n        try:\n            s.commit()\n            print("saved")\n        except Exception as x:\n            print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, then `IntegrityError NOT NULL constraint failed: system_primitive.definition`, then `IntegrityError FOREIGN KEY constraint failed`. Doesn't print `saved` | cli |
-| The model registry lists the four tables, `ai_call` and ML-05's eleven, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'checklist_item', 'checklist_occurrence', 'checklist_occurrence_task', 'checklist_section', 'checklist_series', 'checklist_template', 'ledger_entry', 'system', 'system_primitive', 'tag', 'task', 'task_list', 'task_occurrence', 'task_tag'] []` | cli |
+| The model registry lists the four tables, `ai_call`, the three calendar tables and ML-05's eleven, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'checklist_item', 'checklist_occurrence', 'checklist_occurrence_task', 'checklist_section', 'checklist_series', 'checklist_template', 'ledger_entry', 'system', 'system_primitive', 'tag', 'task', 'task_list', 'task_occurrence', 'task_tag'] []` | cli |
 | The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"eefb818b2246"}` | cli |
 
 ## 20. Manual API Foundations Testing (dev/test-only)
@@ -1431,7 +1432,112 @@ PROBE
 | The month starts and ends at midnight in this computer's own time zone | `uv run python "$TEMP/miles-issue91/probe.py" month` | `2026-12 110`. The script logs four calls: 1 just before the month, 10 at its first instant, 100 at its last and 1000 just after. Only the middle two count | cli |
 | An owner request marked non-essential is an error, not a guess | `uv run python -c "from miles.ai.budget import decide; decide('normal', origin='owner', essential=False, quality='standard')" 2>&1 \| tail -1` | `ValueError: an owner request is always essential` | cli |
 
-## 23. Manual Task Storage Testing (dev/test-only)
+## 23. Manual Calendar Storage Testing (dev/test-only)
+
+Covers ML-07's three calendar tables (`calendar_source`, `calendar`, `calendar_event`) and their revision `7353c1d58eb8` (PR #213, issue #157). It extends §4 and §10. The automated tests in `tests/test_db_calendar.py` cover most of this too. The expected revision ids and table lists are those of the latest revision, `eefb818b2246` (§24); update them when a revision is added.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running; the last row starts and stops its own copy on port 8813, which must be free. All data is invented and lives in `$TEMP/miles-pr213`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr213"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8813
+py() { .venv/Scripts/python "\$@"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/events.py" <<'EOF'
+# Saves invented events through the app's own engine, then tries rows the database must refuse.
+from datetime import UTC, date, datetime
+from sqlalchemy import text
+from sqlmodel import Session
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.calendar import Calendar, CalendarEvent
+
+engine = create_db_engine(load_settings())
+nine, ten = datetime(2031, 3, 4, 9, tzinfo=UTC), datetime(2031, 3, 4, 10, tzinfo=UTC)
+day, next_day = date(2031, 3, 4), date(2031, 3, 5)
+timed = {"all_day": False, "starts_at": nine, "ends_at": ten}
+all_day = {"all_day": True, "start_date": day, "end_date": next_day}
+
+def save(label, row):
+    with Session(engine) as session:
+        session.add(row)
+        try:
+            session.commit()
+            print(label, "-> saved")
+            return row.id
+        except Exception as error:
+            print(label, "->", error.orig)
+
+def event(key, **values):
+    base = {"calendar_id": cal, "external_key": key, "title": "Test event", "shows_as": "busy", "response": "none"}
+    return CalendarEvent(**(base | values))
+
+cal = save("calendar", Calendar(source="google", workspace="work", external_id="cal-1", name="Test calendar"))
+save("timed event", event("e1", **timed))
+save("all-day event", event("e2", **all_day))
+save("both shapes", event("e3", **(all_day | timed)))
+save("no times", event("e4", all_day=False))
+save("declined", event("e5", **(timed | {"response": "declined"})))
+save("same key again", event("e1", **timed))
+with engine.begin() as connection:
+    try:
+        connection.execute(text("DELETE FROM calendar"))
+        print("delete calendar -> deleted")
+    except Exception as error:
+        print("delete calendar ->", error.orig)
+engine.dispose()
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Puts one invented row in an existing table.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+now = "2031-01-01 00:00:00"
+db.execute("INSERT INTO system (created_at, updated_at, uid, name, description, version) VALUES (?, ?, 's1', 'Synthetic', '', 1)", (now, now))
+db.commit()
+EOF
+
+cat > "$W/kept.py" <<'EOF'
+# Prints the rows of that table.
+import os, sqlite3
+print(sqlite3.connect(os.environ["MILES_DB_PATH"]).execute("SELECT id, uid, name, created_at FROM system").fetchall())
+EOF
+
+cat > "$W/start.sh" <<'EOF'
+# Starts the app, prints its health check, then stops it.
+.venv/Scripts/miles serve > "$W/serve.log" 2>&1 & P=$!
+for i in $(seq 60); do curl -s "http://127.0.0.1:$MILES_PORT/api/health" && break; sleep 0.5; done; echo
+kill $P; wait $P 2>/dev/null; true
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+`npm` also prints the command it runs, as lines starting with `>`; ignore those. The first three rows run in order on the same database; the last stands alone. To repeat a row, run the block again first. When finished: `rm -rf "$TEMP/miles-pr213"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Upgrading a new database creates the three calendar tables, and the models and migration agree | `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `eefb818b2246 (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly 21 lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `checklist_item True`, `checklist_occurrence True`, `checklist_occurrence_task False`, `checklist_section True`, `checklist_series True`, `checklist_template True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`, `tag True`, `task True`, `task_list True`, `task_occurrence True`, `task_tag False` | cli |
+| Valid events are saved, and the database refuses bad ones | After the first row: `. "$TEMP/miles-pr213/env.sh"; py "$W/events.py"` | Exactly eight lines: `calendar -> saved`, `timed event -> saved`, `all-day event -> saved`, `both shapes -> CHECK constraint failed: ck_calendar_event_time_shape`, `no times -> CHECK constraint failed: ck_calendar_event_time_shape`, `declined -> CHECK constraint failed: ck_calendar_event_response_valid`, `same key again -> UNIQUE constraint failed: calendar_event.calendar_id, calendar_event.external_key`, `delete calendar -> FOREIGN KEY constraint failed` | cli |
+| Downgrading to `ebd7a3d25ed5` removes the calendar tables, even with rows in them, and now also ML-05's later tables; upgrading restores them | After the second row: `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- downgrade ebd7a3d25ed5; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep calendar` | After the downgrade, exactly seven lines: `active_system True`, `ai_call True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `eefb818b2246 (head)`, `calendar True`, `calendar_event True`, `calendar_source True` | cli |
+| A normal start upgrades a database from before the calendar tables and keeps its rows | `. "$TEMP/miles-pr213/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep calendar; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"eefb818b2246"}`, then `calendar True`, `calendar_event True`, `calendar_source True`, then the same first line again | cli |
+
+## 24. Manual Task Storage Testing (dev/test-only)
 
 Covers ML-05's eleven task and checklist tables and their revision `eefb818b2246` (PR #217, issue #179). It extends §10. The automated tests in `tests/test_db_tasks.py` and `tests/test_db_checklists.py` cover most of this too, but not that the upgrade adds no rows (first row) or that no column uses an enum type (second row). The expected revision ids and table lists are those of the latest revision; update them when a revision is added.
 
@@ -1495,10 +1601,10 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| A database like the owner's gains the eleven tables, all empty, and keeps its existing row | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; try "INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (NOW, 'chat', 'owner', 1, 'synthetic-model', 'started', 0, 0, 1, '1.80')"; migrate; npm run alembic -- current; tables` | `ok`, `migrated`, `eefb818b2246 (head)`, then exactly 18 lines: `active_system 0 True`, `ai_call 1 True`, `alembic_version 1 False`, `checklist_item 0 True`, `checklist_occurrence 0 True`, `checklist_occurrence_task 0 False`, `checklist_section 0 True`, `checklist_series 0 True`, `checklist_template 0 True`, `ledger_entry 0 True`, `sqlite_sequence 1 False`, `system 0 True`, `system_primitive 0 True`, `tag 0 True`, `task 0 True`, `task_list 0 True`, `task_occurrence 0 True`, `task_tag 0 False` | cli |
+| A database like the owner's gains the eleven tables, all empty, and keeps its existing row | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 7353c1d58eb8; try "INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (NOW, 'chat', 'owner', 1, 'synthetic-model', 'started', 0, 0, 1, '1.80')"; migrate; npm run alembic -- current; tables` | `ok`, `migrated`, `eefb818b2246 (head)`, then exactly 21 lines: `active_system 0 True`, `ai_call 1 True`, `alembic_version 1 False`, `calendar 0 True`, `calendar_event 0 True`, `calendar_source 0 True`, `checklist_item 0 True`, `checklist_occurrence 0 True`, `checklist_occurrence_task 0 False`, `checklist_section 0 True`, `checklist_series 0 True`, `checklist_template 0 True`, `ledger_entry 0 True`, `sqlite_sequence 1 False`, `system 0 True`, `system_primitive 0 True`, `tag 0 True`, `task 0 True`, `task_list 0 True`, `task_occurrence 0 True`, `task_tag 0 False` | cli |
 | None of the eleven tables has an enum-typed column | `. "$TEMP/miles-pr217/env.sh"; uv run python -c $'import sqlalchemy as sa\nimport miles.db.models\nfrom miles.db import metadata\nnew = [t for n, t in metadata.tables.items() if n.startswith(("task", "tag", "checklist_"))]\nprint(len(new), [str(c) for t in new for c in t.columns if isinstance(c.type, sa.Enum)])'` | `11 []` | cli |
 | There is one latest revision, and the models match it | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/drift/miles.db"; migrate; npm run alembic -- heads; npm run alembic -- check; echo "exit $?"` | `migrated`, then only one revision line, `eefb818b2246 (head)`, then `No new upgrade operations detected.` and `exit 0` | cli |
-| Stepping back removes only the new tables, and upgrading restores them | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; migrate; npm run alembic -- downgrade ebd7a3d25ed5; tables; migrate; tables` | `migrated`, then exactly seven lines, for `active_system`, `ai_call`, `alembic_version`, `ledger_entry`, `sqlite_sequence`, `system` and `system_primitive`. Then `migrated` and 18 lines, with the same tables as row 1 | cli |
+| Stepping back removes only the new tables, and upgrading restores them | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; migrate; npm run alembic -- downgrade 7353c1d58eb8; tables; migrate; tables` | `migrated`, then exactly ten lines, for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `ledger_entry`, `sqlite_sequence`, `system` and `system_primitive`. Then `migrated` and 21 lines, with the same tables as the first row | cli |
 | Tasks that contradict themselves are refused, by the name of the rule | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/rules/miles.db"; migrate; try "$T) VALUES (NOW, 'a', '', 'open', 'inbox', 0)" "$T) VALUES (NOW, 'b', '', 'open', 'someday', NULL)" "$T) VALUES (NOW, 'c', '', 'done', 'inbox', 0)" "$T, due_date) VALUES (NOW, 'd', '', 'open', 'inbox', 0, '2026-01-05')" "$T, recur_unit, recur_interval, recur_anchor, overdue_policy) VALUES (NOW, 'e', '', 'open', 'recurring', NULL, 'day', 1, '2026-01-05', 'must_do')" "SELECT count(*) FROM task"` | `migrated`, `ok`, then four lines starting `refused: CHECK constraint failed:` and ending, in order, `ck_task_place_valid`, `ck_task_completed_at_matches_status`, `ck_task_deadline_type_matches_due_date`, `ck_task_recurring_has_due_date`. Then `[(1,)]` | cli |
 | A blocking tag needs a blocked task, and can't be deleted while in use | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/tag/miles.db"; migrate; try "INSERT INTO tag (created_at, updated_at, name) VALUES (NOW, 'synthetic')" "$T, blocked_tag_id) VALUES (NOW, 'a', '', 'open', 'inbox', 0, 1)" "$T, blocked_reason, blocked_tag_id) VALUES (NOW, 'b', '', 'open', 'inbox', 0, 'unavailable', 1)" "DELETE FROM tag WHERE id = 1"` | `migrated`, `ok`, `refused: CHECK constraint failed: ck_task_blocked_tag_matches_reason`, `ok`, `refused: FOREIGN KEY constraint failed` | cli |
 | A list with a task can't be deleted, deleting a task deletes its subtask, and ids aren't reused | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/list/miles.db"; migrate; try "INSERT INTO task_list (created_at, updated_at, name, position) VALUES (NOW, 'Synthetic list', 0)" "$T, list_id) VALUES (NOW, 'a', '', 'open', 'list', 0, 1)" "DELETE FROM task_list WHERE id = 1" "$T, parent_id) VALUES (NOW, 'b', '', 'open', 'subtask', 0, 1)" "DELETE FROM task WHERE id = 1" "SELECT count(*) FROM task" "$T) VALUES (NOW, 'c', '', 'open', 'inbox', 0)" "SELECT id FROM task"` | `migrated`, `ok`, `ok`, `refused: FOREIGN KEY constraint failed`, `ok`, `ok`, `[(0,)]`, `ok`, `[(3,)]` | cli |
