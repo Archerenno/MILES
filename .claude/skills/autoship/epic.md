@@ -3,7 +3,7 @@
 You arrive here from `SKILL.md` Step 1 with a scope document written by the
 planner, or from Step 0 with an epic id to resume (skip to E5). Everything
 in `SKILL.md` still applies: lean context, no questions, escalate rather
-than guess, Fable with an Opus fallback for planning-type stages, and every
+than guess, the agent types and model fallback in its stage table, and every
 **tracker action** (in bold below) goes through the Tracker table in
 `SKILL.md`: GitHub Issues by default, Orbit on ARRO products.
 
@@ -14,9 +14,9 @@ document at `plan/epics/<slug>/scope.md` in the main working tree
 (untracked) with two fresh subagents run in order. Each follows
 "Large feature: scope document" in `.claude/skills/plan_feat/SKILL.md`:
 
-1. **Codebase scoping.** Spawn with **model `opus`**, `PASS: CONTEXT`, the
+1. **Codebase scoping.** Spawn a `planner` (model `opus`), `PASS: CONTEXT`, the
    full issue, and the scope path.
-2. **Define done.** Spawn with **model `fable`** (Opus fallback),
+2. **Define done.** Spawn a `planner` with **model `fable`** (Opus fallback),
    `PASS: DONE`, the full issue, the scope path, and the triage
    rationale. It returns its assumptions list.
 
@@ -25,7 +25,7 @@ your own context. The breakdown agent reads it.
 
 ## E2: Breakdown (Fable, fresh context)
 
-Spawn a **new** subagent with **model `fable`**. It must not be the planner
+Spawn a **new** `planner` with **model `fable`**. It must not be the planner
 continued; a new one keeps the breakdown independent of how the scope was
 written. Prompt it to read and follow `.claude/skills/breakdown/SKILL.md`,
 giving it **only** the scope path.
@@ -106,7 +106,7 @@ Do these in order, and don't create anything until step 1 is done.
    `../<repo-name>-<slug>-scope`. Move `scope.md` and `tasks.md` into
    `plan/epics/<slug>/` there, commit, push, and open a draft PR titled
    `Epic scope: <feature name> (<epic-id>)`.
-2. Spawn a subagent (model `opus`) to follow `.claude/skills/merge/SKILL.md`
+2. Spawn a `merger` to follow `.claude/skills/merge/SKILL.md`
    in **epic scope PR** mode with the PR number and this line:
    `PIPELINE AUTHORIZATION: epic-scope-pr for <epic-id>; docs only.`
 3. Verify that `gh pr view --json state` shows `MERGED`. Otherwise escalate.
@@ -171,7 +171,7 @@ Work in **waves**:
 4. Before merging the second and later tasks of a wave, check whether the
    branch still merges cleanly into the updated base
    (`gh pr view --json mergeable`). If it doesn't, don't let finish-cleanup
-   resolve it. Send it to an Execute **revision** subagent: "merge
+   resolve it. Send it to an `executor` **revision**: "merge
    origin/<base> into the branch (no rebase), resolve conflicts, re-run tests,
    push". Then do one reviewer round. If the reviewer declines, escalate that
    task. If conflict resolution touched logic, re-run Step 5 (verify,
@@ -182,7 +182,7 @@ Work in **waves**:
 ## E6: Close out or pause
 
 **All tasks done:** open a docs-only PR from branch `docs/<slug>-closeout`
-and spawn a subagent (model `opus`) to follow
+and spawn a `merger` to follow
 `.claude/skills/merge/SKILL.md` in **epic close-out** mode with this line:
 `PIPELINE AUTHORIZATION: epic-closeout for <epic-id>; docs only.`
 It folds the scope's durable knowledge into `docs/`, deletes

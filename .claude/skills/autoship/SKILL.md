@@ -33,6 +33,23 @@ starts with a clean context. It also means no stage pays for another stage's
 tokens. Pass each subagent everything it needs explicitly (paths, branch,
 worktree, PR number, issue id). Subagents don't see this conversation.
 
+**Use the stage's own agent type.** Each is limited to the tools its stage
+needs, so it starts with far less context than a `general-purpose` agent:
+
+| Stage | Agent type | Model |
+|---|---|---|
+| Plan, size triage, codebase scoping | `planner` | `opus` |
+| Define done, breakdown (epics only) | `planner` | `fable` (pass it explicitly) |
+| Execute, including revisions | `executor` | `opus` |
+| Review | `reviewer` | `opus` |
+| Summarize | `summarizer` | `opus` |
+| Verify | `verifier` | `sonnet` |
+| Merge | `merger` | `sonnet` |
+
+If a Fable spawn fails because the model is unavailable, retry once with
+`opus`. If an agent type isn't installed in this project, use
+`general-purpose` with the same model. Note either one in the final report.
+
 **Keep your own context lean.** You may run many tasks in one session.
 From each subagent, keep only the facts the next step needs (paths, PR
 number, verdict, rating, one-line reasons). Never paste full subagent
@@ -145,15 +162,11 @@ line of its body: `Depends on: #3, #5`, or `Depends on: none`.
    - scope path (only used if large): `plan/epics/<slug>/scope.md`
 6. `git fetch origin` so the branch starts from the latest base.
 7. Write the stage marker:
-   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "ship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
+   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "autoship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 
-## Step 1: Plan and size triage (Fable)
+## Step 1: Plan and size triage
 
-Spawn a subagent with **model `fable`**. If that spawn fails because the
-model is unavailable, retry once with `opus`, and note it in the final report.
-The same applies to every Fable spawn in this skill and in `epic.md`.
-
-Prompt it to read and follow `.claude/skills/plan_feat/SKILL.md` in
+Spawn a `planner` and prompt it to read and follow `.claude/skills/plan_feat/SKILL.md` in
 **pipeline mode**, giving it the full issue (title, body/description,
 labels, milestone or priority, epic), the base branch, feature branch,
 worktree, plan path and scope path. If this issue is a task inside an epic,
@@ -176,7 +189,7 @@ Step 2.
 
 ## Step 2: Execute
 
-Spawn a subagent (model `opus`) to read and follow
+Spawn an `executor` to read and follow
 `.claude/skills/execute/SKILL.md` for an **initial build**, giving it the plan
 path and the issue id, and telling it the branch and worktree **already
 exist**. It must work inside that worktree and must not create another. The
@@ -188,7 +201,7 @@ to be wrong or incomplete. That case escalates.
 
 1. Spawn a `reviewer` subagent with the plan path and PR number.
 2. Its output ends in `APPROVED` or `DECLINED`.
-3. On `DECLINED`, spawn an Execute subagent for a **revision**: plan path,
+3. On `DECLINED`, spawn an `executor` for a **revision**: plan path,
    branch, worktree, PR number, and the reviewer's complete numbered list of
    required changes. Then go back to 3.1.
 4. If round 3 still ends `DECLINED`, escalate. Keep a one-line reason for
@@ -196,7 +209,7 @@ to be wrong or incomplete. That case escalates.
 
 ## Step 4: Summarize
 
-Spawn a subagent (model `opus`) to read and follow
+Spawn a `summarizer` to read and follow
 `.claude/skills/summarize/SKILL.md` for the PR. Give it the plan path, the
 planner's assumptions, the `Team:` setting, and the number of review rounds
 plus each `DECLINED` reason. Criticality depends on these. It must return
@@ -211,12 +224,12 @@ Under the summary's testing table add `### Verification run` with
 commit and push it, and go to Step 6. Every row stays unchecked, so the
 Step 6 floor for rows that are the only check of a criterion still applies.
 
-1. Spawn a subagent (model `opus`) to read and follow
+1. Spawn a `verifier` to read and follow
    `.claude/skills/verify/SKILL.md`, giving it the PR number, summary path,
    branch and worktree. **Don't** give it the plan path, the diff, or the
    review history: it tests from the summary's table alone.
 2. It returns `VERIFY: PASS`, `VERIFY: FAILED` or `VERIFY: PARTIAL`.
-3. **FAILED:** spawn an Execute subagent for a **revision**, giving it the
+3. **FAILED:** spawn an `executor` for a **revision**, giving it the
    plan path, branch, worktree, PR number, and the failing rows exactly as
    Verify listed them (expected vs. observed), labelled as a verification
    failure. This counts as a `DECLINED` round: it uses up one of Step 3's 3
@@ -274,7 +287,7 @@ reason. High waits for a formal review, which the author may do. Critical
 (team projects only) waits for a GitHub approval from a second, independent
 developer. Finish & Cleanup checks for both before it will merge.
 
-**low / med:** spawn a subagent (model `opus`) to read and follow
+**low / med:** spawn a `merger` to read and follow
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
 path, issue id, tracker, and this exact line:
 `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
