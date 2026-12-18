@@ -18,13 +18,8 @@ directory.
 
 The Claude API key is held as a pydantic secret, so printing the settings never
 shows it, and a blank or whitespace-only key counts as no key.
-
-:func:`check_private_dir` says whether a private folder is safe to use; every
-reader or writer of ``private_dir`` calls it, and it touches the disk only when
-called.
 """
 
-import os
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
@@ -60,38 +55,6 @@ def find_repo_root() -> Path:
 def default_env_file() -> Path | None:
     """Return the repo root's ``.env`` path, whether or not the file exists."""
     return find_repo_root() / ENV_FILE_NAME
-
-
-IGNORED_FOLDER = "private"
-"""The folder name ``.gitignore`` keeps out of the repo."""
-
-
-def check_private_dir(private_dir: Path, repo_root: Path) -> str | None:
-    """Return why ``private_dir`` is unsafe, or ``None`` if it is fine.
-
-    Inside this public repo, only a folder that ``.gitignore`` covers may hold
-    personal files. ``private_dir`` must already be resolved; it need not exist.
-
-    The repo root is recognised on disk, not by its text, because Windows has
-    several spellings of one path, such as network and extended-length paths.
-    Raises ``OSError`` if that comparison fails, which must not count as safe.
-    """
-    repo_root.stat()  # A missing root would look like a missing ancestor below.
-    for ancestor in (private_dir, *private_dir.parents):
-        try:
-            if os.path.samefile(ancestor, repo_root):
-                break
-        except FileNotFoundError, NotADirectoryError:
-            # Missing, or under a file (POSIX raises ENOTDIR there).
-            continue
-    else:
-        return None
-    if IGNORED_FOLDER in private_dir.relative_to(ancestor).parts:
-        return None
-    return (
-        f"private folder {private_dir} is inside the repository but not under a "
-        f'folder named "{IGNORED_FOLDER}"; nothing was read or written'
-    )
 
 
 class Settings(BaseSettings):

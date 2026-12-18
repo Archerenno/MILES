@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from miles import config
+from miles import config, privatefiles
 from miles.ai import documents
 from miles.ai.documents import (
     DOCUMENT_NAME,
@@ -204,7 +204,7 @@ def test_failed_comparison_is_unsafe(
     def fail(*args: object) -> bool:
         raise OSError(f"cannot compare {settings.private_dir}")
 
-    monkeypatch.setattr(config.os.path, "samefile", fail)
+    monkeypatch.setattr(privatefiles.os.path, "samefile", fail)
     assert load_system_document(settings) == SystemDocument(
         DocumentState.UNSAFE_LOCATION
     )

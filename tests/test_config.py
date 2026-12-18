@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from miles.config import Settings, check_private_dir, find_repo_root, load_settings
+from miles.config import Settings, find_repo_root, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FAKE_KEY = "sk-ant-invented-000"
@@ -347,12 +347,3 @@ def test_hard_stop_that_is_not_a_boolean_is_rejected(
     monkeypatch.setenv("MILES_AI_HARD_STOP", "maybe")
     with pytest.raises(ValidationError):
         load_settings()
-
-
-def test_check_private_dir_walks_past_a_path_under_a_file(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / "private").write_bytes(b"not a folder")
-    (repo / "data").write_bytes(b"not a folder")
-    assert check_private_dir(repo / "private" / "systems" / "x.md", repo) is None
-    assert check_private_dir(repo / "data" / "systems" / "x.md", repo) is not None

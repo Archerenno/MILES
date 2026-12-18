@@ -37,13 +37,14 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
+| `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
-| `miles.ai` | `miles.config`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
+| `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
@@ -64,6 +65,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
+| Calls to Claude | only through `miles.ai.client`; tests use `tests/fake_claude.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies | `src/miles/api/deps.py` |
 | UI serving | `src/miles/api/ui.py` |
@@ -90,7 +92,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. No table is registered yet.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`.
 
 ### Migrations
 
@@ -122,9 +124,11 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
 
+Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
+
 ### Service packages
 
-A service package's import rule is an allow-list: besides `miles.config` and `miles.db` it may import only itself, so not bare `miles`, `miles.__version__` or a sibling service package. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself, so not bare `miles`, `miles.__version__` or a sibling service package. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
 
 ### AI costs
 
@@ -137,6 +141,18 @@ A service package's import rule is an allow-list: besides `miles.config` and `mi
 - The rate must be a finite `Decimal` above zero; floats, ints and strings are refused, and so are negative or non-int token counts. An unknown model raises `UnknownModel`; it is never priced as free.
 - The worst case counts one input token per three characters sent, as uncached input, plus the full output limit, and applies Haiku's tier rule.
 - `_price` uses `except KeyError, TypeError:` without brackets (PEP 758, Python 3.14+). It is valid on 3.15 and catches both.
+
+### Claude client
+
+`miles.ai.client` is the only code that talks to Claude and the only importer of `anthropic` (`tests/test_ai_imports.py` enforces both, and that nothing under `src/` imports `httpx` or `httpx2`). Callers pass a model name, a system prompt, a list of `Turn`s (role and text) and `max_tokens` to `send`, and get a `Reply`: the text of the `text` blocks joined in order (thinking blocks dropped; none gives `""`), the API's stop reason string, and a `Usage` with the five counts `miles.ai.pricing.cost` takes. No SDK object crosses the boundary. The `ClaudeClient` protocol is what later code depends on; `AnthropicClaudeClient` is the real one.
+
+- **Built from an explicit key and a fixed address.** The key is a `SecretStr` passed in; the address is `https://api.anthropic.com`. The client sets `X-Api-Key` itself and removes `Authorization` and `anthropic-beta`, so `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, stored sign-ins and profiles, the federation variables and `ANTHROPIC_CUSTOM_HEADERS` can't change the credential or the address. Other headers named in `ANTHROPIC_CUSTOM_HEADERS`, and proxy and certificate variables, are still honoured. OpenTelemetry tracing and propagation are off. Surrounding whitespace is stripped from the key; an empty key or one with inner whitespace, control or non-ASCII characters raises `InvalidApiKey`, which never shows it.
+- **One request per call.** No retries, a 60-second timeout. Server-side refusal fallbacks are not used, because they rerun the request on another model. The wrapper doesn't check the model against the price table (that is the service's job, T7) and has no `close()`; T8 adds shutdown handling if it needs it. `tests/conftest.py` clears only `MILES_*` and `ANTHROPIC_*`: the SDK documents no `CLAUDE_*` variable, and the client is built from an explicit key and address anyway.
+- **What is sent.** Exactly `model`, `max_tokens`, `messages`, `system` (left out when empty) and `output_config: {"effort": "low"}`. Never `thinking`, sampling parameters, tools, streaming, metadata, fallbacks, `cache_control` or a beta header. A conversation must start and end with a user turn and use only `user` and `assistant`; anything else, or a non-positive `max_tokens`, raises `ValueError` before sending.
+- **One typed failure.** Anything raised inside the SDK call becomes `AIUnavailable` with only `category` (`auth` for 401 and 403; `rate_limited` for 429; `unreachable` for connection errors, timeouts, 408, 5xx, unreadable replies and unexpected errors; `rejected` for every other 4xx), `error_class` (the SDK class name) and `may_be_billed` (false only for `auth`, `rate_limited` and `rejected`). It is raised after the `except` block, not `from None`, so the SDK error, which holds the request headers and so the key, isn't kept on `__context__`. Never catch or log an SDK exception outside the wrapper. A traceback still shows the `send` frame, so a tool that prints local variables would show the failing call's messages; nothing in MILES does that.
+- **Cache writes** the API reports without a 5-minute/1-hour breakdown are counted as 1-hour writes, so spend is never undercounted.
+- **SDK logging stays off.** The `anthropic` and `httpx2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. The wrapper logs nothing itself.
+- **The fake.** Tests use `FakeClaudeClient` from `tests/fake_claude.py`: it records requests, returns or raises queued items in order, returns a default "ok" reply when the queue is empty, and applies the real argument checks (`check_request`).
 
 ## Commands
 
@@ -165,7 +181,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 - **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
 - **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
-- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime.
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, but nothing calls it until the chat is wired in (T8 of epic #17).
 - **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
 - **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
 - **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
@@ -184,4 +200,6 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. A budget check could then let through a call that goes slightly over the cap.
+- **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
+- **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.
 - **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.

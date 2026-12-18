@@ -50,6 +50,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
 16. [Manual Import Command Testing (dev/test-only)](#16-manual-import-command-testing-devtest-only)
 17. [Manual AI Package Testing (dev/test-only)](#17-manual-ai-package-testing-devtest-only)
+18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
+19. [Manual Systems Storage Testing (dev/test-only)](#19-manual-systems-storage-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -154,13 +156,13 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A check constraint with no name is refused | `uv run python -c $'from sqlalchemy import CheckConstraint\nfrom miles.db import MilesModel\ntry:\n    class Thing(MilesModel, table=True):\n        __table_args__ = (CheckConstraint("size > 0"),)\n        size: int\n    print("accepted")\nexcept Exception as x:\n    print(type(x).__name__, x)'` | Prints `InvalidRequestError Naming convention including %(constraint_name)s token requires that constraint is explicitly named.` Doesn't print `accepted` | cli |
 | A session opened on one thread works on another | `uv run python -c $'import tempfile, pathlib\nfrom concurrent.futures import ThreadPoolExecutor\nfrom sqlalchemy import text\nfrom sqlmodel import Session\nfrom miles.config import Settings\nfrom miles.db import create_db_engine\ne = create_db_engine(Settings(db_path=pathlib.Path(tempfile.mkdtemp()) / "t.db"))\nwith Session(e) as s, ThreadPoolExecutor(1) as pool:\n    print(s.scalar(text("SELECT 1")), pool.submit(s.scalar, text("SELECT 2")).result())\ne.dispose()'` | Prints `1 2` with no error | cli |
 | The shared test fixture releases the database file before its folder is deleted (run on Windows; Linux can't show a failure) | `D="$(cygpath -m "$(mktemp -d)")/bt"; uv run pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed --basetemp="$D" tests/test_db_engine.py tests/test_db_base.py; echo "leftover databases:"; find "$D" -name '*.db'` | pytest reports that all tests passed. `leftover databases:` is the last line, with no file paths after it | cli |
-| The table list is empty and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(list(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `[] []` | cli |
+| The table list holds ML-02's four tables and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
 | The backend tests pass without creating a real database | `uv run pytest -q; ls private` | pytest reports that all tests passed. `ls` then reports `No such file or directory`, because a fresh worktree has no `private` folder and the tests don't create one | cli |
 | The full check passes on Windows | On Windows 11: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest and vitest each report that all tests passed, Vite reports a build into `dist/`, and the last line is `exit 0` | cli |
 
 ## 5. Manual Extract Package Testing (dev/test-only)
 
-Covers the shared base of the data importers, `miles.extract` (PR #63, issue #54): decoding, lines, export dates, file order, the staging writer and the guard test. See [`extract-package.md`](extract-package.md) for how it works. The automated tests cover most of this too, but the open-file row must be run on Windows, because CI only covers Linux.
+Covers the shared base of the data importers, `miles.extract` (PR #63, issue #54): decoding, lines, export dates, file order, the staging writer and the guard test. See [`extract-package.md`](extract-package.md) for how it works. The automated tests cover most of this too, but the open-file row must be run on Windows, because CI only covers Linux. Since PR #145 (#110), the folder check and the atomic write live in `miles.privatefiles`; the extract names call them.
 
 Run `npm run setup` first, then run every command in Git Bash from the root of a clean worktree. The app doesn't need to be running. All data is invented and goes into new temporary folders; never point a row at a real `private/` folder. `uv` may print a `VIRTUAL_ENV ... will be ignored` warning, which doesn't matter.
 
@@ -173,6 +175,8 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A missing folder and an empty folder each fail with a fixed reason | Run both: `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()) / 'missing', '.txt')"` and `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()), '.txt')"` | Both exit with code 1 and a traceback. The last line is `miles.extract.staging.SourceFailed: input folder not found` for the first and `miles.extract.staging.SourceFailed: no input files` for the second | cli |
 | The first write creates the folder and file; an identical second write touches nothing; the format is right | `uv run python -c "import json, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'new' / 'notes.json'; d = StagingDocument(source='apple_notes', warnings=[StagingWarning(code='date_unparsed', file='Export ' + chr(0x2043) + '.txt', detail='Created')]); print(write_staging(d, p)); m = p.stat().st_mtime_ns; print(write_staging(d, p), p.stat().st_mtime_ns == m); b = p.read_bytes(); print(list(json.loads(b)), b.count(bytes([13])), b[:1], list(b[-2:]), chr(0x2043).encode() in b); print([x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged True`; `['schema_version', 'source', 'skipped', 'warnings'] 0 b'{' [125, 10] True`; `['notes.json']` | cli |
 | On Windows, writing while another program has the file open fails safely (CI can't check this) | On Windows: `uv run python -c "import atexit, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'notes.json'; write_staging(StagingDocument(source='apple_notes'), p); old = p.read_bytes(); h = open(p, 'rb'); atexit.register(lambda: print(p.read_bytes() == old, [x.name for x in p.parent.iterdir()])); write_staging(StagingDocument(source='apple_reminders'), p)"` | A traceback ending in a `PermissionError` line, then `True ['notes.json']` (the old content is kept and no temporary file is left). Exit code 1 | cli |
+| The shared atomic write works directly from its new home, including Windows line endings | `uv run python -c "import tempfile, pathlib; from miles.privatefiles import write_bytes_atomic as w; p = pathlib.Path(tempfile.mkdtemp()) / 'sub' / 'example.bin'; print(w(p, b'a\r\nb\n')); print(w(p, b'a\r\nb\n')); print(w(p, b'two\n')); print(p.read_bytes(), [x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged`; `written`; `b'two\n' ['example.bin']` | cli |
+| The shared folder check accepts a `private` folder inside the repo and a folder outside it, and refuses the repo root | `uv run python -c "import tempfile, pathlib; from miles.privatefiles import check_private_dir as c; t = pathlib.Path(tempfile.mkdtemp()).resolve(); r = t / 'repo'; r.mkdir(); print(c(r / 'private' / 'x', r)); print(c(t / 'elsewhere', r)); print(c(r, r) is not None)"` | Three lines: `None`; `None`; `True` | cli |
 | The guard catches a module that looks up settings | `echo "from miles.config import load_settings" > src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; rm src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; git status --porcelain src` | In the first run only `test_package_has_no_offences` fails, and it names `_tmp.py:1: miles.config`. In the second run all tests pass. `git status` prints nothing | cli |
 
 ## 6. Manual Notes Importer Testing (dev/test-only)
@@ -446,10 +450,10 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| First run creates the missing folders and the database, with no tables except Alembic's own | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with exactly one `CREATE TABLE` line, for `alembic_version`, and one `INSERT` line with the value `0ce10d6767db` | cli |
+| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `alembic_version`, `ledger_entry`, `system` and `system_primitive` (no others), one `INSERT` line with the value `7029ccf01790`, and `DELETE FROM "sqlite_sequence";` | cli |
 | Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
-| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `0ce10d6767db (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
-| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `0ce10d6767db (head)` | cli |
+| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `7029ccf01790 (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
+| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `7029ccf01790 (head)` | cli |
 | An upgrade that fails partway leaves the database exactly as it was | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/start"; show > "$W/before.txt"; migrate "$W/broken"; show > "$W/after.txt"; cmp "$W/before.txt" "$W/after.txt" && echo unchanged; cat "$W/after.txt"` | `migrated`, then an error starting `DatabaseSetupError: Could not set up the MILES database at <temp>\fail\miles.db:` that contains `no such table: missing`, then `unchanged`. The SQL shows `alembic_version` with the value `start`, and `parent` with only the columns `id` and `label` (no `first` or `second`) | cli |
 | After a failed upgrade, a corrected one runs normally | Right after the row "An upgrade that fails partway leaves the database exactly as it was": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/fixed"; show` | `migrated`. The SQL shows `alembic_version` with the value `step2`, `parent` with the columns `id`, `label`, `first` and `second`, and the rows `VALUES(1,'one',NULL,NULL)` in `parent` and `VALUES(10,1)` in `child` | cli |
 | Rebuilding a table keeps the records linked to it | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/rebuild-db/miles.db"; migrate "$W/start"; migrate "$W/rebuild"; show` | `migrated` twice. The SQL shows `parent` with the columns `id`, `label` and `extra`, and `child` still has its row, `VALUES(10,1)` | cli |
@@ -458,7 +462,7 @@ EOF
 | Clear error when the path is a folder | `. "$TEMP/miles-pr77/env.sh"; mkdir -p "$W/folder"; export MILES_DB_PATH="$W/folder"; migrate; ls -A "$W/folder"; echo done` | `DatabaseSetupError: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.`, then `done` with nothing listed before it | cli |
 | Clear error when the file isn't a database, and the file is left alone | `. "$TEMP/miles-pr77/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; export MILES_DB_PATH="$W/notes.txt"; migrate; cat "$W/notes.txt"` | A `DatabaseSetupError` that names `<temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.`. The last line is the made-up text, unchanged | cli |
 | Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
-| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `4 files already formatted`. `git status` prints nothing | cli |
+| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `5 files already formatted`. `git status` prints nothing | cli |
 | Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
 
 ## 11. Manual Backend Status Testing (dev/test-only)
@@ -614,10 +618,10 @@ Run the rows in order.
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
-| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
+| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7029ccf01790"}` | cli |
 | An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
 | The API documentation is at the default addresses, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs 200`, `redoc 200`, `openapi.json 200`, then `MILES ['/api/health']` | cli |
-| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No orange text | browser |
+| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7029ccf01790`. No orange text | browser |
 | Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
 | Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
 | Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
@@ -865,7 +869,7 @@ Run the rows in order.
 |---|---|---|---|
 | A wrong command shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles nope; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line that contains `invalid choice: 'nope'`, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-issue26/env.sh"; start; ls "$W/data"; cat "$W/server.log"` | `started`, then `miles.db`. The log contains, in this order: `MILES database: <temp>\data\miles.db`, `MILES is starting at http://127.0.0.1:8791 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
-| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` | cli |
+| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7029ccf01790"}` | cli |
 | Only this computer can reach it | `. "$TEMP/miles-issue26/env.sh"; listeners` | Exactly one line. Its first address is `127.0.0.1:8791` (not `0.0.0.0:8791` or `[::]:8791`) | cli |
 | A second copy is refused and leaves the first one running | `. "$TEMP/miles-issue26/env.sh"; uv run miles serve; echo "exit $?"; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8791/api/health` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and advice that mentions `MILES_PORT`. No `Traceback` and no `MILES database:`. Then `exit 1` and `200` | cli |
 | An interrupt stops it cleanly and lets go of the port and the database file | `. "$TEMP/miles-issue26/env.sh"; stop; sleep 1; tail -n 4 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.` and end with `miles serve exited with 0`. No `Traceback`. Then `released` (Windows refuses to move a file that is still open) | cli |
@@ -876,7 +880,7 @@ Run the rows in order.
 | A database path that is a folder gives a short message | `. "$TEMP/miles-issue26/env.sh"; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" uv run miles serve; echo "exit $?"; port; ls -A "$W/folder"; echo done` | `MILES database: <temp>\folder`, then `MILES could not start: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `port free` and `done`, with nothing listed before `done` | cli |
 | A file that isn't a database gives a short message and is left alone | `. "$TEMP/miles-issue26/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; MILES_DB_PATH="$W/notes.txt" uv run miles serve; echo "exit $?"; cat "$W/notes.txt"` | `MILES database: <temp>\notes.txt`, then a message of about three lines that starts with `MILES could not start: Could not set up the MILES database at <temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.` No `Traceback`. Then `exit 1` and the made-up text, unchanged | cli |
 | Ctrl+C stops it cleanly, also when it was started with `uv run` | `. "$TEMP/miles-issue26/env.sh"; uv run python "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe" serve; echo ---; uv run python "$W/ctrl_c.py" uv run miles serve; port` | Two logs with `---` between them. Each contains `Application startup complete.`, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` | cli |
-| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No orange text. Afterwards `port free` | browser |
+| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7029ccf01790`. No orange text. Afterwards `port free` | browser |
 | The address it prints opens the built UI | `. "$TEMP/miles-issue26/env.sh"; npm run build; start; curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/; stop` | The build ends with `built in` and a time. Then `started`, `200 text/html; charset=utf-8` and `port free` | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
@@ -1098,7 +1102,7 @@ Run the rows in order.
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | Without a built UI, the window says so | `. "$TEMP/miles-issue27/env.sh"; hide_build; start_miles; win shot "$W/notbuilt.png"; close_miles; show_build; ls frontend/dist`. Then open `notbuilt.png` in `$TEMP/miles-issue27` | `build moved aside`, the `window MILES` line, `picture saved`, a clean close, `build put back`, then `assets` and `index.html`. The picture shows a window with `MILES` in its title bar and a dark page with `The UI isn't built yet` | cli |
-| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `0ce10d6767db`. No white area below the title bar, apart from a thin edge around the window | cli |
+| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7029ccf01790"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7029ccf01790`. No white area below the title bar, apart from a thin edge around the window | cli |
 | The window can't be made smaller than 800 x 600 | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shrink; close_miles` | The `window MILES` line, `size 800x600`, a clean close | cli |
 | The window's data is in the private folder, and only this computer can reach the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; ls "$W/private/webview"; listeners; close_miles` | The `window MILES` line, then `EBWebView` and nothing else. Then exactly one line, whose first address is `127.0.0.1:8792` (not `0.0.0.0:8792` or `[::]:8792`). Then a clean close | cli |
 | A second copy is refused and leaves the first window open | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES could not start: port 8792 on 127.0.0.1 is not available.` with advice that mentions `MILES_PORT`, and `exit 1`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli |
@@ -1162,3 +1166,130 @@ Covers the import rule of the `miles.ai` service package (issue #88). The automa
 | The worst-case estimate of a long message uses Haiku's higher prices | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import worst_case_cost; print(worst_case_cost('claude-haiku-5-5', sent_chars=300003, max_output_tokens=2000, nzd_per_usd=D('1.80')))"` | Prints `Cost(usd_micros=55001, nzd_micros=99001)` | cli |
 | An unknown model is refused, never priced as free | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import cost; cost('claude-haiku-4-5', input_tokens=1, cache_write_5m_tokens=0, cache_write_1h_tokens=0, cache_read_tokens=0, output_tokens=0, nzd_per_usd=D('1.80'))" 2>&1 \| tail -1` | Prints `miles.ai.pricing.UnknownModel: no price for model 'claude-haiku-4-5'` | cli |
 | The AI package adds no dependency | On a branch that changes `miles.ai`: `git fetch -q origin; git diff --quiet origin/main...HEAD -- pyproject.toml uv.lock && echo unchanged` | Prints `unchanged`, unless the branch is meant to add a dependency | cli |
+
+## 18. Manual Claude Client Testing (dev/test-only)
+
+Covers `miles.ai.client` (issue #89). No row calls Claude or needs a key: each send goes to a fake Claude inside the same Python process. Run everything in Git Bash from the repo root. First create the probe script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue89" && cat > "$TEMP/miles-issue89/probe.py" <<'EOF'
+# Sends one message through the real client to a fake Claude inside this
+# process (an httpx2 mock transport), so nothing leaves the machine.
+# Usage: python probe.py ok|401|429|500|connect [root-debug]
+import logging
+import sys
+
+if sys.argv[2:] == ["root-debug"]:
+    logging.basicConfig(level=logging.DEBUG)
+
+import anthropic
+import httpx2
+from pydantic import SecretStr
+
+from miles.ai.client import AIUnavailable, AnthropicClaudeClient, Turn
+
+KEY = "sk-ant-invented-miles-000"
+MODE = sys.argv[1]
+calls = []
+
+
+def handler(request):
+    calls.append(request)
+    if MODE == "connect":
+        raise httpx2.ConnectError("refused")
+    if MODE != "ok":
+        error = {"type": "error", "request_id": "req_test",
+                 "error": {"type": "api_error", "message": "SERVER-MARKER"}}
+        return httpx2.Response(int(MODE), json=error)
+    return httpx2.Response(200, json={
+        "id": "msg_test", "type": "message", "role": "assistant",
+        "model": "claude-haiku-5-5", "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "content": [{"type": "thinking", "thinking": "", "signature": "s"},
+                    {"type": "text", "text": "Hello from the fake."}],
+        "usage": {"input_tokens": 12, "output_tokens": 7}})
+
+
+client = AnthropicClaudeClient(
+    SecretStr(KEY),
+    http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+)
+try:
+    reply = client.send(model="claude-haiku-5-5", system="",
+                        messages=[Turn("user", "PROMPT-MARKER")], max_tokens=64)
+    print(f"reply: {reply.text!r} {reply.stop_reason} in={reply.usage.input_tokens} out={reply.usage.output_tokens}")
+except AIUnavailable as error:
+    print(f"failure: {error} billed={error.may_be_billed}")
+request = calls[0]
+print(f"requests: {len(calls)}")
+print(f"url: {request.url}")
+print(f"x-api-key is the MILES key: {request.headers.get('x-api-key') == KEY}")
+print(f"authorization header: {'authorization' in request.headers}")
+EOF
+```
+
+`uv run` may print a warning about `VIRTUAL_ENV` first if another environment is active; ignore it.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The SDK is locked at the planned version | `grep -A1 '^name = "anthropic"$' uv.lock` | Two lines: `name = "anthropic"` then `version = "2.22.0"` | cli |
+| The lock only adds the SDK and its own packages, changing no existing version | `git fetch -q origin; git diff origin/main...HEAD -- uv.lock \| grep -E '^\+name = ' \| sed 's/+name = //' \| tr '\n' ' '; echo; git diff origin/main...HEAD -- uv.lock \| grep -cE '^-[^-]'` (on the PR branch, before merge) | First line exactly `"anthropic" "docstring-parser" "httpcore2" "httpx2" "httpx2-jsfetch" "jiter" "sniffio" "truststore"`, second line `0` (no removed lines) | cli |
+| A reply comes back as plain text, without the thinking block, sent to Claude's address with the MILES key | `uv run python "$TEMP/miles-issue89/probe.py" ok` | Exactly five lines: `reply: 'Hello from the fake.' end_turn in=12 out=7`, `requests: 1`, `url: https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| Other Anthropic variables don't change the key, address or auth header | `ANTHROPIC_API_KEY=sk-ant-invented-other-111 ANTHROPIC_AUTH_TOKEN=invented-token ANTHROPIC_BASE_URL=http://127.0.0.1:9 uv run python "$TEMP/miles-issue89/probe.py" ok` | The same five lines as the row above: URL `https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| A rate limit is one request, not billed, with no server text | `uv run python "$TEMP/miles-issue89/probe.py" 429` | First two lines: `failure: Claude is unavailable (rate_limited: RateLimitError) billed=False` and `requests: 1`. `SERVER-MARKER` appears nowhere | cli |
+| A server error is one request and may be billed | `uv run python "$TEMP/miles-issue89/probe.py" 500` | First two lines: `failure: Claude is unavailable (unreachable: InternalServerError) billed=True` and `requests: 1` | cli |
+| A lost connection is one request, not retried | `uv run python "$TEMP/miles-issue89/probe.py" connect` | First two lines: `failure: Claude is unavailable (unreachable: APIConnectionError) billed=True` and `requests: 1` | cli |
+| `ANTHROPIC_LOG=debug` logs no key, prompt or server text, even with the root logger at DEBUG | `ANTHROPIC_LOG=debug uv run python "$TEMP/miles-issue89/probe.py" 401 root-debug > "$TEMP/miles-issue89/debug.txt" 2>&1; grep -c 'auth: AuthenticationError' "$TEMP/miles-issue89/debug.txt"; grep -cE 'sk-ant-invented-miles-000\|PROMPT-MARKER\|SERVER-MARKER' "$TEMP/miles-issue89/debug.txt"` | Two lines: `1` (the call ran and failed as `auth`), then `0` (no key or marker anywhere in the output) | cli |
+| A key with an inner space is refused without being shown | `uv run python -c "from pydantic import SecretStr; from miles.ai.client import AnthropicClaudeClient; AnthropicClaudeClient(SecretStr('sk-ant invented'))" 2>&1 \| tail -1` | `miles.ai.client.InvalidApiKey: the Claude API key is empty or contains spaces, control characters or non-ASCII characters` | cli |
+| The guard catches another module importing the SDK | Create `src/miles/_tmp.py` containing `import anthropic`, run `uv run pytest -q tests/test_ai_imports.py`, then delete the file | `1 failed`, and the failure is `test_only_the_client_imports_anthropic`, naming `miles/_tmp.py`. After deleting the file, `git status --short` shows nothing new | cli |
+
+## 19. Manual Systems Storage Testing (dev/test-only)
+
+Covers ML-02's four storage tables (`system`, `system_primitive`, `ledger_entry`, `active_system`) and their revision `7029ccf01790` (PR #148, issue #111). It extends §4 and §10. The automated tests in `tests/test_db_systems.py` cover most of this too.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app running except the last. All databases are made up and live in `$TEMP/miles-pr148`. Run this block once; it must end with `ready`. The first three rows run in order on the same database; the others stand alone.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr148"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private"
+tables() { uv run python "\$W/tables.py"; }
+migrate() { uv run python "\$W/migrate.py"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/migrate.py" <<'EOF'
+# Does what the app does at startup.
+from miles.config import load_settings
+from miles.db.migrate import migrate_to_head
+migrate_to_head(load_settings())
+print("migrated")
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+`npm` also prints the command it runs, as lines starting with `>`; ignore those. When finished: `rm -rf "$TEMP/miles-pr148"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `7029ccf01790 (head)`. Then exactly six lines: `active_system True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| The models and the revision agree | After the first row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- check; echo "exit $?"` | `No new upgrade operations detected.`, then `exit 0` | cli |
+| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `7029ccf01790 (head)` and the same six lines as the first row | cli |
+| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `7029ccf01790 (head)` and the same six lines as the first row | cli |
+| The active-system table holds one row at most | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/one/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import ActiveSystem\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    s.commit()\n    print("first row", s.get(ActiveSystem, 1) is not None)\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    try:\n        s.commit()\n        print("saved")\n    except Exception as x:\n        print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, `first row True`, then `IntegrityError CHECK constraint failed: ck_active_system_single_row`. Doesn't print `saved` | cli |
+| A primitive's definition can't be left empty, and a primitive can't point at a missing system | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/json/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import System, SystemPrimitive\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    sy = System(uid="s1", name="Synthetic")\n    s.add(sy)\n    s.commit()\n    sid = sy.id\nfor system_id, definition in ((sid, None), (999, {})):\n    with Session(e) as s:\n        s.add(SystemPrimitive(uid="p1", system_id=system_id, kind="k", schema_version=1, name="n", definition=definition))\n        try:\n            s.commit()\n            print("saved")\n        except Exception as x:\n            print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, then `IntegrityError NOT NULL constraint failed: system_primitive.definition`, then `IntegrityError FOREIGN KEY constraint failed`. Doesn't print `saved` | cli |
+| The model registry lists the four tables and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
+| The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7029ccf01790"}` | cli |

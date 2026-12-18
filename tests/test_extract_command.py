@@ -17,9 +17,8 @@ import pytest
 import build_synthetic_exports
 from build_synthetic_exports import build_exports
 from miles import config
-from miles.config import check_private_dir
 from miles.extract import __main__ as command
-from miles.extract.__main__ import main
+from miles.extract.__main__ import check_private_dir, main
 from miles.extract.staging import StagingWarning
 from synthetic_exports import write_export
 from synthetic_exports.checklist import (
@@ -650,7 +649,7 @@ def test_repo_root_is_recognised_by_identity_not_text(
     def same(first: Path, second: Path) -> bool:
         return samefile(made_up_root if first == alias else first, second)
 
-    monkeypatch.setattr(config.os.path, "samefile", same)
+    monkeypatch.setattr(command.os.path, "samefile", same)
     # Neither folder exists yet, so missing ancestors are skipped.
     folder = str(alias / "data" / "exports")
     error = _assert_refused(made_up_root, monkeypatch, capsys, folder)
@@ -713,7 +712,7 @@ def test_failed_folder_check_is_refused(
     capsys: pytest.CaptureFixture[str],
     error: OSError,
 ) -> None:
-    monkeypatch.setattr(config.os.path, "samefile", _raiser(error))
+    monkeypatch.setattr(command.os.path, "samefile", _raiser(error))
     folder = str(made_up_root / "private")
     assert _assert_refused(made_up_root, monkeypatch, capsys, folder) == (
         "error: cannot check the settings and private folder "
@@ -744,7 +743,7 @@ def test_env_file_that_is_not_utf8_is_one_line(
 
 def test_gitignore_covers_the_folder_name_the_check_relies_on() -> None:
     lines = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").split("\n")
-    assert f"{config.IGNORED_FOLDER}/" in lines
+    assert f"{command.IGNORED_FOLDER}/" in lines
 
 
 # The builder script

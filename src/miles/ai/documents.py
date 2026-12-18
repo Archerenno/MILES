@@ -17,7 +17,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-from miles.config import Settings, check_private_dir, find_repo_root
+from miles.config import Settings, find_repo_root
+from miles.privatefiles import check_private_dir
 
 DOCUMENT_NAME = "Active system"
 """Heading of the text before the first heading."""

@@ -12,6 +12,7 @@ This is the only module of the package that looks up settings or the repo root.
 """
 
 import argparse
+import os as os  # Kept: tests patch ``command.os.path.samefile``.
 import sys
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -21,7 +22,7 @@ from typing import TextIO
 
 from pydantic import ValidationError
 
-from miles.config import check_private_dir, find_repo_root, load_settings
+from miles.config import find_repo_root, load_settings
 from miles.extract.checklist import (
     WARN_SUSPECT_DATE_COLUMNS,
     ChecklistDocument,
@@ -35,6 +36,8 @@ from miles.extract.staging import (
     WriteResult,
     write_staging,
 )
+from miles.privatefiles import IGNORED_FOLDER as IGNORED_FOLDER
+from miles.privatefiles import check_private_dir
 
 EXIT_OK = 0
 """Every requested source was staged and no file was skipped."""

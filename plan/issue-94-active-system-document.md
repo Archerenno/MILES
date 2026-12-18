@@ -2,11 +2,13 @@
 
 Issue #94, task T9 of epic #17 (MILES chat core). Scope: `plan/epics/issue-17-miles-chat-core/scope.md` §3.7 ("The document", "Splitting"), §4.1 items 3 and 8, §6.1 items 7 and 8, §6.2 items 9 and 11, §6.7 item 47.
 
+> **Revised 2026-12-18.** The plan first moved the check to `miles.config`. Main has since moved it to `miles.privatefiles` (PR #145), so this PR uses that copy and changes only one thing in it: the walk also steps past a path under a file. The text below describes the revised design.
+
 ## Problem statement
 
 MILES chat has to answer from the owner's system document, `systems/active-system.md` in the private folder. Nothing in the app reads that folder yet. Two things are missing:
 
-1. The safety check that keeps personal files out of the public repo (`check_private_dir`) lives in `miles.extract.__main__`, where `miles.ai` may not import it. `docs/TODO.md` says any second reader of the private folder needs the same check.
+1. The safety check that keeps personal files out of the public repo (`check_private_dir`) is shared in `miles.privatefiles`, but the guard test doesn't let `miles.ai` import that module yet. `docs/TODO.md` says any second reader of the private folder needs the same check.
 2. There is no code that loads the document, reports why it can't be loaded, or splits it into parts that the selector (T10, #95) and the prompt builder (T11, #96) can use.
 
 This task delivers both. Nothing is sent anywhere and no route or UI is added.
@@ -15,8 +17,8 @@ This task delivers both. Nothing is sent anywhere and no route or UI is added.
 
 ### Functional
 
-1. `check_private_dir` and its constant `IGNORED_FOLDER` move from `src/miles/extract/__main__.py` to `src/miles/config.py`. The function body, signature, docstring and returned text are unchanged.
-2. The importer imports `check_private_dir` from `miles.config`. Its behaviour, output and exit codes are unchanged.
+1. `check_private_dir` and its constant `IGNORED_FOLDER` stay in `src/miles/privatefiles.py`, the only copy. The check's walk up to the repo root skips `NotADirectoryError` as well as `FileNotFoundError`, because POSIX raises the former beneath a file. The signature, docstring and returned text are unchanged.
+2. The importer is not changed by this PR. It already uses `miles.privatefiles`; its output and exit codes are the same.
 3. A new module `src/miles/ai/documents.py` has one loader, `load_system_document(settings)`. It reads exactly one file, `systems/active-system.md` under `settings.private_dir`. It opens no other file and lists no folder.
 4. The file is read from disk on every call. Nothing is cached, so an edit between two calls is seen by the second.
 5. The loader returns a document with a state, one of `loaded`, `missing`, `empty`, `unreadable`, `too_large` or `unsafe_location`. It never raises for a problem with the file or the folder.
@@ -30,8 +32,8 @@ This task delivers both. Nothing is sent anywhere and no route or UI is added.
 ### Non-functional
 
 - **Privacy.** The real `private/` folder is never read by tests or by the pipeline. Every test document is invented and built in `tmp_path`. No synthetic document is committed as a file. The loader logs nothing and prints nothing.
-- **Layering.** `miles.ai.documents` imports only the standard library and `miles.config`. It doesn't call `load_settings()`. `tests/test_ai_imports.py` must stay green without changes.
-- **`miles.config` stays import-safe.** Importing it still reads nothing. `check_private_dir` touches the disk only when called.
+- **Layering.** `miles.ai.documents` imports only the standard library, `miles.config` and `miles.privatefiles`. It doesn't call `load_settings()`. The allow-list in `tests/test_ai_imports.py` gains exactly `miles.privatefiles`, which `docs/architecture.md` says any layer may import.
+- **`miles.config` is unchanged.**
 - **Memory.** The loader never reads more than the size limit plus one byte.
 - **Determinism.** Splitting is plain code over text. The same bytes always give the same parts in the same order.
 - **Manual steps (hard rule 7).** None. The owner does nothing new; edits to the document apply on the next load with no restart.
@@ -43,23 +45,20 @@ This task delivers both. Nothing is sent anywhere and no route or UI is added.
 
 | File | Change |
 |---|---|
-| `src/miles/config.py` | Gains `import os`, `IGNORED_FOLDER` and `check_private_dir`, moved verbatim. Module docstring gains one sentence on the check. |
-| `src/miles/extract/__main__.py` | Drops the function, the constant and `import os`. Imports `check_private_dir` from `miles.config` beside `find_repo_root` and `load_settings`. Nothing else changes. |
+| `src/miles/privatefiles.py` | `check_private_dir` also skips `NotADirectoryError`. |
 | `src/miles/ai/documents.py` | New: state, part and document types, the loader and the splitter. |
-| `tests/test_extract_command.py` | Imports `check_private_dir` from `miles.config`. `command.os.path.samefile` patches become `config.os.path.samefile`. `command.IGNORED_FOLDER` becomes `config.IGNORED_FOLDER`. Patches of `command.find_repo_root` stay, because `main` still calls that name in its own module. No assertion text changes. |
+| `tests/test_privatefiles.py` | New test: a path under a file is stepped past, under `private` (accepted) and under `data` (refused). |
 | `tests/test_ai_documents.py` | New: loader and splitter tests. |
-| `tests/test_ai_imports.py` | One edit only: the subprocess test also imports `miles.ai.documents`. |
-| `docs/architecture.md`, `docs/extract-package.md`, `docs/TODO.md` | See "Documentation". |
+| `tests/test_ai_imports.py` | The allow-list gains `miles.privatefiles`, with a guard row for it and one showing `miles.extract` is still refused. The subprocess test also imports `miles.ai.documents`. |
+| `docs/architecture.md`, `docs/TODO.md` | See "Documentation". |
 
-`tests/test_extract_guard.py` needs no change: `__main__` is already allowed to import `miles.config`. Run it to confirm.
+`tests/test_privatefiles_imports.py`, `tests/test_extract_guard.py` and `tests/test_extract_command.py` need no change. Run them to confirm.
 
-### Moving the check
+### Sharing the check
 
-Cut `IGNORED_FOLDER` (with its docstring) and `check_private_dir` and paste them into `miles.config` below `default_env_file`. Don't reword the docstring or the message. The importer's tests are the proof that nothing changed: apart from the three mechanical edits in the table, they must pass as they are.
+`miles.ai.documents` imports `check_private_dir` from `miles.privatefiles`. The only edit to the function is the extra exception in its walk. Its tests live in `tests/test_privatefiles.py`.
 
-The check tests stay in `tests/test_extract_command.py`. Moving them to `tests/test_config.py` would make the diff larger and hide whether any assertion changed.
-
-Rejected: leaving the function in `miles.extract` and re-exporting it (the layer rule forbids `miles.ai` importing `miles.extract`); a new `miles.paths` module (the scope names `miles.config`, and a new bottom-layer module would need its own rule in `docs/architecture.md`).
+Rejected: a second copy in `miles.config` (two copies of a privacy check can drift apart); importing it from `miles.extract` (the layer rule forbids it).
 
 ### `miles.ai.documents`
 
@@ -168,17 +167,17 @@ Splitter:
 
 ### Documentation
 
-- `docs/architecture.md`: a short "System document" subsection under "Conventions for later epics" (the one file, the states, fresh on every call, the splitting rules in brief, no paths in any value). A sentence in "Settings" that `check_private_dir` lives in `miles.config` and every reader or writer of `private_dir` calls it.
-- `docs/extract-package.md`: "Folder check" says where the function now lives.
-- `docs/TODO.md`: the `MILES_PRIVATE_DIR` entry is reworded. The check is now shared and the document loader calls it; `Settings` still accepts an unsafe value and the desktop window still doesn't call the check.
+- `docs/architecture.md`: the dependency rule, its `miles.ai` row and "Service packages" say that a service package may import `miles.privatefiles` (done in this PR's revision). At Finish: a short "System document" subsection under "Conventions for later epics" (the one file, the states, fresh on every call, the splitting rules in brief, no paths in any value), and a sentence in "Settings" that every reader or writer of `private_dir` calls `check_private_dir`.
+- `docs/extract-package.md`: no change; it already names `miles.privatefiles`.
+- `docs/TODO.md`: the `MILES_PRIVATE_DIR` entry also says that the document loader calls the check.
 - `README.md`: only if its "Backend conventions" text names the check's old location; otherwise unchanged.
 - `docs/TESTING_AND_EVALUATION.md`: no new rows, because nothing here can be reached from a command, a route or the UI. The existing import-command rows still apply and cover the moved check.
 
 ## Acceptance criteria
 
-- [ ] `check_private_dir` and `IGNORED_FOLDER` are defined in `miles.config` and nowhere else; `git diff` shows the function body moved without edits.
-- [ ] `python -m miles.extract` behaves as before: `tests/test_extract_command.py` passes with only the import and patch-target edits listed above, and no expected message changed.
-- [ ] `tests/test_extract_guard.py` and `tests/test_ai_imports.py` pass; `miles.ai.documents` imports only the standard library and `miles.config`.
+- [ ] `check_private_dir` and `IGNORED_FOLDER` are defined in `miles.privatefiles` and nowhere else; the function changes only by also skipping `NotADirectoryError`, and a test covers a path under a file.
+- [ ] `python -m miles.extract` behaves as before: `tests/test_extract_command.py` passes unchanged.
+- [ ] `tests/test_extract_guard.py`, `tests/test_privatefiles_imports.py` and `tests/test_ai_imports.py` pass; `miles.ai.documents` imports only the standard library, `miles.config` and `miles.privatefiles`.
 - [ ] Each of the six states is produced by a test from a synthetic file or folder in `tmp_path`.
 - [ ] A test proves a second file in the same folder is never opened and the folder is never listed.
 - [ ] Splitting tests cover nested headings, text before the first heading, no headings, a BOM, bad bytes, U+2028 inside a line, and headings inside fenced code blocks.
@@ -187,7 +186,7 @@ Splitter:
 - [ ] `str.splitlines` is not used in `miles.ai.documents`, checked by a test.
 - [ ] No test reads the real `private/` folder, and no synthetic document is committed as a file.
 - [ ] Tests written and passing; `npm run check` passes locally; CI green.
-- [ ] Permanent documentation updated: `docs/architecture.md`, `docs/extract-package.md`, `docs/TODO.md`.
+- [ ] Permanent documentation updated: `docs/architecture.md`, `docs/TODO.md`.
 
 ## Design notes
 
@@ -217,7 +216,7 @@ Rest text.
 
 **Hazards for the executor.**
 
-- Tests in `tests/test_extract_command.py` patch `command.os.path.samefile`. After the move, `command` has no `os`; patch `config.os.path.samefile`.
+- To make the folder comparison fail in a test, patch `privatefiles.os.path.samefile`.
 - pytest's `tmp_path` is outside the repo, so the default private folder passes the check. The unsafe cases need the made-up root.
 - An audit hook can't be removed once added. Install it once at module level and gate it with a flag.
 - Don't name any folder `state` (ignored by `.gitignore`).
@@ -235,6 +234,5 @@ None block the work. Assumptions made in pipeline mode:
 - ASSUMED: a safety check that can't be completed (`OSError`, or no repo root) gives `unsafe_location` (because the check's own docstring says a failed comparison must not count as safe).
 - ASSUMED: the resolved document path is checked as well as the private folder (because the importer checks its resolved `staging` folder for the same reason: a link can lead elsewhere).
 - ASSUMED: `systems` being a file, or missing, gives `missing`, and the document path being a folder gives `unreadable` (because the issue names the states but not these cases).
-- ASSUMED: `IGNORED_FOLDER` moves with the function, and the check's tests stay in `tests/test_extract_command.py` (because the function needs the constant, and leaving the tests in place shows that no assertion changed).
 - ASSUMED: `split_document` is public (because T10 and T11 need parts from synthetic text in their own tests without writing files).
 - ASSUMED: no rows are added to `docs/TESTING_AND_EVALUATION.md` (because nothing in this task can be reached by a command, route or UI).
