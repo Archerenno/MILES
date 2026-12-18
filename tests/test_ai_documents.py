@@ -6,7 +6,9 @@ Every document here is invented and written under ``tmp_path``.
 import ast
 import builtins
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -563,3 +565,60 @@ def test_source_never_uses_splitlines() -> None:
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute) and node.attr == "splitlines"
     ]
+
+
+# Closing # runs
+
+
+# The pattern the splitter used before. Right, but quadratic on long runs.
+_OLD_CLOSING_RUN = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+
+
+@pytest.mark.parametrize(
+    ("content", "title"),
+    [
+        ("Title", "Title"),
+        ("Title #", "Title"),
+        ("Title ###   ", "Title"),
+        ("Title   ##", "Title"),
+        ("Title\t##\t", "Title"),
+        ("Title \t ## \t ", "Title"),
+        ("Title#", "Title#"),
+        ("Title## ", "Title##"),
+        ("Title # two", "Title # two"),
+        ("Title # #", "Title #"),
+        ("Title #\\#", "Title #\\#"),
+        ("Title \\#", "Title \\#"),
+        ("Title\u00a0#", "Title\u00a0#"),
+        ("Title\u2028#", "Title\u2028#"),
+        ("#", ""),
+        ("### ", ""),
+        ("## ##", "##"),
+        ("#a", "#a"),
+    ],
+)
+def test_closing_run_gives_the_same_title_as_before(content: str, title: str) -> None:
+    assert _OLD_CLOSING_RUN.sub("", content).strip(" \t") == title
+    (part,) = split_document(f"# {content}")
+    if title:
+        assert part == DocumentPart((title,), "")
+    else:  # Nothing but # characters is an ordinary line, not a heading.
+        assert part == DocumentPart((DOCUMENT_NAME,), f"# {content}")
+
+
+def test_long_runs_in_a_heading_split_quickly() -> None:
+    size = 1_000_000
+    spaces, tabs, hashes = " " * size, "\t" * size, "#" * size
+    cases = [
+        (f"# a{spaces}#", "a"),
+        (f"# a{tabs}#b", f"a{tabs}#b"),
+        (f"# a{spaces}b", f"a{spaces}b"),
+        (f"# {hashes}a", f"{hashes}a"),
+    ]
+    started = time.perf_counter()
+    titles = [split_document(line)[0].heading_path for line, _ in cases]
+    # The old pattern needed hours here, so this bound isn't a tight one.
+    assert time.perf_counter() - started < 20
+    # Compared outside the assert: a failure would print the whole titles.
+    same = [got == (title,) for got, (_, title) in zip(titles, cases, strict=True)]
+    assert same == [True] * len(cases)

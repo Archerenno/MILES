@@ -31,7 +31,6 @@ _FILE = "active-system.md"
 _BOM = b"\xef\xbb\xbf"
 
 _HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*)$")
-_CLOSING_RUN = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _ITEM_FENCE = re.compile(r"^ {0,3}(?:[-*+]|[0-9]{1,9}[.)])[ \t]{1,4}(`{3,}|~{3,})(.*)$")
 
@@ -143,7 +142,7 @@ def split_document(text: str) -> tuple[DocumentPart, ...]:
             body.append(line)
             continue
         heading = _HEADING.match(line)
-        title = _CLOSING_RUN.sub("", heading[2]).strip(" \t") if heading else ""
+        title = _strip_closing_run(heading[2]).strip(" \t") if heading else ""
         if not title:
             body.append(line)
             continue
@@ -157,6 +156,20 @@ def split_document(text: str) -> tuple[DocumentPart, ...]:
         body = []
     flush(preamble)
     return tuple(parts)
+
+
+def _strip_closing_run(content: str) -> str:
+    """``content`` without the ``#`` run that closes a heading, if it has one.
+
+    The run counts only after a space or tab, or when it is all there is. Plain
+    string calls keep this linear; a regular expression here was quadratic on a
+    long run of spaces.
+    """
+    stripped = content.rstrip(" \t")
+    body = stripped.rstrip("#")
+    if body != stripped and (not body or body[-1] in " \t"):
+        return body
+    return content
 
 
 def _width(prefix: str) -> int:
