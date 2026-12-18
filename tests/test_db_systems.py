@@ -270,7 +270,7 @@ assert "miles.db.models" in sys.modules
 
 from miles.db import metadata
 
-expected = {"system", "system_primitive", "ledger_entry", "active_system"}
+expected = {"ai_call", "system", "system_primitive", "ledger_entry", "active_system"}
 assert set(metadata.tables) == expected, sorted(metadata.tables)
 """
 

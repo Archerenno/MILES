@@ -48,6 +48,7 @@ def test_second_call_changes_nothing(
     tables = sorted(table_names(nested_engine))
     assert tables == [
         "active_system",
+        "ai_call",
         "alembic_version",
         "ledger_entry",
         "sqlite_sequence",
