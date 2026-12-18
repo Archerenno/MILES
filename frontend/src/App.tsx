@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Route, Routes } from "react-router";
 
 import { sections as defaultSections, type Section } from "./sections/registry";
@@ -12,8 +13,13 @@ export default function App({ sections = defaultSections }: AppProps) {
   return (
     <Routes>
       <Route element={<Shell sections={sections} />}>
-        {sections.map(({ id, path, component: Component }) => (
-          <Route key={id} path={path} element={<Component />} />
+        {sections.map(({ id, path, component: Component, routes = [] }) => (
+          <Fragment key={id}>
+            <Route path={path} element={<Component />} />
+            {routes.map(({ path: subPath, component: SubPage }) => (
+              <Route key={subPath} path={`${path}/${subPath}`} element={<SubPage />} />
+            ))}
+          </Fragment>
         ))}
         <Route path="*" element={<NotFound />} />
       </Route>

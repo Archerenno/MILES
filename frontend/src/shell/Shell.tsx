@@ -13,10 +13,10 @@ export default function Shell({ sections }: ShellProps) {
         <p className="wordmark">MILES</p>
         <nav className="shell-nav" aria-label="Sections">
           <ul>
-            {sections.map(({ id, label, path }) => (
+            {sections.map(({ id, label, path, routes }) => (
               <li key={id}>
-                {/* `end`: paths below a section match no route, so they must not mark it current. */}
-                <NavLink to={path} end>
+                {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
+                <NavLink to={path} end={!routes?.length}>
                   {label}
                 </NavLink>
               </li>
