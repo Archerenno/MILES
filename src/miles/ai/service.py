@@ -150,6 +150,11 @@ class AIService:
         self._client = client
         self._zone = zone
 
+    @property
+    def has_client(self) -> bool:
+        """Whether there is a Claude client, which needs an API key."""
+        return self._client is not None
+
     def call(self, request: AIRequest) -> AIResult:
         """Send one request to Claude, at most once, and log what it cost.
 

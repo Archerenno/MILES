@@ -325,6 +325,11 @@ def test_no_client_means_no_key_and_no_sql(db: Engine) -> None:
     assert _rows(db) == []
 
 
+def test_has_client(db: Engine) -> None:
+    assert _service(db, FakeClaudeClient()).has_client is True
+    assert _service(db).has_client is False
+
+
 def test_an_unpriced_model_is_not_sent(
     db: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
