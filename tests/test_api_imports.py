@@ -52,7 +52,13 @@ def _is_allowed(name: str) -> bool:
         return True
     return any(
         name == allowed or name.startswith(f"{allowed}.")
-        for allowed in ("miles.config", "miles.db", "miles.ai", "miles.api")
+        for allowed in (
+            "miles.config",
+            "miles.db",
+            "miles.ai",
+            "miles.tasks",
+            "miles.api",
+        )
     )
 
 
@@ -93,6 +99,8 @@ import miles.api.router
     [
         ("miles.ai", True),
         ("miles.ai.pricing.cost", True),
+        ("miles.tasks", True),
+        ("miles.tasks.clock.Clock", True),
         ("miles.config.Settings", True),
         ("miles.db.session", True),
         ("miles.__version__", True),
@@ -101,6 +109,7 @@ import miles.api.router
         ("miles.desktop", False),
         ("miles.extract", False),
         ("miles.aim", False),
+        ("miles.tasksx", False),
     ],
 )
 def test_api_import_rule(name: str, allowed: bool) -> None:

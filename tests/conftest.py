@@ -20,6 +20,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -32,8 +33,10 @@ from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+from miles.tasks.clock import FixedClock
 
 SRC = Path(__file__).resolve().parent.parent / "src"
+FIXED_TODAY = date(2031, 6, 3)
 
 
 @pytest.fixture(autouse=True)
@@ -140,6 +143,12 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+@pytest.fixture
+def fixed_clock() -> FixedClock:
+    """A clock fixed at ``FIXED_TODAY``, 12:00 UTC. Move it with ``move_to``."""
+    return FixedClock(FIXED_TODAY)
 
 
 def head_revision(settings: Settings) -> str:
