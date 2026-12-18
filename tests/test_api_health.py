@@ -57,8 +57,16 @@ def test_unknown_api_path_is_a_json_404(client: TestClient, path: str) -> None:
     assert response.json() == {"detail": "Not Found"}
 
 
-def test_api_docs_are_at_the_default_addresses(client: TestClient) -> None:
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
+def test_api_docs_pages_are_off(client: TestClient, path: str) -> None:
+    # With no build, an address the API doesn't own gets the "UI not built" page.
+    response = client.get(path)
+    assert response.status_code == 503
+    for word in ("swagger", "redoc", "openapi.json"):
+        assert word not in response.text.lower()
+
+
+def test_the_api_schema_is_still_served(client: TestClient) -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200
     assert "/api/health" in response.json()["paths"]
-    assert client.get("/docs").status_code == 200
