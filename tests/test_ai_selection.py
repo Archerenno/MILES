@@ -1,13 +1,14 @@
 """Choosing document parts for a question. Every document here is invented."""
 
 import sys
+import time
 
 import pytest
 
 from conftest import SRC, imported_names
 from miles.ai import selection
 from miles.ai.documents import DocumentPart, split_document
-from miles.ai.selection import select_parts
+from miles.ai.selection import PART_OVERHEAD_CHARS, select_parts
 
 PARTS = split_document(
     """# Example area
@@ -25,7 +26,9 @@ PLENTY = 10_000
 
 
 def _cost(*parts: DocumentPart) -> int:
-    return sum(len(part.heading) + len(part.text) for part in parts)
+    return sum(
+        len(part.heading) + len(part.text) + PART_OVERHEAD_CHARS for part in parts
+    )
 
 
 def _part(heading: str, text: str) -> DocumentPart:
@@ -164,7 +167,7 @@ def test_single_digit_counts_as_a_word() -> None:
 
 
 @pytest.mark.parametrize("message", ["gear", "zebra"])
-@pytest.mark.parametrize("limit", [1, 30, 45, 60, 90, 120, 150, PLENTY])
+@pytest.mark.parametrize("limit", [1, 170, 200, 240, 360, 420, 600, PLENTY])
 def test_limit_is_never_exceeded(message: str, limit: int) -> None:
     assert _cost(*select_parts(message, None, PARTS, limit)) <= limit
 
@@ -178,7 +181,7 @@ def test_cost_counts_the_whole_joined_heading() -> None:
 def test_oversized_part_is_skipped_whole(message: str) -> None:
     big = _part("Lamp", "lamp " + "x" * 500)
     small = _part("Other", "lamp")
-    assert select_parts(message, None, (big, small), 100) == (small,)
+    assert select_parts(message, None, (big, small), 300) == (small,)
 
 
 def test_ties_keep_document_order_and_equal_parts_both_count() -> None:
@@ -222,6 +225,61 @@ def test_same_inputs_give_the_same_output_and_stay_unchanged() -> None:
     first = select_parts("gear", "soup", parts, PLENTY)
     assert select_parts("gear", "soup", parts, PLENTY) == first
     assert parts == list(PARTS)
+
+
+def test_every_part_is_charged_for_its_tags() -> None:
+    assert PART_OVERHEAD_CHARS == 150
+    parts = [_part("A", "b")] * 1_000
+    assert len(select_parts("zebra", None, parts, 1_520)) == 10
+    assert len(select_parts("zebra", None, parts, 1_519)) == 9
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["I don't know", "I don\u2019t know", "I'm", "we'll", "you're", "they've", "I'd"],
+)
+def test_contractions_never_select_a_part(message: str) -> None:
+    parts = (_part("One", "soup"), _part("Two", "don't I'm we'll you're they've I'd"))
+    assert select_parts(message, None, parts, PLENTY) == parts
+
+
+@pytest.mark.parametrize("word", ["don", "ll", "ve"])
+def test_contractions_leave_no_fragment_in_a_part(word: str) -> None:
+    parts = (_part("One", "don't we'll they've"), _part("Two", "lamp"))
+    assert select_parts(f"{word} lamp", None, parts, PLENTY) == (parts[1],)
+
+
+@pytest.mark.parametrize(
+    ("message", "text"),
+    [
+        ("gear's", "Gears"),
+        ("gear\u2019s", "gear"),
+        ("gear", "the gear's speed"),
+        ("'gear'", "gear"),
+        ("gears'", "gear"),
+        ("o'clock", "six o\u2019clock"),
+        ("caf\u00e9", "cafe\u0301"),
+        ("cafe\u0301", "CAF\u00c9"),
+        ("\uff47\uff45\uff41\uff52", "gear"),
+    ],
+)
+def test_forms_of_one_word_match(message: str, text: str) -> None:
+    parts = (_part("One", "soup clock s cafe"), _part("Two", text))
+    assert select_parts(message, None, parts, PLENTY) == (parts[1],)
+
+
+def test_its_is_a_common_word() -> None:
+    parts = (_part("One", "it's"), _part("Two", "lamp"))
+    assert select_parts("it's a lamp", None, parts, PLENTY) == (parts[1],)
+
+
+def test_a_huge_heading_is_read_once_not_once_per_part() -> None:
+    top = "word " * 40_000
+    parts = [DocumentPart((top, f"Sub {n}"), "text") for n in range(20_000)]
+    started = time.perf_counter()
+    assert select_parts("word lamp", None, parts, 24_000) == ()
+    # Reading it for every part would take minutes.
+    assert time.perf_counter() - started < 20
 
 
 def test_imports_only_the_standard_library_and_the_part_type() -> None:
