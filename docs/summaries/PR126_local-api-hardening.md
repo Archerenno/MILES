@@ -1,161 +1,246 @@
-# PR #126 summary: harden the local API before private data (#86)
+# PR #126 summary: refuse requests from foreign hosts (#86)
 
-Task T1 of epic #17 (MILES v0 chat core). Plan: `plan/issue-86-local-api-hardening.md`. Branch: `feat/issue-86-local-api-hardening`. Review: approved in round 1, no declined rounds. Team setting: solo.
+Task T1 of epic #17 (MILES v0 chat core). Plan: `plan/issue-86-local-api-hardening.md`. Branch: `feat/issue-86-local-api-hardening`. Team setting: solo. Review since the rework: approved in round 1, no declined round. The earlier, larger version was also approved in one round.
+
+By the owner's decision of 2026-12-19, this PR now holds only the Host check. The other two protections it once had (documentation pages off, values hidden in database errors) reached `main` through PR #149.
 
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. The change sits in the app factory that every request passes through, and it touches several modules (`miles.api`, `miles.db`, every API test file), so a mistake shows up everywhere at once: a too-strict Host check would make the window, `miles serve` or the dev server answer every request with 400; a too-loose one would leave the DNS-rebinding route open. Neither does damage that outlives a revert. There is no private data or paid route behind the API yet (health is the only route), nothing is migrated, and reverting the PR restores exactly the previous behaviour. All acceptance criteria are covered by automated tests, one review round was needed, and the build matches the plan apart from three extra refused hosts that the plan's own design notes already listed.
-- Design decisions: high. This sets, for the first time, how MILES decides who may talk to it: a request is accepted only if it names `127.0.0.1` or `localhost`, and there is no login, token or CORS (§3.1). That is the product's whole access model until the phone app (#14) and the always-on box (#16), which will have to reopen it. It also removes the API documentation pages (§3.2). Both were decided without the owner, as the issue required, and are flagged for the owner's confirmation. The engine hiding SQL values (§3.3) is plumbing and doesn't add to the rating.
-- Considered higher: technical high, because this is security code. It didn't apply: reverting puts things back exactly, there is no real data or outside action behind the API yet, and no credential is involved. Critical (permissions logic) was also weighed and rejected for the same reason: no harm would survive a rollback, and the project is solo, so critical isn't available anyway.
+- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API holds no private data and no paid route yet (health is its only route).
+- Design decisions: high, in one sentence: this sets MILES's whole rule for who may use it (being on this computer and using one of two names, with no login), and the owner hasn't approved that rule yet (§3.1).
+- Considered higher: technical high, because this is security code. It didn't apply, because no harm would outlast a revert. Considered lower: design med, because the PR is smaller now and the owner will notice no difference in daily use. The rating stays high because the removed parts weren't what made it high; the access rule was, and it's still here.
 - Criteria resting only on testing-table rows: none
 
 ### 1.1 Formal review checklist
 
-1. Confirm the two owner decisions (§3.1 and §3.2): a Host check with no login is the API's only protection, and `/docs` and `/redoc` stay off rather than being served from MILES. Both are recorded in `docs/TODO.md`.
-2. Read the hunk in `src/miles/api/app.py`: `ALLOWED_HOSTS`, `docs_url=None, redoc_url=None`, and the `TrustedHostMiddleware` call with `www_redirect=False`. Check the comment that it must stay the outermost middleware.
-3. Read the one-line change in `src/miles/db/engine.py` (`hide_parameters=True`).
-4. Check that `tests/test_api_app.py::test_a_client_with_the_default_host_starts_but_is_refused` is the only `TestClient` without `base_url` (it is meant to be).
-5. Run rows 1, 4, 5, 8 and 9 of the manual testing table yourself: a foreign host is refused, local hosts are served, and the dev server and Home still work.
+1. **Decide:** is a Host check with no login enough for now? This is an `ASSUMED:` choice that needs your approval (§3.1).
+2. **Read** `src/miles/api/host_check.py` (44 lines): only `127.0.0.1` and `localhost` are allowed, and a refused request never reaches the app.
+3. **Read** the `add_middleware` hunk in `src/miles/api/app.py`. Only its comment and the README keep the check outermost (§4.1).
+4. **Run** rows 1, 2, 4 and 12 of §7: a foreign name is refused everywhere, the local names work, and Home connects.
 
 ### 1.2 How it works now
 
-MILES runs a small web server on the owner's own computer. Until now it answered any request that reached that address. A website the owner visits could exploit that by pointing one of its own names at the computer's local address and then reading from, or posting to, MILES through the owner's browser. With chat history and paid AI calls about to arrive, that had to close.
+MILES runs a small web server on your own computer. Until now it answered any request that reached it. A website you visit could exploit that: it can point its own name at your computer, then read from MILES or post to it through your browser. Chat history and paid AI calls are coming, so this closes first.
 
-Now every request is checked before anything else happens. The request has to say it is addressed to `127.0.0.1` or `localhost`; the port doesn't matter. The desktop window, a browser tab on the local address and the frontend dev server all already do this, so nothing changes for the owner. Anything else, including lookalike names, gets a plain "Invalid host header" refusal. There is still no login: being on the same computer and using one of those two names is the whole permission.
+Every request says which address it's meant for. MILES now checks that before doing anything else. If the address is `127.0.0.1` or `localhost`, with any port, the request goes through. Anything else gets a short refusal: "MILES only answers at 127.0.0.1 or localhost."
 
-The built-in API documentation pages, which pulled scripts from outside websites, are switched off. Their addresses now show the MILES app like any other unknown address.
+The desktop window and a browser tab already use those addresses, so you'll see no difference.
 
-What the owner could adjust: keep the pages off or host them locally, and later, when the phone or an always-on box needs to reach MILES, widen the list of names and probably add a login.
+There is still no login. Any program on this computer that uses one of the two names can talk to MILES. The check stops websites, not other software on the computer.
+
+What you could adjust: add a login now, or leave it until the phone app or the always-on box needs to reach MILES. Both need a longer list of names, and probably a login too.
 
 ## 2. What was built vs. what was planned
 
-Everything in the plan was built as written. The one addition is three more refused hosts in the tests.
+### 2.1 Refusing foreign names
 
-### 2.1 Refusing requests from other websites' names
+A website can make the owner's browser send requests to MILES under the website's own name (DNS rebinding). The browser then treats MILES as part of that website and lets its scripts read the answers. The name is still visible in the request's `Host` header, so that is what MILES checks.
 
-Problem: the API answered requests whatever `Host` header they carried, which leaves a DNS-rebinding route. Now `create_app` in `src/miles/api/app.py` adds Starlette's `TrustedHostMiddleware` (it ships with FastAPI, so nothing new is installed). It reads the request's `Host` header, lowercases it, drops the port and compares it exactly against `ALLOWED_HOSTS = ("127.0.0.1", "localhost")`. A mismatch gets `400` with the body `Invalid host header` before any routing happens, so the API, `/openapi.json` and the UI route are all covered, built or not. The list is a constant in code, not a setting, as the issue asked. `www_redirect=False` stops the middleware from ever redirecting to a `www.` name. A comment says any later middleware must be added above this line, so the check stays outermost.
+`HostCheckMiddleware` in `src/miles/api/host_check.py` runs before any route, so it covers the API, `/openapi.json`, the UI, wrong methods and unknown addresses. A refused request gets `400` with the standard MILES error body, and the refusal never repeats the name that was sent:
 
-The app's start and stop aren't HTTP requests, so they pass through untouched: an app can start even if nothing ever reaches it.
+```json
+{"detail": "MILES only answers at 127.0.0.1 or localhost.", "code": "host_not_allowed"}
+```
 
-### 2.2 Documentation pages off
+Starlette, which comes with FastAPI, already has a tested Host check, but its refusal is fixed plain text. So MILES lets Starlette decide and replaces only the answer. That avoids writing our own header parsing for a security check.
 
-`/docs` and `/redoc` loaded scripts and fonts from `cdn.jsdelivr.net`, `fastapi.tiangolo.com` and Google Fonts on the same origin as an API with no login. They're now off (`docs_url=None, redoc_url=None`), which also removes `/docs/oauth2-redirect`. Those addresses fall through to the UI route like any other unknown path: the app's page with a build, the 503 "UI not built" page without one. `/openapi.json` stays: it's plain JSON, loads no scripts, lists only route shapes, and tests use it to pin the route list.
+### 2.2 Tests reach the app as 127.0.0.1
 
-### 2.3 Database errors no longer print values
+The test client calls the app `testserver` by default, which is now refused. `tests/conftest.py` has `BASE_URL = "http://127.0.0.1"`, and every test client uses that address except one, which checks that the default name is refused. A future test that forgets it fails with a 400.
 
-`create_db_engine` in `src/miles/db/engine.py` now passes `hide_parameters=True`, the same as the migration engine already did. When a statement fails, the error's text says the parameters are hidden instead of listing them, so an unhandled error on a future chat table won't put the owner's message text in a traceback. A new test inserts the same synthetic value twice into a unique column and checks the value is absent from the error and the "parameters hidden" notice is present; the executor checked by hand that it fails without the flag.
+New tests cover ten refused names, six kinds of request with and without a UI build, five accepted names, and the exact list of allowed hosts, so widening the list is always a visible change.
 
-### 2.4 Tests reach the app as 127.0.0.1
+### 2.3 Divergence from the plan
 
-`TestClient` addresses the app as `testserver` by default, which the check now refuses. `tests/conftest.py` gains `BASE_URL = "http://127.0.0.1"`, and every `TestClient` in `tests/` passes `base_url=BASE_URL`; the subprocess script in `tests/test_api_imports.py` writes the address out because it can't import `conftest`. A forgotten one fails loudly with 400. One test deliberately builds a client without it to pin that `testserver` is refused while the app still starts.
+None in the code. One statement in the plan was wrong and is corrected on this branch: the plan said that the Vite proxy forwards `localhost:5173` unchanged. It doesn't (§4.2).
 
-New Host check tests in `tests/test_api_app.py`: ten refused hosts, six kinds of request (API, schema, UI root, a UI sub-path, wrong method, unknown API path) each refused with and without a build, five accepted hosts including `LOCALHOST:8765` and `localhost:5173`, and a test pinning `ALLOWED_HOSTS` so widening it is a visible change. Two existing tests that expected the documentation pages were replaced, as planned; nothing else was removed.
+### 2.4 Docs already changed on the branch
 
-### 2.5 Divergence from the plan
-
-The executor added `localhost.` (trailing dot), an empty `Host` and `:8765` (a port with no host) to the refused-host tests. The plan's design notes already said a trailing dot and a missing or unparseable host are refused; this only pins it. It's recorded in the PR description as an `ASSUMED:`.
-
-### 2.6 Docs changed on the branch
-
-README "Backend conventions" (the **API** bullet states the Host check and that `/docs` is off; **API tests** says to pass `base_url=BASE_URL`; **UI route details** drops the `/docs/` trailing-slash oddity, which no longer exists), the `miles.api` package docstring, two entries in `docs/TODO.md`, and the PR #79 row in `docs/TESTING_AND_EVALUATION.md` §12 that expected the documentation pages to answer.
+README ("API" and "API tests" bullets), `docs/architecture.md` ("Local only"), the `miles.api` docstring, and `docs/TODO.md`: a new entry about the host list for #14 and #16, and the entry about this PR's overlap with #109 removed.
 
 ## 3. Design decisions
 
-### 3.1 The API's only protection is a Host check (largest)
+### 3.1 A Host check is the API's only protection (largest)
 
-- Component: the HTTP app every part of MILES goes through (core).
-- Before: any request that reached `127.0.0.1:<port>` was answered, whatever name it used. After: only requests naming `127.0.0.1` or `localhost` (any port) are answered; everything else gets 400. The owner sees no difference in the window, a browser tab on the local address, or the dev server.
-- Alternatives: a login or token (rejected: single user, local only); a check per route (rejected: misses the UI and schema, and every new router would have to remember it); allowed hosts as a setting (rejected: the issue says fixed in code, and #14 and #16 will decide the wider list).
-- Who chose: the issue asked for the Host check; that no login is added comes from the epic scope (§5) and is flagged as made without the owner. `[::1]` being refused, the stock 400 body and `www_redirect=False` are planner `ASSUMED:` details.
-- Consequence: the phone app (#14) and the always-on box (#16) cannot reach MILES until this list is widened, and will likely need a login too (recorded in `docs/TODO.md`).
+- **Component:** the HTTP app that every part of MILES goes through (core).
+- **Before:** any request that reached the port was answered. **After:** only requests that name `127.0.0.1` or `localhost` are. The owner sees no difference.
+- **Who chose:** the issue asked for the check. Having no login or token is an `ASSUMED:` choice from the epic's scope, because MILES is single-user and local-only. **The owner must approve it.** The scope decision of 2026-12-19 was not that approval.
+- **Alternatives:** a login or token; a check on each route, which would miss the UI and the schema; allowed hosts as a setting, which the issue ruled out.
+- **Consequence:** the phone app (#14) and the always-on box (#16) can't reach MILES until the list is widened, and will probably need more than this check. It's in `docs/TODO.md`.
 
-### 3.2 `/docs` and `/redoc` are off, and their addresses belong to the UI
+### 3.2 Smaller choices, all `ASSUMED:`
 
-- Component: developer-facing API documentation (not core; the owner never uses it).
-- Before: FastAPI's interactive pages at `/docs` and `/redoc`. After: those addresses show the MILES app (or "UI not built"). `/openapi.json` still answers.
-- Alternative: serve the pages' scripts from MILES itself. Rejected as more work for pages nothing uses; off is easy to reverse.
-- Who chose: the issue's cautious default, flagged for the owner (`docs/TODO.md`, scope §7.2 question 5). Keeping `/openapi.json` and making the addresses ordinary UI paths are planner `ASSUMED:` choices.
+- UI addresses get the same JSON refusal as the API, because one fixed answer is simpler than two.
+- `[::1]` and `localhost.` (with a trailing dot) are refused, because the issue names exactly two hosts and the server listens on IPv4 only.
 
 ## 4. Technical notes
 
-### 4.1 Middleware order
+### 4.1 Nothing tests that the check stays outermost
 
-`add_middleware` puts the last-added middleware outermost. The Host check is the only middleware today; later tasks (T8's error bodies and any others) must add theirs above it in `create_app`, or a later middleware could run, and answer, before the check. A comment in the code says so.
+The middleware added last runs first. A later task that adds its own below this line would run before the check, and could answer a foreign request. The owner would see nothing wrong. Only a comment in `create_app` and a README line guard against this. A one-line test on `app.user_middleware[0]` would pin it (§6, item 2). Row 9 checks it by hand.
 
-### 4.2 What "hidden" covers
+### 4.2 The dev server has its own host check
 
-`hide_parameters=True` changes the error's text and SQLAlchemy's own logging only. The exception object still carries the values in `error.params`, so later code must never log or print that attribute. SQLite's own message names the column, not the value. Values written into the SQL text itself aren't hidden, which is why the README already says to use bound values.
+Vite sets `changeOrigin` when a proxy target is given as a plain string, as it is here. It therefore replaces the browser's `Host` with the target's, and the backend always sees `127.0.0.1:<MILES_PORT>`, never `localhost:5173`. This was confirmed with a small server that echoes the header.
 
-### 4.3 The real servers still pass
+So MILES's check can't see a foreign name that comes through the dev server. Vite stops those itself with a `403` (row 11). If someone turned off Vite's check (`server.allowedHosts: true`), a website could reach the API through the dev server while it runs. The window and `miles serve` don't use Vite.
 
-The desktop window and `miles serve` connect to `http://127.0.0.1:<port>`, and their readiness checks and tests (`tests/test_cli.py`, `tests/test_desktop.py`, `tests/test_server.py`) make real HTTP requests to that address, so they pass the check unchanged. The Vite dev proxy forwards `/api` to `127.0.0.1` without rewriting the header (no `changeOrigin`), so the backend sees `localhost:5173`, which is allowed. No automated test covers that proxy path; rows 8 and 9 below do.
+### 4.3 Some refusals don't have the MILES body
 
-### 4.4 Risks, in terms of what the owner would see
+Under HTTP/1.1, a request with no `Host`, or with more than one, is refused by uvicorn before it reaches MILES. The answer is still `400`, but its body is the plain text `Invalid HTTP request received.` A browser always sends exactly one, so only hand-made requests see this (row 5). An empty `Host` does get the MILES body (row 6).
 
-- If a future task adds a proxy setting such as `changeOrigin: true`, or a way of starting MILES that uses another name, every request through it gets "Invalid host header" and Home shows its error state. Visible at once and fixed by adding the name or reverting.
-- If someone widens `ALLOWED_HOSTS` without adding a login, the API becomes reachable by that name with no other protection. The pinning test makes that a deliberate change.
-- Parallel tasks #87 (T2) and #88 (T3) edit `tests/conftest.py`, the README **API** bullet and `tests/test_api_imports.py`. Expect simple textual conflicts for whichever merges second, and any new `TestClient` they add will need `base_url=BASE_URL` or it fails with 400.
+### 4.4 Behaviour the suite doesn't test
+
+The reviewer probed three things that have no automated test: a refused websocket, forwarded headers being ignored, and a route's own `400` passing through unchanged. Rows 7 to 9 reproduce them, and §6 item 3 drafts the follow-up. uvicorn has no websocket library installed, so the real server treats an upgrade as an ordinary request (row 8); row 9 checks a real websocket route in the test client.
 
 ## 5. Check before merging
 
-- That you're happy with both owner decisions in §3 (or say which to change).
-- CI is green on the PR (the PR reports `npm run check`: 679 passed, 2 skipped; frontend 19 passed; build OK).
-- `uv.lock`, `pyproject.toml`, `src/miles/config.py`, `.env.example` and `.claude/` are not in the diff (confirmed from the diff stat).
+- The decision in §3.1.
+- CI passed on `48731b7` (backend and frontend). The PR reports 1618 backend tests passed and 4 skipped, and 41 frontend tests passed.
 
 ## 6. Proposed doc changes
 
-The branch already updates README, `docs/TODO.md`, the `miles.api` docstring and the PR #79 row. Still to apply at Finish:
+Apply these at Finish:
 
-1. `docs/TESTING_AND_EVALUATION.md` §13, row "The API keeps its addresses when the build has a folder named `api`": its last check, `status $U/docs`, still expects `200`, which still passes because a build is present, but the reason is now the UI's page, not FastAPI's. Add to its expected output: "(`/docs` is the app's page since #86, not FastAPI's)".
-2. `docs/TESTING_AND_EVALUATION.md`: add the table in §7 as a new section, "Manual Local API Hardening Testing (dev/test-only)", after §16, with the script in §7.1. These rows extend §12 (PR #79) and §13 (PR #80) rather than replacing them; §12's documentation row was already updated on this branch.
-3. `docs/architecture.md`: if it describes how requests reach the API, add one sentence: every request must name `127.0.0.1` or `localhost`, and there is no login.
-
-No change to "Local verification setup" is needed: rows use the backend start command already documented there.
+1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **28, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 27 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
+2. `docs/TODO.md`, new entry:
+   > **Pin the Host check as the outermost middleware.** Only a comment in `src/miles/api/app.py` and the README keep `HostCheckMiddleware` outermost. A middleware added below that line would run before it and could answer a foreign request. A one-line test would pin it: `assert app.user_middleware[0].cls is HostCheckMiddleware`. (From PR #126's review.)
+3. `docs/TODO.md`, new entry:
+   > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. (From PR #126's review.)
+4. `docs/TODO.md`, new entry:
+   > **Owner to approve: a Host check with no login.** Remove this entry if the approval is already on PR #126. (From PR #126.)
+5. README, "Dev proxy" bullet, add:
+   > Vite replaces the request's `Host` with the target's, so the backend always sees `127.0.0.1:<MILES_PORT>`. Foreign hosts are stopped by Vite's own check (403), so never set `server.allowedHosts` to `true`.
+6. README, "API" bullet, add after the Host check sentence:
+   > uvicorn itself answers an HTTP/1.1 request with no `Host`, or with several, with a plain-text 400.
 
 ## 7. Manual testing for this branch
 
-Setup: run from the worktree root in Git Bash. Start the backend with the command under "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` (port 8765, temporary database), and wait until `http://127.0.0.1:8765/api/health` returns 200. Rows 8 and 9 also need the dev server from that section (`$BASE_URL` is `http://localhost:5173`). Remove any `frontend/dist` folder first, or read the "with a build" expectations.
+Run everything in Git Bash from the worktree root, after `npm run setup`. Nothing else may be running this worktree's dev server, because Vite refuses to start a second one. Run the block in §7.1 once. It uses synthetic data, a temporary database in `$TEMP/miles-pr126` and two free ports, and it must print `ready` twice. It also builds the UI, which row 12 needs.
+
+Every `cli` row loads `env.sh` first. That sets `$A` (the backend, `http://127.0.0.1:<free port>`) and `$D` (the dev server). "The MILES refusal" means exactly this body:
+
+```json
+{"detail":"MILES only answers at 127.0.0.1 or localhost.","code":"host_not_allowed"}
+```
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A foreign host is refused on an API route | `curl -s -i -H "Host: evil.example" http://127.0.0.1:8765/api/health` | `HTTP/1.1 400 Bad Request`, and the body is exactly `Invalid host header` (no JSON, no `MILES`) | cli | ✅ auto: `HTTP/1.1 400 Bad Request`, text/plain body exactly `Invalid host header` |
-| 2 | A foreign host is refused on the UI route and the schema | `for p in / /some/section /openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" -H "Host: evil.example" http://127.0.0.1:8765$p; done` | `/ 400`, `/some/section 400`, `/openapi.json 400` (not 503, 200) | cli | ✅ auto: `/ 400`, `/some/section 400`, `/openapi.json 400` |
-| 3 | Lookalike and other local-looking names are refused | `for h in evil.example:8765 127.0.0.1.evil.example localhost.evil.example 127.0.0.2 "[::1]" localhost. testserver; do curl -s -o /dev/null -w "$h %{http_code}\n" -H "Host: $h" http://127.0.0.1:8765/api/health; done` | Every line ends in `400` | cli | ✅ auto: all 7 hosts returned 400 |
-| 4 | The two local names are served, with any port and any case | `curl -s -i http://127.0.0.1:8765/api/health; echo; for h in localhost localhost:8765 localhost:5173 LOCALHOST:8765 127.0.0.1; do curl -s -o /dev/null -w "$h %{http_code}\n" -H "Host: $h" http://127.0.0.1:8765/api/health; done` | First `HTTP/1.1 200 OK` with a JSON body containing `"name":"MILES"`, then every line ends in `200` | cli | ✅ auto: `HTTP/1.1 200 OK`, JSON with `"name":"MILES"`; all 5 hosts 200 |
-| 5 | The documentation pages are off and their addresses belong to the UI | `for p in docs redoc docs/oauth2-redirect; do curl -s -o "$TEMP/p.html" -w "$p %{http_code} " http://127.0.0.1:8765/$p; grep -ciE 'swagger\|redoc\|openapi.json' "$TEMP/p.html"; done` (type `\|` as a plain pipe) | With no `frontend/dist`: each line is `<path> 503 0`. With a build: `<path> 200 0`. Never FastAPI's pages | cli | ✅ auto: build present (`frontend/dist`), so used "with a build": `docs 200 0`, `redoc 200 0`, `docs/oauth2-redirect 200 0` |
-| 6 | The schema still answers and lists only health | `curl -s -i http://127.0.0.1:8765/openapi.json` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body whose `paths` holds only `/api/health` | cli | ✅ auto: 200, `content-type: application/json`, `paths` holds only `/api/health` |
-| 7 | A failing database statement doesn't print its values | Run the script in §7.1 | Prints exactly `False True` (the value is absent from the error, the "parameters hidden" notice is present) | cli | ✅ auto: printed `False True` |
-| 8 | The dev server's proxy still reaches the backend | Backend and dev server both running. `curl -s -i $BASE_URL/api/health` | `HTTP/1.1 200 OK` and a JSON body containing `"name":"MILES"` (not `400 Invalid host header`) | cli | ✅ auto: `HTTP/1.1 200 OK` via localhost:5173, JSON with `"name":"MILES"` |
-| 9 | Home still connects through the dev server | Backend and dev server both running. Open `/` (reload if already open) | Under `Home`: `Connected` in green, then `Name` `MILES`. No orange text, and no `Invalid host header` anywhere | browser | ✅ auto: `Connected` in green, `Name` `MILES`, no orange text or `Invalid host header`; 0 console errors, `/api/health` 200 (one StrictMode-cancelled duplicate, no 5xx); gif 126-row9-home-dev-proxy.gif |
+| 1 | A foreign host is refused with the MILES error body | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $A/api/health` | `HTTP/1.1 400 Bad Request`, `content-type: application/json` and the MILES refusal. `evil.example` appears nowhere | cli | pending |
+| 2 | The check runs before routing: API, schema, UI, unknown address, wrong method | `. "$TEMP/miles-pr126/env.sh"; for p in /api/health /openapi.json / /some/section /api/no-such-route; do curl -s -w " $p %{http_code}\n" -H "Host: evil.example" $A$p; done; curl -s -w " POST %{http_code}\n" -X POST -H "Host: evil.example" $A/api/health` | Six lines. Each is the MILES refusal, then the path (or `POST`) and `400`. Never 200, 404 or 405 | cli | pending |
+| 3 | Lookalike and other local-looking names are refused | `. "$TEMP/miles-pr126/env.sh"; for h in evil.example:8765 127.0.0.1.evil.example localhost.evil.example 127.0.0.2 "[::1]" localhost. testserver :8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Eight lines. Each is the MILES refusal, then the host and `400` | cli | pending |
+| 4 | The two local names are served, with any port and in any case | `. "$TEMP/miles-pr126/env.sh"; for h in 127.0.0.1 127.0.0.1:1 localhost localhost:5173 LOCALHOST:8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Five lines. Each has `"status":"ok","name":"MILES"`, then the host and `200` | cli | pending |
+| 5 | A missing or repeated `Host` is refused by uvicorn, without the MILES body | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/raw.py"` | `missing HTTP/1.1 400 Bad Request \| Invalid HTTP request received.`, then `repeated HTTP/1.1 400 Bad Request \| Invalid HTTP request received.` | cli | pending |
+| 6 | An empty `Host` is refused with the MILES body | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "Host;" $A/api/health` (the `;` makes curl send the header empty) | The MILES refusal, then `400` | cli | pending |
+| 7 | Forwarded headers are ignored, both ways | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "X-Forwarded-Host: evil.example" -H "Forwarded: host=evil.example" $A/api/health; curl -s -w " %{http_code}\n" -H "Host: evil.example" -H "X-Forwarded-Host: 127.0.0.1" -H "Forwarded: host=127.0.0.1" $A/api/health` | First line: `"name":"MILES"` and `200`. Second line: the MILES refusal and `400` | cli | pending |
+| 8 | A websocket request for a foreign host is refused by the real server | `. "$TEMP/miles-pr126/env.sh"; curl -s -i --max-time 5 -H "Host: evil.example" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: c3ludGhldGljLWtleS0xMg==" $A/api/health` | `HTTP/1.1 400 Bad Request` and the MILES refusal. Never `101 Switching Protocols` | cli | pending |
+| 9 | The check is outermost, a route's own 400 is unchanged, and a websocket route is guarded | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/probe.py"` (adds two throwaway routes to an app in memory) | `outermost HostCheckMiddleware`, `own 400 400 {"detail":"synthetic reason"}`, `ws local open`, `ws foreign 400 host_not_allowed`. A deprecation warning about `httpx` is fine | cli | pending |
+| 10 | The dev server still reaches the backend | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" $D/api/health` | `"name":"MILES"` and `200` | cli | pending |
+| 11 | The dev server refuses foreign hosts itself | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $D/api/health` | `HTTP/1.1 403 Forbidden` and `Blocked request. This host ("evil.example") is not allowed.` It's Vite's answer, not the MILES refusal | cli | pending |
+| 12 | The app opens at `127.0.0.1` and Home connects | Print the address with `. "$TEMP/miles-pr126/env.sh"; echo $A/` and open it in the browser (the backend's own address, not the dev server's) | The heading `Home`, then `Connected`, `Name` `MILES`, and a `Version` and `Database revision`. No `Can't reach the backend`, and no JSON in place of the page | browser | pending |
 
-### Verification run
-- Commit: de136b7 · Date: 2026-12-17 · Result: PASS
-- ✅ 9 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
-- Note: `frontend/dist` was present in the worktree, so rows 2 and 5 were judged against the "with a build" expectations.
+When done, run `. "$TEMP/miles-pr126/env.sh"; stop_all; rm -rf "$W"`. It stops only the two servers that the block started.
 
-### 7.1 Script for row 7
+### 7.1 Setup block
 
 ```bash
-uv run python - <<'EOF'
+W="$(cygpath -m "$TEMP")/miles-pr126"
+rm -rf "$W" && mkdir -p "$W"
+read -r API UI <<< "$(uv run python -c 'import socket as s; a, b = s.socket(), s.socket(); a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])' | tr -d '\r')"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=$API
+A=http://127.0.0.1:$API
+D=http://localhost:$UI
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+wait_for() { for _ in $(seq 60); do curl -s -o /dev/null "$1" && { echo "ready $1"; return; }; sleep 0.5; done; echo "NOT ready $1"; return 1; }
+start_api() { uv run python "$W/run.py" > "$W/api.log" 2>&1 & wait_for "$A/api/health"; }
+start_ui() { (cd frontend && exec node node_modules/vite/bin/vite.js --port "${D##*:}" --strictPort) > "$W/ui.log" 2>&1 & wait_for "$D/" && cat "/proc/$!/winpid" > "$W/ui.pid"; }
+stop_all() { for f in api ui; do [ -f "$W/$f.pid" ] && taskkill //F //PID "$(cat "$W/$f.pid")"; rm -f "$W/$f.pid"; done; }
+EOF
+
+cat > "$W/run.py" <<'EOF'
+import os
+import sys
+from pathlib import Path
+
+from miles.cli import main
+
+Path(__file__).with_name("api.pid").write_text(str(os.getpid()))
+sys.exit(main(["serve"]))
+EOF
+
+cat > "$W/probe.py" <<'EOF'
+"""In-process checks that need a throwaway route, so the real app can't show them."""
 import tempfile
 from pathlib import Path
-from sqlalchemy import text
+
+from fastapi import HTTPException, WebSocket
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
+
+from miles.api import create_app
 from miles.config import Settings
-from miles.db import create_db_engine
-d = Path(tempfile.mkdtemp())
-e = create_db_engine(Settings(db_path=d / "t.db", private_dir=d / "p"))
-with e.connect() as c:
-    c.execute(text("create table t (x text unique)"))
-    c.execute(text("insert into t values (:v)"), {"v": "synthetic-secret"})
+
+tmp = Path(tempfile.mkdtemp())
+app = create_app(
+    Settings(db_path=tmp / "t.db", private_dir=tmp / "p"), ui_dir=tmp / "no-build"
+)
+
+
+@app.get("/api/own-400")
+def own_400() -> None:
+    raise HTTPException(400, "synthetic reason")
+
+
+@app.websocket("/api/ws")
+async def ws(socket: WebSocket) -> None:
+    await socket.accept()
+    await socket.send_text("open")
+    await socket.close()
+
+
+# The UI's catch-all route was added first, so move the two test routes ahead of it.
+app.router.routes[:] = app.router.routes[-2:] + app.router.routes[:-2]
+
+print("outermost", app.user_middleware[0].cls.__name__)
+with TestClient(app, base_url="http://127.0.0.1") as client:
+    own = client.get("/api/own-400")
+    print("own 400", own.status_code, own.text)
+    with client.websocket_connect("ws://127.0.0.1/api/ws") as socket:
+        print("ws local", socket.receive_text())
     try:
-        c.execute(text("insert into t values (:v)"), {"v": "synthetic-secret"})
-    except Exception as err:
-        print("synthetic-secret" in str(err), "parameters hidden" in str(err).lower())
-e.dispose()
+        with client.websocket_connect("ws://evil.example/api/ws"):
+            print("ws foreign OPENED")
+    except WebSocketDenialResponse as refused:
+        print("ws foreign", refused.status_code, refused.json()["code"])
 EOF
+cat > "$W/raw.py" <<'EOF'
+"""Send Host headers that curl can't: none at all, and two of them."""
+import os
+import socket
+
+for name, hosts in {
+    "missing": "",
+    "repeated": "Host: 127.0.0.1\r\nHost: evil.example\r\n",
+}.items():
+    with socket.create_connection(("127.0.0.1", int(os.environ["MILES_PORT"]))) as s:
+        s.sendall(f"GET /api/health HTTP/1.1\r\n{hosts}Connection: close\r\n\r\n".encode())
+        answer = b"".join(iter(lambda: s.recv(4096), b"")).decode()
+    print(name, answer.split("\r\n")[0], "|", answer.split("\r\n\r\n")[1])
+EOF
+echo "setup done: API $API, UI $UI"
+. "$W/env.sh"
+npm run build > "$W/build.log" 2>&1 || cat "$W/build.log"
+start_api; start_ui
 ```
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the owner confirms the two decisions in §3 (Host check with no login; documentation pages off) and the formal review in §1.1 is done. The code matches the plan, every acceptance criterion has an automated test, and the review approved it in one round. No further code changes are suggested. The doc additions in §6 are applied at Finish.
+Ready to merge once the owner approves the choice in §3.1 and finishes the checklist in §1.1, and Verify has passed. The code matches the plan and every acceptance criterion is covered. No further code change is needed for this PR; the one-line test in §4.1 is worth adding soon, because later tasks in this epic edit the same file.

@@ -41,7 +41,7 @@ Scope references: `plan/epics/issue-17-miles-chat-core/scope.md` §3.9, §6.1 it
 
 **How it works.** Starlette's `TrustedHostMiddleware` decides, but its refusal is fixed plain text with no way to change it. `HostCheckMiddleware` runs that check with a stand-in app that only records "allowed", drops the plain-text answer, and then either calls the real app or sends `error_response(...)`. So the host parsing stays Starlette's and the answer is MILES's. An exception handler can't do this, because the refusal isn't an exception and happens before routing. Starting and stopping the app aren't HTTP requests and pass through.
 
-**Who sends what.** The desktop window and its readiness check use `http://127.0.0.1:<port>/`. The Vite proxy forwards the browser's `localhost:5173` unchanged. Tests of the CLI, server and window make real requests to `127.0.0.1`.
+**Who sends what.** The desktop window and its readiness check use `http://127.0.0.1:<port>/`. The Vite proxy doesn't forward the browser's `localhost:5173`: Vite sets `changeOrigin` for a target given as a string, so the backend sees `127.0.0.1:<MILES_PORT>`. Foreign hosts that come through the dev server are stopped by Vite's own host check, with a 403. Tests of the CLI, server and window make real requests to `127.0.0.1`.
 
 ### Key decisions
 
