@@ -30,7 +30,7 @@ All three have working defaults, so you don't need to set them. Each change need
 |---|---|---|
 | `MILES_AI_MONTHLY_CAP_NZD` | `30` | The monthly budget for Claude calls, in NZ dollars. Must be above 0. |
 | `MILES_AI_HARD_STOP` | `false` | `true`: refuse every Claude call once the cap is reached. `false`: MILES keeps answering you in a cheaper, shorter form past the cap. |
-| `MILES_AI_NZD_PER_USD` | `1.80` | The fixed exchange rate used to turn Claude's US-dollar prices into NZ dollars. Must be above 0. The default is deliberately on the high side, so spend is over-counted until you set the real rate. |
+| `MILES_AI_NZD_PER_USD` | `1.90` | The fixed exchange rate used to turn Claude's US-dollar prices into NZ dollars. Must be above 0. The default is deliberately on the high side, so spend is over-counted until you set the real rate. |
 
 ## A wrong value
 

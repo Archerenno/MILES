@@ -268,7 +268,7 @@ def test_ai_defaults() -> None:
     assert settings.anthropic_api_key is None
     assert settings.ai_monthly_cap_nzd == Decimal("30")
     assert settings.ai_hard_stop is False
-    assert settings.ai_nzd_per_usd == Decimal("1.80")
+    assert settings.ai_nzd_per_usd == Decimal("1.90")
 
 
 @pytest.mark.parametrize("field", SECRET_FIELDS)
