@@ -1,4 +1,11 @@
-import { type ComponentProps, type ReactNode, useId } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+} from "react";
 
 interface FieldProps {
   label: string;
@@ -111,7 +118,23 @@ type NumberFieldProps = FieldProps &
     onChange: (value: number | null) => void;
   };
 
-export function NumberField({ label, error, value, onChange, ...rest }: NumberFieldProps) {
+export function NumberField({ label, error, value, onChange, ref, ...rest }: NumberFieldProps) {
+  const control = useRef<HTMLInputElement>(null);
+  // The caller's ref gets the control too.
+  useImperativeHandle(ref, () => control.current as HTMLInputElement, []);
+
+  // The browser steps a focused number field on wheel, which would change it unnoticed.
+  // React's onWheel is passive, so it can't prevent that.
+  useEffect(() => {
+    const input = control.current;
+    if (!input) return;
+    const keepValue = (event: WheelEvent) => {
+      if (document.activeElement === input) event.preventDefault();
+    };
+    input.addEventListener("wheel", keepValue, { passive: false });
+    return () => input.removeEventListener("wheel", keepValue);
+  }, []);
+
   return (
     <Field label={label} error={error} className="field">
       {(attributes) => (
@@ -119,6 +142,7 @@ export function NumberField({ label, error, value, onChange, ...rest }: NumberFi
           autoComplete="off"
           {...rest}
           {...attributes}
+          ref={control}
           type="number"
           className="field-control"
           value={value ?? ""}

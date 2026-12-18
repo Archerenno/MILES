@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -146,6 +146,25 @@ describe("values", () => {
     await user.keyboard("{Backspace}{Backspace}");
     expect(onMinutes).toHaveBeenLastCalledWith(null);
     expect(screen.getByLabelText("Minutes")).toHaveValue(null);
+  });
+
+  it("doesn't let the wheel step a focused number field, and scrolls the page otherwise", async () => {
+    const user = userEvent.setup();
+    const ref = createRef<HTMLInputElement>();
+    render(<NumberField ref={ref} label="Minutes" value={15} onChange={ignore} />);
+    const control = screen.getByLabelText("Minutes");
+    expect(ref.current).toBe(control);
+
+    // jsdom doesn't step numbers on wheel, so this checks that the browser is told not to.
+    const unfocused = createEvent.wheel(control, { deltaY: 10 });
+    fireEvent(control, unfocused);
+    expect(unfocused.defaultPrevented).toBe(false);
+
+    await user.tab();
+    const focused = createEvent.wheel(control, { deltaY: 10 });
+    fireEvent(control, focused);
+    expect(focused.defaultPrevented).toBe(true);
+    expect(control).toHaveFocus();
   });
 
   it("gives the chosen option's value from a select", async () => {

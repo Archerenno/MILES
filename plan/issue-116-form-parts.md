@@ -278,6 +278,7 @@ No stored data and no API shape. The only contracts are the component props abov
 - **A row whose `renderItem` shows no control.** Focus after an add or remove falls back to that row's move-up button.
 - **Two list editors on one page.** Ids come from `useId()`, and row lookups stay inside the editor's own element, and for a nested editor inside its own rows only (direct children of its own `ol`), so an inner row with the same key as an outer one isn't picked.
 - **Number field.** `1e3`, `-` and an empty field: whatever the browser reports as not a number becomes `null`. Whether a kind takes whole numbers only is that editor's choice through `step`; the server is the only validator.
+- **Wheel over a focused number field.** The browser would step the value, so scrolling could change a number unnoticed. `NumberField` prevents it with a non-passive native `wheel` listener that acts only while the field is focused (React's `onWheel` is passive, so it can't). Decided in the PR #154 revision. Blurring the field instead was rejected: the page would scroll, but the caret would be lost, and with it typing and Alt+Up and Alt+Down (hard rule 7). The cost is that the page doesn't scroll while the pointer is over the focused field, which was already so when the wheel stepped the value. The caller's `ref` still reaches the control.
 - **A long error message** wraps under the field and never widens it.
 - **Text scale.** Heights are minimums (`min-height`), so larger text grows a control instead of clipping.
 

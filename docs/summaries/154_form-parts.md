@@ -40,6 +40,7 @@ Everything planned is built, except the documentation, which is drafted in §6. 
 - **List label:** 16px main text instead of 15px muted, because it looked the same as the field labels under it.
 - **Add button:** 8px more space above it.
 - **Moved rows scroll into view:** in a real browser, a moved row could keep the cursor but leave the screen.
+- **Scrolling never changes a number:** browsers step a focused number field when the wheel turns over it. `NumberField` now stops that and keeps focus. The page doesn't scroll while the pointer is over the focused field. Added after the first review.
 - **No custom class names:** pages can't restyle a field or button, so the look stays in one place.
 - **Focused screenshots:** the preview takes `?focus=<id>` instead of a `#` address, because the browser clears focus when it jumps to one.
 
@@ -99,6 +100,7 @@ In the paragraph above the table, keep "Add a token marked "later" when the firs
 >
 > - **Labels:** muted Geist, 15px, 8px above the control.
 > - **Text, number and select fields:** at least 48px high, filled with `--color-bg`, a 1px `--color-outline` border, 12px radius, 16px padding at the sides. The text is Geist 16px in the main colour, in the case it was typed. Placeholders are muted. A field fills its container up to 36rem, a number field up to 12rem.
+> - **Number fields and the wheel:** scrolling never changes a number. While a number field has focus, the wheel does nothing over it, and it keeps focus.
 > - **Text areas:** the same, with 12px padding above and below. Three rows by default, and only the height can be changed.
 > - **Selects:** a small muted arrow drawn in CSS, 20px from the right edge. The control and its menu are the browser's own.
 > - **Checkboxes:** the browser's own box, 20px, filled with highlight when ticked, in a row at least 44px high. The label is to its right in main text, 16px, and can be clicked.
@@ -170,6 +172,7 @@ Open `http://localhost:5186/forms-preview.html`. If port 5186 is taken, use anot
 | 14 | The PR shows the screenshots (this branch only) | `gh pr view 154 --json body --jq .body \| grep -o 'https://raw[^)]*png' \| while read u; do curl -s -o /dev/null -w '%{http_code}\n' "$u"; done` | Prints `200` seven times | cli | ✅ auto: printed `200` seven times |
 | 15 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human | 👤 human |
 | 16 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in the PR | The owner approves it or lists changes. This doesn't block the merge | human | 👤 human |
+| 17 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser | pending |
 
 ### Verification run
 
