@@ -283,7 +283,15 @@ Provisional readings from this pass, for the define-done pass to confirm and mov
 - ASSUMED: Google is tagged work and iCloud personal as a fixed rule for each source (because the issue pairs them that way and describes no per-calendar choice).
 - ASSUMED: this epic can merge without any check against real accounts, with owner checks listed for later (because the owner has deferred the credentials).
 
-Still open, with no reading chosen here:
+Defaults shown to the owner on 2026-12-18:
+
+- Pull every calendar in both accounts.
+- Pull from one month back to six months ahead.
+- Hide declined invites.
+- The week starts on Monday.
+- Events marked "free" are stored with that mark and shown, but don't count as busy time (confirmed 2026-12-18).
+
+Still open, with no reading chosen here unless listed above:
 
 - Which calendars in each account are pulled: all of them, only the visible ones, or also subscribed ones such as holidays and birthdays.
 - Whether declined invites, "free" events and Google's working-location entries are stored or shown.

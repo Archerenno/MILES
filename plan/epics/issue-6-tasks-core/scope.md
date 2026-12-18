@@ -21,7 +21,7 @@ The owner's tasks live in Apple Reminders and a spreadsheet checklist. MILES has
 3. Triage an inbox task into a list at a chosen position, and reorder tasks in a list or the inbox.
 4. Edit a task: title, notes, due date with a hard or soft deadline type, rough length in minutes, and tags for the devices, tools or places it needs.
 5. Group tasks under a parent (one level). The parent is a category; its subtasks are the work.
-6. Mark a task blocked (something in its tags is unavailable, or something must be bought first) and clear that again. It keeps its place.
+6. Mark a task blocked (something in its tags is unavailable, something must be bought first, or it's waiting on something already running, such as an AI job) and clear that again. It keeps its place.
 7. Make a task repeat (daily, every N days, weekly, fortnightly, monthly, every N months, yearly, every N years) and choose what happens when it's overdue (must do, skip to next, low gears only with a level).
 8. Open the **due** view: everything due today or earlier in the inbox and the recurring list, oldest first. Complete an item on the spot, or triage an inbox item.
 9. Write a checklist template (sections, items, some optional), attach it to a dated series (e.g. one weekly class), and tick the items for each occurrence. See how far behind each series is.
@@ -290,7 +290,7 @@ Eleven tables, all subclasses of `MilesModel`. Rules that apply to all of them:
 | `due_date` | date, null | A calendar date, no time. Between 2000-01-01 and 2100-12-31. |
 | `deadline_type` | text, null | `hard` or `soft`. Set exactly when `due_date` is set. |
 | `rough_minutes` | integer, null | 1 to 1440. |
-| `blocked_reason` | text, null | `unavailable` or `purchase`. Null means not blocked. |
+| `blocked_reason` | text, null | `unavailable`, `purchase` or `waiting`. Null means not blocked. |
 | `blocked_tag_id` | FK `tag`, null | Set exactly when `blocked_reason` is `unavailable`. `ON DELETE RESTRICT` (the service handles tag removal, §3.6). |
 | `recur_unit` | text, null | `day`, `month` or `year`. Set exactly when `place` is `recurring`. |
 | `recur_interval` | integer, null | 1 to 999. Set with `recur_unit`. |
@@ -450,6 +450,7 @@ The UI shows `day` 7 as "weekly" and `day` 14 as "fortnightly".
 
 - `unavailable`: a device, tool or place the task needs isn't available. The request names which of the task's tags it is, so the task must have at least one tag. A place is just a tag, e.g. "library".
 - `purchase`: something must be bought first. No tag.
+- `waiting`: the task waits on something already running, such as an AI job. No tag. (Owner decision 2026-12-18.)
 - Blocking changes nothing else: the task keeps its list, position, due date and status. Unblocking clears both columns. Completing a blocked task is allowed and clears the block. If the named tag is taken off the task, the block is cleared too.
 - There is no per-tag availability switch: marking "laptop" unavailable for every task at once isn't built.
 
@@ -850,7 +851,7 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 - ASSUMED: a parent can't be completed, reopened or blocked directly; it shows as done when all its subtasks are done (because parents aren't work items). **[BEHAVIOUR]**
 - ASSUMED: moving a parent moves its subtasks, and deleting it deletes them after a confirmation with the count. **[BEHAVIOUR]**
 - ASSUMED: recurring tasks and checklist items can't have subtasks or be subtasks (because the issue doesn't ask for it, and it would multiply the recurrence rules). **[BEHAVIOUR]**
-- ASSUMED: blocking is set and cleared by hand on one task, with a reason of "unavailable" (naming one of the task's tags) or "purchase"; there is no switch per tag (because that is the smallest reading of "a task can be blocked"). **[BEHAVIOUR] [DATA]**
+- ASSUMED: blocking is set and cleared by hand on one task, with a reason of "unavailable" (naming one of the task's tags), "purchase" or "waiting"; there is no switch per tag (because that is the smallest reading of "a task can be blocked"). **[BEHAVIOUR] [DATA]**
 - ASSUMED: a place is an ordinary tag (because the issue names places only in the blocking sentence and gives tags no kinds). **[BEHAVIOUR]**
 - ASSUMED: completing a blocked task is allowed and clears the block. **[BEHAVIOUR]**
 - ASSUMED: tags are stored in lower case, created by typing them on a task, and deleted when no task uses them; there is no tag screen (because nothing more is asked for). **[BEHAVIOUR] [DATA]**
@@ -888,11 +889,11 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 
 ### 7.11 Open questions for the owner
 
-None blocks the work; each has an assumption above. The ones most worth a look before the first real use:
+On 2026-12-18 the owner was shown the defaults for 1, 3 and 6, changed none of 1 and 3, and confirmed 6. None blocks the work; each has an assumption above. The ones most worth a look before the first real use:
 
 1. Is one late completion of a "must do" task enough, or should each date in between need its own tick? (§3.5)
 2. Should a recurring task be able to sit in a named list, in the waterfall? (§3.6)
 3. Is blocking per task enough, or is a switch per device wanted? (§3.6)
 4. Is the gear range 0 to 99 wide enough? (§3.2)
 5. Should a checklist occurrence count as behind on its own day, and should checklist items ever enter the waterfall? (§3.7)
-6. Does the day really start at midnight for due dates? (§3.4)
+6. ~~Does the day really start at midnight for due dates? (§3.4)~~ **Yes, confirmed 2026-12-18.** Work rarely runs past midnight, even at the highest gear.

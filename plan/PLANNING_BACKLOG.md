@@ -1,14 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-17.
+> Last updated: 2026-12-18.
 
 ## ▶ Resume here (as of 2026-12-14)
 
 1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. `/autoship` is working on #17, #3 and #6. **#5 and #68 can also launch**, once reviews of those three are manageable. They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
 2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items (as of 2026-12-17):** read `private/planning/2026-12-17-session-7-handoff.md` first. Item 11 is done apart from tuning the rest balance (waits for data). Next is Archie's choice between item 12 (rank automation candidates; the planning agent drafts it alone) and the day walkthrough (`private/planning/2026-12-14-session-6-handoff.md` has the question to start with). Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and 6 (grocery) is deprioritised.
+4. **Next agenda items (as of 2026-12-18):** item 11 is done apart from tuning the rest balance (waits for data), and item 12 waits for data too. Finish the day walkthrough from `private/planning/2026-12-18-day-map.md`, then item 13 once #98 is done. Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and 6 (grocery) is deprioritised.
 
 ## How to resume a planning session
 
@@ -90,8 +90,16 @@ Archie stated the #1 goal on 2026-12-16 (top of the master plan) and left the fe
 - ✅ **Bad habits** (2026-12-17): listed privately. Short-form video blocked outside MILES; chats count as debt (#121, #122); invites parked as Archie's call.
 - ✅ **Check the existing epics** (2026-12-17): #71 and #46 moved to Later; #14's first process now comes from item 12.
 
-### 12. 🤖🗣 Rank automation candidates (for #14, before M4)
-Archie asked for this on 2026-12-17: grocery shopping isn't important enough to go first. Go through every sub-system in `private/systems/` and the inventory, and rank each one as a candidate to automate, by productive time won back over the long term (the #1 goal), then by how well defined it is and how feasible. The planning agent drafts the ranking alone; Archie reviews it. Write the top candidate's process into #14 before it launches. Not urgent: #14 waits for #7.
+### 12. ⏸ Rank automation candidates (for #14): first draft done 2026-12-18, waits for data
+Archie agreed to hold #14 until MILES has a few weeks of real durations (#68, #70). The draft, based on guessed times, is in `private/planning/2026-12-18-automation-ranking.md`. Redo it from real data, then write the first process into #14. #68 now stores a duration and a sub-system for each entry; check that #70 fills in both before it launches.
+
+Original item: Archie asked for this on 2026-12-17: grocery shopping isn't important enough to go first. Go through every sub-system in `private/systems/` and the inventory, and rank each one as a candidate to automate, by productive time won back over the long term (the #1 goal), then by how well defined it is and how feasible. The planning agent drafts the ranking alone; Archie reviews it. Write the top candidate's process into #14 before it launches. Not urgent: #14 waits for #7.
+
+### 13. 🤖🗣 Compare AI models before committing (added 2026-12-18)
+Archie doesn't want to default to Claude without looking at other providers, open-source and local models. Claude stays in use meanwhile: only `src/miles/ai/client.py` talks to it, plus the price table and model names.
+- **When:** once the chat answers questions (#98), so each model can be tried on the same real questions.
+- **Compare:** right answers about the active system, cost a month against the NZ$30 cap, speed, privacy (the questions include private system text), and whether the PC can run local models well enough.
+- **Result:** which model for which job. It may differ per job, e.g. chat, email sorting, handwriting, drafting system edits.
 
 ## Watch list (events that should trigger a planning session)
 
@@ -121,3 +129,4 @@ Archie asked for this on 2026-12-17: grocery shopping isn't important enough to 
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
 - 2026-12-16: Archie stated the #1 goal: long-term productivity. Added to the top of the master plan, `CLAUDE.md` and the README. Rest has a minimum: the least that sustains productivity over the long term, which MILES helps Archie find and hold. Still to settle: the actual sleep and rest minimums (private), which bad habits to target, and a success measure for productive hours (there isn't one yet).
 - 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure. Bad habits listed and handled (Shorts and Reels blocked, chats count as debt). #146 (system changes by request, M2) issued. Epics checked: #71 and #46 to Later, and #14's first process to come from a ranking of automation candidates (new item 12).
+- 2026-12-18: Session 8. Questions now come in batches (Archie's request). Decisions: error format settled and #109 unblocked (#93, #101, #102 updated), #94 corrected to use the merged helper, #3 stays in M1, #14 waits for real durations, waiting on an AI job counts as blocked (#6, #7), days roll over at midnight. Model choice reopened as item 13. Day walkthrough mostly answered (private map). #70 gains a list of waiting tasks; "free" calendar events are shown but planned over.
