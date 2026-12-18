@@ -12,7 +12,7 @@ from sqlmodel import Session
 
 from conftest import BASE_URL, head_revision, table_names, write_revision
 from miles.api import app as app_module
-from miles.api import create_app
+from miles.api import create_app, host_check
 from miles.api.deps import SessionDep, SettingsDep
 from miles.config import Settings
 from miles.db.migrate import DatabaseSetupError, current_revision
@@ -209,18 +209,19 @@ REFUSED_HOSTS = [
 
 def _assert_refused(response: httpx.Response) -> None:
     assert response.status_code == 400
-    assert response.text == "Invalid host header"
+    assert response.json() == {
+        "detail": "MILES only answers at 127.0.0.1 or localhost.",
+        "code": "host_not_allowed",
+    }
 
 
 def test_the_allowed_hosts_are_fixed() -> None:
-    assert app_module.ALLOWED_HOSTS == ("127.0.0.1", "localhost")
+    assert host_check.ALLOWED_HOSTS == ("127.0.0.1", "localhost")
 
 
 @pytest.mark.parametrize("host", REFUSED_HOSTS)
 def test_a_foreign_host_is_refused(client: TestClient, host: str) -> None:
-    response = client.get("/api/health", headers={"host": host})
-    _assert_refused(response)
-    assert "MILES" not in response.text
+    _assert_refused(client.get("/api/health", headers={"host": host}))
 
 
 @pytest.mark.parametrize("build", ["built", "not built"])

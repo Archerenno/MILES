@@ -17,7 +17,7 @@ Conventions for every route in MILES:
   ``/api``. No feature adds a route outside ``/api``; a path there belongs to
   the frontend's router.
 - A request must name ``127.0.0.1`` or ``localhost`` (any port) as its
-  ``Host``; any other host gets 400 before routing.
+  ``Host``; any other host gets 400 with the MILES error body before routing.
 - A route that needs a setting takes :data:`miles.api.deps.SettingsDep`. No
   route returns the ``Settings`` object or a secret in it.
 - A request that fails validation gets the MILES error body from
