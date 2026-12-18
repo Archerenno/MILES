@@ -53,7 +53,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
 19. [Manual Systems Storage Testing (dev/test-only)](#19-manual-systems-storage-testing-devtest-only)
 20. [Manual API Foundations Testing (dev/test-only)](#20-manual-api-foundations-testing-devtest-only)
-21. [Manual Budget Service Testing (dev/test-only)](#21-manual-budget-service-testing-devtest-only)
+21. [Manual Frontend Foundations Testing (dev/test-only)](#21-manual-frontend-foundations-testing-devtest-only)
+22. [Manual Budget Service Testing (dev/test-only)](#22-manual-budget-service-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1312,7 +1313,38 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
 
-## 21. Manual Budget Service Testing (dev/test-only)
+## 21. Manual Frontend Foundations Testing (dev/test-only)
+
+Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
+
+The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+
+```js
+window.__client = await import('/src/api/client.ts');
+window.__realFetch = window.__realFetch ?? window.fetch;
+window.__try = async (fakeFetch, init) => {
+  window.fetch = fakeFetch;
+  try {
+    const e = await window.__client.apiFetch('/x', init).catch((r) => r);
+    return JSON.stringify([e.name, e.status ?? null, e.message, e.code ?? null, e.detail ?? null, e.errors ?? null]);
+  } finally {
+    window.fetch = window.__realFetch;
+  }
+};
+'ready'
+```
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Home still reports a failed backend | Open `/` and wait for the status to settle | Under the heading `Home`: `Can't reach the backend` and `The request to /api/health failed with status 502.` The `home` link is highlighted | browser |
+| A MILES error gives its code, sentence and problems, without the rejected input | After the helper, run in the page: `await window.__try(async () => new Response('{"detail":"Not valid.","code":"validation_failed","errors":[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id","input":"SECRET"}]}', { status: 422 }))` | Returns `["ApiError",422,"Request failed with status 422","validation_failed","Not valid.",[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id"}]]`. `SECRET` doesn't appear | browser |
+| Any other error body leaves the details empty and still gives the status | After the helper, run in the page: `(await Promise.resolve([['{"detail":"Not Found"}', 404], ['{"detail":{"code":"c","message":"m"}}', 400], ['Internal Server Error', 500], ['', 500]]).then(async (cases) => { const out = []; for (const [b, s] of cases) out.push(await window.__try(async () => new Response(b, { status: s }))); return out; })).join(' ; ')` | Returns `["ApiError",404,"Request failed with status 404",null,null,null] ; ["ApiError",400,"Request failed with status 400",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null]` | browser |
+| A network failure is still the browser's own error | After the helper, run in the page: `await window.__try(async () => { throw new TypeError('Failed to fetch'); })` | Returns `["TypeError",null,"Failed to fetch",null,null,null]` | browser |
+| Cancelling while the error body is being read gives an `ApiError`, with the signal marked as aborted | After the helper, run in the page: `await (async () => { const c = new AbortController(); setTimeout(() => c.abort(), 200); const r = await window.__try(async (_u, { signal }) => new Response(new ReadableStream({ start(s) { signal.addEventListener('abort', () => s.error(signal.reason)); } }), { status: 409 }), { signal: c.signal }); return r + ' ' + c.signal.aborted; })()` | Returns `["ApiError",409,"Request failed with status 409",null,null,null] true` | browser |
+| Sub-pages open, and the section's link stays current on them (no real section has any yet) | `npm --prefix frontend run test -- src/App.test.tsx -t "sub-page" --reporter=verbose` | Three tests pass: `shows a section's sub-page and keeps the section's link current`, `shows a section with sub-pages at its own path`, and `shows not-found, with the link still current, for an unknown path below sub-pages`. None fail | cli |
+| An unknown address still highlights no link | Open `/no-such-page/extra` | The heading is `Page not found`, inside the MILES frame. The `home` link is grey with no underline | browser |
+
+## 22. Manual Budget Service Testing (dev/test-only)
 
 Covers `miles.ai.budget` (PR #210, issue #91). Run in Git Bash from the worktree root after `npm run setup`. No row needs the app, a key or the internet. All calls are made up, and each run uses its own temporary database. The script sets its clock to 15 December 2026. Create it once:
 

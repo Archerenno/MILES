@@ -117,11 +117,11 @@ MILES must run from a source checkout: the repo root is the nearest folder above
 
 ### UI sections
 
-One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. Paths match exactly, so a section has no sub-pages yet. Duplicate ids or paths aren't detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
+One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. An optional `routes` list adds pages below the section's path (`{ path, component }`, with a relative path), and the section's link stays current on all paths below it, including unknown ones, which show the not-found page. Without `routes`, the path matches exactly. A section at `/` can't have `routes`. Neither that nor duplicate ids or paths are detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
 
 ### API client
 
-Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). A non-2xx status arrives as `ApiError`, which has a `status`. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
+Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). A non-2xx status arrives as `ApiError`, which always has a `status`. It also has `code`, `detail` and, when sent, `errors` if the answer has the MILES error body from `src/miles/api/errors.py`; for any other body they're undefined. If any entry of `errors` is malformed, the whole list is dropped, so a partial list never looks complete, and only `loc`, `msg` and `type` are copied from each entry. Its `message` never holds server text. There is no timeout: if a backend sends a status and then stalls, the call stays pending until the connection ends. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
 
 ### Test isolation
 
