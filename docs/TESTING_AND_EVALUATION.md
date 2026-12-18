@@ -53,6 +53,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
 19. [Manual Systems Storage Testing (dev/test-only)](#19-manual-systems-storage-testing-devtest-only)
 20. [Manual API Foundations Testing (dev/test-only)](#20-manual-api-foundations-testing-devtest-only)
+21. [Manual Budget Service Testing (dev/test-only)](#21-manual-budget-service-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1310,3 +1311,85 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 | The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli |
 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
+
+## 21. Manual Budget Service Testing (dev/test-only)
+
+Covers `miles.ai.budget` (PR #210, issue #91). Run in Git Bash from the worktree root after `npm run setup`. No row needs the app, a key or the internet. All calls are made up, and each run uses its own temporary database. The script sets its clock to 15 December 2026. Create it once:
+
+```bash
+mkdir -p "$TEMP/miles-issue91" && cat > "$TEMP/miles-issue91/probe.py" <<'PROBE'
+# Runs the budget service on a throwaway database of made-up calls.
+# Usage: probe.py status SPEND_MICROS on|off    status with the hard stop on or off, cap NZ$30
+#        probe.py month                         which calls count, in the computer's own time zone
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from sqlmodel import Session
+
+from miles.ai.budget import budget_status, decide, limits_for
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+base.utc_now = lambda: datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def midnight(year, month):
+    # Local midnight on the 1st, from the operating system's own clock rules.
+    return datetime.fromtimestamp(time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1)), UTC)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(
+        db_path=Path(folder) / "m.db", private_dir=Path(folder) / "private",
+        ai_monthly_cap_nzd=Decimal("30"), ai_hard_stop=sys.argv[-1] == "on",
+    )
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+
+    def add(micros, when):
+        with Session(engine) as session:
+            session.add(AICall(
+                created_at=when, request_type="chat", origin="owner", essential=True,
+                model="made-up", outcome="unknown", cost_usd_micros=0,
+                cost_nzd_micros=micros, cost_is_estimate=True, nzd_per_usd=Decimal("1.80"),
+            ))
+            session.commit()
+
+    if sys.argv[1] == "month":
+        tick = timedelta(microseconds=1)
+        start, end = midnight(2026, 12), midnight(2027, 1)
+        for micros, when in ((1, start - tick), (10, start), (100, end - tick), (1000, end)):
+            add(micros, when)
+        status = budget_status(settings, engine)
+        print(status.month, int(status.spend_nzd * 1_000_000))
+    else:
+        add(int(sys.argv[2]), base.utc_now())
+        status = budget_status(settings, engine)
+        print(status.state, f"{status.percent_used}%", f"spend={status.spend_nzd}", f"cap={status.cap_nzd}")
+        limits = limits_for(status.state)
+        print("limits", limits.history_messages, limits.history_chars, limits.document_chars, limits.max_output_tokens)
+        for origin, essential in (("owner", True), ("scheduled", True), ("scheduled", False)):
+            for quality in ("standard", "high"):
+                d = decide(status.state, origin=origin, essential=essential, quality=quality)
+                print(origin, "essential" if essential else "optional", quality, d.action, d.refusal or "")
+    engine.dispose()
+PROBE
+```
+
+`uv run` may first print a warning about `VIRTUAL_ENV`; ignore it. When finished: `rm -rf "$TEMP/miles-issue91"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Just under 80% of the cap, everything is allowed at full size | `uv run python "$TEMP/miles-issue91/probe.py" status 23999999 off` | `normal 79% spend=23.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly 80%, the state is a warning but nothing is restricted | `uv run python "$TEMP/miles-issue91/probe.py" status 24000000 off` | `warning 80% spend=24.000000 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| Past the cap with the hard stop off, calls get smaller and cheaper, and optional background work pauses | `uv run python "$TEMP/miles-issue91/probe.py" status 45300000 off` | `degraded 151% spend=45.300000 cap=30`, `limits 4 2000 8000 1000`, `owner essential standard go`, `owner essential high downgrade`, `scheduled essential standard go`, `scheduled essential high downgrade`, `scheduled optional standard refuse paused`, `scheduled optional high refuse paused` | cli |
+| The hard stop does nothing just under the cap | `uv run python "$TEMP/miles-issue91/probe.py" status 29999999 on` | `warning 99% spend=29.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly the cap with the hard stop on, everything is refused | `uv run python "$TEMP/miles-issue91/probe.py" status 30000000 on` | `stopped 100% spend=30.000000 cap=30`, then `limits 4 2000 8000 1000`, then six lines that all end in `refuse hard_stop` | cli |
+| The month starts and ends at midnight in this computer's own time zone | `uv run python "$TEMP/miles-issue91/probe.py" month` | `2026-12 110`. The script logs four calls: 1 just before the month, 10 at its first instant, 100 at its last and 1000 just after. Only the middle two count | cli |
+| An owner request marked non-essential is an error, not a guess | `uv run python -c "from miles.ai.budget import decide; decide('normal', origin='owner', essential=False, quality='standard')" 2>&1 \| tail -1` | `ValueError: an owner request is always essential` | cli |
