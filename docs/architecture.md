@@ -67,7 +67,8 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calls to Claude | only through `miles.ai.client`; tests use `tests/fake_claude.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
-| Shared route dependencies | `src/miles/api/deps.py` |
+| Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`) | `src/miles/api/deps.py` |
+| The API error body and the validation-error handler | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
@@ -104,7 +105,7 @@ The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound 
 
 ### API routes
 
-Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps` and are plain `def`. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. `GET /api/health` is the one route so far. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
+Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps` and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. `GET /api/health` is the one route so far. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
 
 ### Settings
 

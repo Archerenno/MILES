@@ -16,7 +16,10 @@ def create_db_engine(settings: Settings) -> Engine:
     url = URL.create("sqlite", database=str(settings.db_path))
     # FastAPI runs sync routes and dependencies in a thread pool, so a
     # connection may be used on a different thread from the one that opened it.
-    engine = create_engine(url, connect_args={"check_same_thread": False})
+    # hide_parameters: a database error must never print personal values.
+    engine = create_engine(
+        url, connect_args={"check_same_thread": False}, hide_parameters=True
+    )
     event.listen(engine, "connect", _enable_foreign_keys)
     return engine
 
