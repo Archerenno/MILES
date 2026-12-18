@@ -23,9 +23,9 @@ Every later route in ML-02 needs four shared pieces that `main` doesn't have:
 | #141 (#87, AI settings) | Four settings, including `anthropic_api_key` as a pydantic secret | Requirement 2 puts the whole `Settings` object, key included, on `app.state`. #87's own constraint says "`Settings` is not put on `app.state`". |
 | #143 (#88, `miles.ai` package) | `tests/test_api_imports.py` allow-list, README | Text conflicts only. |
 
-Not yet started, but planned by epic #17: #93 (its T8) sets an error body of `{detail: {code, message}}`, and #102 (its T17) reads it in the frontend. That is a different shape from this epic's `{detail: "<sentence>", code, errors?}`.
+Not yet started, but planned by epic #17: #93 (its T8) sets an error body of `{detail: {code, message}}`, and #102 (its T17) reads it in the frontend. That is a different shape from this epic's `{detail: "<sentence>", code, errors?}`. (Settled 2026-12-18: the owner kept this epic's shape, and #93, #101 and #102 now use it.)
 
-How this plan handles each is in "Assumptions" and "Open questions".
+How this plan handles each is in "Assumptions", "Owner decisions" and "Open questions".
 
 ## Requirements
 
@@ -123,15 +123,15 @@ All use invented values. One marker string, such as `"synthetic-input-that-must-
 
 - Replace "Owner to decide before ML-02 (#3) adds real data: the API documentation pages load outside scripts" with "Owner to confirm `/docs` and `/redoc` stay off": they were turned off without the owner as the cautious choice, `/openapi.json` stays, and the other option is serving the pages' files from MILES. (Same wording as #126, so the two edits merge cleanly.)
 - Shorten "The API client doesn't check response shapes and drops error details": the backend's error shape is now set in `src/miles/api/errors.py`; the frontend half is #115.
-- Add: "Owner to decide: one error shape for #3 and #17", describing the two shapes and that #93 and #102 haven't started (see Open questions).
-- Add: "`Settings` is on `app.state`", noting that once #141 merges it holds the Claude API key as a pydantic secret, that no route may return the object or call `get_secret_value()` outside `miles.ai`, and that #87 and #93 state the opposite rule.
 - Add: "`/openapi.json` still describes 422 answers in FastAPI's default shape", since nothing reads it yet.
+- Add: pydantic's own custom error types that aren't in `ErrorType` pass their message through and can quote the input (from the review).
+- No entry for the error shape or for `Settings` on `app.state`: the owner settled both on 2026-12-18 (see Owner decisions).
 
 ### Alternatives considered and rejected
 
 - **Leave requirements 7 and 8 to #126.** Rejected: the issue's acceptance lists them, #126 is a draft in another session with no merge date, and ML-02's first table must not land before they're in. The plan copies #126's changes so the duplicate costs a trivial conflict.
-- **Use #17's planned shape, `{detail: {code, message}}`.** Rejected for now: it isn't on `main`, the task's brief and the epic scope fix `{detail, code, errors?}`, a string `detail` keeps `health.py`'s answer valid in the same shape, and #17's shape has no place for per-field errors. Flagged for the owner.
-- **Put only `private_dir` on `app.state`.** Rejected: the issue asks for `settings` and `SettingsDep`, and later routes may need other fields. The risk is recorded instead.
+- **Use #17's planned shape, `{detail: {code, message}}`.** Rejected: it isn't on `main`, the task's brief and the epic scope fix `{detail, code, errors?}`, a string `detail` keeps `health.py`'s answer valid in the same shape, and #17's shape has no place for per-field errors. The owner confirmed this on 2026-12-18.
+- **Put only `private_dir` on `app.state`.** Rejected: the issue asks for `settings` and `SettingsDep`, and later routes may need other fields. The owner confirmed this on 2026-12-18; the README holds the rule that no route returns the object or a secret.
 - **Find the tag segment from the model's schema.** Rejected: it needs a walk over pydantic's core schema, which is internal and changes between versions. Walking the request body is a few lines and uses only public data (`exc.body`).
 - **Pass pydantic's `msg` through and remove only `input`.** Rejected: some messages quote the input (probed: `union_tag_invalid` and `value_error`).
 - **Replace every message with MILES's own text.** Rejected: a translation table for about 110 types is upkeep nothing asks for. A short safe list plus one fallback is enough.
@@ -233,9 +233,9 @@ Set in `create_app`'s body, next to building the app, because `settings` is know
 
 ### Assumptions
 
-- ASSUMED: this task builds the epic #3 shape `{detail: "<sentence>", code, errors?}`, not epic #17's planned `{detail: {code, message}}` (because nothing is on `main`, the issue and scope §3.6 fix this shape, and #93 hasn't started; the clash is raised in Open questions).
+- CONFIRMED by the owner (2026-12-18): this task builds the epic #3 shape `{detail: "<sentence>", code, errors?}`, not epic #17's planned `{detail: {code, message}}` (because nothing is on `main`, the issue and scope §3.6 fix this shape, and #93 hasn't started).
 - ASSUMED: `/docs` and `/redoc` off and `hide_parameters=True` are implemented here even though open PR #126 does the same, written identically to #126 (because the issue's acceptance requires them and #126 may not merge first); if #126 merges first the executor drops these parts.
-- ASSUMED: the whole `Settings` object goes on `app.state`, although #87 and #93 in epic #17 say it must not (because the issue asks for exactly that, and the key added by PR #141 is a pydantic secret that doesn't print); the README states that no route returns the object or a secret.
+- CONFIRMED by the owner (2026-12-18): the whole `Settings` object goes on `app.state`, although #87 and #93 in epic #17 said it must not (because the issue asks for exactly that, and the key added by PR #141 is a pydantic secret that doesn't print); the README states that no route returns the object or a secret.
 - ASSUMED: new tests don't pass `base_url` unless `BASE_URL` already exists in `tests/conftest.py` when the work starts (because the Host check is #126's, not on `main`).
 - ASSUMED: the tag segment is found by walking the request body, and a union member may not have a field named like its own tag (because the schema route needs pydantic internals, and no planned schema has such a field).
 - ASSUMED: errors outside the body (query, path, header) keep their whole `loc`, first segment included (because the issue only says to drop the leading `body`, and the caller needs to tell a query error from a body field).
@@ -251,11 +251,14 @@ Set in `create_app`'s body, next to building the app, because `settings` is know
 - ASSUMED: `docs/architecture.md` and the PR #79 row in `docs/TESTING_AND_EVALUATION.md` are updated as well as the README (because `docs/TODO.md` asks to keep the architecture page current, and the row would otherwise expect `docs 200`).
 - ASSUMED: the "API client drops error details" entry in `docs/TODO.md` is shortened, not closed (because its frontend half is #115).
 
+## Owner decisions (2026-12-18, recorded on #109)
+
+1. **One error shape.** The shared error body is `{detail: "<sentence>", code, errors?}`. #93, #101 and #102 use it too.
+2. **`Settings` on `app.state`.** The whole object stays there, read through `SettingsDep`. No route returns it or a secret in it.
+
 ## Open Questions
 
-None block this task. For the owner or the planning session:
+Neither blocks this task. For the owner or the planning session:
 
-1. **Two error shapes are planned.** Epic #3 (this task) uses `{detail: "<sentence>", code, errors?}`; epic #17's #93 and #102 plan `{detail: {code, message}}`. Whichever merges second should adopt the first. If this one stays, #93 and #102 need their text changed.
-2. **`Settings` on `app.state`.** Epic #17 (#87, #93) says it must not be there; this task puts it there for `private_dir`. Keep it, or expose only the fields routes need?
-3. **#126 and this task both turn the pages off and hide statement values.** Which should merge first? This plan works either way.
-4. `/docs` and `/redoc` stay off, or are served from MILES? (Already an owner decision in `docs/TODO.md`.)
+1. **#126 and this task both turn the pages off and hide statement values.** Which should merge first? This plan works either way.
+2. `/docs` and `/redoc` stay off, or are served from MILES? (Already an owner decision in `docs/TODO.md`.)

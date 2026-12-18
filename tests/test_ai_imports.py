@@ -2,6 +2,8 @@
 
 From MILES, only ``miles.config``, ``miles.db`` and ``miles.ai`` itself. Never
 ``fastapi``, ``starlette`` or ``webview``. A new service package copies this file.
+Only ``miles/ai/client.py`` imports ``anthropic``, and nothing under ``src``
+imports ``httpx`` or ``httpx2``.
 """
 
 import subprocess
@@ -85,7 +87,7 @@ def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
 
 def test_importing_ai_loads_no_http_window_or_higher_layer() -> None:
     code = (
-        "import sys, miles.ai, miles.ai.pricing\n"
+        "import sys, miles.ai, miles.ai.client, miles.ai.pricing\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview')\n"
         "loaded = [m for m in sys.modules\n"
@@ -96,3 +98,37 @@ def test_importing_ai_loads_no_http_window_or_higher_layer() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
+
+
+SDK_OWNER = "miles/ai/client.py"
+
+
+def _sdk_importers(root: Path, banned: tuple[str, ...]) -> list[str]:
+    return [
+        path.relative_to(root).as_posix()
+        for path in sorted((root / "miles").rglob("*.py"))
+        if any(name.split(".")[0] in banned for name in imported_names(path, root))
+    ]
+
+
+def test_only_the_client_imports_anthropic() -> None:
+    assert _sdk_importers(SRC, ("anthropic",)) == [SDK_OWNER]
+
+
+def test_nothing_under_src_imports_an_http_client_library() -> None:
+    assert _sdk_importers(SRC, ("httpx", "httpx2")) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import anthropic",
+        "from anthropic import Anthropic",
+        "def f():\n    import anthropic.types",
+    ],
+)
+def test_sdk_guard_reports_another_importer(tmp_path: Path, source: str) -> None:
+    other = tmp_path / "miles" / "api" / "_tmp.py"
+    other.parent.mkdir(parents=True)
+    other.write_text(source + "\n", encoding="utf-8")
+    assert _sdk_importers(tmp_path, ("anthropic",)) == ["miles/api/_tmp.py"]

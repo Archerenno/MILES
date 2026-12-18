@@ -1,13 +1,13 @@
 # PR #149 summary: API foundations for ML-02 (#109)
 
-Task T1 of epic #3 (ML-02 systems framework). Plan: `plan/issue-109-api-foundations.md`. Branch: `feat/issue-109-api-foundations`. Review: two rounds. Round 1: normal review approved and Verify passed (4 of 4), but the thorough review declined because the PR conflicted with `main` in the README "API" bullet, CI hadn't run on the current head, and the `docs/TODO.md` line about #141 was stale. The revision merged `origin/main`, fixed the README and the TODO line, and CI is green. Round 2: approved, with one minor note (§5 item 3). Team setting: solo.
+Task T1 of epic #3 (ML-02 systems framework). Plan: `plan/issue-109-api-foundations.md`. Branch: `feat/issue-109-api-foundations`. Review: two rounds. Round 1: normal review approved and Verify passed (4 of 4), but the thorough review declined because the PR conflicted with `main` in the README "API" bullet, CI hadn't run on the current head, and the `docs/TODO.md` line about #141 was stale. The revision merged `origin/main`, fixed the README and the TODO line, and CI is green. Round 2: approved, with one minor note (§5 item 2). On 2026-12-18 the owner settled the two design questions the review raised, keeping the PR as built (§3.1, §3.2), and `origin/main` was merged in again. Team setting: solo.
 
 ## 1. Criticality
 Criticality: med
 
 - Technical risk: med. The change sits in the app factory and the shared engine factory, which every request and every database call passes through, and it spans several modules (`miles.api`, `miles.db`, five test files, four docs). A mistake in the new validation handler would show up on every route that takes input, but no such route exists yet (health is the only route), so today nothing a user does reaches it. There is no real data behind the API, nothing is migrated, and no paid call or outside action is involved. Reverting the PR puts everything back exactly. A second review round was needed, but only for a merge conflict and stale doc wording, not for code; every acceptance criterion has an automated test.
-- Design decisions: med. The PR fixes the error contract that every ML-02 route and, later, the UI will rely on (§3.1), and it is the first of two planned contracts, which still clash with epic #17's (§3.1, §5). Turning off the documentation pages (§3.3) and putting settings where routes can reach them (§3.2) are plumbing. Nothing changes how the product achieves its outcomes for the owner yet.
-- Considered higher: high, on both axes. Technically, `Settings` on `app.state` now holds the Claude API key (merged in #141), which is a privacy area; it didn't apply because the key is a pydantic secret that never prints, no route returns the object, and a revert removes it. On design, the open clash between this error shape and epic #17's planned one needs an owner decision; it didn't apply because it is a plumbing contract, not a change to how the product works, and nothing on either side reads it yet. It is raised in §5 and in `docs/TODO.md` instead.
+- Design decisions: med. The PR fixes the error contract that every ML-02 route and, later, the UI will rely on (§3.1), and epic #17 now uses it too (§3.1). Turning off the documentation pages (§3.3) and putting settings where routes can reach them (§3.2) are plumbing. Nothing changes how the product achieves its outcomes for the owner yet.
+- Considered higher: high, on both axes. Technically, `Settings` on `app.state` now holds the Claude API key (merged in #141), which is a privacy area; it didn't apply because the key is a pydantic secret that never prints, no route returns the object, and a revert removes it. On design, this error shape differed from the one epic #17 had planned; it didn't apply because it is a plumbing contract, not a change to how the product works, nothing reads it yet, and the owner has since settled it (§3.1).
 - Criteria resting only on testing-table rows: none
 
 ## 2. What was built vs. what was planned
@@ -19,7 +19,8 @@ Everything in the plan was built as written. PR #126 (#86) had not merged when t
 None in behaviour. Two small differences in form:
 
 - `clean_loc` takes the error's `type` as a third argument (the plan's signature had two), because the walk needs to know whether an error is `missing` or `json_invalid`.
-- `main` moved on while the PR was open: #141 (AI settings), #147 and #143 (the `miles.ai` package) merged. The revision merged `origin/main` into the branch. The only conflict was the README "API" bullet, resolved by keeping `main`'s service-package wording and adding this PR's `SettingsDep`, settings-on-`app.state` and `/docs`, `/redoc` notes. No code under `src/miles/api` or `src/miles/db` changed in the revision. CI is green on the merged head.
+- `main` moved on while the PR was open: #141 (AI settings), #147 and #143 (the `miles.ai` package) merged. The revision merged `origin/main` into the branch. The only conflict was the README "API" bullet, resolved by keeping `main`'s service-package wording and adding this PR's `SettingsDep`, settings-on-`app.state` and `/docs`, `/redoc` notes. No code under `src/miles/api` or `src/miles/db` changed in the revision.
+- A second merge of `origin/main` (2026-12-18) brought in #145 (`miles.privatefiles`, #110), #148 (systems tables, #111) and #152 (Claude client, #89). Only `README.md` and `docs/TESTING_AND_EVALUATION.md` conflicted; both sides were kept. No code conflicted, and this PR's own code is unchanged.
 
 ## 3. Design decisions
 
@@ -38,11 +39,11 @@ After: any request that fails validation, on any route, gets status 422 and
 
 Who chose: the issue and epic scope set the shape; the planner chose the details (the three fixed texts, the safe list, how tags are found) as `ASSUMED:` items listed in the plan.
 
-The alternative, epic #17's planned `{detail: {code, message}}` (#93, read by the frontend in #102), was rejected for now: it isn't built, it has no place for per-field errors, and a string `detail` keeps today's `{"detail": "..."}` answers (404, 405, health's 503) valid as a subset. The clash is not settled; see §5.
+The alternative, epic #17's earlier plan of `{detail: {code, message}}`, was rejected: it wasn't built, it has no place for per-field errors, and a string `detail` keeps today's `{"detail": "..."}` answers (404, 405, health's 503) valid as a subset. The owner confirmed this on 2026-12-18 as the one shared error body, and #93, #101 and #102 now use it.
 
 ### 3.2 Routes can read the settings
 
-Before: no route could reach the settings, so the export route planned in T24 had no way to find `private_dir`. After: `create_app` puts the whole `Settings` object on `app.state` as soon as the app is built, and a route asks for it with `SettingsDep`. Since #141 merged, that object also holds the Claude API key as a pydantic secret. The README rule is that no route returns the object or calls `get_secret_value()` on it. This goes against #87 and #93 in epic #17, which say `Settings` must not go on `app.state`. Who chose: the issue asked for it; exposing only the fields routes need was the rejected alternative.
+Before: no route could reach the settings, so the export route planned in T24 had no way to find `private_dir`. After: `create_app` puts the whole `Settings` object on `app.state` as soon as the app is built, and a route asks for it with `SettingsDep`. Since #141 merged, that object also holds the Claude API key as a pydantic secret. The README rule is that no route returns the object or calls `get_secret_value()` on it. #87 and #93 in epic #17 had said `Settings` must not go on `app.state`; the owner decided on 2026-12-18 that it stays, and #93 now says so. Who chose: the issue asked for it and the owner confirmed it; exposing only the fields routes need was the rejected alternative.
 
 ### 3.3 FastAPI's documentation pages are off
 
@@ -70,6 +71,7 @@ So a plain `ValueError` in a later validator can't leak a value; a validator tha
 - **A union member must not have a field named like its own tag.** The walk would then keep the tag as if it were a field, and the UI would point at a field that doesn't exist. No planned schema does this; the README says so. If it happens, the user sees an error message on the wrong field, nothing worse.
 - **`loc` can hold a key the client sent**: an extra, forbidden field's name, or the key of a free-form mapping. The reviewer noted the walk keeps such a key as a path segment even where the client also sent an extra key named like a tag value. It's a name, not a value, and it's needed to point at the field, but a definition's own keys could appear in an answer.
 - **An empty or missing body is untested.** No test sends one, so its `loc` and message are unpinned (reviewer note).
+- **A few pydantic messages could still quote the input.** pydantic raises some custom types that aren't in `ErrorType` (e.g. `zoneinfo_str`, `byte_size_unit`, `import_error`), so rule 4 above passes their message through. No MILES model uses them yet; noted in `docs/TODO.md`.
 - **`/openapi.json` still describes 422 answers in FastAPI's default shape.** Nothing reads it yet; noted in `docs/TODO.md`.
 - **`HTTPException` answers (404, 405, health's 503) and unhandled errors are unchanged**: they keep `{"detail": "..."}` with no `code`, and unhandled errors still answer a plain-text 500. Adding codes is T4's job.
 - **Hidden values are only hidden in text.** `create_db_engine` now passes `hide_parameters=True`, so a failed statement's error text says the parameters are hidden. The exception still carries them in `error.params`; later code must never print or log that. If it did, a definition's text could reach a log.
@@ -82,13 +84,11 @@ New `tests/test_api_errors.py` mounts test-only routes whose body model has a le
 
 ## 5. What the human should check before merging
 
-Items 1 and 2 are owner decisions that the thorough reviewer marked CANNOT_CHECK: no reviewer can settle them, so they rest on you.
+The two owner decisions the thorough review raised (the error shape and `Settings` on `app.state`) were settled on 2026-12-18 and are recorded on #109, so they need nothing more.
 
-1. **Decide the error shape across epics.** This PR's body is `{detail: "<sentence>", code, errors?}`. Epic #17 plans `{detail: {code, message}}` in #93 and reads it in the frontend in #102; neither has started. If this shape stays, #93 and #102 need their text changed before they are planned. Recorded in `docs/TODO.md`.
-2. **Decide `Settings` on `app.state`.** This PR puts the whole object there, Claude API key included (as a secret). #87 (merged in #141) and #93 say it must not be there. Keep it with the README rule, or expose only the fields routes need (today, just `private_dir`). Recorded in `docs/TODO.md`.
-3. **Merge order with PR #126.** Both turn the pages off and hide values with identical code. Whichever merges second resolves trivial conflicts and, if #126 is second, adds `base_url=BASE_URL` to this PR's new `TestClient`s.
-4. **The `docs/TODO.md` entry "Owner to confirm `/docs` and `/redoc` stay off" credits #86** for turning the pages off, though this PR is what turns them off if it merges before #126. Round 2's reviewer accepted it until #126 lands; §6 item 1 corrects it at Finish & Cleanup if #126 is still open then.
-5. Confirm the three fixed texts ("The request isn't valid.", "The body isn't valid JSON.", "This value isn't valid.") read well. They can change later without breaking anything, since callers match on `code` and `type`.
+1. **Merge order with PR #126.** Both turn the pages off and hide values with identical code. Whichever merges second resolves trivial conflicts and, if #126 is second, adds `base_url=BASE_URL` to this PR's new `TestClient`s.
+2. **The `docs/TODO.md` entry "Owner to confirm `/docs` and `/redoc` stay off" credits #86** for turning the pages off, though this PR is what turns them off if it merges before #126. Round 2's reviewer accepted it until #126 lands; §6 item 1 corrects it at Finish & Cleanup if #126 is still open then.
+3. Confirm the three fixed texts ("The request isn't valid.", "The body isn't valid JSON.", "This value isn't valid.") read well. They can change later without breaking anything, since callers match on `code` and `type`.
 
 ## 6. Proposed doc changes
 
@@ -116,4 +116,4 @@ Start the backend as in `Local verification setup` (the `MILES_DB_PATH=... MILES
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the owner has answered §5 items 1 and 2, or has chosen to merge now and settle them when #93 is planned (nothing on either side reads the shape yet, so changing it later is cheap). The README conflict and the stale #141 line from round 1 are fixed. The remaining doc fix (§6 item 1, the #86 credit) is wording only and belongs in Finish & Cleanup. The §7 rows need a fresh Verify run on the merged head. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
+Ready to merge once the checks on the new head pass: the owner's two decisions are made (§3.1, §3.2) and keep the PR as built. The README conflict and the stale #141 line from round 1 are fixed. The remaining doc fix (§6 item 1, the #86 credit) is wording only and belongs in Finish & Cleanup. The §7 rows need a fresh Verify run on the merged head. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
