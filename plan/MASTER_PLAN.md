@@ -104,6 +104,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
 | ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the final Notes catch-up (#51), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
+| ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -113,7 +114,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
-| **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
+| **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40, 41 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
@@ -139,10 +140,11 @@ The order balances rebuilding existing systems against early value (voice, agent
 1. **Done (2026-12-17):** ML-01 (epic #19) and ML-03 Extraction (#4).
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
 1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-34 Tasks extras (#72).
-1e. **Brought forward (2026-12-19):** ML-30 Activity history (#68), then ML-28 Command palette (#49), then ML-38 Focus timer (#121), because productive hours that weren't recorded can't be recovered. They keep their milestones. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
+1g. **Straight after ML-16 (2026-12-19):** ML-42 Design a system in chat (#220), ahead of everything else not yet finished. ← first time MILES can create a system for me
+1e. **Brought forward (2026-12-19), after ML-42:** ML-30 Activity history (#68), then ML-28 Command palette (#49), then ML-38 Focus timer (#121), because productive hours that weren't recorded can't be recovered. They keep their milestones. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
 1f. **After ML-16 and ML-30:** ML-40 System changes by request (#146), so it's ready before the final Notes catch-up (#51).
 1d. **After ML-05:** ML-20 Phone capture bridge (#39) and ML-06 Workspaces (#8), in parallel.
-2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-16 Chat core (#17), ML-02 Framework (#3), ML-05 Tasks core (#6), ML-07 Calendar (#5) and ML-30 Activity history (#68). Order set on 2026-12-19: chat (#17) first, then calendar (#5), with tasks (#6) later. ← first time I can type to MILES
+2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-16 Chat core (#17), ML-02 Framework (#3), ML-05 Tasks core (#6), ML-07 Calendar (#5) and ML-30 Activity history (#68). Order set on 2026-12-19: chat (#17) first, then calendar (#5), with tasks (#6) later. Updated the same day: chat, then ML-42 (#220), then 1e, then calendar, then the rest. ← first time I can type to MILES
 3. **After ML-07, ML-16, ML-30 and desktop mode (#27):** ML-35 Voice & calendar (#73). ← first time I can talk to MILES
 4. **After ML-02 + ML-05 + ML-28 + ML-35:** ML-34 Tasks extras (#72), with voice capture.
 5. **After ML-02 + ML-05:** ML-11 Enforcement (#7), once ML-30 is in, and ML-17 Daily plan agent (#18), once ML-16 is in.
@@ -282,6 +284,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-19: MILES copies its database before an upgrade changes it (#218), and this lands before my first real tasks (#198). Encrypted backups stay in #40.
 - 2026-12-19: A late night no longer moves my wake-up time (#18).
 - 2026-12-19: The chat looks up older messages with a local search (ML-41, #219), instead of writing daily summaries.
+- 2026-12-19: Creating new systems is most of what I want MILES for, so a small version comes straight after the chat (ML-42, #220). It writes system documents, so it doesn't wait for the framework (#3). The full designer (#41) stays in M4 and adds structured systems. New build order: chat (#17), #220, activity history (#68), command palette (#49), focus timer (#121), calendar (#5), then the rest. Actioning saved reels automatically was raised and left out for now.
 - 2026-12-19: My general rules are now part of the active system document, so the chat can use them.
 
 ## Open questions
