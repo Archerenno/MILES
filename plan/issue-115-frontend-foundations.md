@@ -2,6 +2,8 @@
 
 Issue #115 (epic #3, task T7). Scope: `plan/epics/issue-3-systems-framework/scope.md` §2.5, §2.6, §3.1 ("Check `main` first"), §3.6 ("Error shape"), §3.9 ("Sub-pages", "Client").
 
+> **Changed on 2026-12-18, before the build.** The owner settled the one MILES error body as `{detail: "<sentence>", code, errors?}` (PR #149, issue #109) and dropped `{detail: {code, message}}`. The plan first read both shapes only because this was undecided. `ApiError` now reads only the settled shape; the second branch, its test and its `docs/TODO.md` entry are gone. A body in the dropped shape is treated like any other unexpected body.
+
 ## Problem statement
 
 The Systems section (T9 onwards) needs two things the frontend shell can't do today:
@@ -15,7 +17,7 @@ Both are shared shell changes that other epics (#17, #6) will reuse, so they go 
 
 - `origin/main` (`3efc81a`) has neither change. `ApiError` has only `status`; `Section` has only `id`, `label`, `path`, `component`.
 - No open PR touches `frontend/` (#74, #126, #149, #150, #151 were checked).
-- **PR #149** (T1, #109) adds the backend shape `{detail: "<sentence>", code, errors?}` with `errors[]` entries `{loc, msg, type}`. It's approved but not merged: the owner hasn't decided between this shape and epic #17's planned `{detail: {code, message}}` (#93, #102).
+- **PR #149** (T1, #109) adds the backend shape `{detail: "<sentence>", code, errors?}` with `errors[]` entries `{loc, msg, type}`. It isn't merged yet, but the owner chose this shape on 2026-12-18 over epic #17's planned `{detail: {code, message}}` (#93, #102).
 - **Epic #17's T17** plans an overlapping change: `ApiError` gains an optional `code` read from `{detail: {code, message}}`, plus a JSON write helper. It hasn't started. Epic #17 plans no sub-pages.
 
 ## Requirements
@@ -25,7 +27,7 @@ Both are shared shell changes that other epics (#17, #6) will reuse, so they go 
 1. **`ApiError` fields.** `ApiError` gains three read-only optional fields: `code` (string), `detail` (string) and `errors` (list of `{loc, msg, type}`). `status`, `name` and `message` stay exactly as they are.
 2. **Filled from the MILES shape.** When a non-2xx answer's body is JSON, an object, with a string `detail` and a string `code`, then `detail` and `code` are copied. `errors` is copied only when it's a list in which every entry has a list `loc` of strings and numbers, a string `msg` and a string `type`. Only those three keys of each entry are copied.
 3. **Empty otherwise.** Any other body leaves all three fields `undefined`: not JSON, empty, JSON that isn't an object, FastAPI's default shapes (`{"detail": "Not Found"}` with no `code`, or `{"detail": [ … ]}`). A malformed `errors` beside a valid `detail` and `code` leaves only `errors` undefined.
-4. **Tolerant of epic #17's shape.** A body `{detail: {code, message}}` with both as strings fills `code` from `detail.code` and `detail` from `detail.message`. `errors` stays undefined. This is the only extra shape read.
+4. **No other shape is read.** A body `{detail: {code, message}}` (dropped on 2026-12-18) leaves all three fields undefined, as in requirement 3.
 5. **The error path never throws something else.** Reading or parsing the error body can't fail the call in a new way: whatever the body, the caller gets an `ApiError` with the right `status`.
 6. **`apiFetch` gets no other change.** Same signature, same success path (it still always parses JSON), and a network failure still reaches the caller as fetch's own error.
 7. **`Section.routes`.** `Section` gains an optional `routes`: a read-only list of `{ path, component }`. `path` is relative to the section's own path, without a leading slash, in react-router syntax (for example `":systemId"` or `":systemId/primitives/new/:kind"`).
@@ -56,7 +58,7 @@ Both are shared shell changes that other epics (#17, #6) will reuse, so they go 
 | `frontend/src/App.test.tsx` | A test section with `routes` and new tests (below). Existing tests unchanged. |
 | `README.md` | "Frontend conventions": two new bullets. |
 | `docs/architecture.md` | The "section registry" and "API client" paragraphs (lines 117 and 121 on `main`) describe the new fields. |
-| `docs/TODO.md` | Close or shorten two entries, add two (below). |
+| `docs/TODO.md` | Close or shorten three entries (below). |
 
 ### `client.ts`
 
@@ -87,8 +89,7 @@ Order of checks in the constructor:
 
 1. Body isn't a non-null, non-array object: nothing is set.
 2. `detail` and `code` are both strings (the MILES shape): set both; then set `errors` if it passes requirement 2.
-3. Otherwise, `detail` is a non-null object whose `code` and `message` are strings (epic #17's shape): set `code` and `detail` from them.
-4. Otherwise nothing is set.
+3. Otherwise nothing is set.
 
 ### `registry.ts`, `App.tsx`, `Shell.tsx`
 
@@ -120,7 +121,7 @@ export interface Section {
 - A body that isn't JSON (`"Internal Server Error"`, 500) and an empty body: all three undefined, still an `ApiError` with the status.
 - JSON that isn't an object (`null`, a list, a string), as `it.each`: all three undefined.
 - A MILES body whose `errors` is malformed (not a list; an entry missing `msg`): `code` and `detail` set, `errors` undefined.
-- Epic #17's shape `{detail: {code, message}}`: `code` and `detail` set, `errors` undefined.
+- A `detail` that is an object (`{detail: {code, message}}`): all three undefined.
 - `message` is `Request failed with status <n>` even when the body has a `detail`.
 - `new ApiError(404)` with no body has the three fields undefined.
 
@@ -143,7 +144,6 @@ README "Frontend conventions", two bullets:
 - "Section registry limits": remove the sub-pages sentence; keep "Duplicate ids or paths aren't detected", and add that `routes` on a section at `/` isn't detected either.
 - "The API client doesn't check response shapes and drops error details": remove the error-details half (`ApiError` has only the status; "decide these in the first epic…"). Keep the response-shape and error-boundary half. PR #149 rewrites the same entry; whichever merges second resolves the text so that only the response-shape half remains.
 - "Trailing slash on sections": add that a section with `routes` is current at `/section/` too, because it has no `end`.
-- Add: "`ApiError` reads two error shapes." It also reads `{detail: {code, message}}` until the owner settles the error shape (see PR #149); remove the branch the decision makes dead.
 
 ### Alternatives considered and rejected
 
@@ -180,7 +180,7 @@ README "Frontend conventions", two bullets:
 | 404 `{"detail": "Not Found"}` (FastAPI) | undefined | undefined | undefined |
 | 503 `{"detail": "The database is not migrated."}` (health today) | undefined | undefined | undefined |
 | 422 `{"detail": [{"loc": …, "msg": …, "type": …, "input": …}]}` (FastAPI) | undefined | undefined | undefined |
-| 400 `{"detail": {"code": "no_api_key", "message": "…"}}` (epic #17's plan) | `no_api_key` | the message | undefined |
+| 400 `{"detail": {"code": "no_api_key", "message": "…"}}` (dropped shape) | undefined | undefined | undefined |
 | 500 `Internal Server Error` (text), or empty | undefined | undefined | undefined |
 
 ### Edge cases
@@ -201,8 +201,7 @@ README "Frontend conventions", two bullets:
 
 ## Assumptions
 
-- ASSUMED: the client reads the epic #3 shape `{detail: "<sentence>", code, errors?}` as the main shape, although PR #149 isn't merged (because the issue and scope §3.6 fix this shape, PR #149 is approved, and this task's tests stub `fetch` so nothing depends on the merge).
-- ASSUMED: the client also reads epic #17's planned `{detail: {code, message}}` into `code` and `detail` (because the owner hasn't chosen between the two shapes, the branch is a few lines, and it lets either decision land without changing callers); a `docs/TODO.md` entry says to remove the dead branch once the shape is settled.
+- ASSUMED: the client reads the epic #3 shape `{detail: "<sentence>", code, errors?}` although PR #149 isn't merged (because the owner chose it on 2026-12-18, the issue and scope §3.6 fix it, and this task's tests stub `fetch` so nothing depends on the merge).
 - ASSUMED: "the MILES shape" means a string `detail` and a string `code` together; a body with only a string `detail`, such as FastAPI's 404 or health's 503, leaves all three fields undefined (because the issue says "left empty otherwise", and FastAPI's default texts aren't written to be shown).
 - ASSUMED: "left empty" means `undefined`, including `errors` (because epic #17's T17 says the same for `code`, and it lets a caller tell "no list" from "empty list").
 - ASSUMED: a malformed `errors` beside a valid `detail` and `code` drops only `errors` (because the sentence and code are still correct and useful).
@@ -219,5 +218,5 @@ README "Frontend conventions", two bullets:
 
 None block this task. For the owner or the planning session:
 
-1. **Which error shape wins** (PR #149's open question 1)? Once decided, remove the other branch from `ApiError`. If epic #17's shape wins, `errors` has no source and #3's field-error display needs a new plan.
+1. ~~Which error shape wins?~~ Decided 2026-12-18: `{detail: "<sentence>", code, errors?}`. Epic #17's plans (#93, #102) need to follow it.
 2. **Epic #17's T17** should be re-scoped to the write helper only, since `ApiError.code` will already exist when it starts.
