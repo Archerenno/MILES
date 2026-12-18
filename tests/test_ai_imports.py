@@ -1,9 +1,9 @@
 """Guards: what ``miles.ai`` may import.
 
-From MILES, only ``miles.config``, ``miles.db`` and ``miles.ai`` itself. Never
-``fastapi``, ``starlette`` or ``webview``. A new service package copies this file.
-Only ``miles/ai/client.py`` imports ``anthropic``, and nothing under ``src``
-imports ``httpx`` or ``httpx2``.
+From MILES, only ``miles.config``, ``miles.privatefiles``, ``miles.db`` and
+``miles.ai`` itself. Never ``fastapi``, ``starlette`` or ``webview``. A new
+service package copies this file. Only ``miles/ai/client.py`` imports
+``anthropic``, and nothing under ``src`` imports ``httpx`` or ``httpx2``.
 """
 
 import subprocess
@@ -15,7 +15,7 @@ import pytest
 from conftest import SRC, imported_names
 
 AI_PACKAGE = SRC / "miles" / "ai"
-ALLOWED_MILES = ("miles.config", "miles.db", "miles.ai")
+ALLOWED_MILES = ("miles.config", "miles.privatefiles", "miles.db", "miles.ai")
 FORBIDDEN_OUTSIDE = ("fastapi", "starlette", "webview")
 
 
@@ -37,7 +37,7 @@ def _offenders(package: Path, root: Path) -> list[str]:
     ]
 
 
-def test_ai_imports_only_config_db_and_itself_from_miles() -> None:
+def test_ai_imports_only_the_lower_layers_and_itself_from_miles() -> None:
     assert sorted(AI_PACKAGE.rglob("*.py"))
     assert _offenders(AI_PACKAGE, SRC) == []
 
@@ -54,6 +54,7 @@ def test_ai_imports_only_config_db_and_itself_from_miles() -> None:
         "from miles import api",
         "from miles import cli",
         "import miles.server",
+        "from miles.extract.__main__ import check_private_dir",
         "from miles.desktop import run",
         "from .. import api",
         "from ..api import deps",
@@ -76,6 +77,7 @@ def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
     package.mkdir(parents=True)
     (package / "_tmp.py").write_text(
         "from miles.config import Settings\n"
+        "from miles.privatefiles import check_private_dir\n"
         "from miles.db import MilesModel\n"
         "from miles.ai import pricing\n"
         "from . import pricing\n"
@@ -87,7 +89,8 @@ def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
 
 def test_importing_ai_loads_no_http_window_or_higher_layer() -> None:
     code = (
-        "import sys, miles.ai, miles.ai.client, miles.ai.pricing\n"
+        "import sys, miles.ai, miles.ai.client, miles.ai.documents\n"
+        "import miles.ai.pricing\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview')\n"
         "loaded = [m for m in sys.modules\n"
