@@ -1,14 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-18.
+> Last updated: 2026-12-19.
 
-## ▶ Resume here (as of 2026-12-14)
+## ▶ Resume here (as of 2026-12-19, session 9)
 
-1. **Build:** ML-01 has everything the next epics need: #20–#26 and #28–#30 are merged, and desktop mode (#27) is in draft PR #82. `/autoship` is working on #17, #3 and #6. **#5 and #68 can also launch**, once reviews of those three are manageable. They were refreshed against the built code on 2026-12-14. #73 also needs #27. M1 is due 2027-01-31 and is still at risk.
-2. **Waiting on Archie:** launching the epics above, and PR #74. The keep, simplify or drop pass is confirmed and applied (`private/planning/keep-simplify-drop.md`); it overrides the older repeat settings. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
-3. **Session 4 handoff questions:** all answered and applied (`private/planning/2026-12-12-session-4-handoff.md`). What's left of the domain systems questions can wait until migration (#10).
-4. **Next agenda items (as of 2026-12-18):** item 11 is done apart from tuning the rest balance (waits for data), and item 12 waits for data too. Finish the day walkthrough from `private/planning/2026-12-18-day-map.md`, then item 13 once #98 is done. Then 9 (pipeline fixes) and 10 (OneNote, no rush). 8 is parked, and 6 (grocery) is deprioritised.
+1. **Last handoff:** `private/planning/2026-12-18-session-8-handoff.md`. Its questions about rules and builds are answered; see the log below.
+2. **Waiting on Archie:** merging PR #74, and the formal approval of PR #126 once the chat session has cut it down to the Host check. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
+3. **Build order (2026-12-19):** chat (#17), then calendar (#5), with tasks (#6) later. Activity history (#68), the command palette (#49) and the focus timer (#121) are brought forward. M1 is due 2027-01-31 and is still at risk.
+4. **Next agenda items:** item 13 (AI models) once #98 is done, then 9 (pipeline fixes) and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
 
 ## How to resume a planning session
 
@@ -99,6 +99,7 @@ Original item: Archie asked for this on 2026-12-17: grocery shopping isn't impor
 Archie doesn't want to default to Claude without looking at other providers, open-source and local models. Claude stays in use meanwhile: only `src/miles/ai/client.py` talks to it, plus the price table and model names.
 - **When:** once the chat answers questions (#98), so each model can be tried on the same real questions.
 - **Compare:** right answers about the active system, cost a month against the NZ$30 cap, speed, privacy (the questions include private system text), and whether the PC can run local models well enough.
+- **Shortlist drafted 2026-12-18** (private): Claude Haiku, GPT-5.4 nano, Gemini 3.5 Flash-Lite, Mistral Small 4 and DeepSeek Flash, with Claude Sonnet as the quality bar. Cost matters more than privacy, and the NZ$30 cap stays. Local models are too slow on the current laptop; look again with #16.
 - **Result:** which model for which job. It may differ per job, e.g. chat, email sorting, handwriting, drafting system edits.
 
 ## Watch list (events that should trigger a planning session)
@@ -129,4 +130,5 @@ Archie doesn't want to default to Claude without looking at other providers, ope
 - 2026-12-14: MILES v0 split into chat core (#17) and voice and calendar (#73, M1).
 - 2026-12-16: Archie stated the #1 goal: long-term productivity. Added to the top of the master plan, `CLAUDE.md` and the README. Rest has a minimum: the least that sustains productivity over the long term, which MILES helps Archie find and hold. Still to settle: the actual sleep and rest minimums (private), which bad habits to target, and a success measure for productive hours (there isn't one yet).
 - 2026-12-17: Session 7. Start-of-session check clean (nothing closed or created since 12-14). Item 11: sleep limit added privately (gear 7 overrides it), no cap on gear 3+ stretches, Garmin data skipped. Focus mode un-parked: #121 (focus timer and productive hours, M2) and #122 ("losing focus" button, M3). Productive hours per week is now the main success measure. Bad habits listed and handled (Shorts and Reels blocked, chats count as debt). #146 (system changes by request, M2) issued. Epics checked: #71 and #46 to Later, and #14's first process to come from a ranking of automation candidates (new item 12).
-- 2026-12-18: Session 8. Questions now come in batches (Archie's request). Decisions: error format settled and #109 unblocked (#93, #101, #102 updated), #94 corrected to use the merged helper, #3 stays in M1, #14 waits for real durations, waiting on an AI job counts as blocked (#6, #7), days roll over at midnight. Model choice reopened as item 13. Day walkthrough mostly answered (private map). #70 gains a list of waiting tasks; "free" calendar events are shown but planned over.
+- 2026-12-18: Session 8. Questions now come in batches (Archie's request). Decisions: error format settled and #109 unblocked (#93, #101, #102 updated), #94 corrected to use the merged helper, #3 stays in M1, #14 waits for real durations, waiting on an AI job counts as blocked (#6, #7), days roll over at midnight. Model choice reopened as item 13. Day walkthrough mostly answered (private map). #70 gains a list of waiting tasks; "free" calendar events are shown but planned over. #68 gains a lapse log that only Archie starts, and #18 re-drafts today on request. Model shortlist drafted. Planning sessions now start with `/miles-planning`. Ended with a batch of questions open (see the handoff).
+- 2026-12-19: Session 9. Nothing blocked. Fixed stale lines in #17, #18 and #49. Decisions: focus timer brought forward with a pre-session checklist (#121), PR #126 cut down to the Host check, calendar packages approved, list view for the calendar, a due date required for recurring tasks, NZ$1.90 per US$1. OneDrive suggested for backups (#40). Build order: chat, then calendar, with tasks later. #218 created (database copy before an upgrade). One endless chat confirmed. The general rules are in the active system. #219 created (chat looks up older messages). Planning batches now hold at least 8 questions.
