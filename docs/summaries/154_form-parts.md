@@ -1,0 +1,178 @@
+# PR #154: Shared form parts
+
+Issue #116 (epic #3, task T8). Plan: `plan/issue-116-form-parts.md`. Reviewed in one round: approved, with no declined findings.
+
+## 1. Criticality
+Criticality: med
+
+- Technical risk: med. Every later Systems page and editor will be built from these parts, so a mistake here would repeat on all of them: focus could jump away while the owner is typing, or a row could move in the wrong list. Two acceptance criteria (control and text size, and the preview staying out of the build) have no automated test, and the tests can't prove that a real browser keeps focus when a row moves. Nothing is stored, sent or deleted, and no page uses the parts yet, so reverting the PR would put everything right.
+- Design decisions: low. Nothing in the app changes for the owner today. The new look is a first draft of styling (§3).
+- Considered higher: no
+- Criteria resting only on testing-table rows: 1, 12, 13, 14 (sizes, preview and build, files left alone, screenshots in the PR). Rows 4, 5, 6 and 9 are also the only check that focus survives a move in a real browser, because the automated tests would pass without that code.
+
+## 2. What was built
+
+### 2.1 Fields, errors and buttons
+
+The app had nowhere to type anything: no text field, menu or styled button. The Systems section needs eleven editors, so this PR builds each control once, in `frontend/src/forms/`, for all of them to share.
+
+There are five fields: one line of text, longer text, a number, a choice from a list, and a checkbox (`fields.tsx`). Each has a visible label and space for an error message. The error is orange, sits under its own field and is linked to it, so a screen reader can read it with the field. A separate error line covers problems with the whole form (`FormError.tsx`). The button has a main and an ordinary version, each in two sizes (`Button.tsx`).
+
+Text fields ask the browser not to remember what was typed, because system and rule names are private.
+
+### 2.2 Editing an ordered list without the mouse
+
+Systems contain ordered lists, such as steps, and some contain lists inside lists. `ListEditor.tsx` shows the rows with **up**, **down** and **remove** buttons, and an **add** button below.
+
+While typing in a row, Alt+Up and Alt+Down move that row, and the cursor stays in the same field, so typing can continue. In a nested list, only the innermost row moves, even when it's already at the top or bottom. After an add, the cursor is in the new row. After a removal, it's in the row that took the removed one's place, or on the add button if the last row was removed.
+
+Removing asks for no confirmation, as the epic's scope decided.
+
+### 2.3 A preview page for developers
+
+No page uses the parts yet, so a development-only page shows all of them in every state with invented text. It made the screenshots, and it's where the look can be reworked. It isn't in the built app or its navigation.
+
+### 2.4 Compared with the plan
+
+Everything planned is built, except the documentation, which is drafted in §6. The differences are small:
+
+- **Menu arrow:** drawn by the stylesheet, because the browser's own sat against the rounded edge.
+- **List label:** 16px main text instead of 15px muted, because it looked the same as the field labels under it.
+- **Add button:** 8px more space above it.
+- **Moved rows scroll into view:** in a real browser, a moved row could keep the cursor but leave the screen.
+- **No custom class names:** pages can't restyle a field or button, so the look stays in one place.
+- **Focused screenshots:** the preview takes `?focus=<id>` instead of a `#` address, because the browser clears focus when it jumps to one.
+
+## 3. Design decisions
+
+None that change how the product works. These planner assumptions (`ASSUMED:`) will shape how editing feels once a page uses the parts, and the owner can overturn any of them:
+
+1. **The look is a first draft, built without a mockup.** Fields are 48px high with a darker fill and a thin outline. The owner sees it first in this PR's screenshots.
+2. **List buttons are smaller** than the 52px buttons in `docs/design.md` (44px), so they don't crowd each row.
+3. **After a removal, the cursor goes to the next row's first field**, not its remove button, so a held Enter key can't delete several rows.
+4. **Alt+Down moves the row even on a menu**, where it would normally open the menu. Space opens it instead.
+5. **The preview page is kept in the repo**, instead of being rebuilt for each look change.
+
+## 4. Technical notes
+
+1. **A half-typed number looks empty to the page.** While the field shows something unfinished such as `-1.5e`, the page is told the value is `null`, the same as for an empty field. If T10 (#118) saved at that moment, the owner's number would silently be stored as empty. T10 must tell the two apart, for example with the control's `validity.badInput`.
+2. **Holding Enter on the last row's remove button adds a blank row.** Focus goes to the add button, and the repeating key presses it. Confirmed in headless Edge: the row was removed and one blank row was added. It stops at one, because the cursor then moves into the new row's field. A normal key press is fine.
+3. **Focus after a move isn't guarded by a test.** The test environment keeps focus when a row moves, whereas a browser may drop it, and it has no scrolling. Removing either piece of code would fail no test. Rows 4 to 6 and 9 check the real behaviour.
+4. **The page owns the list.** It must apply a change straight away, in the same event. If it waits, for example for the server, focus could land in the wrong place.
+5. **Rows need a stable id**, never their position, or typed text and focus would stay behind when a row moves.
+6. **The style rules are partly tested.** `styles.test.ts` fails on a raw colour outside the token list, a shadow, a gradient or a filled button. Sizes aren't tested.
+7. **Nothing new to install.** The keys work only inside a list row; no app-wide shortcut is registered.
+
+## 5. Anything the human should check
+
+1. **The look.** The PR description has the screenshots. In `focus-field-error.png` the card's right edge is cut off, which is a fault in the capture, not the page. Merging doesn't settle the look; §6.2 keeps the review open.
+2. **The field outline is faint.** By the plan's calculation it's about 2.7:1 against the card, under the usual 3:1. The label and darker fill also mark the field.
+3. **Screen reader announcements.** The links between errors and fields are tested, but nobody has listened to them with a screen reader.
+4. **Menus on screen.** That Alt+Down leaves the menu closed and Space opens it (row 15) couldn't be confirmed here, because a headless browser doesn't show the menu.
+
+Checked while writing this summary, on `12b2e08`: the 61 tests for these parts pass, the build succeeds, and both CI jobs passed. The actions in rows 1 to 10 and 12 gave the expected results in headless Edge. The branch merges into `origin/main` (`5cb1ae3`) without conflicts, but the tests weren't run on the merged result.
+
+## 6. Proposed doc changes
+
+For Finish & Cleanup to apply. PRs #149 and #153 are expected to merge first. They change other entries of `docs/TODO.md`, all under "Core platform (ML-01)", so keep their text and only add what's below.
+
+### 6.1 `docs/design.md`
+
+**Colour table.** Replace the two "(later)" rows:
+
+> | `--color-outline` | `#62676b` | Outline of secondary buttons, field borders. Too faint to be the only sign of a control, so the label stays in main text, or above the field |
+> | `--color-line` | `#3a3d40` | Dividers inside cards and between list rows, outlines of disabled controls, empty parts of meters |
+
+In the paragraph above the table, keep "Add a token marked "later" when the first screen needs it" only if a row is still marked "later". After this change none is, so delete that sentence.
+
+**"Parts for later screens", "Buttons" bullet.** Replace with:
+
+> - **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text. Built as `Button` in `frontend/src/forms/`, which also has a small size (44px high, 15px text) for the buttons in list rows.
+
+**New part, placed before "Don't":**
+
+> ## Forms
+>
+> **First draft, built without a mockup. The owner hasn't seen it yet** (screenshots in PR #154).
+>
+> Use the parts in `frontend/src/forms/`, and don't style a control anywhere else. `npm run dev:ui` serves every part in every state at `http://localhost:5173/forms-preview.html`. A new kind of control is added there too, with invented text only.
+>
+> - **Labels:** muted Geist, 15px, 8px above the control.
+> - **Text, number and select fields:** at least 48px high, filled with `--color-bg`, a 1px `--color-outline` border, 12px radius, 16px padding at the sides. The text is Geist 16px in the main colour, in the case it was typed. Placeholders are muted. A field fills its container up to 36rem, a number field up to 12rem.
+> - **Text areas:** the same, with 12px padding above and below. Three rows by default, and only the height can be changed.
+> - **Selects:** a small muted arrow drawn in CSS, 20px from the right edge. The control and its menu are the browser's own.
+> - **Checkboxes:** the browser's own box, 20px, filled with highlight when ticked, in a row at least 44px high. The label is to its right in main text, 16px, and can be clicked.
+> - **Focus:** the usual highlight outline, following the control's 12px corners.
+> - **Field errors:** orange, Geist 15px, 8px below the control, whose border also turns orange. A checkbox's box doesn't change, and its error sits straight under its row.
+> - **Form errors:** orange, Geist 16px, as a bulleted list when there are several.
+> - **Disabled:** muted text and a `--color-line` border. An up or down button that can't move its row looks the same but keeps focus.
+> - **Ordinary buttons on hover:** the outline takes the text colour.
+> - **Lists:** the list's label is 16px main text, so it stands apart from the field labels. Rows have 16px above and below, with a `--color-line` divider between them. The fields are on the left, 16px apart. Small "up", "down" and "remove" buttons sit at the top right and wrap below the fields when the row is narrow. A small add button follows the last row. A nested list is inset by 24px, with no box.
+> - **Reordering:** with the row's buttons, or Alt+Up and Alt+Down anywhere inside the row. No drag and drop.
+
+### 6.2 `docs/TODO.md`
+
+Neither `main` nor PR #149 or #153 has a "Systems framework (ML-02)" heading. Add it between "Data extraction (ML-03)" and "Chat core (ML-16)". If another PR has added it by then, append the entries there. The first five are the plan's; the last three come from the review and this summary.
+
+> ## Systems framework (ML-02)
+>
+> - **Owner to review the form look.** It was built without a mockup. Screenshots are in PR #154. Changes go in `frontend/src/styles.css` and the "Forms" part of `docs/design.md`. (From PR #154.)
+> - **The outline colour is faint as a field border.** By calculation it's about 3.0:1 against the field's fill and 2.7:1 against the card. The label and the darker fill also mark a field. Decide with the look whether fields need a lighter border. (From PR #154.)
+> - **A moved row isn't announced.** Focus stays on the same control, so a screen reader says nothing after Alt+Up or Alt+Down. Add a status message if it's wanted. (From PR #154.)
+> - **Alt+Up and Alt+Down are local to list rows.** When the action registry (#49) is built, check that they don't clash with a global shortcut, and list them in its help. (From PR #154.)
+> - **Remove the "first draft" mark** from the "Forms" part of `docs/design.md` once the owner has approved the look. (From PR #154.)
+> - **A half-typed number looks empty to the page.** `NumberField` gives `null` for text such as `-1.5e`, the same as for an empty field. The editors (#118) must not save that as empty; `validity.badInput` on the control tells the two apart. (From PR #154's review.)
+> - **Holding Enter on the last row's remove button adds a blank row**, because focus goes to the add button and the key repeats. Ignoring repeated key presses on the list's buttons would fix it. (From PR #154's review.)
+> - **Test gap: focus and scrolling after a row moves.** jsdom keeps focus when a row moves and has no scrolling, so no test fails if that code in `ListEditor.tsx` is removed. The manual rows in `docs/TESTING_AND_EVALUATION.md` cover it. (From PR #154's review.)
+
+### 6.3 `docs/TESTING_AND_EVALUATION.md`
+
+Add a section "Manual Form Parts Testing (dev/test-only)" with the next free number after PRs #149 and #153, plus its Contents entry. Include the setup and all rows from §7 except 13 and 14, which only make sense on this branch. No existing rows need replacing, and `Local verification setup` doesn't change.
+
+### 6.4 Cleanup at merge
+
+Delete **both** the plan and its screenshots folder. The merge skill's list of working files names only the plan and the summary, so the folder must be removed explicitly:
+
+- `plan/issue-116-form-parts.md`
+- `plan/issue-116-form-parts-screenshots/` (the whole folder, seven PNG files)
+- `docs/summaries/154_form-parts.md`
+
+The images in the PR description are linked to a fixed commit, so they should keep working.
+
+## 7. Manual testing for this branch
+
+Run from the worktree root. No backend is needed. `cli` rows run in Git Bash.
+
+```bash
+npm run setup    # only if frontend/node_modules is missing
+npm --prefix frontend run dev -- --strictPort --port 5186
+```
+
+Open `http://localhost:5186/forms-preview.html`. If port 5186 is taken, use another free one, but not 8765.
+
+**Reload the page before each row.** "The **List** card" is the card headed `List`; its rows start as `Sweep the floor`, `Dust the shelves`, `Sort the tools`. To press a button by keyboard, move to it with Tab, then press Enter. To see which control has focus, run `document.activeElement` in the page.
+
+| # | Functionality | How to simulate/test | Expected output | Mode | Verified |
+|---|---|---|---|---|---|
+| 1 | Controls are at least 44px high and text at least 15px | Open `/forms-preview.html` at 1280 x 800 and run in the page: `(()=>{const c=[...document.querySelectorAll('input:not([type=checkbox]),select,textarea,button,.checkbox')].map(e=>e.getBoundingClientRect().height);const f=[...document.querySelectorAll('body *')].filter(e=>!['SCRIPT','STYLE'].includes(e.tagName)).map(e=>parseFloat(getComputedStyle(e).fontSize));return JSON.stringify({controls:c.length,minHeight:Math.min(...c),minFont:Math.min(...f)})})()` | Returns `{"controls":69,"minHeight":44,"minFont":15}` | browser | pending |
+| 2 | Tab reaches every control in order, with a visible outline | Press Tab from the top of the page to the last button | Focus goes through each card in turn, top to bottom, skipping disabled controls, and ends on `add area`. Each focused control has a green outline. On fields and buttons it has rounded corners | browser | pending |
+| 3 | A field's error is tied to it | Run in the page: `(()=>{const i=document.querySelector('#text-field-error input');return i.getAttribute('aria-invalid')+' '+document.getElementById(i.getAttribute('aria-describedby')).textContent})()` | Returns `true Another household already has this name.` On the page that text is orange, under the field, and the field's border is orange | browser | pending |
+| 4 | Alt+Down moves the row while typing, and stops at the end | In the **List** card, click at the end of the text in the first **Name** field. Press Alt+Down twice, type `X`, then press Alt+Down again | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floorX`. The cursor is still in that field and the field is on screen. The last Alt+Down changes nothing | browser | pending |
+| 5 | Alt+Up moves it back | Directly after row 4, without reloading, press Alt+Up | The names read `Dust the shelves`, `Sweep the floorX`, `Sort the tools`. The cursor is still in `Sweep the floorX` | browser | pending |
+| 6 | The move buttons keep focus and stop at the end | In the **List** card, focus the first row's `down` button and press Enter three times | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floor`. Focus is still on the `down` button of `Sweep the floor`, now greyed out. The third press changes nothing | browser | pending |
+| 7 | Alt+Down on a number moves the row and leaves the number alone | In the **List** card, click into the first row's **Minutes** field (`15`) and press Alt+Down | `Sweep the floor` is now the second row and its **Minutes** is still `15`, with focus | browser | pending |
+| 8 | Removing a row moves focus to the next row, or to the add button | In the **List** card, focus the second row's `remove` button and press Enter once. Note the focus. Then focus the second row's `remove` button again and press Enter once | First: `Dust the shelves` is gone and the cursor is in the **Name** field of `Sort the tools`. Then: only `Sweep the floor` is left and focus is on `add step` | browser | pending |
+| 9 | In a nested list, only the inner row moves | In the **Nested list** card, click into the **Job name** field `Kitchen` and press Alt+Down twice. Then click into the **Area name** field `Ground floor` and press Alt+Down once | After the first part: `Hallway` is above `Kitchen`, and `Ground floor` is still above `Outside`. The second press changed nothing. After the second part: `Outside` with `Garden shed` is first, then `Ground floor` with `Hallway` and `Kitchen`, and the cursor is still in `Ground floor` | browser | pending |
+| 10 | Adding a row puts the cursor in it | In the **Empty list** card, focus `add step` and press Enter once | A row appears with an empty **Name**, **Room** set to `Kitchen` and an empty **Minutes**. The cursor is in **Name** | browser | pending |
+| 11 | Nothing overflows at the window's smallest size | Set the page to 800 x 600 and run: `document.documentElement.scrollWidth <= document.documentElement.clientWidth` | Returns `true` | browser | pending |
+| 12 | The preview isn't in the built app | `npm run build >/dev/null 2>&1; echo "exit=$?"; ls frontend/dist; grep -rl "Sample household" frontend/dist \| wc -l` | Prints `exit=0`, then `assets` and `index.html`, then `0` | cli | pending |
+| 13 | Dependencies and the files other tasks own are unchanged (this branch only) | `git fetch -q origin; git diff --exit-code --stat origin/main...HEAD -- frontend/package.json frontend/package-lock.json README.md docs/architecture.md frontend/src/api frontend/src/sections frontend/src/shell frontend/src/App.tsx; echo "exit=$?"` | Prints only `exit=0` | cli | pending |
+| 14 | The PR shows the screenshots (this branch only) | `gh pr view 154 --json body --jq .body \| grep -o 'https://raw[^)]*png' \| while read u; do curl -s -o /dev/null -w '%{http_code}\n' "$u"; done` | Prints `200` seven times | cli | pending |
+| 15 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human | 👤 human |
+| 16 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in the PR | The owner approves it or lists changes. This doesn't block the merge | human | 👤 human |
+
+## 8. Recommendation
+
+**Ready to merge?** Yes, once the `browser` and `cli` rows in §7 pass and the doc changes in §6 are applied, preferably after PRs #149 and #153. Remember the screenshots folder (§6.4).
+
+**Suggested further changes?** None needed on this branch. The held Enter key (§4.2) is a small fix that could go in here or with T10.
