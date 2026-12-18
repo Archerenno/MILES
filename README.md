@@ -1,6 +1,8 @@
 # MILES
 
-**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
+**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it.
+
+**Its #1 goal is to make me more productive over the long term**, by enforcing my systems, continually improving them, getting rid of bad habits and cutting the time my systems take to run. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
 
 The code is public. Personal data lives in the gitignored `private/` folder and is never committed.
 
@@ -12,7 +14,7 @@ The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.
 
 ## One-command pipeline: `/autoship <github-issue-number>`
 
-`/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12 (via `gh`), plans it (on Fable, falling back to Opus), executes, loops review→revise up to 3 times, writes the summary with a **low / med / high** criticality rating, runs the summary's manual testing table against the locally running app (see below), and then:
+`/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12 (via `gh`), plans it, executes, loops review→revise up to 3 times, writes the summary with a **low / med / high** criticality rating, runs the summary's manual testing table against the locally running app (see below), and then:
 - **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
 - **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
 - **high**: stops before merging and labels the issue `status:review`. You do a formal review using the summary's checklist and record it as a PR comment starting `Formal review: approved`, then run `/finish-cleanup`.

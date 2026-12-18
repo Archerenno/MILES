@@ -309,6 +309,15 @@ This applies to every "what shipped" section, not just section 1 — a
 decisions/gotchas bullet that just restates a diff hunk without saying why
 it matters has the same problem.
 
+### Don't repeat other documents
+
+Link to the issue, plan section or PR instead of restating them, don't paste
+diff hunks, and state each fact once, referring back to its section number.
+This trims repetition, not explanation. Always give in full: the criticality
+reasons, design decisions, risks, checklists, every row of the manual testing
+table, and any durable fact that exists only in the plan, because the plan is
+deleted at merge.
+
 ## Guardrails
 
 - Do not edit the permanent project documentation. Only draft proposed
