@@ -59,6 +59,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 24. [Manual Part Selection Testing (dev/test-only)](#24-manual-part-selection-testing-devtest-only)
 25. [Manual Prompt Assembly Testing (dev/test-only)](#25-manual-prompt-assembly-testing-devtest-only)
 26. [Manual Conversation Storage Testing (dev/test-only)](#26-manual-conversation-storage-testing-devtest-only)
+27. [Manual AI Service Testing (dev/test-only)](#27-manual-ai-service-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -105,7 +106,7 @@ It prints three lines: the private folder, the database path, and whether the pr
 | `.env.example` matches the defaults | `cp .env.example .env`, run the first command, then delete `.env` | Prints exactly the same as the "Defaults" row | cli |
 | Tests don't see the developer's shell or real `.env` | Create `.env` with `MILES_PORT=1234`, then in bash run `MILES_PORT=4321 npm run check` (PowerShell: set `$env:MILES_PORT='4321'` first) | All checks and tests pass. Afterwards no `private/miles.db` exists (`dir private` / `ls private` shows no new `.db` file) | cli |
 | Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff, the format check and the typecheck pass, pytest and vitest report that all tests passed, and the frontend builds. Exit code 0 | cli |
-| AI settings: defaults are the same with no `.env` and with `.env.example` copied | In bash, with no `.env` and no `MILES_*`/`ANTHROPIC_*` variables set, run `uv run python -c "from miles.config import load_settings as l; s=l(); print(s.anthropic_api_key, s.ai_monthly_cap_nzd, s.ai_hard_stop, s.ai_nzd_per_usd)"`. Then `cp .env.example .env`, run the same command again, then `rm .env` | Both runs print exactly `None 30 False 1.80` | cli |
+| AI settings: defaults are the same with no `.env` and with `.env.example` copied | In bash, with no `.env` and no `MILES_*`/`ANTHROPIC_*` variables set, run `uv run python -c "from miles.config import load_settings as l; s=l(); print(s.anthropic_api_key, s.ai_monthly_cap_nzd, s.ai_hard_stop, s.ai_nzd_per_usd)"`. Then `cp .env.example .env`, run the same command again, then `rm .env` | Both runs print exactly `None 30 False 1.90` | cli |
 | AI settings: printing the settings never shows the key | `printf 'MILES_ANTHROPIC_API_KEY=sk-ant-invented-000\n' > .env; uv run python -c "from miles.config import load_settings; print(load_settings())"; rm .env` | Output contains `anthropic_api_key=SecretStr('**********')` and does not contain `sk-ant-invented-000` | cli |
 | AI settings: the key from `.env` is read exactly | `printf 'MILES_ANTHROPIC_API_KEY=sk-ant-invented-000\n' > .env; uv run python -c "from miles.config import load_settings; print(load_settings().anthropic_api_key.get_secret_value())"; rm .env` | Prints exactly `sk-ant-invented-000` | cli |
 | AI settings: a whitespace-only key counts as no key | `MILES_ANTHROPIC_API_KEY="   " uv run python -c "from miles.config import load_settings; print(load_settings().anthropic_api_key)"` | Prints `None`, no error | cli |
@@ -1864,3 +1865,88 @@ EOF
 | An unknown conversation and impossible page requests are refused, and the errors show no message text | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/errors/miles.db"; py "$W/chat.py" errors` | Exactly six lines: `read unknown -> ConversationNotFound: no conversation with id 9999`, `delete unknown -> ConversationNotFound: no conversation with id 9999`, `limit 0 -> ValueError: limit must be 1 to 50, not 0`, `limit 51 -> ValueError: limit must be 1 to 50, not 51`, `before 0 -> ValueError: before must be at least 1, not 0`, `messages: 1` | cli |
 | Undoing the revision removes only the two chat tables, even with rows in them, and upgrading restores them | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/chat.py" delete; npm run alembic -- downgrade 7353c1d58eb8; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep -E "^(conversation\|message) "` | The four lines of the delete row (two rows up). After the downgrade, exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `fcd812f39f71 (head)`, `conversation True`, `message True` | cli |
 | A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 7353c1d58eb8; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep -E "^(conversation\|message) "; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}`, then `conversation True`, `message True`, then the same first line again | cli |
+
+## 27. Manual AI Service Testing (dev/test-only)
+
+Covers `miles.ai.service` (issue #92). Nothing in the app calls it yet, so a small script does, with a stand-in for Claude. No row needs a key or the internet, and nothing is ever sent or billed. Each run uses its own temporary database. Run in Git Bash from the worktree root after `npm run setup`. Create the script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue92" && cat > "$TEMP/miles-issue92/probe.py" <<'PROBE'
+# Makes one pretend Claude call on a throwaway database and prints what was logged.
+# Usage: probe.py SPENT_MICROS on|off ok|timeout|auth|crash    (on|off is the hard stop)
+import sys
+import tempfile
+from decimal import Decimal
+from pathlib import Path
+
+from sqlalchemy import text
+from sqlmodel import Session
+
+from miles.ai.client import AIUnavailable, Reply, Turn, Usage
+from miles.ai.service import AIRequest, AIService, sweep_started_calls
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+spent, hard_stop, ending = int(sys.argv[1]), sys.argv[2] == "on", sys.argv[3]
+
+
+class PretendClaude:
+    def send(self, *, model, system, messages, max_tokens):
+        print("sent to", model, "with output limit", max_tokens)
+        if ending == "timeout":
+            raise AIUnavailable("unreachable", "APITimeoutError", may_be_billed=True)
+        if ending == "auth":
+            raise AIUnavailable("auth", "AuthenticationError", may_be_billed=False)
+        if ending == "crash":
+            raise KeyboardInterrupt
+        return Reply("Hello.", "end_turn", Usage(1000, 0, 0, 0, 200))
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(
+        db_path=Path(folder) / "m.db", private_dir=Path(folder) / "private",
+        ai_hard_stop=hard_stop,
+    )
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+    with Session(engine) as session:
+        session.add(AICall(
+            request_type="earlier", origin="owner", essential=True, model="made-up",
+            outcome="ok", cost_usd_micros=0, cost_nzd_micros=spent,
+            cost_is_estimate=False, nzd_per_usd=Decimal("1.90"),
+        ))
+        session.commit()
+    request = AIRequest(
+        request_type="probe", origin="owner", essential=True, quality="high",
+        system="", messages=(Turn("user", "x" * 300),), max_output_tokens=5000,
+    )
+    try:
+        result = AIService(settings, engine, PretendClaude()).call(request)
+        print("result", result.outcome, result.model, "downgraded", result.downgraded)
+    except (Exception, KeyboardInterrupt) as error:
+        print(type(error).__name__, error)
+    if ending == "crash":
+        print("swept", sweep_started_calls(engine))
+    with engine.connect() as connection:
+        for row in connection.execute(text(
+            "SELECT model, outcome, error_type, cost_nzd_micros, cost_is_estimate "
+            "FROM ai_call WHERE request_type = 'probe'"
+        )):
+            print("row", *row)
+    engine.dispose()
+PROBE
+```
+
+A `VIRTUAL_ENV` warning from `uv` can be ignored. When finished: `rm -rf "$TEMP/miles-issue92"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A call under the cap uses the model asked for and is logged at its real cost | `uv run python "$TEMP/miles-issue92/probe.py" 0 off ok` | `sent to claude-sonnet-5-5 with output limit 2000`, `result ok claude-sonnet-5-5 downgraded False`, `row claude-sonnet-5-5 ok None 7600 0` | cli |
+| Past the cap with the hard stop off, the owner still gets an answer, from Haiku and shorter | `uv run python "$TEMP/miles-issue92/probe.py" 30000000 off ok` | `sent to claude-haiku-5-5 with output limit 1000`, `result ok claude-haiku-5-5 downgraded True`, `row claude-haiku-5-5 ok None 380 0` | cli |
+| With the hard stop on, nothing is sent or logged | `uv run python "$TEMP/miles-issue92/probe.py" 30000000 on ok` | Only `BudgetRefused the Claude budget refused this call (hard_stop)` | cli |
+| A timeout may have been billed, so the worst case is kept as an estimate | `uv run python "$TEMP/miles-issue92/probe.py" 0 off timeout` | `sent to claude-sonnet-5-5 with output limit 2000`, `AIUnavailable Claude is unavailable (unreachable: APITimeoutError)`, `row claude-sonnet-5-5 error APITimeoutError 38380 1` | cli |
+| A rejected key costs nothing | `uv run python "$TEMP/miles-issue92/probe.py" 0 off auth` | `sent to claude-sonnet-5-5 with output limit 2000`, `AIUnavailable Claude is unavailable (auth: AuthenticationError)`, `row claude-sonnet-5-5 error AuthenticationError 0 0` | cli |
+| A call cut off halfway is marked unknown by the startup sweep and keeps its worst case | `uv run python "$TEMP/miles-issue92/probe.py" 0 off crash` | `sent to claude-sonnet-5-5 with output limit 2000`, `KeyboardInterrupt`, `swept 1`, `row claude-sonnet-5-5 unknown None 38380 1` | cli |
+| With no key set up, the call fails before it reads a database | `uv run python -c "from miles.ai.service import AIService; AIService(None, None).call(None)"` | A traceback whose last line is `miles.ai.service.NoApiKey: no Claude API key is set` | cli |

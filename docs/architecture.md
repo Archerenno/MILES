@@ -65,7 +65,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Calls to Claude | only through `miles.ai.client`; tests use `tests/fake_claude.py` |
+| Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`) | `src/miles/api/deps.py` |
 | The API error body and the validation-error handler | `src/miles/api/errors.py` |
@@ -125,7 +125,7 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
 
 Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
 
@@ -135,7 +135,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### AI costs
 
-`miles.ai.pricing` prices Claude calls for the two models MILES uses, `claude-haiku-5-5` and `claude-sonnet-5-5`. `cost` prices a finished call from its five token counts (uncached input, 5-minute and 1-hour cache writes, cache reads, output); `worst_case_cost` estimates the most a call could cost before it's sent. Both return whole US and NZ micro-dollars, always rounded up, so spend is never undercounted.
+`miles.ai.pricing` prices Claude calls for the two models MILES uses, `claude-haiku-5-5` and `claude-sonnet-5-5`. `cost` prices a finished call from its five token counts (uncached input, 5-minute and 1-hour cache writes, cache reads, output); `worst_case_cost` estimates a call's cost before it's sent, assuming the full output limit; it isn't a true upper bound (see [Hazards](#hazards)). Both return whole US and NZ micro-dollars, always rounded up.
 
 - Prices are `Decimal` values built from strings; no float appears in the module (a test checks). USD per million tokens equals micro-dollars per token, so a cost is a plain sum. Sums run in a private 80-digit decimal context, so the caller's decimal settings don't change the result.
 - Haiku charges its long-prompt prices when the prompt (uncached input plus both cache writes plus cache reads) is strictly over 100,000 tokens, and they then apply to the whole request, output included. Sonnet has no long-prompt tier.
@@ -149,7 +149,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 `miles.ai.budget` decides whether a Claude call may go ahead and how big it may be. `budget_status(settings, engine)` returns the month, spend and cap in NZ dollars, percent used, state and hard-stop flag. `decide(state, origin=..., essential=..., quality=...)` returns go, downgrade (use Haiku) or refuse (`hard_stop` or `paused`), and `limits_for(state)` returns the size limits. It only reads and advises: the caller must ask before each call, obey the answer, and hold a lock from that read until the call is logged, so that two calls can't both pass on the same reading.
 
-- **States.** `normal` is under 80% of `ai_monthly_cap_nzd`, `warning` is 80% to under 100%, and from 100% it is `degraded`, or `stopped` when `ai_hard_stop` is on. `degraded` refuses scheduled non-essential requests as `paused` and downgrades `high` ones. `stopped` refuses everything. With the hard stop off, owner and essential requests keep spending past the cap.
+- **States.** `normal` is under 80% of `ai_monthly_cap_nzd`, `warning` is 80% to under 100%, and from 100% it is `degraded`, or `stopped` when `ai_hard_stop` is on. `degraded` refuses scheduled non-essential requests as `paused` and downgrades `high` ones. `stopped` refuses everything. With the hard stop off, owner and essential requests keep spending past the cap. It is off by default, and the exchange rate defaults to NZ$1.90 per US$1; the owner settled both on 2026-12-19.
 - **Limits.** `NORMAL_LIMITS` and `DEGRADED_LIMITS` are starting values, defined only here.
 - **Spend** sums `cost_nzd_micros` over every `ai_call` row created in the local calendar month, whatever its outcome, so worst-case rows count. A fractional sum is rounded up.
 - **Month.** It runs from local midnight on the 1st to the next one, in the computer's time zone, read on each call. On Windows, Python applies today's daylight-saving rules to past dates too. Tests pass `zone` and patch `miles.db.base.utc_now`.
@@ -168,6 +168,19 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - **Cache writes** the API reports without a 5-minute/1-hour breakdown are counted as 1-hour writes, so spend is never undercounted.
 - **SDK logging stays off.** The `anthropic` and `httpx2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. The wrapper logs nothing itself.
 - **The fake.** Tests use `FakeClaudeClient` from `tests/fake_claude.py`: it records requests, returns or raises queued items in order, returns a default "ok" reply when the queue is empty, and applies the real argument checks (`check_request`).
+
+### AI service
+
+`miles.ai.service` is the only way MILES makes a Claude call. `AIService(settings, engine, client).call(request)` takes an `AIRequest` and returns an `AIResult`, or raises `NoApiKey` (no client), `BudgetRefused`, `AIUnavailable` or `UnknownModel`. Nothing calls it yet; T8 (#93) builds the client and wires it in. `standard` quality is Haiku and `high` is Sonnet (`MODELS`).
+
+- **One call at a time.** One lock for the whole process, shared by every `AIService`, is held from the budget read until the row's final update is committed. Callers wait for it with no timeout.
+- **Logged before it's sent.** The `ai_call` row is committed as `started` with its worst-case cost first, then updated with the real tokens and cost. No session or transaction is open while Claude answers. If the budget read or the insert fails, nothing is sent.
+- **Unknown bills keep the estimate.** A failure that may have been billed, or any unexpected error, keeps the worst-case estimate with `cost_is_estimate` true. The estimate is not a true upper bound (one input token per three characters), so a call that timed out or was cut off can stay slightly under-counted: by about 4 US cents on Sonnet and 0.2 on Haiku at today's size limits, or more with a very long outline, which has no limit. A failure that proves nothing was billed costs 0. If the final update fails, the reply is lost, the database error is raised and the row stays `started`.
+- **Nothing logged when nothing is sent.** A missing key, a bad request (`ValueError`), a budget refusal and an unpriced model leave no row. The `refused` outcome means that Claude declined to answer.
+- **Output is limited, input isn't.** `max_output_tokens` is lowered to the budget state's limit. The caller applies the input limits by passing them to `select_parts` and `build_prompt`; the outline has none.
+- **Privacy.** The module logs nothing, and no row, failure or `repr` holds prompt or reply text.
+- **No SQL on `nzd_per_usd`.** It's stored as text, so the service only inserts it. That is why the final update is an `UPDATE` by id and never loads the row.
+- **Startup sweep.** `sweep_started_calls(engine)` turns rows left `started` by a crash into `unknown` and keeps their cost. T8 calls it at startup.
 
 ### System document
 
@@ -230,7 +243,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 - **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
 - **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
-- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, but nothing calls it until the chat is wired in (T8 of epic #17).
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type), but nothing builds the client or calls the service until T8 (#93) wires them in.
 - **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
 - **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
 - **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
@@ -248,7 +261,8 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - Migrations run at every start, with no backup. See [Migrations](#migrations).
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
-- **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. A budget check could then let through a call that goes slightly over the cap.
+- **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.
+- **Two MILES processes can pass the same budget check.** The AI lock covers one process, so two windows, or a script beside the app, on one database can both see room under the cap. One's startup sweep can also mark the other's call in progress `unknown`, until that call's final update corrects it.
 - **The budget month follows the computer's clock and time zone.** A wrong clock, a zone change or a move to a machine in another zone shifts when the Claude budget resets, so calls near the 1st can count towards the wrong month.
 - **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
 - **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.

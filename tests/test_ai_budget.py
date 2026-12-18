@@ -1,5 +1,7 @@
 """Tests for ``miles.ai.budget`` (synthetic data only)."""
 
+import os
+import time
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from decimal import Decimal, localcontext
@@ -209,6 +211,46 @@ def test_the_default_zone_is_the_system_zone(db: Engine) -> None:
     expected = MID_DECEMBER.astimezone().strftime("%Y-%m")
     assert budget_status(_settings(), db).month == expected
     assert month_spend_nzd_micros(db) == 7
+
+
+def _local_midnight(year: int, month: int) -> datetime:
+    """Midnight on the 1st, from the operating system's own clock rules."""
+    seconds = time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1))
+    return datetime.fromtimestamp(seconds, UTC)
+
+
+MONTHS = [(year, month) for year in (2026, 2027) for month in range(1, 13)]
+
+
+def test_default_month_bounds_are_local_midnight(
+    monkeypatch: pytest.MonkeyPatch, db: Engine
+) -> None:
+    starts = [_local_midnight(*month) for month in [*MONTHS, (2028, 1)]]
+    # A different amount for each month's first and last instant, so a row that
+    # lands in the wrong month always changes that month's sum.
+    for index, start in enumerate(starts):
+        _add(db, 1_000 + index, start)
+        _add(db, (1_000 + index) * 10_000, start - MICROSECOND)
+    for index, start in enumerate(starts[:-1]):
+        _set_clock(monkeypatch, start + timedelta(days=14))
+        expected = 1_000 + index + (1_001 + index) * 10_000
+        assert month_spend_nzd_micros(db) == expected, MONTHS[index]
+
+
+def test_the_default_now_is_local(monkeypatch: pytest.MonkeyPatch, db: Engine) -> None:
+    for index, (year, month) in enumerate(MONTHS[1:]):
+        start = _local_midnight(year, month)
+        _set_clock(monkeypatch, start)
+        assert budget_status(_settings(), db).month == f"{year}-{month:02d}"
+        _set_clock(monkeypatch, start - MICROSECOND)
+        before = "{}-{:02d}".format(*MONTHS[index])
+        assert budget_status(_settings(), db).month == before
+
+
+@pytest.mark.skipif("CI" not in os.environ, reason="only CI must set its zone")
+def test_ci_runs_in_a_zone_that_is_not_utc() -> None:
+    # In UTC the two tests above would pass without testing anything.
+    assert datetime(2026, 1, 15).astimezone().utcoffset() != timedelta(0)
 
 
 def _expected(state: str, essential: bool, quality: str) -> Decision:
