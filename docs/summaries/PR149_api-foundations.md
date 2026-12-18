@@ -106,14 +106,14 @@ Start the backend as in `Local verification setup` (the `MILES_DB_PATH=... MILES
 |---|---|---|---|---|---|
 | 1 | FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli | ✅ auto: docs/redoc/docs/oauth2-redirect all 503, grep count 0 |
 | 2 | The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli | ✅ auto: 200, then `['/api/health']` |
-| 3 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli | ✅ auto: 200 OK, application/json, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"0ce10d6767db"}` |
+| 3 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli | ✅ auto: 200 OK, application/json, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7029ccf01790"}` |
 | 4 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli | ✅ auto: 404 `{"detail":"Not Found"}`, 405 `{"detail":"Method Not Allowed"}`, no `code` |
 
 ### Verification run
-- Commit: 97fe35a · Date: 2026-12-17 · Result: PASS
+- Commit: 2160210 · Date: 2026-12-18 · Result: PASS
 - ✅ 4 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the checks on the new head pass: the owner's two decisions are made (§3.1, §3.2) and keep the PR as built. The README conflict and the stale #141 line from round 1 are fixed. The remaining doc fix (§6 item 1, the #86 credit) is wording only and belongs in Finish & Cleanup. The §7 rows need a fresh Verify run on the merged head. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
+Ready to merge once the checks on the new head pass: the owner's two decisions are made (§3.1, §3.2) and keep the PR as built. The README conflict and the stale #141 line from round 1 are fixed. The remaining doc fix (§6 item 1, the #86 credit) is wording only and belongs in Finish & Cleanup. The §7 rows were run again on the merged head and pass. Optional further change for the executor: a test that pins what an empty or missing body answers (reviewer note).
