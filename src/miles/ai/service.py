@@ -173,7 +173,7 @@ class AIService:
 
     @property
     def has_client(self) -> bool:
-        """Whether a Claude client exists. Without one, ``call`` raises ``NoApiKey``."""
+        """Whether there is a Claude client, which needs an API key."""
         return self._client is not None
 
     def call(self, request: AIRequest) -> AIResult:
