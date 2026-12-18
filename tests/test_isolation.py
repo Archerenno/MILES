@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from miles import config
 from miles.config import load_settings
@@ -18,6 +20,7 @@ PRIVATE_DIR = REPO_ROOT / "private"
 
 _OUTER_VARIABLES = {
     "MILES_PORT": "9999",
+    "MILES_ANTHROPIC_API_KEY": "sk-ant-invented-outer-000",
     "ANTHROPIC_API_KEY": "sk-ant-invented-000",
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
     "ANTHROPIC_LOG": "debug",
@@ -65,6 +68,13 @@ def test_outer_anthropic_variables_are_not_visible() -> None:
 
 def test_outer_anthropic_key_is_not_taken_as_the_miles_key() -> None:
     assert load_settings().anthropic_api_key is None
+
+
+def test_outer_miles_key_never_gives_a_test_app_a_claude_client(
+    app: FastAPI, client: TestClient
+) -> None:
+    assert load_settings().anthropic_api_key is None
+    assert app.state.ai_service.has_client is False
 
 
 def test_unpatched_default_env_file_points_at_repo_root() -> None:

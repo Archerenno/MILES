@@ -71,6 +71,7 @@ Not touched: `src/miles/ai/conversation.py`, `src/miles/ai/budget.py`, `src/mile
 class ClientBuildFailed(Exception):
     """The real Claude client couldn't be built. Holds only an error class name."""
 
+
 def build_ai_service(
     settings: Settings, engine: Engine, client: ClaudeClient | None = None
 ) -> AIService:
@@ -123,13 +124,15 @@ Both new lines sit inside the existing `try`, so a failure disposes the engine (
 ```python
 router = APIRouter(prefix="/ai")
 
+
 class BudgetResponse(BaseModel):
-    month: str            # "2026-12"
-    spend_nzd: str        # "12.345678"
-    cap_nzd: str          # "30"
-    percent_used: int     # rounded down, can pass 100
+    month: str  # "2026-12"
+    spend_nzd: str  # "12.345678"
+    cap_nzd: str  # "30"
+    percent_used: int  # rounded down, can pass 100
     state: Literal["normal", "warning", "degraded", "stopped"]
     hard_stop: bool
+
 
 @router.get("/budget")
 def get_budget(settings: SettingsDep, engine: EngineDep) -> BudgetResponse: ...
@@ -149,6 +152,7 @@ Rejected: JSON numbers for money (floats lose exactness, and the UI only display
 def get_ai_service(request: Request) -> AIService:
     """Return the app's one AI service, built when the app started."""
     return request.app.state.ai_service
+
 
 AIServiceDep = Annotated[AIService, Depends(get_ai_service)]
 ```

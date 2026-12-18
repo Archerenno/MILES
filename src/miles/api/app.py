@@ -7,6 +7,8 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from miles import __version__
+from miles.ai.client import ClaudeClient
+from miles.ai.service import build_ai_service, sweep_started_calls
 from miles.api import ui
 from miles.api.errors import install_error_handlers
 from miles.api.router import api_router
@@ -15,11 +17,20 @@ from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
 
 
-def create_app(settings: Settings, *, ui_dir: Path | None = None) -> FastAPI:
+def create_app(
+    settings: Settings,
+    *,
+    ui_dir: Path | None = None,
+    claude_client: ClaudeClient | None = None,
+) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
     ``ui_dir`` is the folder the built UI is served from. Leave it out for
     ``frontend/dist`` in the repo root; tests pass a temporary folder.
+
+    ``claude_client`` is for tests only, which pass a fake. Leave it out and the
+    real client is built at start if a usable key is set. With no key there is
+    none, and the app runs without it.
 
     ``settings`` is on ``app.state`` as soon as the app is built, for routes
     that take :data:`miles.api.deps.SettingsDep`. A request that fails
@@ -35,6 +46,8 @@ def create_app(settings: Settings, *, ui_dir: Path | None = None) -> FastAPI:
         engine = create_db_engine(settings)
         app.state.engine = engine
         try:
+            sweep_started_calls(engine)
+            app.state.ai_service = build_ai_service(settings, engine, claude_client)
             yield
         finally:
             engine.dispose()
