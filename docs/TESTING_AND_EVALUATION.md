@@ -58,6 +58,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 23. [Manual Calendar Storage Testing (dev/test-only)](#23-manual-calendar-storage-testing-devtest-only)
 24. [Manual Part Selection Testing (dev/test-only)](#24-manual-part-selection-testing-devtest-only)
 25. [Manual Prompt Assembly Testing (dev/test-only)](#25-manual-prompt-assembly-testing-devtest-only)
+26. [Manual Conversation Storage Testing (dev/test-only)](#26-manual-conversation-storage-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1679,3 +1680,187 @@ The script prints the random marker as `M`. A `VIRTUAL_ENV` warning from `uv` ca
 | Bad input is refused without being repeated | `uv run python "$TEMP/miles-issue96/probe.py" bad` | Four lines starting `ValueError:`, about an empty message, a negative history limit, a section's kind and an empty label. Neither `accepted` nor `SECRET` appears | cli |
 | A heading with a million spaces splits quickly | `uv run python "$TEMP/miles-issue96/probe.py" speed` | `a under 5 s: True` | cli |
 | The code-block rule for list items and the fast heading rule work together | `uv run python "$TEMP/miles-issue96/probe.py" merged` | Exactly `['A', 'B']` | cli |
+
+## 26. Manual Conversation Storage Testing (dev/test-only)
+
+Covers MILES chat's two tables (`conversation` and `message`), their revision `fcd812f39f71`, and reading pages and deleting in `miles.ai.conversation` (PR #221, issue #97). It extends §4 and §10. The automated tests in `tests/test_db_conversation.py` and `tests/test_ai_conversation.py` cover most of this too.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running; the last row starts and stops its own copy on port 8821, which must be free. All data is invented and lives in `$TEMP/miles-pr221`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr221"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8821
+py() { .venv/Scripts/python "\$@"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/chat.py" <<'EOF'
+# Stores invented messages through the app's own engine.
+# Usage: python chat.py paging|growing|rules|delete|errors
+import sys
+from sqlalchemy import text
+from sqlmodel import Session
+from miles.ai.conversation import current_conversation_id, delete_conversation, read_messages
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.conversation import Conversation, Message
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+
+def add(row):
+    with Session(engine) as session:
+        session.add(row)
+        session.commit()
+        return row.id
+
+def question(chat, **values):
+    base = {"conversation_id": chat, "role": "owner", "text": "Invented question", "reply_status": "answered"}
+    return Message(**(base | values))
+
+def answer(chat, to, **values):
+    base = {"conversation_id": chat, "role": "miles", "text": "Invented answer", "reply_to_id": to,
+            "advisory": False, "outcome": "ok", "context_headings": []}
+    return Message(**(base | values))
+
+def attempt(label, action):
+    try:
+        action()
+        print(label, "-> accepted")
+    except Exception as error:
+        print(label, "->", getattr(error, "orig", None) or f"{type(error).__name__}: {error}")
+
+def count(table):
+    with engine.connect() as connection:
+        return connection.scalar(text(f"SELECT count(*) FROM {table}"))
+
+def pages(chat, limit, between=lambda: None):
+    found, before = [], None
+    while True:
+        page = read_messages(engine, chat, before=before, limit=limit)
+        found.append([message.id for message in page.messages])
+        before = page.older_before
+        if before is None:
+            return found
+        between()
+
+def paging():
+    print("current:", current_conversation_id(engine))
+    other, chat = add(Conversation()), add(Conversation())
+    print("current:", current_conversation_id(engine))
+    mine = []
+    for _ in range(120):
+        mine.append(add(question(chat)))
+        add(question(other))
+    found = pages(chat, 50)
+    print("page sizes:", [len(page) for page in found])
+    print("each message once, in order:", [i for page in reversed(found) for i in page] == mine)
+
+def growing():
+    chat = add(Conversation())
+    for _ in range(6):
+        add(question(chat))
+    print("while messages arrive:", pages(chat, 2, between=lambda: add(question(chat))))
+    print("read again:", pages(chat, 2))
+
+def rules():
+    chat = add(Conversation())
+    first = add(question(chat, client_token="token-1"))
+    attempt("answer", lambda: add(answer(chat, first)))
+    attempt("same token again", lambda: add(question(chat, client_token="token-1")))
+    attempt("no token", lambda: add(question(chat)))
+    attempt("no token again", lambda: add(question(chat)))
+    attempt("question with an outcome", lambda: add(question(chat, outcome="ok")))
+    attempt("answer to nothing", lambda: add(answer(chat, None)))
+    attempt("failed without a code", lambda: add(question(chat, reply_status="failed")))
+    attempt("failed with a code", lambda: add(question(chat, reply_status="failed", failure_code="made_up")))
+    attempt("unknown role", lambda: add(question(chat, role="system")))
+    attempt("unknown conversation", lambda: add(question(9999)))
+
+def delete():
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome,"
+            " cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES ('2031-01-01 00:00:00',"
+            " '2031-01-01 00:00:00', 'chat', 'owner', 1, 'synthetic-model', 'started', 0, 0, 1, '1.80')"))
+    kept, gone = add(Conversation()), add(Conversation())
+    for chat in (kept, gone):
+        add(answer(chat, add(question(chat))))
+    show = lambda: print("conversations", count("conversation"), "messages", count("message"), "calls", count("ai_call"))
+    show()
+    delete_conversation(engine, gone)
+    show()
+    print("kept messages:", len(read_messages(engine, kept).messages))
+    print("deleted id:", gone, "next id:", add(Conversation()))
+
+def errors():
+    chat = add(Conversation())
+    add(question(chat))
+    attempt("read unknown", lambda: read_messages(engine, 9999))
+    attempt("delete unknown", lambda: delete_conversation(engine, 9999))
+    attempt("limit 0", lambda: read_messages(engine, chat, limit=0))
+    attempt("limit 51", lambda: read_messages(engine, chat, limit=51))
+    attempt("before 0", lambda: read_messages(engine, chat, before=0))
+    print("messages:", count("message"))
+
+{"paging": paging, "growing": growing, "rules": rules, "delete": delete, "errors": errors}[sys.argv[1]]()
+engine.dispose()
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Puts one invented row in an existing table.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+now = "2031-01-01 00:00:00"
+db.execute("INSERT INTO system (created_at, updated_at, uid, name, description, version) VALUES (?, ?, 's1', 'Synthetic', '', 1)", (now, now))
+db.commit()
+EOF
+
+cat > "$W/kept.py" <<'EOF'
+# Prints the rows of that table.
+import os, sqlite3
+print(sqlite3.connect(os.environ["MILES_DB_PATH"]).execute("SELECT id, uid, name, created_at FROM system").fetchall())
+EOF
+
+cat > "$W/start.sh" <<'EOF'
+# Starts the app, prints its health check, then stops it.
+.venv/Scripts/miles serve > "$W/serve.log" 2>&1 & P=$!
+for i in $(seq 60); do curl -s "http://127.0.0.1:$MILES_PORT/api/health" && break; sleep 0.5; done; echo
+kill $P; wait $P 2>/dev/null; true
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row starts by loading `env.sh`, which points MILES at the temporary folder. Every row that needs a database uses its own, so they can run in any order. To repeat a row, run the block again first.
+- `npm` also prints the command it runs, as lines starting with `>`. Ignore those and blank lines.
+- In the table's source, `\|` stands for a plain `|`.
+- The expected revision and tables are those of the newest revision, `fcd812f39f71`. Update them when a revision is added.
+- When finished: `rm -rf "$TEMP/miles-pr221"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Exactly one newest revision, so MILES can start | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- heads` | Exactly one revision line: `fcd812f39f71 (head)` | cli |
+| A new database gets the two chat tables, and the models and migration agree | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `fcd812f39f71 (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| The newest conversation is the current one, and reading back 120 messages gives each exactly once, in order, without the other conversation's | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/paging/miles.db"; py "$W/chat.py" paging` | Exactly four lines: `current: None`, `current: 2`, `page sizes: [50, 50, 20]`, `each message once, in order: True` | cli |
+| Messages that arrive while older pages are being read don't shift those pages | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/growing/miles.db"; py "$W/chat.py" growing` | Exactly two lines: `while messages arrive: [[5, 6], [3, 4], [1, 2]]` and `read again: [[7, 8], [5, 6], [3, 4], [1, 2]]` | cli |
+| The database accepts valid messages and refuses a repeated token and wrong columns for the role | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/rules/miles.db"; py "$W/chat.py" rules` | Exactly ten lines: `answer -> accepted`, `same token again -> UNIQUE constraint failed: message.client_token`, `no token -> accepted`, `no token again -> accepted`, `question with an outcome -> CHECK constraint failed: ck_message_owner_columns`, `answer to nothing -> CHECK constraint failed: ck_message_miles_columns`, `failed without a code -> CHECK constraint failed: ck_message_failure_code_when_failed`, `failed with a code -> accepted`, `unknown role -> CHECK constraint failed: ck_message_role_valid`, `unknown conversation -> FOREIGN KEY constraint failed` | cli |
+| Deleting a conversation removes only its own messages, keeps the Claude call log, and its id isn't reused | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/delete/miles.db"; py "$W/chat.py" delete` | Exactly four lines: `conversations 2 messages 4 calls 1`, `conversations 1 messages 2 calls 1`, `kept messages: 2`, `deleted id: 2 next id: 3` | cli |
+| An unknown conversation and impossible page requests are refused, and the errors show no message text | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/errors/miles.db"; py "$W/chat.py" errors` | Exactly six lines: `read unknown -> ConversationNotFound: no conversation with id 9999`, `delete unknown -> ConversationNotFound: no conversation with id 9999`, `limit 0 -> ValueError: limit must be 1 to 50, not 0`, `limit 51 -> ValueError: limit must be 1 to 50, not 51`, `before 0 -> ValueError: before must be at least 1, not 0`, `messages: 1` | cli |
+| Undoing the revision removes only the two chat tables, even with rows in them, and upgrading restores them | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/chat.py" delete; npm run alembic -- downgrade 7353c1d58eb8; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep -E "^(conversation\|message) "` | The four lines of the delete row (two rows up). After the downgrade, exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `fcd812f39f71 (head)`, `conversation True`, `message True` | cli |
+| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 7353c1d58eb8; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep -E "^(conversation\|message) "; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}`, then `conversation True`, `message True`, then the same first line again | cli |
