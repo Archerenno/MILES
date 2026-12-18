@@ -1,11 +1,18 @@
-"""O10: the autouse fixture keeps tests away from the real ``.env`` and ``private/``."""
+"""O10: the autouse fixture keeps tests away from the real ``.env`` and ``private/``.
 
+It also hides the developer's own service variables, and the suite-wide guard in
+``conftest.py`` refuses every connection that isn't to this computer.
+"""
+
+import asyncio
 import os
+import socket
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from conftest import OutsideConnectionRefused
 from miles import config
 from miles.config import load_settings
 
@@ -21,6 +28,12 @@ _OUTER_VARIABLES = {
     "ANTHROPIC_API_KEY": "sk-ant-invented-000",
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
     "ANTHROPIC_LOG": "debug",
+    "CALDAV_URL": "http://127.0.0.1:9",
+    "CALDAV_PASSWORD": "invented-password",
+    "PYTHON_CALDAV_COMMDUMP": "1",
+    "OAUTHLIB_INSECURE_TRANSPORT": "1",
+    "GOOGLE_APPLICATION_CREDENTIALS": "invented-credentials.json",
+    "GOOGLE_CLOUD_PROJECT": "invented-project",
 }
 
 
@@ -63,6 +76,11 @@ def test_outer_anthropic_variables_are_not_visible() -> None:
     assert names == []
 
 
+def test_outer_calendar_variables_are_not_visible() -> None:
+    prefixes = ("CALDAV_", "PYTHON_CALDAV", "OAUTHLIB_", "GOOGLE_")
+    assert [name for name in os.environ if name.upper().startswith(prefixes)] == []
+
+
 def test_outer_anthropic_key_is_not_taken_as_the_miles_key() -> None:
     assert load_settings().anthropic_api_key is None
 
@@ -76,3 +94,70 @@ def test_settings_fixture_is_outside_private(settings, tmp_path: Path) -> None:
     assert not settings.db_path.is_relative_to(PRIVATE_DIR)
     assert settings.private_dir == tmp_path / "private"
     assert not settings.private_dir.is_relative_to(PRIVATE_DIR)
+
+
+# Outside addresses come from ranges reserved for documentation, never routed.
+OUTSIDE_IPV4 = ("192.0.2.1", 9)
+OUTSIDE_IPV6 = ("2001:db8::1", 9)
+
+
+@pytest.fixture
+def listening_port() -> Iterator[int]:
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield server.getsockname()[1]
+
+
+@pytest.mark.parametrize("method", ["connect", "connect_ex"])
+@pytest.mark.parametrize(
+    ("family", "kind", "address"),
+    [
+        (socket.AF_INET, socket.SOCK_STREAM, OUTSIDE_IPV4),
+        (socket.AF_INET, socket.SOCK_DGRAM, OUTSIDE_IPV4),
+        (socket.AF_INET6, socket.SOCK_STREAM, OUTSIDE_IPV6),
+    ],
+    ids=["tcp", "udp", "ipv6"],
+)
+def test_outside_socket_connection_is_refused(method, family, kind, address) -> None:
+    with socket.socket(family, kind) as sock:
+        with pytest.raises(OutsideConnectionRefused):
+            getattr(sock, method)(address)
+
+
+def test_outside_create_connection_is_refused() -> None:
+    with pytest.raises(OutsideConnectionRefused) as caught:
+        socket.create_connection(OUTSIDE_IPV4, timeout=1)
+    assert str(caught.value) == (
+        "tests may only connect to this computer; refused 192.0.2.1:9"
+    )
+
+
+def test_outside_name_is_refused_before_it_is_looked_up() -> None:
+    with pytest.raises(OutsideConnectionRefused, match=r"example\.invalid:443$"):
+        socket.create_connection(("example.invalid", 443), timeout=1)
+
+
+def test_outside_asyncio_connection_is_refused() -> None:
+    """Windows asyncio doesn't use ``socket.connect``, so it has its own patch."""
+
+    async def connect() -> None:
+        await asyncio.wait_for(asyncio.open_connection(*OUTSIDE_IPV4), timeout=5)
+
+    with pytest.raises(OutsideConnectionRefused):
+        asyncio.run(connect())
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_loopback_connection_works(host: str, listening_port: int) -> None:
+    with socket.create_connection((host, listening_port), timeout=5) as sock:
+        assert sock.getpeername() == ("127.0.0.1", listening_port)
+
+
+def test_loopback_asyncio_connection_works(listening_port: int) -> None:
+    async def connect() -> tuple[str, int]:
+        _, writer = await asyncio.open_connection("127.0.0.1", listening_port)
+        peer = writer.get_extra_info("peername")
+        writer.close()
+        await writer.wait_closed()
+        return peer
+
+    assert asyncio.run(connect()) == ("127.0.0.1", listening_port)
