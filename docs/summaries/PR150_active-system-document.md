@@ -1,11 +1,11 @@
 # PR #150 summary: load and split the active system document, using the shared private-folder check
 
-Issue #94, task T9 of epic #17 (MILES chat core). Plan: `plan/issue-94-active-system-document.md`. Review: 2 rounds (round 1 declined because CI was red on an unformatted code block in the plan file; round 2 approved). After approval, main was merged in and the check's home changed (§3.1); that revision has not been reviewed yet.
+Issue #94, task T9 of epic #17 (MILES chat core). Plan: `plan/issue-94-active-system-document.md`. Review: 3 rounds. Round 1 was declined because CI was red on an unformatted code block in the plan file; round 2 approved. Main was then merged in and the check's home changed (§3.1); round 3 approved that revision (543a556) with no required changes.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The PR lets `miles.ai` use the shared privacy check (`check_private_dir` in `miles.privatefiles`) and changes the check slightly (§3.2) so it also steps past a path that runs under a file. That check is what stops personal files landing in a folder the public repo tracks, so a subtle mistake in it would matter. But the change can only make the check reach the same answer it would have reached for a sensible folder, the importer's whole test suite passes unchanged, and a new test pins the new case. Nothing stores, sends or deletes data: the new loader only reads one file and returns values in memory, and nothing calls it yet. Reverting the PR puts everything right. Med rather than low because a shared core utility changed and two review rounds were needed.
+- Technical risk: med. The PR lets `miles.ai` use the shared privacy check (`check_private_dir` in `miles.privatefiles`) and changes the check slightly (§3.2) so it also steps past a path that runs under a file. That check is what stops personal files landing in a folder the public repo tracks, so a subtle mistake in it would matter. But the change can only make the check reach the same answer it would have reached for a sensible folder, the importer's whole test suite passes unchanged, and a new test pins the new case. Nothing stores, sends or deletes data: the new loader only reads one file and returns values in memory, and nothing calls it yet. Reverting the PR puts everything right. Round 3 found one slow case in the splitter (§3.5): a heading line with a huge run of spaces could make a load hang. It can't be reached yet and a revert or small fix cures it. Med rather than low because a shared core utility changed, the merge with main reworked logic, and three review rounds were needed.
 - Design decisions: low. Nothing reaches the owner yet: no route, command or UI calls the loader. §2.1 and §2.2 set how MILES will see the system document once chat exists (one file, read fresh, split at headings), which the owner will feel later through T10 (#95) and T11 (#96); the task where chat first answers from the document end to end is the place for a high design review.
 - Considered higher: med on the design axis, because the splitting rules (only `#` headings split, 1 MB limit) shape what chat will later quote. Not taken: users experience none of it in this PR, and each rule is a planner assumption filling in a detail of a concept the epic scope already set. High on the technical axis was not considered: no real data is written, nothing leaves the machine, and a revert undoes everything.
 - Criteria resting only on testing-table rows: none
@@ -34,11 +34,11 @@ Each `#` to `######` heading starts a part, labelled with its full heading path 
 
 Built as the revised plan says. The PR first moved `check_private_dir` and `IGNORED_FOLDER` from the importer into `miles.config`. Main then moved them to `miles.privatefiles` (PR #145), so the merge kept that one copy and dropped this PR's: `miles.config`, the importer and their tests are now identical to main. `miles.ai.documents` imports the check from `miles.privatefiles`. The new `src/miles/ai/documents.py` holds the state, part and document types, `load_system_document` and the public `split_document`, which T10 and T11 can call on invented text in their tests. `tests/test_ai_documents.py` covers each of the six states, the no-path rule, the single-file rule (with an audit hook that records every file open and folder listing during the call), the edit-is-seen rule, every splitting rule in the plan and a source check that `splitlines` is never used. `tests/test_ai_imports.py` gained `miles.ai.documents` in its import-safety subprocess, and its allow-list gained exactly `miles.privatefiles`, with a row proving that import is accepted and one proving `miles.extract` is still refused. `docs/architecture.md` states the same rule.
 
-One divergence from the first plan, from review round 1 (§3.2). Apart from that import rule, the plan's permanent doc edits were deferred to this stage and are drafted in §5.
+One divergence from the first plan: the change to the shared check (§3.2), which the revised plan now includes. Apart from that import rule, the plan's permanent doc edits were deferred to this stage and are drafted in §5.
 
 ### 3.2 Change to the shared check: a path under a file is now stepped past
 
-`check_private_dir` walks up from the given folder until it finds the repo root, skipping ancestors that don't exist. On Linux, asking whether `private/systems/active-system.md` is the repo root when `systems` is a file raises "not a directory" rather than "not found", so the walk stopped with an error and the loader reported "unsafe location" instead of "missing" (`test_systems_is_a_file` failed on the Linux CI runner only). The fix skips that error too. This is safe: a path under a file can't be the repo root, so skipping it only lets the walk continue to the parents, where the real answer is found. The importer (`python -m miles.extract`) uses the same function, so it changes there too, in the same harmless way: a refusal becomes the right answer only in a case the importer would never have reached usefully. The reviewer judged it safe, and `test_check_private_dir_walks_past_a_path_under_a_file` in `tests/test_privatefiles.py` pins both outcomes (under `private` passes, under `data` is refused).
+`check_private_dir` walks up from the given folder until it finds the repo root, skipping ancestors that don't exist. On Linux, asking whether `private/systems/active-system.md` is the repo root when `systems` is a file raises "not a directory" rather than "not found", so the walk stopped with an error and the loader reported "unsafe location" instead of "missing" (`test_systems_is_a_file` failed on the Linux CI runner only). The fix skips that error too. This is safe: a path under a file can't be the repo root, so skipping it only lets the walk continue to the parents, where the real answer is found. The importer (`python -m miles.extract`) uses the same function, so it changes there too, in the same harmless way: a refusal becomes the right answer only in a case the importer would never have reached usefully. The reviewer judged it safe, and `test_check_private_dir_walks_past_a_path_under_a_file` in `tests/test_privatefiles.py` pins both outcomes (under `private` passes, under `data` is refused). That test only guards the fix on Linux, which CI uses: Windows reports "not found" for such a path, so there it passes with or without the fix.
 
 ### 3.3 Safety check before the file is opened
 
@@ -50,6 +50,7 @@ The check's refusal text names the folder, so it is dropped, not stored; excepti
 
 ### 3.5 Gotchas and risks
 
+- **A heading line with a very long run of spaces or tabs is slow to split.** The pattern that removes a closing `#` run (`_CLOSING_RUN` in `miles.ai.documents`) takes four times as long when the run doubles: about 0.3 s for 8,000 spaces in the middle of a heading and 1.2 s for 16,000. The result is still correct. At that rate, a file near the 1 MB limit made of one such line would take over an hour (extrapolated, not run), and once chat calls the loader the owner would see a message hang. An ordinary document never has such a line, so the reviewer didn't block on it. §5.3 drafts a follow-up to fix it before chat uses the loader.
 - `except OSError, RuntimeError:` without brackets is Python 3.14+ syntax (PEP 758), valid on 3.15, as already noted for `miles.ai.pricing`.
 - Tests patch `documents.find_repo_root`, because the loader imports it by name. A later refactor that calls `miles.config.find_repo_root` through the module would quietly bypass those patches.
 - The audit hook in the tests can't be removed once installed; it is installed once and switched on only during the call.
@@ -60,6 +61,7 @@ The check's refusal text names the folder, so it is dropped, not stored; excepti
 
 - Confirm the splitting choices in §2.2, above all that underlined headings don't split, since they decide how the owner should format the document.
 - Confirm the 1 MB limit (§2.1).
+- Decide whether the slow heading case (§3.5) can wait for the follow-up in §5.3. Nothing calls the loader until chat is built.
 - Note that `miles.ai` may now import `miles.privatefiles` (§3.1), which widens its import rule by one module.
 
 ## 5. Proposed doc changes
@@ -78,10 +80,10 @@ Add under "Conventions for later epics", after "AI costs":
 Bytes are decoded as UTF-8 with a leading BOM dropped and bad bytes replaced; CRLF and CR become LF. `split_document` (public, so later tasks can test with invented text) splits on line feeds only, never `str.splitlines()`, and starts a part at each ATX heading (`#` to `######`) outside a fenced code block. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text. Text before the first heading is a part headed `Active system`. Underlined headings don't split. No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude.
 ```
 
-In "Settings", add at the end of the paragraph:
+In "Settings", add at the end of the first paragraph:
 
 ```markdown
-`check_private_dir` lives in `miles.privatefiles`; every reader or writer of `private_dir` calls it on the resolved path before touching the disk. It skips ancestors that are missing or sit under a file.
+`check_private_dir` lives in `miles.privatefiles`; every reader or writer of `private_dir` must call it on the resolved path before opening or writing anything there (the desktop window doesn't yet; see [`TODO.md`](TODO.md)). It skips ancestors that are missing or sit under a file.
 ```
 
 ### 5.2 `docs/extract-package.md`
@@ -93,16 +95,22 @@ No change: it already says the check lives in `miles.privatefiles`.
 Replace the `MILES_PRIVATE_DIR` entry with:
 
 ```markdown
-- **`Settings` accepts an unsafe `MILES_PRIVATE_DIR`.** An empty value means the repo root, and a value such as `data/exports` or `~/exports` (`~` isn't expanded) means a folder in the public repo that git doesn't ignore. `check_private_dir` is shared in `miles.privatefiles`; the import command and the system document loader (`miles.ai.documents`) call it, but `Settings` itself still accepts the value. The desktop window still does without the check: it writes its temporary data to `<private_dir>/webview` and deletes that folder when it closes. With an unsafe value, that data sits in a folder git doesn't ignore while MILES runs, for example `webview` in the repo root. Follow-up: call `miles.privatefiles.check_private_dir` before the window starts. `miles serve` doesn't use the folder. (From PR #62, PR #78, PR #81, PR #82, PR #145 and PR #150.)
+- **`Settings` accepts an unsafe `MILES_PRIVATE_DIR`.** An empty value means the repo root, and a value such as `data/exports` or `~/exports` (`~` isn't expanded) means a folder in the public repo that git doesn't ignore. `check_private_dir` is shared in `miles.privatefiles`; the import command and the system document loader (`miles.ai.documents`) call it, but `Settings` itself still accepts the value. Any other code that reads or writes `private_dir` must call it too. The desktop window still does without the check: it writes its temporary data to `<private_dir>/webview` and deletes that folder when it closes. With an unsafe value, that data sits in a folder git doesn't ignore while MILES runs, for example `webview` in the repo root. Follow-up: call `miles.privatefiles.check_private_dir` before the window starts. `miles serve` doesn't use the folder. (From PR #62, PR #78, PR #81, PR #82, PR #145 and PR #150.)
+```
+
+Add, next to the other follow-ups for epic #17:
+
+```markdown
+- **A heading with a huge run of spaces is slow to split.** `_CLOSING_RUN` in `miles.ai.documents` takes quadratic time on a heading line with a very long run of spaces or tabs (about 0.3 s for 8,000), so a strange file under the 1 MB limit could hang a load. The result is still correct. Follow-up: strip the closing `#` run in linear time, with a test, before chat calls the loader (T11, #96). (From PR #150's review.)
 ```
 
 ### 5.4 `README.md`
 
-No change: its "Extract package" bullet doesn't name where the check lives.
+No change: its "Extract package" bullet already says that any code reading or writing under `private_dir` calls `miles.privatefiles.check_private_dir` first.
 
 ### 5.5 `docs/TESTING_AND_EVALUATION.md`
 
-No new rows: nothing in this PR can be reached from a command, route or UI. The existing import-command row "A folder inside the repo that git doesn't ignore is refused, and nothing is created" still covers the check; the regression row in §7 is for this branch only and should not be added.
+No new rows: nothing in this PR can be reached from a command, route or UI. The existing import-command row "A folder inside the repo that git doesn't ignore is refused, and nothing is created" and the row "The shared folder check accepts a `private` folder inside the repo and a folder outside it, and refuses the repo root" still cover the check and need no change; the regression row in §7 is for this branch only and should not be added.
 
 ## 6. Planning follow-up
 
@@ -112,12 +120,8 @@ None. Issue #94 and epic #3's plan both put `check_private_dir` in `miles.privat
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| Regression: the import command still refuses a private folder inside the repo that git doesn't ignore, after the check changed | From the worktree root: `uv run --frozen python -m miles.extract --private-dir data/exports; echo "exit $?"; ls -d data` | `error: private folder <repo>\data\exports is inside the repository but not under a folder named "private"; nothing was read or written` (with `/` separators on Linux), then `exit 2`, then a `No such file or directory` error for `data` | cli | ✅ auto: refusal message as expected, `exit 2`, no `data` folder |
-
-### Verification run
-- Commit: 8ebf52d · Date: 2026-12-18 · Result: PASS
-- ✅ 1 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+| Regression: the import command still refuses a private folder inside the repo that git doesn't ignore, after the check changed | From the worktree root: `uv run --frozen python -m miles.extract --private-dir data/exports; echo "exit $?"; ls -d data` | `error: private folder <repo>\data\exports is inside the repository but not under a folder named "private"; nothing was read or written` (with `/` separators on Linux), then `exit 2`, then a `No such file or directory` error for `data` | cli | pending |
 
 ## 8. Ready to merge?
 
-Yes, once the owner is happy with the splitting choices in §2.2 and the size limit in §2.1. Finish & Cleanup should apply §5. No further code changes suggested.
+Yes, once the owner is happy with the splitting choices in §2.2 and the size limit in §2.1. Finish & Cleanup should apply §5. One optional code change: make the closing-`#` handling linear (§3.5), now or as the §5.3 follow-up. It doesn't block the merge.
