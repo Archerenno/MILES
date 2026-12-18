@@ -8,8 +8,8 @@ Everything goes in gitignored locations. Never paste the values into chat, issue
 |---|---|
 | Google OAuth client JSON | `private/secrets/google_oauth_client.json` |
 | Google token (created by MILES) | `private/secrets/google_token.json` |
-| Apple ID email | `.env`: `ICLOUD_USERNAME` |
-| iCloud app-specific password | `.env`: `ICLOUD_APP_PASSWORD` |
+| Apple ID email | `.env`: `MILES_ICLOUD_USERNAME` |
+| iCloud app-specific password | `.env`: `MILES_ICLOUD_APP_PASSWORD` |
 
 ## Google Calendar (ARRO work)
 
@@ -27,9 +27,10 @@ Everything goes in gitignored locations. Never paste the values into chat, issue
 1. Go to account.apple.com → **Sign-In and Security** → **App-Specific Passwords**, and create one named "MILES".
 2. Add to `.env` at the repo root:
    ```
-   ICLOUD_USERNAME=your-apple-id-email
-   ICLOUD_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
+   MILES_ICLOUD_USERNAME=your-apple-id-email
+   MILES_ICLOUD_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
    ```
 3. MILES connects via CalDAV at `https://caldav.icloud.com`.
+4. MILES reads `.env` only when it starts, so restart MILES after adding or changing these lines. Use the names exactly as shown: MILES ignores a key it doesn't know, without a warning.
 
 If either set of credentials is missing, MILES disables that provider with a clear message and keeps running.

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from miles import __version__
 from miles.api import ui
+from miles.api.errors import install_error_handlers
 from miles.api.router import api_router
 from miles.config import Settings
 from miles.db import create_db_engine
@@ -19,6 +20,11 @@ def create_app(settings: Settings, *, ui_dir: Path | None = None) -> FastAPI:
 
     ``ui_dir`` is the folder the built UI is served from. Leave it out for
     ``frontend/dist`` in the repo root; tests pass a temporary folder.
+
+    ``settings`` is on ``app.state`` as soon as the app is built, for routes
+    that take :data:`miles.api.deps.SettingsDep`. A request that fails
+    validation gets the MILES error body (:mod:`miles.api.errors`). FastAPI's
+    ``/docs`` and ``/redoc`` pages are off, because they load outside scripts.
     """
 
     @asynccontextmanager
@@ -33,8 +39,16 @@ def create_app(settings: Settings, *, ui_dir: Path | None = None) -> FastAPI:
         finally:
             engine.dispose()
 
-    app = FastAPI(title="MILES", version=__version__, lifespan=lifespan)
+    app = FastAPI(
+        title="MILES",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    install_error_handlers(app)
     app.include_router(api_router)
-    # Last, so every API route and FastAPI's own pages are matched first.
+    # Last, so every API route and FastAPI's own /openapi.json are matched first.
     ui.add_ui_route(app, ui.default_ui_dir() if ui_dir is None else ui_dir)
     return app

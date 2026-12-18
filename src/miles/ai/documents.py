@@ -32,6 +32,7 @@ _BOM = b"\xef\xbb\xbf"
 
 _HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*)$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_ITEM_FENCE = re.compile(r"^ {0,3}(?:[-*+]|[0-9]{1,9}[.)])[ \t]{1,4}(`{3,}|~{3,})(.*)$")
 
 
 class DocumentState(StrEnum):
@@ -105,13 +106,15 @@ def split_document(text: str) -> tuple[DocumentPart, ...]:
     """Split ``text`` at ATX headings into parts, in document order.
 
     Text before the first heading becomes a part headed :data:`DOCUMENT_NAME`,
-    unless it is only whitespace. Headings inside fenced code blocks don't split.
+    unless it is only whitespace. Headings inside fenced code blocks don't split,
+    including a block whose fence opens on a list item's first line.
     """
     parts: list[DocumentPart] = []
     stack: list[tuple[int, str]] = []
     path: tuple[str, ...] = (DOCUMENT_NAME,)
     body: list[str] = []
     fence: str | None = None
+    max_indent = 3
 
     def flush(is_preamble: bool) -> None:
         # Drop blank (whitespace-only) lines at the start and end only.
@@ -127,13 +130,15 @@ def split_document(text: str) -> tuple[DocumentPart, ...]:
     preamble = True
     for line in text.split("\n"):
         if fence is not None:
-            if _closes(line, fence):
+            if _closes(line, fence, max_indent):
                 fence = None
             body.append(line)
             continue
-        opened = _FENCE.match(line)
+        item = _ITEM_FENCE.match(line)
+        opened = item or _FENCE.match(line)
         if opened and not (opened[1][0] == "`" and "`" in opened[2]):
             fence = opened[1]
+            max_indent = 3 + (_width(line[: item.start(1)]) if item else 0)
             body.append(line)
             continue
         heading = _HEADING.match(line)
@@ -167,11 +172,15 @@ def _strip_closing_run(content: str) -> str:
     return content
 
 
-def _closes(line: str, fence: str) -> bool:
-    """Whether ``line`` closes a fence opened with ``fence``."""
-    indent = len(line) - len(line.lstrip(" "))
-    if indent > 3:
+def _width(prefix: str) -> int:
+    """Columns ``prefix`` takes up, with tab stops every four columns."""
+    return len(prefix.expandtabs(4))
+
+
+def _closes(line: str, fence: str, max_indent: int) -> bool:
+    """Whether ``line``, indented up to ``max_indent``, closes ``fence``."""
+    rest = line.lstrip(" \t")
+    if _width(line[: len(line) - len(rest)]) > max_indent:
         return False
-    rest = line[indent:]
     run = len(rest) - len(rest.lstrip(fence[0]))
     return run >= len(fence) and not rest[run:].strip(" \t")
