@@ -461,6 +461,64 @@ def test_list_item_fence_closes(opener: str, closer: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("opener", "closer"),
+    [
+        ("   - ```", "        ```"),
+        ("-    ```", "```"),
+        ("123456789. ```", "```"),
+        ("-\t```", "       ```"),
+        ("- ```", "`````"),
+        ("- ````", "````"),
+        ("- ```", "``` \t"),
+        ("- ~~~ `x`", "~~~"),
+    ],
+)
+def test_list_item_fence_at_the_edge_of_a_rule_closes(opener: str, closer: str) -> None:
+    text = f"# A\n{opener}\n# Inside\n{closer}\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+@pytest.mark.parametrize(
+    ("opener", "line"),
+    [
+        ("-\t```", "        ```"),
+        ("- ````", "```"),
+        ("- ~~~~", "~~~"),
+        ("- ```", "```python"),
+        ("- ```", "```\u00a0"),
+        ("- ```", "\u00a0```"),
+    ],
+)
+def test_line_that_does_not_close_a_list_item_fence(opener: str, line: str) -> None:
+    text = f"# A\n{opener}\n{line}\n# Inside"
+    assert [part.heading for part in split_document(text)] == ["A"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    - ```",
+        "\t- ```",
+        "-     ```",
+        "-```",
+        "1234567890. ```",
+        ". ```",
+        "\u0661. ```",
+        "- ``",
+        "- ~~",
+    ],
+)
+def test_line_that_does_not_open_a_list_item_fence(line: str) -> None:
+    text = f"# A\n{line}\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_list_item_fence_does_not_loosen_a_later_ordinary_fence() -> None:
+    text = "# A\n- ```\n  ```\n```\n    ```\n# Inside\n```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
 def test_fence_indented_past_the_list_item_does_not_close() -> None:
     text = "# A\n- ```\n      ```\n# Inside\n  ```\n# B"
     assert [part.heading for part in split_document(text)] == ["A", "B"]

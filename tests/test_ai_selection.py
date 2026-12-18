@@ -65,9 +65,48 @@ def test_common_words_never_select_a_part() -> None:
     assert select_parts("what soup should I do?", None, parts, PLENTY) == (parts[0],)
 
 
+@pytest.mark.parametrize(
+    "word",
+    """
+    a an the and or but if of to in on at for with by from as about
+    is am are was were be been do does did have has had
+    i me my you your it its we our this that these those
+    what which who when where why how
+    should would could can will not no so
+    """.split(),
+)
+def test_each_common_word_is_ignored(word: str) -> None:
+    parts = (_part("One", word), _part("Two", "lamp"))
+    assert select_parts(f"{word} lamp", None, parts, PLENTY) == (parts[1],)
+
+
+@pytest.mark.parametrize("word", ["now", "next", "today", "cans", "tv"])
+def test_words_that_carry_meaning_count(word: str) -> None:
+    parts = (_part("One", "soup"), _part("Two", word))
+    assert select_parts(word, None, parts, PLENTY) == (parts[1],)
+
+
 def test_heading_match_outranks_a_body_match() -> None:
     body, heading = _part("One", "lamp"), _part("Lamp", "other")
     assert select_parts("lamp", None, (body, heading), PLENTY) == (heading, body)
+
+
+def test_heading_match_weighs_as_much_as_three_body_matches() -> None:
+    heading, three = _part("Lamp", "other"), _part("One", "desk chair shelf")
+    four = _part("Two", "desk chair shelf rug")
+    message = "lamp desk chair shelf rug"
+    for parts in ((heading, three), (three, heading), (four, heading)):
+        assert select_parts(message, None, parts, PLENTY) == parts
+
+
+def test_word_in_heading_and_text_counts_for_both() -> None:
+    heading, both = _part("Lamp", "other"), _part("Lamp", "lamp")
+    assert select_parts("lamp", None, (heading, both), PLENTY) == (both, heading)
+
+
+def test_parent_heading_counts() -> None:
+    parts = (_part("Meals", "soup"), DocumentPart(("Lamp", "Colour"), "red"))
+    assert select_parts("lamp", None, parts, PLENTY) == (parts[1],)
 
 
 def test_two_words_outrank_one_and_repeats_add_nothing() -> None:
@@ -79,6 +118,39 @@ def test_two_words_outrank_one_and_repeats_add_nothing() -> None:
 @pytest.mark.parametrize("message", ["GEAR", "gears", "Gears!", "the-gear_s"])
 def test_case_and_plurals_are_ignored(message: str) -> None:
     assert select_parts(message, None, PARTS, PLENTY)[0] == GEARS
+
+
+@pytest.mark.parametrize(
+    ("message", "text"),
+    [("red_lamp", "lamp"), ("desk-lamp!", "(lamp)"), ("STRASSE", "stra\u00dfe")],
+)
+def test_words_match_across_punctuation_and_case(message: str, text: str) -> None:
+    parts = (_part("Meals", "soup"), _part("Two", text))
+    assert select_parts(message, None, parts, PLENTY) == (parts[1],)
+
+
+def test_accented_letters_are_part_of_a_word() -> None:
+    parts = (_part("One", "caf"), _part("Two", "lamp"))
+    assert select_parts("caf\u00e9 lamp", None, parts, PLENTY) == (parts[1],)
+
+
+@pytest.mark.parametrize(
+    ("message", "heading"), [("gear", "Gears"), ("gears", "Gear"), ("cars", "Car")]
+)
+def test_plural_and_singular_match_each_other(message: str, heading: str) -> None:
+    parts = (_part("Meals", "soup"), _part(heading, "slow"))
+    assert select_parts(message, None, parts, PLENTY) == (parts[1],)
+
+
+def test_word_ending_in_ss_is_not_a_plural() -> None:
+    parts = (_part("One", "bas"), _part("Two", "lamp"))
+    assert select_parts("bass lamp", None, parts, PLENTY) == (parts[1],)
+
+
+@pytest.mark.parametrize("letter", ["x", "\u00e9"])
+def test_single_letter_is_not_a_word(letter: str) -> None:
+    parts = (_part("One", letter), _part("Two", "lamp"))
+    assert select_parts(f"{letter} lamp", None, parts, PLENTY) == (parts[1],)
 
 
 def test_double_s_and_short_words_keep_their_s() -> None:
@@ -116,10 +188,20 @@ def test_ties_keep_document_order_and_equal_parts_both_count() -> None:
     assert select_parts("zebra", None, parts, PLENTY) == parts
 
 
+def test_ties_between_different_parts_keep_document_order() -> None:
+    parts = (_part("One", "lamp"), _part("Two", "lamp"))
+    assert select_parts("lamp", None, parts, PLENTY) == parts
+
+
 def test_heading_only_part_is_never_chosen() -> None:
     assert any(part.heading == "Empty heading" for part in PARTS)
     chosen = select_parts("empty heading", None, PARTS, PLENTY)
     assert chosen == (GEARS, ROTATION, MEALS)
+
+
+def test_only_empty_text_rules_a_part_out() -> None:
+    parts = (_part("One", ""), _part("Two", " "))
+    assert select_parts("zebra", None, parts, PLENTY) == (parts[1],)
 
 
 @pytest.mark.parametrize("message", ["gear", "zebra"])
