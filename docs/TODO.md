@@ -117,3 +117,8 @@ Open follow-ups that were deferred rather than fixed.
 
 - **Deleting a checklist series or occurrence leaves its generated tasks behind.** The database removes only the rows in `checklist_occurrence_task`, so the tasks stay, belonging to no checklist. The checklist service must delete them itself. (From PR #217.)
 - **Rules the task tables don't enforce.** The service code, from T4 (#182) on, must check text lengths and number ranges (an empty title or a gear level of 500 is accepted today), that a series' first date isn't after its last, that subtasks go only one level deep, and that the tag a blocked task waits for is one of that task's own tags. Default values are set in Python, so code that writes SQL directly must supply every required value. (From PR #217.)
+
+## Calendar (ML-07)
+
+- **Test gap: a removed or renamed iCloud setting would hang a test instead of failing it.** In `tests/test_cli.py`, `test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown` would start a real server if `icloud_username` and `icloud_app_password` were no longer fields. Patch `bind_socket` there to call `pytest.fail`, as the test above it does, so it fails fast. (From PR #204's review.)
+- **The blank-secret validator's name is narrower than its job.** `_blank_key_is_no_key` in `src/miles/config.py` also covers the iCloud username and password. The name was kept because the ML-07 scope cites it. Rename it once that epic closes, if wanted. (From PR #204's review.)
