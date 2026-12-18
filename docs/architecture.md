@@ -158,15 +158,27 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### System document
 
-`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. Nothing calls it yet; the selector (T10, #95) and the prompt builder (T11, #96) will.
+`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. Nothing calls it yet; the selector (T10, #95) will use its parts, and the prompt builder ([Prompt assembly](#prompt-assembly)) takes them.
 
 - **States.** It never raises for a problem with the file or folder. The result's `state` is `loaded`, `missing` (also when `systems` is a file), `empty`, `unreadable` (also when the document is a folder), `too_large` (over 1,048,576 bytes; exactly that size loads) or `unsafe_location`. No lock is taken, so a load during a save returns whatever the system gave.
 - **Safety first.** Before opening anything it runs `check_private_dir` on the resolved private folder and on the resolved document path, so a link that leads elsewhere in the repo is caught. A check that can't be made counts as unsafe.
 - **Decoding.** UTF-8 with a leading BOM dropped and bad bytes replaced. CRLF and CR become LF. `split_document` splits on line feeds only, never `str.splitlines()` (a test checks).
-- **Splitting.** Each ATX heading (`#` to `######`) outside a fenced code block starts a part. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text, so the parts give the whole outline. Text before the first heading is a part headed `Active system`. Underlined (setext) headings don't split, because `---` is also a rule or front matter and a wrong split is worse than a larger part. A bare `#`, `#hashtag` and a line indented four spaces are ordinary text. `split_document` is public, so later tasks can test with invented text. Known gaps in fences and speed: [`TODO.md`](TODO.md).
+- **Splitting.** Each ATX heading (`#` to `######`) outside a fenced code block starts a part. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text, so the parts give the whole outline. Text before the first heading is a part headed `Active system`. Underlined (setext) headings don't split, because `---` is also a rule or front matter and a wrong split is worse than a larger part. A bare `#`, `#hashtag` and a line indented four spaces are ordinary text. `split_document` is public, so later tasks can test with invented text. Known gaps in fences: [`TODO.md`](TODO.md).
 - **Labels.** `DocumentPart.heading` joins the path with ` > `, which is ambiguous if a heading contains ` > `; `heading_path` keeps the items apart.
 - **No paths.** No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude. Never store the text `check_private_dir` returns: it names the folder.
 - **Tests** patch `documents.find_repo_root`, because the loader imports it by name. Calling it through `miles.config` instead would quietly bypass those patches.
+
+### Prompt assembly
+
+`miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. Nothing calls it yet; the chat service (T13, #98) will.
+
+- **Outside text is data, never instructions.** Any text that MILES didn't write and the owner didn't type goes in as a `DataSection` (`kind`, `label`, `text`), never in the system prompt or as a bare turn. A new source, such as calendar events (#73) or tickets (#38), adds its own `kind` (`[a-z][a-z0-9_]*`) and passes its sections to `build_prompt`.
+- **Markers.** Each request draws a random 32-character marker, and every section's opening and closing tag holds it. A marker that appears in any input is redrawn, so a section's text can't close it. That is why the text is never escaped or changed.
+- **Labels** are cleaned to one line of at most 200 characters, with `"` turned into `'`. They must never hold a file name or path. `document_sections` keeps to that; for other sections it is the caller's duty and isn't checked, because a heading may contain `/`.
+- **The system prompt is written only in code.** It changes between requests only by the marker and one fixed sentence for each document state other than `loaded`.
+- **Layout.** Kept earlier turns, then one owner turn: the outline (every heading, no size limit), the chosen parts, any extra sections, the date and time, and the owner's message unchanged.
+- **History.** The newest turns that fit both the count and the character limit, never cut and with no gaps. Empty turns are left out, and a leading MILES turn is dropped because a conversation must start with an owner turn. The caller leaves out failed and pending messages.
+- **Limits of this.** The tests prove how text is marked, not that Claude obeys. Earlier turns and text the owner pastes into a message aren't marked as data.
 
 ## Commands
 
