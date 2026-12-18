@@ -98,7 +98,7 @@ npm run format   # apply ruff formatting
 npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" running for /api calls
 ```
 
-**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has seven keys:
+**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has nine keys:
 
 - `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
 - `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
@@ -107,6 +107,8 @@ npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" runnin
 - `MILES_AI_MONTHLY_CAP_NZD`: the monthly budget for Claude calls, in NZ dollars (default `30`).
 - `MILES_AI_HARD_STOP`: refuse every Claude call once the cap is reached (default `false`).
 - `MILES_AI_NZD_PER_USD`: the fixed exchange rate used to cost Claude calls (default `1.80`).
+- `MILES_ICLOUD_USERNAME`: the Apple ID email for the iCloud calendar (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](docs/setup/calendar-credentials.md).
+- `MILES_ICLOUD_APP_PASSWORD`: the iCloud app-specific password (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](docs/setup/calendar-credentials.md).
 
 Environment variables beat `.env`, which beats the defaults. A relative path resolves against the repo root. `.env` is gitignored.
 

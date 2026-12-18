@@ -19,6 +19,8 @@ from miles.config import Settings
 from miles.server import HOST, bind_socket
 
 FAKE_KEY = "sk-ant-invented-000"
+FAKE_APPLE_ID = "someone@example.invalid"
+FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop"
 
 
 @pytest.fixture
@@ -123,6 +125,37 @@ def test_a_bad_ai_cap_and_rate_are_named_but_no_value_or_key_is_shown(
     assert FAKE_KEY not in err
     assert out == ""
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_bad_ai_cap_is_named_but_no_icloud_value_is_shown(
+    monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    monkeypatch.setenv("MILES_AI_MONTHLY_CAP_NZD", "0")
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert "MILES_AI_MONTHLY_CAP_NZD: " in err
+    assert FAKE_APPLE_ID not in out + err
+    assert FAKE_APP_PASSWORD not in out + err
+
+
+def test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown(
+    monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    def load_bad_settings() -> Settings:
+        return Settings(
+            icloud_username=["made-up-secret"],
+            icloud_app_password=["made-up-secret"],
+        )
+
+    monkeypatch.setattr(cli, "load_settings", load_bad_settings)
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert "MILES_ICLOUD_USERNAME: " in err
+    assert "MILES_ICLOUD_APP_PASSWORD: " in err
+    assert "made-up" not in out + err
 
 
 @pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
