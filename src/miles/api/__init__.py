@@ -18,6 +18,13 @@ Conventions for every route in MILES:
   the frontend's router.
 - A request must name ``127.0.0.1`` or ``localhost`` (any port) as its
   ``Host``; any other host gets 400 before routing.
+- A route that needs a setting takes :data:`miles.api.deps.SettingsDep`. No
+  route returns the ``Settings`` object or a secret in it.
+- A request that fails validation gets the MILES error body from
+  :mod:`miles.api.errors`: ``{detail, code, errors}``, with no value the client
+  sent. A validator that needs its own wording raises ``PydanticCustomError``
+  with a fixed text; a plain ``ValueError`` reaches the client as a fixed
+  fallback.
 - FastAPI's ``/docs`` and ``/redoc`` pages are off. ``/openapi.json`` stays.
 
 The database is migrated and opened when the app starts, not when it is built.

@@ -1,15 +1,16 @@
-"""The base model, the shared metadata and the UTC datetime column type.
+"""The base model, the shared metadata and the custom column types.
 
 Constraint names come from :data:`NAMING_CONVENTION`, because SQLite
 constraints can only be altered later (in Alembic's batch mode) if they are
 named. A ``CheckConstraint`` must be given an explicit name; an unnamed one
-raises when its table is created.
+raises as soon as the model class is defined.
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, String
 from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel
 
@@ -62,6 +63,32 @@ class UTCDateTime(TypeDecorator[datetime]):
         self, value: datetime | None, dialect: Any
     ) -> datetime | None:
         return None if value is None else value.replace(tzinfo=UTC)
+
+
+class DecimalText(TypeDecorator[Decimal]):
+    """An exact decimal column, stored as the decimal's text.
+
+    SQLite has no decimal type. This type stores ``str(value)`` and reads it
+    back as a :class:`~decimal.Decimal` with the same digits. Binding anything
+    that isn't a finite ``Decimal`` raises ``ValueError``.
+    """
+
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value: Decimal | None, dialect: Any) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, Decimal):
+            raise ValueError(
+                f"{type(value).__name__} {value!r} rejected: use a Decimal"
+            )
+        if not value.is_finite():
+            raise ValueError(f"Decimal {value!r} rejected: use a finite Decimal")
+        return str(value)
+
+    def process_result_value(self, value: str | None, dialect: Any) -> Decimal | None:
+        return None if value is None else Decimal(value)
 
 
 class MilesModel(SQLModel):

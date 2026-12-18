@@ -1,5 +1,5 @@
-"""Tests for the app factory: startup, shutdown, the session dependency and
-the Host check."""
+"""Tests for the app factory: startup, shutdown, the session dependency,
+the settings dependency and the Host check."""
 
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from sqlmodel import Session
 from conftest import BASE_URL, head_revision, table_names, write_revision
 from miles.api import app as app_module
 from miles.api import create_app
-from miles.api.deps import SessionDep
+from miles.api.deps import SessionDep, SettingsDep
 from miles.config import Settings
 from miles.db.migrate import DatabaseSetupError, current_revision
 
@@ -158,6 +158,37 @@ def test_two_apps_have_separate_engines(tmp_path: Path) -> None:
     app_b = create_app(Settings(db_path=tmp_path / "b.db"))
     with TestClient(app_a, base_url=BASE_URL), TestClient(app_b, base_url=BASE_URL):
         assert app_a.state.engine is not app_b.state.engine
+
+
+def test_settings_are_on_the_state_before_starting(settings: Settings) -> None:
+    app = create_app(settings)
+    assert app.state.settings is settings
+
+
+def test_settings_dependency(tmp_path: Path) -> None:
+    settings = Settings(db_path=tmp_path / "miles.db", port=8799)
+    app = create_app(settings)
+    received: list[Settings] = []
+    router = APIRouter(prefix="/api")
+
+    @router.get("/test-settings")
+    def use_settings(given: SettingsDep) -> dict[str, int]:
+        received.append(given)
+        return {"port": given.port}
+
+    app.include_router(router)
+    with TestClient(app, base_url=BASE_URL) as client:
+        assert client.get("/api/test-settings").json() == {"port": 8799}
+    assert received == [settings]
+    assert received[0] is app.state.settings
+
+
+def test_two_apps_have_their_own_settings(tmp_path: Path) -> None:
+    settings_a = Settings(db_path=tmp_path / "a.db")
+    settings_b = Settings(db_path=tmp_path / "b.db")
+    app_a, app_b = create_app(settings_a), create_app(settings_b)
+    assert app_a.state.settings is settings_a
+    assert app_b.state.settings is settings_b
 
 
 # The Host check

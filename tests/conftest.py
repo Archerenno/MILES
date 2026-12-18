@@ -1,8 +1,9 @@
 """Suite-wide test isolation.
 
-Every test runs with no inherited ``MILES_*`` environment variables,
-``MILES_DB_PATH`` pointing into the test's own ``tmp_path``, and the default
-``.env`` lookup disabled. So no test, and no code under test that calls
+Every test runs with no inherited ``MILES_*`` or ``ANTHROPIC_*`` environment
+variables (so a developer's own Claude key, address or logging switch can't
+reach a test), ``MILES_DB_PATH`` pointing into the test's own ``tmp_path``, and
+the default ``.env`` lookup disabled. So no test, and no code under test that calls
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
 ``private/`` folder, which holds personal data. The default UI folder points at
 a missing folder in ``tmp_path``, so no test depends on whether the checkout has
@@ -40,7 +41,7 @@ BASE_URL = "http://127.0.0.1"
 @pytest.fixture(autouse=True)
 def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for key in list(os.environ):
-        if key.upper().startswith("MILES_"):
+        if key.upper().startswith(("MILES_", "ANTHROPIC_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path / "miles.db"))
     monkeypatch.setenv("MILES_PRIVATE_DIR", str(tmp_path / "private"))
@@ -177,9 +178,12 @@ def upgrade():
     path.write_text(source, encoding="utf-8")
 
 
-def imported_names(path: Path) -> list[str]:
-    """Absolute dotted names of everything ``path`` imports, at any depth."""
-    package = path.relative_to(SRC).parent.parts
+def imported_names(path: Path, root: Path = SRC) -> list[str]:
+    """Absolute dotted names of everything ``path`` imports, at any depth.
+
+    Relative imports resolve from ``path``'s place below ``root``.
+    """
+    package = path.relative_to(root).parent.parts
     names = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):

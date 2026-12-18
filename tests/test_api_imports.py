@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from conftest import SRC, imported_names
 
 API_PACKAGE = SRC / "miles" / "api"
@@ -20,6 +22,8 @@ def test_health_works_without_webview_or_a_higher_layer(tmp_path: Path) -> None:
     code = """
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.modules["webview"] = None  # any "import webview" now fails
 
@@ -48,11 +52,11 @@ def _is_allowed(name: str) -> bool:
         return True
     return any(
         name == allowed or name.startswith(f"{allowed}.")
-        for allowed in ("miles.config", "miles.db", "miles.api")
+        for allowed in ("miles.config", "miles.db", "miles.ai", "miles.api")
     )
 
 
-def test_api_imports_only_config_and_db_from_miles() -> None:
+def test_api_imports_only_config_db_and_service_packages_from_miles() -> None:
     paths = sorted(API_PACKAGE.rglob("*.py"))
     assert paths
     offenders = [
@@ -82,3 +86,22 @@ fastapi.FastAPI.__init__ = refuse
 import miles.api
 import miles.api.router
 """)
+
+
+@pytest.mark.parametrize(
+    ("name", "allowed"),
+    [
+        ("miles.ai", True),
+        ("miles.ai.pricing.cost", True),
+        ("miles.config.Settings", True),
+        ("miles.db.session", True),
+        ("miles.__version__", True),
+        ("miles.cli", False),
+        ("miles.server", False),
+        ("miles.desktop", False),
+        ("miles.extract", False),
+        ("miles.aim", False),
+    ],
+)
+def test_api_import_rule(name: str, allowed: bool) -> None:
+    assert _is_allowed(name) is allowed
