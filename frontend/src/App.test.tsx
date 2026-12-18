@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import indexHtml from "../index.html?raw";
@@ -16,6 +16,17 @@ const withSynthetic: readonly Section[] = [
     label: "Synthetic",
     path: "/synthetic",
     component: () => <h1>Synthetic section</h1>,
+  },
+];
+
+const withSubPages: readonly Section[] = [
+  ...defaultSections,
+  {
+    id: "parent",
+    label: "Parent",
+    path: "/parent",
+    component: () => <h1>Parent section</h1>,
+    routes: [{ path: ":itemId", component: () => <h1>Item {useParams().itemId}</h1> }],
   },
 ];
 
@@ -105,10 +116,30 @@ describe("App", () => {
     expectNotFoundInsideFrame();
   });
 
+  it("shows a section's sub-page and keeps the section's link current", () => {
+    renderApp("/parent/123", withSubPages);
+    expect(main().getByRole("heading", { name: "Item 123" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+    expect(link("Home")).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows a section with sub-pages at its own path", () => {
+    renderApp("/parent", withSubPages);
+    expect(main().getByRole("heading", { name: "Parent section" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows not-found, with the link still current, for an unknown path below sub-pages", () => {
+    renderApp("/parent/123/extra", withSubPages);
+    expect(main().getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+  });
+
   it("registers only Home", () => {
     expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
       { id: "home", path: "/" },
     ]);
+    expect(defaultSections[0]?.routes).toBeUndefined();
   });
 
   it("sets the document title to MILES", () => {
