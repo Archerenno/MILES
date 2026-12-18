@@ -22,7 +22,17 @@ class EngineChild(MilesModel, table=True):
     parent_id: int = Field(foreign_key="test_engine_parent.id")
 
 
-TABLES = [metadata.tables["test_engine_parent"], metadata.tables["test_engine_child"]]
+class EngineUnique(MilesModel, table=True):
+    __tablename__ = "test_engine_unique"
+
+    label: str = Field(unique=True)
+
+
+TABLES = [
+    metadata.tables["test_engine_parent"],
+    metadata.tables["test_engine_child"],
+    metadata.tables["test_engine_unique"],
+]
 
 
 def test_engine_points_at_db_path_without_creating_it(
@@ -49,6 +59,19 @@ def test_foreign_key_violation_is_rejected(engine: Engine) -> None:
         session.add(EngineChild(parent_id=999))
         with pytest.raises(IntegrityError, match="FOREIGN KEY"):
             session.commit()
+
+
+def test_a_failing_statement_hides_its_values(engine: Engine) -> None:
+    value = "synthetic-value-that-must-stay-hidden"
+    metadata.create_all(engine, tables=TABLES)
+    with Session(engine) as session:
+        session.add(EngineUnique(label=value))
+        session.commit()
+        session.add(EngineUnique(label=value))
+        with pytest.raises(IntegrityError, match="UNIQUE") as caught:
+            session.commit()
+    assert value not in str(caught.value)
+    assert "parameters hidden" in str(caught.value).lower()
 
 
 def test_session_is_usable_from_a_worker_thread(engine: Engine) -> None:

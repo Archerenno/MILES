@@ -16,6 +16,14 @@ Conventions for every route in MILES:
 - The built UI is served by :mod:`miles.api.ui` for every ``GET`` outside
   ``/api``. No feature adds a route outside ``/api``; a path there belongs to
   the frontend's router.
+- A route that needs a setting takes :data:`miles.api.deps.SettingsDep`. No
+  route returns the ``Settings`` object or a secret in it.
+- A request that fails validation gets the MILES error body from
+  :mod:`miles.api.errors`: ``{detail, code, errors}``, with no value the client
+  sent. A validator that needs its own wording raises ``PydanticCustomError``
+  with a fixed text; a plain ``ValueError`` reaches the client as a fixed
+  fallback.
+- FastAPI's ``/docs`` and ``/redoc`` pages are off. ``/openapi.json`` stays.
 
 The database is migrated and opened when the app starts, not when it is built.
 In tests, use ``TestClient`` as a context manager, or the app never starts.
