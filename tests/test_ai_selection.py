@@ -1,0 +1,155 @@
+"""Choosing document parts for a question. Every document here is invented."""
+
+import sys
+
+import pytest
+
+from conftest import SRC, imported_names
+from miles.ai import selection
+from miles.ai.documents import DocumentPart, split_document
+from miles.ai.selection import select_parts
+
+PARTS = split_document(
+    """# Example area
+## Gears
+Gear 1 is slow. Gear 2 is quick.
+## Rotation
+Swap the blue box for the red box.
+# Meals
+Soup on the first day. Change gear before cooking.
+# Empty heading
+"""
+)
+GEARS, ROTATION, MEALS = (part for part in PARTS if part.text)
+PLENTY = 10_000
+
+
+def _cost(*parts: DocumentPart) -> int:
+    return sum(len(part.heading) + len(part.text) for part in parts)
+
+
+def _part(heading: str, text: str) -> DocumentPart:
+    return DocumentPart((heading,), text)
+
+
+def test_question_selects_the_matching_part_first() -> None:
+    assert select_parts("what gear am I in?", None, PARTS, PLENTY) == (GEARS, MEALS)
+
+
+def test_limit_for_one_part_gives_only_the_best() -> None:
+    assert select_parts("what gear am I in?", None, PARTS, _cost(GEARS)) == (GEARS,)
+
+
+def test_follow_up_selects_through_the_previous_message() -> None:
+    chosen = select_parts("and after that?", "what gear am I in?", PARTS, PLENTY)
+    assert chosen == (GEARS, MEALS)
+
+
+def test_both_messages_count() -> None:
+    chosen = select_parts("rotation", "soup", PARTS, PLENTY)
+    assert chosen == (ROTATION, MEALS)
+
+
+@pytest.mark.parametrize(
+    "message", ["zebra quartz", "what should I do about it?", "", "?! _ x"]
+)
+def test_no_match_gives_document_order_up_to_the_limit(message: str) -> None:
+    assert select_parts(message, None, PARTS, PLENTY) == (GEARS, ROTATION, MEALS)
+    limit = _cost(GEARS, ROTATION)
+    assert select_parts(message, None, PARTS, limit) == (GEARS, ROTATION)
+
+
+def test_heading_match_outranks_a_body_match() -> None:
+    body, heading = _part("One", "lamp"), _part("Lamp", "other")
+    assert select_parts("lamp", None, (body, heading), PLENTY) == (heading, body)
+
+
+def test_two_words_outrank_one_and_repeats_add_nothing() -> None:
+    repeated = _part("One", "lamp lamp lamp lamp")
+    both = _part("Two", "lamp desk")
+    assert select_parts("lamp desk", None, (repeated, both), PLENTY) == (both, repeated)
+
+
+@pytest.mark.parametrize("message", ["GEAR", "gears", "Gears!", "the-gear_s"])
+def test_case_and_plurals_are_ignored(message: str) -> None:
+    assert select_parts(message, None, PARTS, PLENTY)[0] == GEARS
+
+
+def test_double_s_and_short_words_keep_their_s() -> None:
+    parts = (_part("One", "glas"), _part("Two", "ga"), _part("Three", "glass gas"))
+    assert select_parts("glass gas", None, parts, PLENTY) == (parts[2],)
+
+
+def test_single_digit_counts_as_a_word() -> None:
+    parts = (_part("Gear 1", "slow"), _part("Gear 2", "quick"))
+    assert select_parts("Gear 2", None, parts, PLENTY) == (parts[1], parts[0])
+
+
+@pytest.mark.parametrize("message", ["gear", "zebra"])
+@pytest.mark.parametrize("limit", [1, 30, 45, 60, 90, 120, 150, PLENTY])
+def test_limit_is_never_exceeded(message: str, limit: int) -> None:
+    assert _cost(*select_parts(message, None, PARTS, limit)) <= limit
+
+
+def test_cost_counts_the_whole_joined_heading() -> None:
+    assert select_parts("gear", None, (GEARS,), _cost(GEARS)) == (GEARS,)
+    assert select_parts("gear", None, (GEARS,), _cost(GEARS) - 1) == ()
+
+
+@pytest.mark.parametrize("message", ["lamp", "zebra"])
+def test_oversized_part_is_skipped_whole(message: str) -> None:
+    big = _part("Lamp", "lamp " + "x" * 500)
+    small = _part("Other", "lamp")
+    assert select_parts(message, None, (big, small), 100) == (small,)
+
+
+def test_ties_keep_document_order_and_equal_parts_both_count() -> None:
+    first, other, again = _part("A1", "lamp"), _part("B1", "lamp"), _part("A1", "lamp")
+    parts = (first, other, again)
+    assert select_parts("lamp", None, parts, PLENTY) == parts
+    assert select_parts("zebra", None, parts, PLENTY) == parts
+
+
+def test_heading_only_part_is_never_chosen() -> None:
+    assert any(part.heading == "Empty heading" for part in PARTS)
+    chosen = select_parts("empty heading", None, PARTS, PLENTY)
+    assert chosen == (GEARS, ROTATION, MEALS)
+
+
+@pytest.mark.parametrize("message", ["gear", "zebra"])
+def test_nothing_to_choose_gives_nothing(message: str) -> None:
+    assert select_parts(message, None, (), PLENTY) == ()
+    assert select_parts(message, None, PARTS, 0) == ()
+    assert select_parts(message, None, PARTS, -1) == ()
+
+
+def test_no_previous_message_is_the_same_as_an_empty_one() -> None:
+    assert select_parts("gear", None, PARTS, PLENTY) == select_parts(
+        "gear", "", PARTS, PLENTY
+    )
+
+
+def test_same_inputs_give_the_same_output_and_stay_unchanged() -> None:
+    parts = list(PARTS)
+    first = select_parts("gear", "soup", parts, PLENTY)
+    assert select_parts("gear", "soup", parts, PLENTY) == first
+    assert parts == list(PARTS)
+
+
+def test_imports_only_the_standard_library_and_the_part_type() -> None:
+    names = imported_names(SRC / "miles" / "ai" / "selection.py")
+    assert [name for name in names if name.split(".")[0] == "miles"] == [
+        "miles.ai.documents.DocumentPart"
+    ]
+    others = {name.split(".")[0] for name in names} - {"miles"}
+    assert others <= sys.stdlib_module_names
+
+
+def test_select_parts_is_the_only_public_function() -> None:
+    public = [
+        name
+        for name, value in vars(selection).items()
+        if not name.startswith("_")
+        and getattr(value, "__module__", None) == selection.__name__
+    ]
+    assert public == ["select_parts"]
