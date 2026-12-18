@@ -33,7 +33,8 @@ def check_private_dir(private_dir: Path, repo_root: Path) -> str | None:
         try:
             if os.path.samefile(ancestor, repo_root):
                 break
-        except FileNotFoundError:
+        except FileNotFoundError, NotADirectoryError:
+            # Missing, or under a file (POSIX raises ENOTDIR there).
             continue
     else:
         return None

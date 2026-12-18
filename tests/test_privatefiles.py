@@ -101,6 +101,15 @@ def test_a_private_folder_above_the_repo_does_not_count(tmp_path: Path) -> None:
     assert check_private_dir(root / "data", root) is not None
 
 
+def test_check_private_dir_walks_past_a_path_under_a_file(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "private").write_bytes(b"not a folder")
+    (repo / "data").write_bytes(b"not a folder")
+    assert check_private_dir(repo / "private" / "systems" / "x.md", repo) is None
+    assert check_private_dir(repo / "data" / "systems" / "x.md", repo) is not None
+
+
 def test_missing_repo_root_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         check_private_dir(tmp_path / "repo" / "data", tmp_path / "repo")
