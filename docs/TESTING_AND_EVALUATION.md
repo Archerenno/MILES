@@ -56,6 +56,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 21. [Manual Frontend Foundations Testing (dev/test-only)](#21-manual-frontend-foundations-testing-devtest-only)
 22. [Manual Budget Service Testing (dev/test-only)](#22-manual-budget-service-testing-devtest-only)
 23. [Manual Calendar Storage Testing (dev/test-only)](#23-manual-calendar-storage-testing-devtest-only)
+24. [Manual Part Selection Testing (dev/test-only)](#24-manual-part-selection-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1535,3 +1536,51 @@ EOF
 | Valid events are saved, and the database refuses bad ones | After the first row: `. "$TEMP/miles-pr213/env.sh"; py "$W/events.py"` | Exactly eight lines: `calendar -> saved`, `timed event -> saved`, `all-day event -> saved`, `both shapes -> CHECK constraint failed: ck_calendar_event_time_shape`, `no times -> CHECK constraint failed: ck_calendar_event_time_shape`, `declined -> CHECK constraint failed: ck_calendar_event_response_valid`, `same key again -> UNIQUE constraint failed: calendar_event.calendar_id, calendar_event.external_key`, `delete calendar -> FOREIGN KEY constraint failed` | cli |
 | Downgrading removes only the calendar tables, even with rows in them, and upgrading restores them | After the second row: `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- downgrade ebd7a3d25ed5; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep calendar` | After the downgrade, exactly seven lines: `active_system True`, `ai_call True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `7353c1d58eb8 (head)`, `calendar True`, `calendar_event True`, `calendar_source True` | cli |
 | A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr213/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep calendar; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}`, then `calendar True`, `calendar_event True`, `calendar_source True`, then the same first line again | cli |
+
+## 24. Manual Part Selection Testing (dev/test-only)
+
+Covers how MILES chooses the parts of the system document that a question needs, and how the document is split around code blocks on list items (PR #211, issue #95). Nothing in the app calls the selector yet, so a small script does. All text is invented.
+
+Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app, an account or a key. First create the test script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue95" && cat > "$TEMP/miles-issue95/probe.py" <<'EOF'
+# Prints the headings of the chosen parts, or of all the parts after a split.
+# Usage: python probe.py select <message> <previous message> <limit>
+#        python probe.py split <document, with \n for line breaks>
+import sys
+
+from miles.ai.documents import split_document
+from miles.ai.selection import select_parts
+
+DOC = """# Example area
+## Gears
+Gear 1 is slow. Gear 2 is quick.
+## Rotation
+Swap the blue box for the red box.
+# Meals
+Soup on the first day. Change gear before cooking.
+# Empty heading
+"""
+if sys.argv[1] == "select":
+    _, _, message, previous, limit = sys.argv
+    parts = select_parts(message, previous, split_document(DOC), int(limit))
+else:
+    parts = split_document(sys.argv[2].replace("\\n", "\n"))
+print([part.heading for part in parts])
+EOF
+```
+
+A `VIRTUAL_ENV` warning from `uv` can be ignored. When finished: `rm -rf "$TEMP/miles-issue95"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A question selects the matching part first and leaves out parts with no match | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 10000` | `['Example area > Gears', 'Meals']` | cli |
+| With room for one part, only the best match is taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 52` | `['Example area > Gears']` | cli |
+| A part one character too large is left out, not cut | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 51` | `[]` | cli |
+| A better match that doesn't fit is skipped and a smaller one is still taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "rotation soup" "" 56` | `['Meals']` | cli |
+| A follow-up selects through the previous message | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "and after that?" "what gear am I in?" 10000` | `['Example area > Gears', 'Meals']` | cli |
+| A message that matches nothing gets the parts in document order, without the heading that has no text | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "zebra quartz" "" 10000` | `['Example area > Gears', 'Example area > Rotation', 'Meals']` | cli |
+| A code block on a list item no longer hides later headings | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n  ~~~\n# B\n# C'` | `['A', 'B', 'C']` | cli |
+| An unclosed code block on a list item runs to the end | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n# B'` | `['A']` | cli |
+| Regression: an ordinary code block isn't closed by a marker indented four spaces | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n~~~\n    ~~~\n# Inside\n~~~\n# B'` | `['A', 'B']` | cli |
