@@ -483,6 +483,11 @@ def test_ordinary_fence_is_not_closed_by_a_line_indented_four_spaces() -> None:
     assert [part.heading for part in split_document(text)] == ["A", "B"]
 
 
+def test_ordinary_fence_is_not_closed_by_a_line_indented_with_a_tab() -> None:
+    text = "# A\n```\n\t```\n# Inside\n```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
 def test_only_headings() -> None:
     parts = split_document("# A\n## B\n")
     assert [part.text for part in parts] == ["", ""]

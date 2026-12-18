@@ -59,6 +59,12 @@ def test_no_match_gives_document_order_up_to_the_limit(message: str) -> None:
     assert select_parts(message, None, PARTS, limit) == (GEARS, ROTATION)
 
 
+def test_common_words_never_select_a_part() -> None:
+    parts = (_part("One", "soup"), _part("Two", "what should I do about it"))
+    assert select_parts("what should I do about it?", None, parts, PLENTY) == parts
+    assert select_parts("what soup should I do?", None, parts, PLENTY) == (parts[0],)
+
+
 def test_heading_match_outranks_a_body_match() -> None:
     body, heading = _part("One", "lamp"), _part("Lamp", "other")
     assert select_parts("lamp", None, (body, heading), PLENTY) == (heading, body)
