@@ -10,6 +10,7 @@ Conventions for every table in MILES:
   migrations, run by :mod:`miles.db.migrate`; only tests create tables directly.
 - Datetimes are timezone-aware UTC. Use :class:`UTCDateTime` for any further
   datetime column; it rejects naive values.
+- Use :class:`DecimalText` for an exact decimal; SQLite has no decimal type.
 - Sessions never commit on their own. Callers commit explicitly.
 
 Within ``miles``, this package imports only :mod:`miles.config`.
@@ -17,6 +18,7 @@ Within ``miles``, this package imports only :mod:`miles.config`.
 
 from miles.db.base import (
     NAMING_CONVENTION,
+    DecimalText,
     MilesModel,
     UTCDateTime,
     metadata,
@@ -27,6 +29,7 @@ from miles.db.session import iter_session
 
 __all__ = [
     "NAMING_CONVENTION",
+    "DecimalText",
     "MilesModel",
     "UTCDateTime",
     "create_db_engine",
