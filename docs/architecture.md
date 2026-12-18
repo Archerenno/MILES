@@ -73,6 +73,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page) | `frontend/src/shell/` |
+| Parts that more than one section uses (row grid, status message, dates) | `frontend/src/ui/` |
 | API calls and response types | `frontend/src/api/` |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
