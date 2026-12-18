@@ -96,8 +96,8 @@ Every test uses a stand-in. The first real call comes after #93. Prices are also
 
 ## 5. Check before merging
 
-- **Section number.** This branch adds manual testing section 25 to `docs/TESTING_AND_EVALUATION.md`. PRs #212 and #221 are expected to merge first and take numbers. At merge, recheck the section number, its Contents entry and its link.
-- **Shared docs.** #212 and #221 also change `docs/architecture.md` and `docs/TODO.md`, so expect small text conflicts.
+- **Section number.** This branch adds manual testing section 27 to `docs/TESTING_AND_EVALUATION.md`. PRs #212 and #221 merged first and took 25 and 26, so it was renumbered from 25, with its Contents entry and link. Recheck it only if another PR merges first.
+- **Shared docs.** #212 and #221 also changed `docs/architecture.md` and `docs/TODO.md`. `main` (`5395b6e`) has been merged into this branch and the conflicts are resolved.
 - **Owner, not blocking:** is it acceptable to lose a paid reply when the database fails (§4.5), or should the reply be returned anyway?
 - **Owner, not blocking:** if your own `.env` sets `MILES_AI_NZD_PER_USD`, the new default doesn't apply. Change or remove that line to use 1.90.
 
@@ -130,7 +130,7 @@ The entry about `model_context_window_exceeded` is already on the branch. Keep i
 
 ### 6.3 docs/TESTING_AND_EVALUATION.md
 
-Rows 1 to 6 below are already in section 25. Add row 7 to it. Rows 8 to 10 are checks for this PR only and don't need to be kept. The existing AI settings row already expects `1.90` on this branch.
+Rows 1 to 6 below are already in section 27. Add row 7 to it. Rows 8 to 10 are checks for this PR only and don't need to be kept. The existing AI settings row already expects `1.90` on this branch.
 
 ## 7. Manual testing for this branch
 
