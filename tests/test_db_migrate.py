@@ -50,10 +50,21 @@ def test_second_call_changes_nothing(
         "active_system",
         "ai_call",
         "alembic_version",
+        "checklist_item",
+        "checklist_occurrence",
+        "checklist_occurrence_task",
+        "checklist_section",
+        "checklist_series",
+        "checklist_template",
         "ledger_entry",
         "sqlite_sequence",
         "system",
         "system_primitive",
+        "tag",
+        "task",
+        "task_list",
+        "task_occurrence",
+        "task_tag",
     ]
     migrate_to_head(nested_settings)
     assert current_revision(nested_engine) == revision

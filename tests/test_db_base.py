@@ -175,7 +175,10 @@ def test_registry_registers_exactly_the_known_tables() -> None:
         "import miles.db.models\n"
         "from miles.db import metadata\n"
         "expected = {'ai_call', 'system', 'system_primitive', 'ledger_entry',"
-        " 'active_system'}\n"
+        " 'active_system', 'task_list', 'task', 'tag', 'task_tag',"
+        " 'task_occurrence', 'checklist_template', 'checklist_section',"
+        " 'checklist_item', 'checklist_series', 'checklist_occurrence',"
+        " 'checklist_occurrence_task'}\n"
         "assert set(metadata.tables) == expected, sorted(metadata.tables)\n"
     )
     result = subprocess.run(
