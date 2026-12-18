@@ -3,9 +3,9 @@
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is normal feature work in one new, well-tested file, plus a small change to the shared document splitter. It matters because every later chat message will be built here, and it holds the rule that outside text is never treated as instructions. If it were wrong, text in a document, invite or ticket could steer MILES's answers. Nothing calls it yet and it stores and sends nothing, so reverting the PR would put things right.
+- Technical risk: med. This is normal feature work in one new, well-tested file, plus a small change to the shared document splitter. It also took two review rounds, which is a med reason in itself, although the second was only for merging in `main`. It matters because every later chat message will be built here, and it holds the rule that outside text is never treated as instructions. If it were wrong, text in a document, invite or ticket could steer MILES's answers. Nothing calls it yet and it stores and sends nothing, so reverting the PR would put things right.
 - Design decisions: low. The owner sees no change until the chat service (#98) uses it. What it will then mean is in §3.
-- Considered higher: high, for privacy, because this decides what personal text is sent to Claude. It doesn't apply: the PR sends nothing. #98, which does, needs that question asked again. High for design doesn't apply either, because chat first works in a later task.
+- Considered higher: high, for privacy, because this decides what personal text is sent to Claude. It doesn't apply: the PR sends nothing. #98, which does, needs that question asked again. High for design doesn't apply either, because chat first works in a later task. The rating is unchanged from before the merge: the merge added no behaviour of its own.
 - Criteria resting only on testing-table rows: 10
 
 ## 2. What was built
@@ -16,7 +16,7 @@ MILES chat could load the owner's system document, but nothing turned a question
 
 - **A system prompt**, written only in code. It says who MILES is, that its answers are advisory and brief, what it can't see (calendar, tasks, the owner's current state) and that it can't change anything. If the document couldn't be loaded, one more sentence says why, without naming a file or folder.
 - **Earlier turns**: the newest ones that fit both a count limit and a character limit.
-- **A final owner turn**: the outside text, then the date and time, then the owner's message unchanged.
+- **A final owner turn**: the outside text (the chosen parts and the outline in §2.3), then the date and time, then the owner's message unchanged.
 
 ### 2.2 Outside text is marked as data
 
@@ -34,10 +34,20 @@ A heading with a huge run of spaces could hang a document load for over an hour.
 
 ### 2.5 Built vs. planned
 
-Everything planned was built. The reviewer approved in one round and accepted both departures:
+Everything planned was built. Both review rounds approved it, and none was declined. The second was needed only because `main`, with PR #211 (#95), was merged in (§2.6). The reviewer accepted both departures from the plan:
 
 - **Prompt wording.** The draft said "systems and rules", but the plan also bans the word `systems` from the request because it is a folder name. It now says "their own system and its rules".
 - **Blank headings.** A heading made only of control characters would give an empty label, which is refused, so one odd line could have broken chat. That part is now labelled "Untitled part".
+
+### 2.6 The merge with #211
+
+PR #211 added the selector that chooses which parts of the document a question needs, and taught the splitter about code blocks that open on a list item. It changed some of the same places as this PR, so three files conflicted:
+
+- **`src/miles/ai/documents.py`** keeps both changes: #211's code-block rules and this PR's fast heading rule. They act on different lines of a document. Row 11 in §7 tries them together.
+- **`docs/architecture.md`** keeps both new sections, "Part selection" and "Prompt assembly". "System document" now says that the selector chooses the parts and the prompt builder takes them. It no longer points to known gaps in fences and speed, because both are fixed.
+- **`docs/TODO.md`** keeps `main`'s entries, without the slow-heading one that this PR resolves.
+
+The selector and the prompt builder still aren't connected. #98 will do that.
 
 ## 3. Design decisions
 
@@ -71,8 +81,9 @@ Text the owner pastes into a message, and MILES's earlier replies, aren't marked
 
 ## 5. To check before merging
 
-- **Merge order.** PR #211 (#95) will probably merge first. It conflicts with this PR in `src/miles/ai/documents.py`, `docs/TODO.md` and `docs/architecture.md`. A separate revision will resolve that, and this summary must be regenerated after it.
-- **Optional:** read the system prompt wording (row 3 in §7 prints it). It is easy to change later, so it doesn't block the merge.
+Nothing blocks the merge. The conflicts with #211 are resolved and reviewed.
+
+- **Optional:** read the system prompt wording (row 3 in §7 prints it). It is easy to change later.
 
 No row in §7 is `human`.
 
@@ -81,20 +92,20 @@ No row in §7 is `human`.
 For Finish & Cleanup.
 
 ### 6.1 `docs/architecture.md`
-Nothing to add. The PR already has the "Prompt assembly" section. When #211 is merged in, keep both sides and check that "System document" describes both the selector and the prompt builder as they then stand.
+Nothing to add. Checked after the merge: "System document", "Part selection" and "Prompt assembly" agree with each other and with the code.
 
 ### 6.2 `docs/TODO.md`
-The PR already removes the entry about slow headings. None of these is there yet; add them after the other `miles.ai` entries:
+The PR already removes the entry about slow headings. None of these is there yet. Add them after the last `miles.ai` entry ("Owner to confirm how the system document is read"), before the "Calendar (ML-07)" heading:
 
 ```markdown
-- **Before the conversation service (T13, #98): decide a size limit for the outline.** `document_sections` in `miles.ai.context` sends every heading, and each line repeats the full heading path. A made-up 15 KB document gave a 10 MB outline, and the "characters of system document" limit doesn't count it. Cap it, or count it towards that limit. (From PR #212's review.)
+- **Before the conversation service (T13, #98): decide a size limit for the outline.** `document_sections` in `miles.ai.context` sends every heading, and each line repeats the full heading path. A made-up 15 KB document gave a 10 MB outline, and the "characters of system document" limit doesn't count it (`select_parts` leaves it out too). Cap it, or count it towards that limit. (From PR #212's review.)
 - **Outline lines aren't cleaned as labels are.** A heading containing U+2028 can look like two outline lines. It stays inside its data section. Clean each line the way `_clean_label` does. (From PR #212's review.)
 - **#73 must change the system prompt's calendar wording.** `_SYSTEM_PROMPT` in `miles.ai.context` says flatly that MILES can't see the owner's calendar. Make it depend on whether calendar events were passed in. (From PR #212's review.)
 - **Owner to check that the real model obeys the data rule**, once chat works end to end: a document or pasted note containing an instruction is reported and not followed, and a calendar question gets "I can't see your calendar". Adjust the wording of `_SYSTEM_PROMPT` if not. The tests only show how text is marked. (From PR #212's review; scope §4.6 item 6.)
 ```
 
 ### 6.3 `docs/TESTING_AND_EVALUATION.md`
-Add the table and setup in §7 as a new section, "Manual Prompt Assembly Testing (dev/test-only)", with its Contents line, using the next free number. It replaces no existing row. Leave out row 10, which only checks this branch. `Local verification setup` needs no change.
+Add the table and setup in §7 as a new section, "25. Manual Prompt Assembly Testing (dev/test-only)", with its Contents line. `main` has sections up to 24, so 25 is the next free number; check again at the merge, in case another PR takes it. It replaces no existing row: section 24 (part selection, from #211) still holds as written. Leave out row 10, which only checks this branch, and row 9, which stops being true when #98 lands. `Local verification setup` needs no change.
 
 ## 7. Manual testing for this branch
 
@@ -103,7 +114,7 @@ Every row uses invented text, and nothing calls Claude or needs a key. Run every
 ```bash
 mkdir -p "$TEMP/miles-pr212" && cat > "$TEMP/miles-pr212/probe.py" <<'PROBE'
 # Builds prompts from invented text and prints them. Nothing calls Claude.
-# Usage: python probe.py request|system|inject|states|history|label|bad|speed
+# Usage: python probe.py request|system|inject|states|history|label|bad|speed|merged
 import sys
 import time
 from datetime import datetime
@@ -168,6 +179,9 @@ elif mode == "speed":
     started = time.perf_counter()
     title = split_document("# a" + " " * 1_000_000 + "#")[0].heading
     print(title, "under 5 s:", time.perf_counter() - started < 5)
+elif mode == "merged":
+    text = "# A #\n- ~~~\n# Inside #\n  ~~~\n# B ##"
+    print([part.heading for part in split_document(text)])
 PROBE
 ```
 
@@ -185,9 +199,10 @@ The script prints the random marker as `M`. `uv run` may print a warning about `
 | 8 | A heading with a million spaces splits quickly | `uv run python "$TEMP/miles-pr212/probe.py" speed` | `a under 5 s: True` | cli | pending |
 | 9 | Nothing in the app uses the new module yet | `git grep -nE 'miles\.ai\.context\|ai import context' -- src; echo done` (type `\|` as a plain pipe) | Only `done` | cli | pending |
 | 10 | The slow pattern is gone, its TODO entry is removed and the new module is documented | `git grep -n '_CLOSING_RUN' -- src; grep -c 'Before chat calls the document loader' docs/TODO.md; grep -c '^### Prompt assembly$' docs/architecture.md` | Exactly two lines: `0`, then `1` | cli | pending |
+| 11 | Merge check: the code-block rule from #95 and the faster heading rule from this PR work together | `uv run python "$TEMP/miles-pr212/probe.py" merged` | Exactly `['A', 'B']` | cli | pending |
 
 ## 8. Recommendation
 
-**Ready to merge?** Yes, once #211's conflicts are resolved. CI passed at `de4272b`, and the review approved it with no blocking findings.
+**Ready to merge?** Yes, once Verify has run the table in §7. Both review rounds approved it. CI is green on `6f9fce4`, which includes #211. On Windows, 1,468 backend tests passed and 3 were skipped (CI on Linux: 1,467 and 4), and 41 frontend tests passed.
 
 **Suggested further changes?** None needed here. The outline's size limit should be settled before #98 is built.
