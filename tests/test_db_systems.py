@@ -273,6 +273,7 @@ from miles.db import metadata
 expected = {"ai_call", "system", "system_primitive", "ledger_entry", "active_system"}
 expected |= {"calendar", "calendar_event", "calendar_source"}
 expected |= {"conversation", "message"}
+expected |= {"activity_entry"}
 assert set(metadata.tables) == expected, sorted(metadata.tables)
 """
 
