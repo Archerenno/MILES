@@ -157,6 +157,21 @@ p {
   color: var(--color-attention);
 }
 
+/* One line is reserved, so the content below doesn't jump when a message comes or goes. */
+.status-message {
+  min-height: calc(var(--font-size-base) * var(--line-height));
+  font-size: var(--font-size-base);
+  overflow-wrap: anywhere;
+}
+
+.status-message p[data-tone="info"] {
+  color: var(--color-muted);
+}
+
+.status-message p[data-tone="error"] {
+  color: var(--color-attention);
+}
+
 .status-details {
   display: grid;
   gap: var(--space-1);

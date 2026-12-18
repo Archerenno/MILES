@@ -54,6 +54,10 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
 - **Command line (#49):** a slim card along the bottom, with a green `>` prompt and a muted `Ctrl K` hint.
 
+## Proposed in #6, not yet confirmed by the owner
+
+- **Status message:** one line of 16px Geist that confirms an action or gives an error. Confirmations are muted and errors use the attention colour. The words always say what happened, so the colour is never the only sign. The line keeps its height when empty, so nothing below it jumps. A message stays until the next one replaces it or the screen clears it.
+
 ## Don't
 
 - No gradients, glows, shadows, card borders, filled buttons, decorative icons or extra accent colours.
