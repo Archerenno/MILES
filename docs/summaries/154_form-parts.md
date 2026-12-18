@@ -70,7 +70,7 @@ None that change how the product works. These planner assumptions (`ASSUMED:`) w
 3. **Screen reader announcements.** The links between errors and fields are tested, but nobody has listened to them with a screen reader.
 4. **Menus on screen.** That Alt+Down leaves the menu closed and Space opens it (row 15) couldn't be confirmed here, because a headless browser doesn't show the menu.
 
-Checked while writing this summary, on `12b2e08`: the 61 tests for these parts pass, the build succeeds, and both CI jobs passed. The actions in rows 1 to 10 and 12 gave the expected results in headless Edge. The branch merges into `origin/main` (`5cb1ae3`) without conflicts, but the tests weren't run on the merged result.
+Checked while writing this summary, on `12b2e08`: the 61 tests for these parts pass, the build succeeds, and both CI jobs passed. The actions in rows 1 to 9 and 11 gave the expected results in headless Edge, and the commands in rows 12 to 14 gave the expected output. The branch merges into `origin/main` (`5cb1ae3`) without conflicts, but the tests weren't run on the merged result.
 
 ## 6. Proposed doc changes
 
