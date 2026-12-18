@@ -120,7 +120,11 @@ None. Issue #94 and epic #3's plan both put `check_private_dir` in `miles.privat
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| Regression: the import command still refuses a private folder inside the repo that git doesn't ignore, after the check changed | From the worktree root: `uv run --frozen python -m miles.extract --private-dir data/exports; echo "exit $?"; ls -d data` | `error: private folder <repo>\data\exports is inside the repository but not under a folder named "private"; nothing was read or written` (with `/` separators on Linux), then `exit 2`, then a `No such file or directory` error for `data` | cli | pending |
+| Regression: the import command still refuses a private folder inside the repo that git doesn't ignore, after the check changed | From the worktree root: `uv run --frozen python -m miles.extract --private-dir data/exports; echo "exit $?"; ls -d data` | `error: private folder <repo>\data\exports is inside the repository but not under a folder named "private"; nothing was read or written` (with `/` separators on Linux), then `exit 2`, then a `No such file or directory` error for `data` | cli | ✅ auto: refusal message as expected, `exit 2`, no `data` folder |
+
+### Verification run
+- Commit: 66e23da · Date: 2026-12-18 · Result: PASS
+- ✅ 1 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge?
 
