@@ -110,6 +110,8 @@ Build the app only with `create_app(settings)` from `miles.api`. A feature expos
 
 A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Seven exist: `db_path`, `private_dir`, `port`, `anthropic_api_key`, `ai_monthly_cap_nzd`, `ai_hard_stop` and `ai_nzd_per_usd` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`, `MILES_ANTHROPIC_API_KEY`, `MILES_AI_MONTHLY_CAP_NZD`, `MILES_AI_HARD_STOP`, `MILES_AI_NZD_PER_USD`). The key is a pydantic secret and is `None` when unset or blank. A field validator turns a blank or whitespace-only key into `None`; the model-wide `env_ignore_empty` was not used because it would also change how a blank `MILES_PORT=` or `MILES_DB_PATH=` behaves, and misses whitespace-only values. A non-blank key is kept exactly as typed. The cap and the rate are `Decimal` with `gt=0`, not floats, because later tasks multiply money with them; pydantic refuses `NaN` and infinity for `Decimal`. There is no upper limit or decimal-place rule, as the issue gives none. `hide_input_in_errors` is not set: a key can't fail validation, and the CLI prints only each field's message, never `str(error)`, so a raw `ValidationError` shows a rejected cap or rate but never the key. Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
 
+`check_private_dir` lives in `miles.privatefiles`. Every reader or writer of `private_dir` must call it on the resolved path before opening or writing anything there (the desktop window doesn't yet; see [`TODO.md`](TODO.md)). It skips ancestors that are missing or sit under a file. The second case raises `NotADirectoryError` only on POSIX, so the test for it guards the rule only on Linux (CI).
+
 MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
 
 ### UI sections
@@ -153,6 +155,18 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - **Cache writes** the API reports without a 5-minute/1-hour breakdown are counted as 1-hour writes, so spend is never undercounted.
 - **SDK logging stays off.** The `anthropic` and `httpx2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. The wrapper logs nothing itself.
 - **The fake.** Tests use `FakeClaudeClient` from `tests/fake_claude.py`: it records requests, returns or raises queued items in order, returns a default "ok" reply when the queue is empty, and applies the real argument checks (`check_request`).
+
+### System document
+
+`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. Nothing calls it yet; the selector (T10, #95) and the prompt builder (T11, #96) will.
+
+- **States.** It never raises for a problem with the file or folder. The result's `state` is `loaded`, `missing` (also when `systems` is a file), `empty`, `unreadable` (also when the document is a folder), `too_large` (over 1,048,576 bytes; exactly that size loads) or `unsafe_location`. No lock is taken, so a load during a save returns whatever the system gave.
+- **Safety first.** Before opening anything it runs `check_private_dir` on the resolved private folder and on the resolved document path, so a link that leads elsewhere in the repo is caught. A check that can't be made counts as unsafe.
+- **Decoding.** UTF-8 with a leading BOM dropped and bad bytes replaced. CRLF and CR become LF. `split_document` splits on line feeds only, never `str.splitlines()` (a test checks).
+- **Splitting.** Each ATX heading (`#` to `######`) outside a fenced code block starts a part. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text, so the parts give the whole outline. Text before the first heading is a part headed `Active system`. Underlined (setext) headings don't split, because `---` is also a rule or front matter and a wrong split is worse than a larger part. A bare `#`, `#hashtag` and a line indented four spaces are ordinary text. `split_document` is public, so later tasks can test with invented text. Known gaps in fences and speed: [`TODO.md`](TODO.md).
+- **Labels.** `DocumentPart.heading` joins the path with ` > `, which is ambiguous if a heading contains ` > `; `heading_path` keeps the items apart.
+- **No paths.** No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude. Never store the text `check_private_dir` returns: it names the folder.
+- **Tests** patch `documents.find_repo_root`, because the loader imports it by name. Calling it through `miles.config` instead would quietly bypass those patches.
 
 ## Commands
 
