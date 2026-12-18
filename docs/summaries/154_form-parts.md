@@ -1,14 +1,14 @@
 # PR #154: Shared form parts
 
-Issue #116 (epic #3, task T8). Plan: `plan/issue-116-form-parts.md`. Reviewed in one round: approved, with no declined findings.
+Issue #116 (epic #3, task T8). Plan: `plan/issue-116-form-parts.md`. Review history: the first review approved it and Verify passed. A deeper second review then declined it, because scrolling the wheel over a focused number field silently changed its value. The fix (`3f38bf0`) was approved.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. Every later Systems page and editor will be built from these parts, so a mistake here would repeat on all of them: focus could jump away while the owner is typing, or a row could move in the wrong list. Two acceptance criteria (control and text size, and the preview staying out of the build) have no automated test, and the tests can't prove that a real browser keeps focus when a row moves. Nothing is stored, sent or deleted, and no page uses the parts yet, so reverting the PR would put everything right.
+- Technical risk: med. Every later Systems page and editor will be built from these parts, so a mistake here would repeat on all of them: focus could jump away while the owner is typing, a row could move in the wrong list, or a number could change unnoticed, as the second review found. That finding also means more than one review round was needed. Two acceptance criteria (control and text size, and the preview staying out of the build) have no automated test, and the tests can't prove that a real browser keeps focus when a row moves. Nothing is stored, sent or deleted, and no page uses the parts yet, so reverting the PR would put everything right.
 - Design decisions: low. Nothing in the app changes for the owner today. The new look is a first draft of styling (§3).
 - Considered higher: no
-- Criteria resting only on testing-table rows: 1, 12, 13, 14 (sizes, preview and build, files left alone, screenshots in the PR). Rows 4, 5, 6 and 9 are also the only check that focus survives a move in a real browser, because the automated tests would pass without that code.
+- Criteria resting only on testing-table rows: 1, 12, 13, 14 (sizes, preview and build, files left alone, screenshots in the PR). Rows 4, 5, 6 and 9 are also the only check that focus survives a move in a real browser, because the automated tests would pass without that code. Row 17 is the only check in a real browser that the wheel leaves a number alone; the automated test checks only that the browser is told not to change it.
 
 ## 2. What was built
 
@@ -40,7 +40,7 @@ Everything planned is built, except the documentation, which is drafted in §6. 
 - **List label:** 16px main text instead of 15px muted, because it looked the same as the field labels under it.
 - **Add button:** 8px more space above it.
 - **Moved rows scroll into view:** in a real browser, a moved row could keep the cursor but leave the screen.
-- **Scrolling never changes a number:** browsers step a focused number field when the wheel turns over it. `NumberField` now stops that and keeps focus. The page doesn't scroll while the pointer is over the focused field. Added after the first review.
+- **Scrolling never changes a number:** browsers step a focused number field when the wheel turns over it. `NumberField` now stops that and keeps focus. The page doesn't scroll while the pointer is over the focused field. Added after the second review declined the PR (§4.8).
 - **No custom class names:** pages can't restyle a field or button, so the look stays in one place.
 - **Focused screenshots:** the preview takes `?focus=<id>` instead of a `#` address, because the browser clears focus when it jumps to one.
 
@@ -63,6 +63,9 @@ None that change how the product works. These planner assumptions (`ASSUMED:`) w
 5. **Rows need a stable id**, never their position, or typed text and focus would stay behind when a row moves.
 6. **The style rules are partly tested.** `styles.test.ts` fails on a raw colour outside the token list, a shadow, a gradient or a filled button. Sizes aren't tested.
 7. **Nothing new to install.** The keys work only inside a list row; no app-wide shortcut is registered.
+8. **The wheel guard blocks more than the number change.** While a number field has focus and the pointer is over it, sideways scrolling and Ctrl+wheel zoom do nothing either. Moving the pointer off the field brings them back. Taking focus off the field instead was rejected, because the owner would lose their place while typing.
+9. **A menu may show a choice the page doesn't hold.** If a select's value isn't among its options, for example because it refers to something archived, it probably shows the first option while the page keeps the old value. The owner would then see one thing and save another. This comes from reading the code and wasn't confirmed by running it. It matters to T10 (#118).
+10. **A moved row can have its focus outline cut off.** When a move scrolls a row into view, the row sits flush with the edge of the screen, so part of the outline is hidden. A `scroll-margin` would fix it.
 
 ## 5. Anything the human should check
 
@@ -71,11 +74,15 @@ None that change how the product works. These planner assumptions (`ASSUMED:`) w
 3. **Screen reader announcements.** The links between errors and fields are tested, but nobody has listened to them with a screen reader.
 4. **Menus on screen.** That Alt+Down leaves the menu closed and Space opens it (row 15) couldn't be confirmed here, because a headless browser doesn't show the menu.
 
-Checked while writing this summary, on `12b2e08`: the 61 tests for these parts pass, the build succeeds, and both CI jobs passed. The actions in rows 1 to 9 and 11 gave the expected results in headless Edge, and the commands in rows 12 to 14 gave the expected output. The branch merges into `origin/main` (`5cb1ae3`) without conflicts, but the tests weren't run on the merged result.
+What has been checked, and on which commit:
+
+- **`3f38bf0` (the code as it is now):** all 81 frontend tests pass, the build succeeds and both CI jobs passed.
+- **`5b57b69` (before the wheel fix):** Verify passed the 14 `browser` and `cli` rows in §7 that existed then. Their results are still shown there. Verify has to run the table again on the new commit, including row 17, which has never been run.
+- **Merged with `main`:** the second reviewer ran the tests on `370ba15` merged with `main` at `a7ea0a6`, and all passed. The wheel fix came later, so it hasn't been tested merged. The branch merges into `main` at `33d61b0` without conflicts, and no frontend file on `main` has changed since `a7ea0a6`.
 
 ## 6. Proposed doc changes
 
-For Finish & Cleanup to apply. PRs #149 and #153 are expected to merge first. They change other entries of `docs/TODO.md`, all under "Core platform (ML-01)", so keep their text and only add what's below.
+For Finish & Cleanup to apply. PRs #149 and #153 are now merged. These drafts were checked against `main` at `33d61b0` and still fit: `docs/design.md` hasn't changed there since this branch started. Merge `main` first, keep its text, and only change or add what's below.
 
 ### 6.1 `docs/design.md`
 
@@ -104,7 +111,7 @@ In the paragraph above the table, keep "Add a token marked "later" when the firs
 > - **Text areas:** the same, with 12px padding above and below. Three rows by default, and only the height can be changed.
 > - **Selects:** a small muted arrow drawn in CSS, 20px from the right edge. The control and its menu are the browser's own.
 > - **Checkboxes:** the browser's own box, 20px, filled with highlight when ticked, in a row at least 44px high. The label is to its right in main text, 16px, and can be clicked.
-> - **Focus:** the usual highlight outline, following the control's 12px corners.
+> - **Focus:** the usual highlight outline. On fields and buttons it follows their 12px corners. On a checkbox it has the usual 2px corners.
 > - **Field errors:** orange, Geist 15px, 8px below the control, whose border also turns orange. A checkbox's box doesn't change, and its error sits straight under its row.
 > - **Form errors:** orange, Geist 16px, as a bulleted list when there are several.
 > - **Disabled:** muted text and a `--color-line` border. An up or down button that can't move its row looks the same but keeps focus.
@@ -114,7 +121,7 @@ In the paragraph above the table, keep "Add a token marked "later" when the firs
 
 ### 6.2 `docs/TODO.md`
 
-Neither `main` nor PR #149 or #153 has a "Systems framework (ML-02)" heading. Add it between "Data extraction (ML-03)" and "Chat core (ML-16)". If another PR has added it by then, append the entries there. The first five are the plan's; the last three come from the review and this summary.
+`main` has no "Systems framework (ML-02)" heading. Add it between "Data extraction (ML-03)" and "Chat core (ML-16)". If another PR has added it by then, append the entries there. The first five are the plan's; the rest come from the reviews and this summary.
 
 > ## Systems framework (ML-02)
 >
@@ -126,10 +133,13 @@ Neither `main` nor PR #149 or #153 has a "Systems framework (ML-02)" heading. Ad
 > - **A half-typed number looks empty to the page.** `NumberField` gives `null` for text such as `-1.5e`, the same as for an empty field. The editors (#118) must not save that as empty; `validity.badInput` on the control tells the two apart. (From PR #154's review.)
 > - **Holding Enter on the last row's remove button adds a blank row**, because focus goes to the add button and the key repeats. Ignoring repeated key presses on the list's buttons would fix it. (From PR #154's review.)
 > - **Test gap: focus and scrolling after a row moves.** jsdom keeps focus when a row moves and has no scrolling, so no test fails if that code in `ListEditor.tsx` is removed. The manual rows in `docs/TESTING_AND_EVALUATION.md` cover it. (From PR #154's review.)
+> - **A select whose `value` isn't in its `options` probably shows the first option while the page holds the old value**, for example a reference to something archived. Not confirmed by running it. The editors (#118) must handle it, or the owner could see one choice and save another. (From PR #154's review.)
+> - **A moved row's focus outline can be clipped.** A row scrolled into view after a move sits flush with the edge of the screen. A `scroll-margin` in `frontend/src/styles.css` would fix it. (From PR #154's review.)
+> - **The wheel guard on number fields also blocks sideways scrolling and Ctrl+wheel zoom** while the field has focus and the pointer is over it. Let those through in `NumberField` if it gets in the way. (From PR #154's review.)
 
 ### 6.3 `docs/TESTING_AND_EVALUATION.md`
 
-Add a section "Manual Form Parts Testing (dev/test-only)" with the next free number after PRs #149 and #153, plus its Contents entry. Include the setup and all rows from §7 except 13 and 14, which only make sense on this branch. No existing rows need replacing, and `Local verification setup` doesn't change.
+Add a section "Manual Form Parts Testing (dev/test-only)" with the next free number (24 on `main` at `33d61b0`), plus its Contents entry. Include the setup and all rows from §7 except 13 and 14, which only make sense on this branch. No existing rows need replacing, and `Local verification setup` doesn't change.
 
 ### 6.4 Cleanup at merge
 
@@ -178,10 +188,11 @@ Open `http://localhost:5186/forms-preview.html`. If port 5186 is taken, use anot
 
 - Commit: 5b57b69 · Date: 2026-12-18 · Result: PASS
 - ✅ 14 · ❌ 0 · 👤 2 (of which 0 were automatable rows that could not run)
+- This run was before the wheel fix (`3f38bf0`). It doesn't cover row 17, which was added with the fix.
 - Rows 1 and 11 ran in an iframe of the stated size, because Chrome kept its window at 1536 x 825. Row 1 gave the same result at full window size.
 
 ## 8. Recommendation
 
-**Ready to merge?** Yes, once the `browser` and `cli` rows in §7 pass and the doc changes in §6 are applied, preferably after PRs #149 and #153. Remember the screenshots folder (§6.4).
+**Ready to merge?** Yes, once Verify has passed the `browser` and `cli` rows in §7 on the new commit, row 17 included, and the doc changes in §6 are applied. Remember the screenshots folder (§6.4).
 
-**Suggested further changes?** None needed on this branch. The held Enter key (§4.2) is a small fix that could go in here or with T10.
+**Suggested further changes?** None needed on this branch. The held Enter key (§4.2) and the cut-off outline (§4.10) are small fixes that could go in with T10. T10 also has to handle half-typed numbers (§4.1) and values missing from a menu (§4.9).
