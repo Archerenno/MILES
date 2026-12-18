@@ -44,11 +44,20 @@ def test_second_call_changes_nothing(
     nested_settings: Settings, nested_engine: Engine
 ) -> None:
     migrate_to_head(nested_settings)
-    revision, tables = current_revision(nested_engine), table_names(nested_engine)
-    assert sorted(tables) == ["ai_call", "alembic_version", "sqlite_sequence"]
+    revision = current_revision(nested_engine)
+    tables = sorted(table_names(nested_engine))
+    assert tables == [
+        "active_system",
+        "ai_call",
+        "alembic_version",
+        "ledger_entry",
+        "sqlite_sequence",
+        "system",
+        "system_primitive",
+    ]
     migrate_to_head(nested_settings)
     assert current_revision(nested_engine) == revision
-    assert sorted(table_names(nested_engine)) == sorted(tables)
+    assert sorted(table_names(nested_engine)) == tables
 
 
 def test_database_is_created_where_miles_db_path_points(

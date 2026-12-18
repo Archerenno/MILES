@@ -2,7 +2,7 @@
 
 Issue #90, task T5 of epic #17 (ML-16 MILES v0 chat core). Epic scope: `plan/epics/issue-17-miles-chat-core/scope.md` (§2.2, §2.7, §3.3, §6.5, §6.7 item 44).
 
-Branch `feat/issue-90-ai-call-table`, based on `origin/main` at `f569827`. The single Alembic head there is the empty baseline `0ce10d6767db`.
+Branch `feat/issue-90-ai-call-table`, based on `origin/main` at `f569827`. The single Alembic head there is the empty baseline `0ce10d6767db`. Since then PR #148 landed `7029ccf01790` on that baseline, so this revision now chains on `7029ccf01790`, as "Before finishing" describes.
 
 ## Problem statement
 

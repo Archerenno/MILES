@@ -1,7 +1,7 @@
 """ai_call table
 
 Revision ID: ebd7a3d25ed5
-Revises: 0ce10d6767db
+Revises: 7029ccf01790
 Create Date: 2026-12-17 21:03:34.670644
 
 """
@@ -16,7 +16,7 @@ import miles.db.base  # noqa: F401
 
 # revision identifiers, used by Alembic.
 revision: str = "ebd7a3d25ed5"
-down_revision: str | Sequence[str] | None = "0ce10d6767db"
+down_revision: str | Sequence[str] | None = "7029ccf01790"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

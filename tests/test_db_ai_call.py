@@ -199,8 +199,9 @@ def test_revision_downgrades_and_upgrades(settings: Settings, db: Engine) -> Non
     ]
     assert isinstance(revision.down_revision, str)
 
+    before = set(inspect(db).get_table_names())
     command.downgrade(config, revision.down_revision)
-    assert "ai_call" not in inspect(db).get_table_names()
+    assert set(inspect(db).get_table_names()) == before - {"ai_call"}
 
     command.upgrade(config, "head")
     assert "ai_call" in inspect(db).get_table_names()

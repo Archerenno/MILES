@@ -174,7 +174,9 @@ def test_registry_registers_exactly_the_known_tables() -> None:
     code = (
         "import miles.db.models\n"
         "from miles.db import metadata\n"
-        "assert set(metadata.tables) == {'ai_call'}, list(metadata.tables)\n"
+        "expected = {'ai_call', 'system', 'system_primitive', 'ledger_entry',"
+        " 'active_system'}\n"
+        "assert set(metadata.tables) == expected, sorted(metadata.tables)\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True
