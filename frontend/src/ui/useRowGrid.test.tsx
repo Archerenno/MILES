@@ -1,6 +1,6 @@
 import { createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode, useRef, type KeyboardEvent } from "react";
+import { StrictMode, useRef, useState, type KeyboardEvent } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useRowGrid } from "./useRowGrid";
@@ -22,10 +22,11 @@ const allRows = [alpha, bravo, short, delta];
 interface TestListProps {
   rows: Row[];
   onPress?: (label: string) => void;
+  onToggle?: (name: string) => void;
   onControlKeyDown?: (event: KeyboardEvent) => void;
 }
 
-function TestList({ rows, onPress, onControlKeyDown }: TestListProps) {
+function TestList({ rows, onPress, onToggle, onControlKeyDown }: TestListProps) {
   const fallbackRef = useRef<HTMLInputElement>(null);
   const grid = useRowGrid({ rowKeys: rows.map((row) => row.name), fallbackRef });
   return (
@@ -35,7 +36,12 @@ function TestList({ rows, onPress, onControlKeyDown }: TestListProps) {
         {rows.map(({ name, controls }) => (
           <div key={name} {...grid.rowProps(name)}>
             <div {...grid.cellProps}>
-              <input type="checkbox" aria-label={`Done ${name}`} {...grid.controlProps(name, 0)} />
+              <input
+                type="checkbox"
+                aria-label={`Done ${name}`}
+                {...grid.controlProps(name, 0)}
+                onChange={() => onToggle?.(name)}
+              />
             </div>
             {controls.map((control, index) => {
               const label = `${control} ${name}`;
@@ -63,6 +69,16 @@ function TestList({ rows, onPress, onControlKeyDown }: TestListProps) {
       <button type="button">Outside</button>
     </>
   );
+}
+
+/** A list whose rows disappear when they are completed. */
+function CompletingList({ onToggle }: { onToggle: (name: string) => void }) {
+  const [rows, setRows] = useState(allRows);
+  const complete = (name: string) => {
+    onToggle(name);
+    setRows((current) => current.filter((row) => row.name !== name));
+  };
+  return <TestList rows={rows} onToggle={complete} />;
 }
 
 const control = (label: string) => screen.getByLabelText(label);
@@ -181,6 +197,31 @@ describe("useRowGrid", () => {
     await user.keyboard(" ");
     expect(control("Done Alpha")).not.toBeChecked();
     expectFocusOn("Done Alpha");
+  });
+
+  it("toggles a checkbox once while Enter is held", async () => {
+    const onToggle = vi.fn();
+    const { user } = setup(allRows, { onToggle });
+    await user.click(quickAdd());
+    await user.tab();
+    await user.keyboard("{Enter>3/}");
+    expect(onToggle.mock.calls).toEqual([["Alpha"]]);
+    expect(control("Done Alpha")).toBeChecked();
+    expectFocusOn("Done Alpha");
+  });
+
+  it("completes only the focused row while Enter is held", async () => {
+    const onToggle = vi.fn();
+    const user = userEvent.setup();
+    render(<CompletingList onToggle={onToggle} />, { wrapper: StrictMode });
+    await user.click(quickAdd());
+    await user.tab();
+    await user.keyboard("{Enter>3/}");
+    expect(onToggle.mock.calls).toEqual([["Alpha"]]);
+    expect(screen.queryByLabelText("Done Alpha")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(allRows.length - 1);
+    expectFocusOn("Done Bravo");
+    expect(control("Done Bravo")).not.toBeChecked();
   });
 
   it("presses a button once per Enter or Space", async () => {

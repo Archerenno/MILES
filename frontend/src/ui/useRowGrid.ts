@@ -225,7 +225,10 @@ export function useRowGrid({ rowKeys, fallbackRef }: RowGridOptions) {
         if (!(control instanceof HTMLInputElement) || control.type !== "checkbox") {
           return;
         }
-        control.click();
+        // Once per press: a held key would complete the next rows as focus moves to them.
+        if (!event.repeat) {
+          control.click();
+        }
         break;
       default:
         return;

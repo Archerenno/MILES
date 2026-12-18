@@ -20,7 +20,7 @@ This PR builds the three pieces once, in a new folder `frontend/src/ui/`, each w
 4. `Left` / `Right` move between the controls of the focused row. They don't wrap and don't change row.
 5. `Home` / `End` go to the first / last row, keeping the column as in 3.
 6. At an edge (first row and `Up`, last control and `Right`, and so on) focus stays where it is.
-7. `Enter` on a focused control that is a checkbox toggles it, exactly as a click does. Buttons already act on `Enter` and `Space`, and a checkbox on `Space`, so the hook does nothing for those.
+7. `Enter` on a focused control that is a checkbox toggles it, exactly as a click does. A held `Enter` acts once: its key repeats do nothing. Buttons already act on `Enter` and `Space`, and a checkbox on `Space`, so the hook does nothing for those.
 8. The hook acts on a key **only** when all of these hold; otherwise it does nothing and doesn't call `preventDefault`:
    - the event target is one of the grid's controls;
    - no `Alt`, `Ctrl`, `Meta` or `Shift` is held;
@@ -276,6 +276,7 @@ Known edge: after the owner clicks an empty part of the page (focus on the body,
 None block the work. Assumptions made in place of questions (pipeline mode); **[BEHAVIOUR]** marks those that change what the owner sees or does. None changes stored data.
 
 - ASSUMED: `Enter` on a checkbox control toggles it, handled in the hook (because scope §3.10 says "`Enter` or `Space` activates the focused control" and makes "done" a checkbox, and a native checkbox ignores `Enter`; without this, `Enter`, `Down`, `Enter` wouldn't complete tasks). **[BEHAVIOUR]**
+- ASSUMED: a held `Enter` on a checkbox acts once, while the arrow keys, `Home` and `End` keep repeating (because completing a row moves focus to the next one, so key repeat would complete the rows after it too). **[BEHAVIOUR]**
 - ASSUMED: moving to a row with fewer controls lands on its last control and the earlier column is remembered for the next row (because "keeping the column" otherwise drifts left for good after one short row). **[BEHAVIOUR]**
 - ASSUMED: `Left`/`Right` and `Up`/`Down` stop at the edges and don't wrap; `Home`/`End` keep the column (because the scope lists no wrapping, and says `Home`/`End` go to the first and last *row*). **[BEHAVIOUR]**
 - ASSUMED: when the active row disappears while focus is on another element, focus stays there and only the tab stop moves (because taking focus from the quick-add field mid-typing would lose keystrokes). **[BEHAVIOUR]**
