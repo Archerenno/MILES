@@ -65,7 +65,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Calls to Claude | only through `miles.ai.client`; tests use `tests/fake_claude.py` |
+| Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`) | `src/miles/api/deps.py` |
 | The API error body and the validation-error handler | `src/miles/api/errors.py` |
@@ -169,6 +169,19 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - **SDK logging stays off.** The `anthropic` and `httpx2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. The wrapper logs nothing itself.
 - **The fake.** Tests use `FakeClaudeClient` from `tests/fake_claude.py`: it records requests, returns or raises queued items in order, returns a default "ok" reply when the queue is empty, and applies the real argument checks (`check_request`).
 
+### AI service
+
+`miles.ai.service` is the only way MILES makes a Claude call. `AIService(settings, engine, client).call(request)` takes an `AIRequest` and returns an `AIResult`, or raises `NoApiKey` (no client), `BudgetRefused`, `AIUnavailable` or `UnknownModel`. Nothing calls it yet; T8 (#93) builds the client and wires it in. `standard` quality is Haiku and `high` is Sonnet (`MODELS`).
+
+- **One call at a time.** One lock for the whole process, shared by every `AIService`, is held from the budget read until the row's final update is committed. Callers wait for it with no timeout.
+- **Logged before it's sent.** The `ai_call` row is committed as `started` with its worst-case cost first, then updated with the real tokens and cost. No session or transaction is open while Claude answers. If the budget read or the insert fails, nothing is sent.
+- **Unknown bills count high.** A failure that may have been billed, or any unexpected error, keeps the worst case with `cost_is_estimate` true. One that proves nothing was billed costs 0. If the final update fails, the reply is lost, the database error is raised and the row stays `started`.
+- **Nothing logged when nothing is sent.** A missing key, a bad request (`ValueError`), a budget refusal and an unpriced model leave no row. The `refused` outcome means that Claude declined to answer.
+- **Output is limited, input isn't.** `max_output_tokens` is lowered to the budget state's limit. Prompt assembly owns the input limits.
+- **Privacy.** The module logs nothing, and no row, failure or `repr` holds prompt or reply text.
+- **No SQL on `nzd_per_usd`.** It's stored as text, so the service only inserts it. That is why the final update is an `UPDATE` by id and never loads the row.
+- **Startup sweep.** `sweep_started_calls(engine)` turns rows left `started` by a crash into `unknown` and keeps their cost. T8 calls it at startup.
+
 ### System document
 
 `miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. Nothing calls it yet; the prompt builder (T11, #96) will.
@@ -237,6 +250,7 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. A budget check could then let through a call that goes slightly over the cap.
+- **Two MILES processes can pass the same budget check.** The AI lock covers one process, so two windows, or a script beside the app, on one database can both see room under the cap. One's startup sweep can also mark the other's call in progress `unknown`, until that call's final update corrects it.
 - **The budget month follows the computer's clock and time zone.** A wrong clock, a zone change or a move to a machine in another zone shifts when the Claude budget resets, so calls near the 1st can count towards the wrong month.
 - **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
 - **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.
