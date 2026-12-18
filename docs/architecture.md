@@ -195,12 +195,12 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 `miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. Nothing calls it yet; the chat service (T13, #98) will.
 
-- **Outside text is data, never instructions.** Any text that MILES didn't write and the owner didn't type goes in as a `DataSection` (`kind`, `label`, `text`), never in the system prompt or as a bare turn. A new source, such as calendar events (#73) or tickets (#38), adds its own `kind` (`[a-z][a-z0-9_]*`) and passes its sections to `build_prompt`.
+- **Outside text is data, never instructions.** Any text that MILES didn't write and the owner didn't type goes in as a `DataSection` (`kind`, `label`, `text`), never in the system prompt or as a bare turn. This includes the owner's own system document: a line in it written as an order to MILES is reported, not followed. A new source, such as calendar events (#73) or tickets (#38), adds its own `kind` (`[a-z][a-z0-9_]*`) and passes its sections to `build_prompt`.
 - **Markers.** Each request draws a random 32-character marker, and every section's opening and closing tag holds it. A marker that appears in any input is redrawn, so a section's text can't close it. That is why the text is never escaped or changed.
 - **Labels** are cleaned to one line of at most 200 characters, with `"` turned into `'`. They must never hold a file name or path. `document_sections` keeps to that; for other sections it is the caller's duty and isn't checked, because a heading may contain `/`.
 - **The system prompt is written only in code.** It changes between requests only by the marker and one fixed sentence for each document state other than `loaded`.
 - **Layout.** Kept earlier turns, then one owner turn: the outline (every heading, no size limit), the chosen parts, any extra sections, the date and time, and the owner's message unchanged.
-- **History.** The newest turns that fit both the count and the character limit, never cut and with no gaps. Empty turns are left out, and a leading MILES turn is dropped because a conversation must start with an owner turn. The caller leaves out failed and pending messages.
+- **History.** The newest turns that fit both the count and the character limit, never cut and with no gaps, so one very long message can hide everything before it. Empty turns are left out, and a leading MILES turn is dropped because a conversation must start with an owner turn. The caller leaves out failed and pending messages.
 - **Limits of this.** The tests prove how text is marked, not that Claude obeys. Earlier turns and text the owner pastes into a message aren't marked as data.
 
 ## Commands

@@ -113,6 +113,11 @@ Open follow-ups that were deferred rather than fixed.
 - **T7 (#92): test that a failed budget read stops the call.** If `budget_status` raises, for example on a database error, nothing may be sent to Claude. T7 makes the paid calls, so rate its criticality afresh. (From PR #210's review and summary.)
 - **Test gap: the bounded read in `miles.ai.documents` is correct but untested.** The read is limited to the size limit plus one byte. Add a case to `tests/test_ai_documents.py`. (From PR #150's review.)
 - **Owner to confirm how the system document is read**, if not already done: underlined headings don't start a new part (only `#` headings do), and a file over 1 MB (1,048,576 bytes) isn't loaded. Both are easy to change. See "System document" in [`architecture.md`](architecture.md#system-document). (From PR #150.)
+- **Before the conversation service (T13, #98): decide a size limit for the outline.** `document_sections` in `miles.ai.context` sends every heading, and each line repeats the full heading path. A made-up 15 KB document gave a 10 MB outline, and the "characters of system document" limit doesn't count it (`select_parts` leaves it out too). Cap it, or count it towards that limit. (From PR #212's review.)
+- **Outline lines aren't cleaned as labels are.** A heading containing U+2028 can look like two outline lines. It stays inside its data section. Clean each line the way `_clean_label` does. (From PR #212's review.)
+- **#73 must change the system prompt's calendar wording.** `_SYSTEM_PROMPT` in `miles.ai.context` says flatly that MILES can't see the owner's calendar. Make it depend on whether calendar events were passed in. (From PR #212's review.)
+- **Owner to check that the real model obeys the data rule**, once chat works end to end: a document or pasted note containing an instruction is reported and not followed, and a calendar question gets "I can't see your calendar". Adjust the wording of `_SYSTEM_PROMPT` if not. The tests only show how text is marked. (From PR #212's review; scope §4.6 item 6.)
+- **Test gap: whitespace around section text.** No test in `tests/test_ai_context.py` fails if `build_prompt` strips a section's text, so the rule that the text is never changed isn't fully pinned. Add a case whose text starts and ends with spaces and line breaks. (From PR #212's review.)
 
 ## Calendar (ML-07)
 
