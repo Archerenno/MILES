@@ -6,15 +6,18 @@ This repo is **MILES** (Master Integration Lifestyle & Execution System): a sing
 
 The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read it before planning or scoping any epic. The dev pipeline (`/autoship`, skills, reviewer) is described in `README.md`.
 
-## Stack (approved 2026-12-05)
+## Stack (approved 2026-12-05, ML-01 additions confirmed 2026-12-17)
 
-- **Backend:** Python 3.15 (managed with `uv`), FastAPI, SQLite via SQLModel, with Alembic migrations.
-- **UI:** React + TypeScript (Vite), built and served by the backend. It's shown in a desktop window via pywebview, or opened in a browser tab.
+- **Backend:** Python 3.15 (managed with `uv`), FastAPI, SQLite via SQLModel, with Alembic migrations. Settings via `pydantic-settings`.
+- **UI:** React + TypeScript (Vite) with React Router, built and served by the backend. It's shown in a desktop window via pywebview, or opened in a browser tab. The strict TypeScript typecheck is the frontend's lint; there is no ESLint.
+- **Task runner:** npm scripts in the root `package.json` (`npm run setup`, `npm run check`, ...).
 - **AI:** Claude API. Use Haiku for cheap or frequent calls and Sonnet when quality matters. Keep usage cost-conscious.
 - **Voice:** local faster-whisper speech-to-text, push-to-talk hotkey.
 - **Later:** the same HTTP API serves the iPhone app/PWA (ML-14) and runs unchanged on an always-on box (ML-15). Don't couple core logic to the desktop window.
 
 Don't add a framework, service or paid dependency outside this stack without recording it as an `ASSUMED:` and flagging it for review.
+
+Read `docs/architecture.md` before backend or frontend work: it has the components, the dependency rule, where code goes and the conventions. The detailed convention rules are in `README.md` ("Backend conventions", "Frontend conventions").
 
 ## Hard rules
 

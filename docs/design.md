@@ -13,9 +13,11 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | `--color-text` | `#ecece8` | Main text |
 | `--color-muted` | `#a0a3a5` | Secondary text, labels, times, inactive sections |
 | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
+| `--color-attention` | `#f08a4b` | Warnings and debt only, never decoration |
 | Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
 | Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
-| Attention (later) | `#f08a4b` | Warnings and debt only, never decoration |
+
+The "UI not built" page in `src/miles/api/ui.py` is the exception: it repeats the values and uses system fonts, because the stylesheet and the bundled fonts are in the missing build. A backend test fails if its colours aren't in `styles.css`.
 
 Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 
@@ -34,6 +36,12 @@ Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 - A lone card fills the window, even with little in it.
 - The wordmark isn't a link, because Home is already first in the navigation and a link would add a Tab press. The block after it doesn't blink.
 - Controls are at least 44px high.
+
+## Desktop window
+
+- The title is `MILES`. The window opens at 1280 x 800 and can't be smaller than 800 x 600, so every screen must work at that size.
+- Its background is the value of `--color-bg`, so it's dark before the page appears. `src/miles/desktop.py` repeats the value, and a test fails if the two differ.
+- Windows draws the frame and the title bar. The bar follows the Windows setting for apps, light or dark, so it's light above the dark page when Windows apps are set to light. The icon is a generic one. The owner hasn't decided yet on a dark bar and a MILES icon (see `docs/TODO.md`).
 
 ## Parts for later screens
 

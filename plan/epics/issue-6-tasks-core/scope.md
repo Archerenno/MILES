@@ -4,9 +4,9 @@ Source: GitHub issue #6 "ML-05: Tasks core" (`Depends on: #24, #30`, both merged
 
 > This file is public. Every example value in it is invented. Nothing under `private/` or `.env` was read to write it.
 
-Code facts were read from `origin/main` at `d2b2549` on 2026-12-14. Points marked **(probed)** were checked by running that code in a throwaway copy with made-up tables and data. Paths are relative to the repo root.
+Code facts were read from `origin/main` at `3efc81a` on 2026-12-18 (first written against `d2b2549` on 2026-12-14). Points marked **(probed)** were checked on 2026-12-14 by running that code in a throwaway copy with made-up tables and data; the locked versions they used haven't changed. Points marked **(unmerged)** come from open PRs or branches and can still change. Paths are relative to the repo root.
 
-Sections 1, 3, 4, 5, 6.7 and 7 were written by the define-done pass on 2026-12-14, with no owner present. Every choice the issue doesn't make is recorded in §7 as `ASSUMED:`. Sibling scopes for #3 and #17 were being written at the same time; where they face the same shared decision (§3.1, §3.9, §3.11), this document takes the same answer as #17's scope so the two don't diverge.
+Sections 1, 3, 4, 5, 6.7 and 7 were written by the define-done pass on 2026-12-14, with no owner present, and brought in line with the code on 2026-12-18. Every choice the issue doesn't make is recorded in §7 as `ASSUMED:`. The scopes of #3 and #17 are on `main` (`plan/epics/`). Where those epics deliver a piece this one needs, this document uses their interface (§2.8, §3.11).
 
 ## 1. Problem and outcome
 
@@ -59,15 +59,16 @@ These restate the issue's "Done when", plus the behaviours §3 settles. Each is 
 
 ### 2.1 What exists today
 
-`origin/main` is the core platform without the desktop window: settings, SQLite storage, Alembic migrations, one API route (`GET /api/health`), serving of the built UI, `miles serve`, and a React shell with one section (Home). A separate one-off import package, `miles.extract`, isn't connected to the app.
+`origin/main` is the finished core platform (ML-01, closed): settings, SQLite storage, Alembic migrations, one API route (`GET /api/health`), serving of the built UI, the desktop window (`miles`) and `miles serve`, and a React shell with one section (Home). On top of it are the first pieces of two other epics: the four systems tables (`miles.db.systems`, #111), which nothing writes yet, and the `miles.ai` service package with a price table and a Claude client, which nothing calls yet. A separate one-off import package, `miles.extract` (ML-03, closed), isn't connected to the app.
 
 None of these exist yet:
 
-- **Backend:** any table, any route that writes, any domain or service module, any notion of "today" or the owner's time zone, any background job or scheduler, any stored preference, any shared API error format.
-- **Frontend:** any button, text field, list, dialog, menu or form, any shared component, any error boundary, any data-fetching or state library, any drag-and-drop library, any shortcut handling.
-- **Docs:** `docs/architecture.md` (#31). Until it exists, the rules are README "Backend conventions" and "Frontend conventions".
+- **Backend:** any task table, any route that writes, any service package that uses the database, any notion of "today" or the owner's time zone, any background job or scheduler, any stored preference, any shared API error format (open: #109).
+- **Frontend:** any button, text field, list, dialog, menu or form, any shared component, any error boundary, any data-fetching or state library, any drag-and-drop library, any shortcut handling. Nothing under `frontend/` has changed since `d2b2549`.
 
-This epic may be the first to need most of these, so what it does becomes the pattern that later epics copy.
+`docs/architecture.md` (#31, merged) now holds the components, the dependency rule, where code goes and the conventions. The detailed rules stay in README "Backend conventions" and "Frontend conventions".
+
+This epic may be the first to merge a route that writes, and #3 and #17 are building several of the missing shared pieces now (§2.8, §3.11).
 
 ### 2.2 Storage and migrations
 
@@ -75,11 +76,14 @@ This epic may be the first to need most of these, so what it does becomes the pa
 |---|---|---|
 | Base model | `src/miles/db/base.py` | Tables subclass `MilesModel` (`table=True`), which gives `id` (integer), `created_at` and `updated_at`. Datetimes are aware UTC through `UTCDateTime`; a naive one raises. `updated_at` is set by the model and by SQLAlchemy's `update()`, but not by hand-written SQL. |
 | Constraint names | `src/miles/db/base.py` (`NAMING_CONVENTION`) | Names are generated. A `CheckConstraint` needs an explicit name. The `uq` and `fk` names use only the first column, so two composite unique constraints on one table that start with the same column clash unless named by hand. |
-| Table registry | `src/miles/db/models.py` | Alembic sees only tables whose module is imported here. It registers none today, and its docstring says so. |
-| Engine | `src/miles/db/engine.py` | Foreign keys are on for every connection. No WAL mode or busy timeout is set. Doesn't hide statement values in errors (§6, hazard 4). |
+| Table registry | `src/miles/db/models.py` | Alembic sees only tables whose module is imported here (`from miles.db import base, systems`). It registers the four systems tables, and its docstring names them. |
+| Model module precedent | `src/miles/db/systems.py` | One module per feature. Table models only, with a docstring that says who validates. Each class sets `__tablename__`, and `__table_args__` with `{"sqlite_autoincrement": True}` as its last item, after any named `CheckConstraint`. Single-column unique, foreign key and index names come from the naming convention. Nullable datetimes use `Field(default=None, sa_type=UTCDateTime)`. |
+| Engine | `src/miles/db/engine.py` | Foreign keys are on for every connection. No WAL mode or busy timeout is set. Doesn't hide statement values in errors (§6, hazard 4) until #109 merges. |
 | Session | `src/miles/db/session.py` | `iter_session` never commits. Callers commit explicitly, and closing rolls back. |
 | Runner | `src/miles/db/migrate.py`, `src/miles/migrations/env.py` | `migrate_to_head(settings)` runs at every start. All pending revisions run in one transaction, with foreign keys **off**. A migration that deletes or moves rows must run `PRAGMA foreign_key_check` itself. |
-| Revisions | `src/miles/migrations/versions/` | One revision, the empty baseline `0ce10d6767db`. New ones come from `npm run alembic -- revision --autogenerate -m "..."`, are tidied by ruff hooks in `alembic.ini`, and are read before committing. `upgrade` and `downgrade` are both expected to work. |
+| Revisions | `src/miles/migrations/versions/` | Two revisions in one chain: the empty baseline `0ce10d6767db`, then `7029ccf01790` (systems tables), which is the head. `ebd7a3d25ed5` (`ai_call`, PR #151) also follows `7029ccf01790` **(unmerged)**. New ones come from `npm run alembic -- revision --autogenerate -m "..."`, are tidied by ruff hooks in `alembic.ini`, and are read before committing. `upgrade` and `downgrade` are both expected to work. |
+
+**One head.** `tests/test_migrations_layout.py::test_single_head_and_base` fails when the migrations folder has two heads or two bases, and MILES doesn't start with two heads. CI runs it on every pull request and on every push to `main`. A PR's run only covers the `main` it was tested against, so two PRs that each add a revision can both be green and still collide once both are merged. The rule for this epic is in §3.2.
 
 Never call `create_all` in `src/` (a test scans for it). The commands act on the checkout's configured database, so set `MILES_DB_PATH` to a temporary file first. A feature worktree has its own `private/`, but the main checkout's is the real one.
 
@@ -91,13 +95,13 @@ SQLModel and SQLite behaviour that affects task tables **(probed)**, with SQLMod
 - **`date` fields** work without a custom type (`sa.Date`).
 - **A foreign key to the same table** works, including `ondelete="CASCADE"`. Nothing stops a row from being its own parent.
 - **A unique constraint on (list, position) blocks ordinary reordering.** Moving a block of rows with one `UPDATE` and swapping two rows both fail, because SQLite checks uniqueness row by row. Rows whose list is `NULL` aren't covered by the constraint at all.
-- **`sqlite_autoincrement` is autogenerated correctly, but is silently lost** the next time a migration rebuilds that table in batch mode. It also adds a `sqlite_sequence` table, which `table_names()` in `tests/conftest.py` lists.
+- **`sqlite_autoincrement` is autogenerated correctly, but is silently lost** the next time a migration rebuilds that table in batch mode. README "Systems tables" gives the rule: such a migration passes `sqlite_autoincrement=True` in `table_kwargs` again. SQLite's own `sqlite_sequence` table already exists on `main`, and `table_names()` in `tests/conftest.py` lists it.
 
 ### 2.3 API
 
 | Area | Files | What exists and the pattern to follow |
 |---|---|---|
-| App factory | `src/miles/api/app.py` | `create_app(settings, *, ui_dir=None)`. The lifespan migrates, then puts one engine on `app.state.engine`. No middleware and no exception handlers. `settings` isn't on `app.state`, so routes can't reach it. |
+| App factory | `src/miles/api/app.py` | `create_app(settings, *, ui_dir=None)`. The lifespan migrates, then puts one engine on `app.state.engine`. No middleware and no exception handlers. `settings` isn't on `app.state`, so routes can't reach it. #109 adds an exception handler and puts `settings` there. |
 | Registration | `src/miles/api/router.py` | `api_router` has the `/api` prefix. A feature module exposes `router = APIRouter()` and is included here, nowhere else, without repeating `/api`. |
 | Dependencies | `src/miles/api/deps.py` | `SessionDep` (one session per request) and `EngineDep`. |
 | Example route | `src/miles/api/health.py` | A plain `def`, with a pydantic response model as the return type and `HTTPException(status_code, detail="...")` for errors. |
@@ -113,13 +117,14 @@ There is **no convention yet** for create, update, delete or list routes: status
 - `model_dump(exclude_unset=True)` tells a field sent as `null` from one left out.
 - A route with status 204 sends an empty body, which the frontend client can't read today (§2.4).
 
-**Import rules enforced by tests.** These decide where task code can live:
+**Import rules enforced by tests.** These decide where task code can live, and the pattern this epic needs is on `main` (#88, README "API" bullet, `docs/architecture.md` "Dependency rule" and "Service packages"):
 
-- `tests/test_api_imports.py`: within `miles`, code in `miles.api` may import only `miles` (the version), `miles.config`, `miles.db` and `miles.api`.
-- `tests/test_db_imports.py`: code in `miles.db` may import only `miles.config` and `miles.db`, and importing `miles.db.models` must not load `miles.api`, `miles.desktop` or `miles.cli`.
-- Both scan every import at any depth, including ones inside functions.
+- **A service package** sits between `miles.db` and `miles.api`. `miles.ai` is the first. From MILES it may import only `miles.config`, `miles.db` and itself: not bare `miles`, not a sibling service package, and never `fastapi`, `starlette` or `webview`. Each package has its own guard test, copied from `tests/test_ai_imports.py`.
+- `tests/test_api_imports.py`: within `miles`, code in `miles.api` may import only `miles` (the version), `miles.config`, `miles.db`, `miles.ai` and `miles.api`. A new service package is added to the list in `_is_allowed` and to the cases of `test_api_import_rule`.
+- `tests/test_db_imports.py`: code in `miles.db` may import only `miles.config` and `miles.db`, and importing `miles.db.models` must not load `miles.api`, `miles.desktop` or `miles.cli`. So table models stay in `miles.db`.
+- All of them scan every import at any depth, including ones inside functions, with `imported_names` in `tests/conftest.py`.
 
-So a route can't import a domain package such as `miles.tasks`, and a table defined outside `miles.db` can't be registered in `miles.db.models`. The code has to fit these rules, or the tests, the docstrings in `miles/api/__init__.py` and `miles/db/__init__.py`, and the README bullet "API" have to change on purpose. Issues #3, #5, #17 and #68 meet the same question.
+The docstring of `src/miles/api/__init__.py` still names only `miles.config` and `miles.db`.
 
 ### 2.4 Frontend
 
@@ -136,7 +141,7 @@ Stack: React 19, react-router 8, TypeScript 7 (strict), Vite 8, vitest 5. Nothin
 | Styles | `frontend/src/styles.css` | One plain CSS file with custom properties. Classes: `.shell*`, `.wordmark`, `.card`, `.status*`. `.card p` is muted by default. |
 | Fonts | `frontend/src/fonts.ts` | Imported weights only: Geist 400, JetBrains Mono 400 and 700, Michroma 400. |
 
-Tokens that exist: `--color-bg`, `--color-card`, `--color-text`, `--color-muted`, `--color-highlight`, `--color-attention`, `--space-1` to `--space-4`, `--radius-card`, three font families, three font sizes and a heading size. `docs/design.md` also defines an outline colour (`#62676b`) and a line colour (`#3a3d40`), to be added as tokens by the first screen that needs them.
+Tokens that exist: `--color-bg`, `--color-card`, `--color-text`, `--color-muted`, `--color-highlight`, `--color-attention`, `--space-1` to `--space-4`, `--radius-card`, three font families, three font sizes and a heading size. `docs/design.md` also defines an outline colour (`#62676b`) and a line colour (`#3a3d40`); #116 adds both as tokens.
 
 Design rules that bear directly on this feature (`docs/design.md`, hard rule 8):
 
@@ -147,23 +152,25 @@ Design rules that bear directly on this feature (`docs/design.md`, hard rule 8):
 - No gradients, shadows, card borders, filled buttons, decorative icons or extra accent colours.
 - Not covered: text fields, selects, date inputs, checkboxes, tags, filters, menus, dialogs, a selected row, and empty or error states.
 - The bottom of every screen is reserved for the command line from #49.
+- Every screen must work at the desktop window's minimum size, 800 x 600.
 - "Show the owner a mockup or screenshot before settling a new screen's look."
 
 ### 2.5 Tests
 
-**Tests that pin today's state** and must be changed on purpose. The first two are confirmed as the only backend failures when tables are added **(probed)**:
+**Tests that pin today's state** and must be changed on purpose. The first three each hold the exact list of tables, and PR #151 edits the same lines:
 
 | Test | What it pins |
 |---|---|
-| `tests/test_db_base.py::test_registry_registers_no_tables` | That MILES has no tables |
-| `tests/test_db_migrate.py::test_second_call_changes_nothing` | That a migrated database holds only `alembic_version` |
+| `tests/test_db_base.py::test_registry_registers_the_systems_tables` (PR #151 renames it `test_registry_registers_exactly_the_known_tables`) | The exact set of registered tables |
+| `tests/test_db_migrate.py::test_second_call_changes_nothing` | The exact tables of a migrated database, with `alembic_version` and `sqlite_sequence` |
+| `tests/test_db_systems.py::test_env_loads_the_model_registry` | The exact set of registered tables, seen from `env.py` |
 | `frontend/src/App.test.tsx`, "registers only Home" | The exact section list |
-| `tests/test_api_imports.py`, `tests/test_db_imports.py` | The import rules in §2.3, if task code gets its own package |
+| `tests/test_api_imports.py` | The list of service packages in §2.3 |
 | `tests/test_config.py` | The exact settings and `.env.example` keys, if a setting is added |
 
 **Tests that pass only if the work is done properly:** `tests/test_migrations_layout.py` (every model has a revision, one head and one base, downgrade to `base` removes every table) and `test_no_create_all_call_in_src`. In the same file, `test_autogenerated_revision_runs_without_edits` looks for exactly one file named `*_probe.py` and one named `*_change.py`, so a real revision whose file name ends that way breaks it **(probed)**.
 
-**Backend patterns** (`tests/conftest.py`): fixtures `settings`, `engine`, `app` (not started), `client` (started and migrated) and `migrations_copy`; helpers `head_revision`, `table_names` and `write_revision`. An autouse fixture points the database and private folder at `tmp_path`. The `client` database is empty, and there is no fixture or factory for sample rows. Tests control timestamps by patching `miles.db.base.utc_now`; there is nothing similar for "today". Test-only tables use a `test_` prefix. `docs/TODO.md` asks the first writing route to add a test that unsaved changes are dropped after both a normal answer and an error.
+**Backend patterns** (`tests/conftest.py`): fixtures `settings`, `engine`, `app` (not started), `client` (started and migrated) and `migrations_copy`; helpers `head_revision`, `table_names` and `write_revision`. An autouse fixture points the database and private folder at `tmp_path`. The `client` database is empty, and there is no fixture or factory for sample rows. The autouse fixture also clears `ANTHROPIC_*` variables and makes `import webview` fail. Tests control timestamps by patching `miles.db.base.utc_now`; there is nothing similar for "today". Test-only tables use a `test_` prefix. `tests/test_db_systems.py` is the pattern for testing real tables: migrate with `migrate_to_head`, check columns, constraint names and `AUTOINCREMENT` in `sqlite_master`, and read back through a new session. `tests/test_api_session.py` already proves that a request's session never commits by itself. Once #86 merges, every `TestClient` built by hand needs `base_url=BASE_URL` from `tests/conftest.py`, or the Host check answers 400 **(unmerged)**.
 
 **Frontend patterns** (`App.test.tsx`, `Home.test.tsx`, `api/client.test.ts`): vitest globals are off, so import what you need. Tests stub `fetch` with `vi.stubGlobal`; no test may make a real request. Queries are by role, and `@testing-library/user-event` drives the keyboard. jsdom loads no stylesheet, so look, layout and scrolling are only checked by hand.
 
@@ -173,10 +180,10 @@ Design rules that bear directly on this feature (`docs/design.md`, hard rule 8):
 
 - Root `package.json`: `setup`, `check` (= `lint`, `test`, `build`), `format`, `alembic`, `dev:ui`. `lint` is ruff check, `ruff format --check` and `tsc --noEmit`. `build` doesn't typecheck.
 - `ruff format --check` also checks Python code blocks in Markdown files, including this one.
-- `.github/workflows/ci.yml`: a `backend` job (ruff, pytest) and a `frontend` job (typecheck, vitest, build), both on Linux. No change is needed unless a new check is added.
+- `.github/workflows/ci.yml`: a `backend` job (ruff, pytest) and a `frontend` job (typecheck, vitest, build), both on Linux, on every pull request and every push to `main`. No change is needed unless a new check is added.
 - The Execute agent's allow-list (`.claude/skills/execute/SKILL.md`) has `npm`, `pytest` and `python`, but not `uv`, so backend commands go through `npm run ...`. `.claude/` must not be changed (hard rule 6).
 - Don't change `uv.lock` or `frontend/package-lock.json` unless a dependency is really added. A new one needs an `ASSUMED:` entry (`CLAUDE.md`).
-- `frontend/` can't have a directory named `state`, because `.gitignore` ignores that name.
+- No directory anywhere can be named `state`, because `.gitignore` ignores that name.
 
 ### 2.7 Later features that build on this one
 
@@ -200,23 +207,46 @@ The staged data shows the shapes that #10 will bring: a reminder has a list, a p
 
 ### 2.8 Work in flight
 
-| Work | Files it shares with this epic | Effect |
+Merged since the first version of this document: the desktop window (#27), the export guide (#60), `docs/architecture.md` (#31), the private file helpers (#110), the systems tables (#111), and `miles.ai` with its price table and Claude client (#87, #88, #89). The window runs in private mode, so **`localStorage` doesn't survive a restart**. It is 1280 x 800, at least 800 x 600, and blocks downloads. At shutdown, requests get 2 seconds to finish.
+
+**Open pull requests (all drafts except #74):**
+
+| PR | What it brings | Effect on this epic |
 |---|---|---|
-| PR #82 (#27, desktop window, draft) | `tests/conftest.py`; also `src/miles/cli.py` and `src/miles/server.py`, which this epic shouldn't need | Conftest gains imports, a `webview` block and helpers, so fixtures added near them may conflict. The window is 1280 x 800, at least 800 x 600. It runs in private mode, so **`localStorage` doesn't survive a restart**. Downloads are blocked. At shutdown, requests get 2 seconds to finish. |
-| PR #83 (#60, export guide, draft, docs only) | `docs/TESTING_AND_EVALUATION.md`, `docs/TODO.md` | Takes **section 15** and its contents line. The next free number is 16. |
-| PR #74 (planning docs, open) | `plan/MASTER_PLAN.md`, `plan/PLANNING_BACKLOG.md` | Its ML-05 row matches the split of #6 and #72. The version on `main` is out of date there: it still says ML-05 needs ML-02, 16 and 28, and includes voice. Issue #6 is the authority. Tasks here shouldn't edit these files. |
-| #3, #5, #17, #68 (may run at the same time) | `src/miles/db/models.py`, `src/miles/api/router.py`, `migrations/versions/`, `sections/registry.ts`, `api/client.ts`, `styles.css`, the tests in §2.5, `README.md` | Each adds tables, routes and a section. #3 and #17 are being scoped now. |
-| #31 (`docs/architecture.md`) | `README.md`, the new file | Documents the conventions as merged. If it lands first, update it instead of, or as well as, the README. |
-| #49 (palette and shortcuts) | `registry.ts`, `Shell.tsx`, `styles.css` | Not started. This epic has no action registry to use, and keyboard handling added here must leave room for it: no `Ctrl+K`, no `?`. |
+| #149 (issue #109, API foundations). The owner settled its design on 2026-12-18 as built. It conflicts with `main` and needs `main` merged in. | `src/miles/api/errors.py` (error body `{detail, code, errors?}`, `error_response`, the app-wide 422 handler, `install_error_handlers`), `app.state.settings` and `SettingsDep`, `/docs` and `/redoc` off, `hide_parameters=True` on the app engine | **Every route task here waits for it** (§3.9). Nothing in it is built again here. |
+| #126 (issue #86, local API hardening). Waits for the owner's formal review, and conflicts with `main`. | A Host check that allows only `127.0.0.1` and `localhost`, `BASE_URL` in `tests/conftest.py`, and the same `/docs` and `hide_parameters` changes as #149 | No wait. Tests here that build a `TestClient` pass `BASE_URL` once it exists. The start script of §3.12 serves on `127.0.0.1`. |
+| #151 (issue #90, `ai_call` table) | Revision `ebd7a3d25ed5` on `7029ccf01790`, `src/miles/db/ai_call.py`, `DecimalText` | No wait, but the two revisions would share a parent: apply the rule in §3.2. It sets the same pattern as this epic for fixed choices: text columns with named `CHECK`s. |
+| #150 (issue #94, active system document) | `miles.ai.documents`, a change to `miles.privatefiles` | None beyond `docs/architecture.md`. |
+| #74 (planning docs) | `plan/`, including this file | Its ML-05 row matches the split of #6 and #72. The version on `main` still says ML-05 needs ML-02, 16 and 28, and includes voice. Issue #6 is the authority. Tasks here shouldn't edit `plan/MASTER_PLAN.md` or `plan/PLANNING_BACKLOG.md`. |
+
+**Issues in progress without a PR:**
+
+| Issue | State | What it delivers | Effect on this epic |
+|---|---|---|---|
+| #115 (frontend foundations) | Planned, not built | `ApiError` gains `code`, `detail` and `errors`; optional `routes` (sub-pages) on a `Section` | Frontend work that reads an error code or a field error waits for it. Tasks doesn't use `routes`. |
+| #102 (frontend API client) | Planned, waits for #115 | `apiWrite(method, path, body?, init?)` in `frontend/src/api/client.ts` | Frontend work that writes waits for it. |
+| #116 (form parts) | Branch exists, nothing on it yet | `frontend/src/forms/`: text field, text area, number field, select, checkbox, field and form error lines, outlined button, ordered-list editor; the outline and line tokens; a forms part in `docs/design.md` | Every Tasks screen waits for it. |
+
+**Not started, and touching the same ground:**
+
+- #112 (`miles.systems` service and routes) adds its own service error type and a handler for it in `errors.py`, its name to the import list, and `frontend/src/api/systems.examples.json` with a backend test. This epic follows the same patterns and doesn't wait.
+- #117 (Systems pages) puts an error boundary around its own pages, and #104 (Chat) adds a section, a status line and, by its text, styles for a text field and an outlined button that #116 also covers. See §3.11.
+- #93 adds a keyword argument to `create_app` for a fake Claude client, beside the `clock` argument of §3.1.
+- #97 and #100 each add a revision. #3's later tasks are planned without one.
+- #103 adds a start script under `tests/` for manual checks of Chat, the same kind as in §3.12. No shared code is planned.
+- #5 (calendar) is still being scoped, and #68 hasn't started. Each is expected to add tables and routes. #5 also needs a local "today".
+- #49 (palette and shortcuts) hasn't started. This epic has no action registry to use, and keyboard handling added here must leave room for it: no `Ctrl+K`, no `?`.
+
+**Files that will conflict as text:** `src/miles/db/models.py`, `src/miles/api/router.py`, `src/miles/api/app.py`, `src/miles/api/deps.py`, `src/miles/api/errors.py`, `src/miles/migrations/versions/`, `frontend/src/sections/registry.ts`, `frontend/src/api/client.ts`, `frontend/src/styles.css`, the tests in §2.5, `README.md`, `docs/architecture.md`, `docs/design.md`, `docs/TODO.md` and `docs/TESTING_AND_EVALUATION.md`.
 
 ### 2.9 Documentation to update
 
-- `README.md`: "Backend conventions" (first tables, first writing routes, import rules if changed) and "Frontend conventions" (API client, shared components).
-- `docs/design.md`: controls it doesn't cover yet (§2.4), and the two "later" tokens once they are added.
-- `docs/TESTING_AND_EVALUATION.md`: a new manual section and its contents entry. "Local verification setup" starts only the UI dev server, where every `/api` call gives a 502. It also has the command that starts a backend on a temporary database. Rows for this feature need that backend and a way to create sample tasks. Section 9 has rows that expect a navigation with only Home and need checking when a second link appears.
-- `docs/TODO.md`: remove or update the entries this epic settles (§6, hazards 1 to 6, and the section registry entries).
-- `docs/architecture.md`, only if #31 has merged.
-- Docstrings that state today's facts: `src/miles/db/models.py`, `src/miles/db/__init__.py`, `src/miles/api/__init__.py`.
+- `README.md`: "Backend conventions" (a "Task tables" bullet beside "Systems tables", `miles.tasks` as a service package, create, update and delete routes, the clock) and "Frontend conventions" (the shared pieces this epic adds).
+- `docs/architecture.md`: the dependency table, "Where code goes", "Model registry" (it lists every table), "API routes" (it says health is the only route) and "UI sections". `docs/TODO.md` asks each epic to keep it current.
+- `docs/design.md`: the controls that neither it nor #116 covers (§3.11), and the Tasks screens.
+- `docs/TESTING_AND_EVALUATION.md`: a new manual section and its contents entry. "Local verification setup" starts only the UI dev server, where every `/api` call gives a 502. It also has the command that starts a backend on a temporary database and private folder. Sections 1 to 19 are taken on `main`, so the next free number is 20 today. Rows for this feature need that backend and a way to create sample tasks. Section 9 has rows that expect a navigation with only Home and need checking when a second link appears.
+- `docs/TODO.md`: remove or update the entries this epic settles (id reuse and composite constraint names for task tables, the error boundary half of the API client entry if this epic builds it, and the keyboard focus entries).
+- Docstrings that state today's facts: `src/miles/db/models.py`, `src/miles/api/__init__.py`.
 
 ## 3. Technical concept
 
@@ -227,7 +257,8 @@ Names of modules, routes, columns and components below are the intended ones. A 
 ```
 frontend/src/sections/tasks/   the Tasks section (one registry entry, path /tasks)
 frontend/src/api/tasks.ts, checklists.ts   hand-written types and calls
-frontend/src/ui/               shared controls, built once (§3.11)
+frontend/src/forms/            shared form parts, from #116, plus a date field (§3.11)
+frontend/src/ui/               the other shared pieces, built once here (§3.11)
         │  HTTP, JSON
         ▼
 miles.api.tasks, miles.api.checklists   routes only: parse, call the service, shape the answer
@@ -247,26 +278,34 @@ miles.tasks        (new package: all task logic, no FastAPI)
 miles.db           table models (new modules miles.db.tasks and miles.db.checklists, imported in miles.db.models)
 ```
 
-**Import rules (a deliberate change to the tests in §2.3 and the README "API" bullet):**
+**Import rules.** `miles.tasks` is a service package under the rule already on `main` (§2.3). Nothing about the rule changes:
 
-- `miles.tasks` may import only `miles.config`, `miles.db` and itself from MILES. It never imports `fastapi`, `starlette`, `miles.api`, `miles.cli`, `miles.server`, `miles.desktop`, `miles.extract` or `webview`. A new guard test enforces this, in the style of `tests/test_db_imports.py`.
-- `miles.api` may additionally import `miles.tasks`. The allowed list in `tests/test_api_imports.py` gains that one name.
+- `miles.tasks` gets its own guard test, copied from `tests/test_ai_imports.py` without its Claude SDK checks. It may import only `miles.config`, `miles.db` and itself from MILES.
+- `miles.tasks` is added to the list in `tests/test_api_imports.py`, to the dependency table in `docs/architecture.md` and to the README "API" bullet.
 - Table models stay in `miles.db`. Its rule doesn't change.
-- This is the same pattern #17's scope chooses for `miles.ai`: a feature package between `miles.db` and `miles.api`. If that pattern is already on `main`, add `miles.tasks` to it instead of writing a second version of the rule or the README text.
+- The service functions take a `Session`, so that the route owns the commit, as #112 plans for `miles.systems`. Catch-up is the one exception (§3.4).
 
-Rejected: logic inside `miles.api` (no rule change, but #7 and #70 must call task logic without HTTP, and `CLAUDE.md` says not to couple core logic to one front end); tables defined inside `miles.tasks` (`miles.db.models` would have to import a higher layer).
+Rejected: logic inside `miles.api` (#7 and #70 must call task logic without HTTP, and `CLAUDE.md` says not to couple core logic to one front end); tables defined inside `miles.tasks` (`miles.db.models` would have to import a higher layer).
 
-**Wiring.** `create_app` builds one `TasksRuntime` in the lifespan, after the engine, and puts it on `app.state` beside it. Routes reach it through a new dependency in `miles/api/deps.py`, following `EngineDep`. `create_app` gains one optional keyword argument, `clock`, through which tests pass a fixed clock. No setting is added, so `tests/test_config.py` and `.env.example` don't change.
+**Wiring.** `create_app` builds one `TasksRuntime` in the lifespan, after the engine, and puts it on `app.state` beside it. Routes reach it through a new dependency in `miles/api/deps.py`, following `EngineDep`. `create_app` gains one optional keyword argument, `clock`, through which tests pass a fixed clock (#93 adds another for a fake Claude client; the two are independent). No setting is added, so `tests/test_config.py` and `.env.example` don't change.
 
 ### 3.2 Data model
 
-Eleven tables, all subclasses of `MilesModel`. Rules that apply to all of them:
+Eleven tables, all subclasses of `MilesModel`, in two modules that follow `src/miles/db/systems.py` (§2.2): `miles.db.tasks` (`task_list`, `task`, `tag`, `task_tag`, `task_occurrence`) and `miles.db.checklists` (the other six). Unlike the systems tables, task rows can be deleted (§3.6), and they have no `uid`, because nothing exports them. Rules that apply to all of them:
 
-- Every value with a fixed set of choices is stored as a **lower-case string** with a **named `CHECK` constraint** listing the allowed values. No column uses a Python enum type (§2.2: it would store the member's name and add no check). Request and response models use `StrEnum`s with the same values, and one test compares each `CHECK`'s list with its enum, because the drift check doesn't see a changed `CHECK`.
-- Every composite unique constraint, every foreign key that shares its first column with another, and every `CHECK` is named by hand.
-- Every table except the two pure link tables (`task_tag`, `checklist_occurrence_task`) uses SQLite `AUTOINCREMENT`, so a deleted id is never reused. A test reads the table definitions at head and fails if the setting is missing, because a later batch rebuild drops it silently.
+- Every value with a fixed set of choices is stored as a **lower-case string** with a **named `CHECK` constraint** listing the allowed values. No column uses a Python enum type (§2.2: it would store the member's name and add no check). Request and response models use `StrEnum`s with the same values, and one test compares each `CHECK`'s list in the migrated database with its enum, because the drift check doesn't see a changed `CHECK`.
+- Every composite unique constraint and every `CHECK` is named by hand. Single-column names come from the naming convention, as in `miles.db.systems`.
+- Every table except the two pure link tables (`task_tag`, `checklist_occurrence_task`) uses SQLite `AUTOINCREMENT` through `__table_args__`, so a deleted id is never reused. A test like `test_every_table_uses_autoincrement` in `tests/test_db_systems.py` reads the table definitions at head and fails if the setting is missing, because a later batch rebuild drops it silently.
 - No revision inserts rows. No list, tag or task is seeded.
-- Each revision has a working `downgrade`. No revision file name ends in `_probe.py` or `_change.py`.
+- **One revision for all eleven tables**, as #3 did for its four, so the epic can collide with another epic's revision only once. If a later task needs a change, it adds a new revision; a merged one is never edited. A revision has a working `downgrade`, and its file name doesn't end in `_probe.py` or `_change.py`.
+
+**Two revisions on one parent.** The new revision's `down_revision` is `main`'s head when it is generated: `7029ccf01790` today, or `ebd7a3d25ed5` if PR #151 has merged. The rule:
+
+1. Whoever merges second re-points. Immediately before merging, merge `main` into the branch. If `main` has a new revision, set this revision's `down_revision`, and the `Revises:` line of its docstring, to the new head. Change nothing else in it, because the tables are independent.
+2. Then check that `npm run alembic -- heads` prints one line, and run `npm run check`. `test_single_head_and_base` fails on two heads. A green CI run from before the other PR merged proves nothing, so wait for a new one.
+3. Never add an Alembic merge revision, and never re-point a revision that is already on `main`.
+4. Throw away any temporary database that was upgraded along the old chain.
+5. Tasks of this epic that add a revision never run in parallel with each other.
 
 **`task_list`**: a named list.
 
@@ -302,7 +341,7 @@ Each "set exactly when" is a named `CHECK`. A recurring task always has a `due_d
 
 **`tag`**: `name`, 1 to 40 characters, trimmed and stored in lower case, unique.
 
-**`task_tag`**: `task_id` and `tag_id`, both `ON DELETE CASCADE`, primary key on the pair. (It still gets `id`, `created_at` and `updated_at` from `MilesModel` if a composite primary key isn't practical with the base class; then the pair is a named unique constraint.)
+**`task_tag`**: `task_id` and `tag_id`, both `ON DELETE CASCADE`, with a named unique constraint on the pair. It keeps the `id`, `created_at` and `updated_at` of `MilesModel`, like every table.
 
 **`task_occurrence`**: the closed occurrences of a recurring task.
 
@@ -335,7 +374,7 @@ Each "set exactly when" is a named `CHECK`. A recurring task always has a `due_d
 
 **Why one `task` table.** Subtasks, recurring tasks and checklist items all complete, block and carry tags the same way, and #7 counts all of them as unit tasks. Rejected: a series table plus one task row per recurring occurrence (rows multiply, and "must do" has only ever one open occurrence); checklist ticks in their own table (the issue says the checklist is "generated as tasks").
 
-**Tests that pin today's state** (§2.5) change on purpose: the registry now registers these tables, a migrated database holds them plus `sqlite_sequence`, and the section list gains Tasks.
+**Tests that pin today's state** (§2.5) change on purpose: the three lists of tables gain these eleven, and the section list gains Tasks.
 
 ### 3.3 Order and concurrency
 
@@ -356,7 +395,7 @@ A property-style test applies a long random sequence of creates, moves, triages,
 
 ### 3.4 Today, the time zone and catch-up
 
-**Today.** `miles.tasks.clock` defines a small `Clock` with `today()` (a date) and `now()` (an aware UTC datetime). The default clock takes today from the **computer's local time zone as the operating system reports it**. A day starts at local midnight. There is no time zone setting and no `tzdata` dependency. No other code in `miles.tasks` or the task routes reads the system time: a guard test scans those files for `date.today`, `datetime.now` and `utc_now` outside `clock`. `created_at` and `updated_at` keep coming from `MilesModel`.
+**Today.** `miles.tasks.clock` defines a small `Clock` with `today()` (a date) and `now()` (an aware UTC datetime). The default clock takes both from `miles.db.base.utc_now`, the one source of "now" that tests already patch, and turns it into today's date with the **computer's local time zone as the operating system reports it** (`astimezone()` with no argument). A day starts at local midnight. There is no time zone setting and no `tzdata` dependency. No other code in `miles.tasks` or the task routes reads the system time: a guard test scans those files for `date.today`, `datetime.now` and `utc_now` outside `clock`. `created_at` and `updated_at` keep coming from `MilesModel`.
 
 **The server decides the day.** Every response that depends on the date carries `today` as `YYYY-MM-DD`. The frontend never works out today, and never passes a date string to `new Date(...)`. Dates travel and are compared as `YYYY-MM-DD` strings, with one small helper module for display and for the difference in days between two such strings.
 
@@ -507,15 +546,15 @@ Filters and sorts for the inbox and list views: `status` (`open` default, `done`
 
 All paths are under `/api`. Routes are plain `def`, take `SessionDep` and the runtime dependency, and commit explicitly.
 
-**Conventions set here** (the first general ones; if #3 or #17 has already put the same thing on `main`, reuse it):
+**Conventions.** The error body, the 422 handler, the hidden statement values and the closed documentation pages come from #109 (PR #149). Route tasks start once it is on `main`, and build none of it again. The rest is set here, unless #112 has already put the same thing on `main`:
 
 - **Every answer has a JSON body. No route returns `204`.** A delete returns `{"deleted": <id>}`. A test fails if a tasks or checklists route declares `204`. So `apiFetch` can keep parsing every success as JSON.
 - Create returns `201` with the new object. Everything else that succeeds returns `200`.
 - `PATCH` changes only the fields sent. A field sent as `null` clears it.
 - Request models refuse unknown fields, trim titles and names before checking their length, and take dates as `YYYY-MM-DD` only.
-- **One error shape.** Every error from these routes has `detail` as an object: `code` (stable, lower case with underscores), `message` (a plain sentence the UI can show), and for validation errors `fields`, a list of `{field, message}`. `404` uses `not_found`, state conflicts use `409` with the codes named in this document, and a rejected body uses `422` with `invalid_request`. An exception handler registered in `create_app` turns FastAPI's own `422` list into this shape for every `/api` route, without echoing the rejected input. #17's scope chooses the same `code` and `message` pair.
-- The app engine is created with statement values hidden in errors, so a task title can't appear in a traceback.
-- The interactive documentation pages (`/docs`, `/redoc`) are turned off, and the test that requires `/docs` changes, because they load outside scripts on the origin that now serves private data.
+- **The MILES error body, as #109 defines it:** `{"detail": "<one sentence>", "code": "<snake_case>", "errors": [{"loc", "msg", "type"}]}`. `errors` is there only with `422`, and `loc` is a path into the request's JSON, such as `["due_date"]`. `404` uses `not_found`, state conflicts use `409` with the codes named in this document, and a rejected request uses `422` with `validation_failed`, which #109's handler answers by itself.
+- **Messages the owner can act on.** #109 passes on only a fixed list of pydantic's own messages (such as a missing field, a text too short or too long, or a number out of range). Any other pydantic error, including a bad date and a plain `ValueError` from a validator, becomes "This value isn't valid." So a rule of this epic that needs a clearer sentence raises a `PydanticCustomError` with a fixed text that never quotes the input.
+- **Errors from the service.** `miles.tasks` has one error type that carries the status, `code` and `detail`. One handler for it, added in `install_error_handlers`, answers through `error_response`. This is the pattern #112 plans for `miles.systems`. Neither package can import the other's type.
 
 **Routes.**
 
@@ -575,11 +614,11 @@ All paths are under `/api`. Routes are plain `def`, take `SessionDep` and the ru
 
 `blocked` is `null` or `{"reason": "unavailable", "tag": "laptop"}`. `recurrence` is `null` or `{"unit": "day", "interval": 7, "anchor": "2031-06-02"}`. `subtasks` holds task objects one level deep.
 
-The first writing route also gets the test `docs/TODO.md` asks for: a request's session never commits by itself, after a normal answer and after an error.
+`tests/test_api_session.py` already checks that a request's session never commits by itself, so no task adds that test.
 
 ### 3.10 The Tasks section
 
-One registry entry: `id` `tasks`, label "Tasks", path `/tasks`. The registry format isn't extended. **The current view and its filters live in the query string** (for example `/tasks?view=list-3&status=all&sort=due`), because the registry has no sub-pages, a section loses its state when the owner leaves it, and `localStorage` doesn't survive a restart of the desktop window. With no query string, the view is the inbox.
+One registry entry: `id` `tasks`, label "Tasks", path `/tasks`, with no `routes` (#115's sub-pages). **The current view and its filters live in the query string** (for example `/tasks?view=list-3&status=all&sort=due`), because the views share one page, a section loses its state when the owner leaves it, and `localStorage` doesn't survive a restart of the desktop window. With no query string, the view is the inbox.
 
 **Layout.** Inside the Tasks card:
 
@@ -593,9 +632,9 @@ One registry entry: `id` `tasks`, label "Tasks", path `/tasks`. The registry for
 - **Inbox, a list:** rows in order. A parent row can be opened to show its subtasks and an "add subtask" field. Reordering is offered only with the manual sort and no tag or blocked filter; otherwise the move control is disabled and says why.
 - **Recurring:** rows by due date, each with its rule in words and its overdue setting. No reordering, no triage.
 - **Due:** rows in due-date order with the due date, how many days overdue, and the source. An inbox row has "done" and "triage". A recurring row has "done" only. A line of text says inbox items are either done now if they take under 15 minutes, or triaged; nothing enforces or times it.
-- **Checklists:** the series with their behind figures; opening one shows its occurrences by date, items grouped under section titles, optional items marked. From here the owner also creates and edits templates and series.
+- **Checklists:** the series with their behind figures; opening one shows its occurrences by date, items grouped under section titles, optional items marked. From here the owner also creates and edits templates and series. The template editor uses #116's ordered-list editor for its sections and, nested, their items.
 
-**Keyboard model.** Only focus, arrow keys, `Enter`, `Space`, `Home`, `End` and `Esc` are used. No letter keys, no modifier combinations, nothing on `Ctrl+K` or `?`, and nothing is listened for outside the section, so #49 can add its layer on top.
+**Keyboard model.** Only focus, arrow keys, `Enter`, `Space`, `Home`, `End` and `Esc` are needed. No letter keys, no modifier combinations (the one exception is `Alt+Up` and `Alt+Down`, which #116's ordered-list editor offers beside its move controls in the template editor), nothing on `Ctrl+K` or `?`, and nothing is listened for outside the section, so #49 can add its layer on top.
 
 - Opening Tasks puts the focus in quick add.
 - `Tab` order: section links, quick add, view switcher (one stop), filter and sort controls, the rows (one stop), the detail panel when open.
@@ -611,38 +650,45 @@ One registry entry: `id` `tasks`, label "Tasks", path `/tasks`. The registry for
 
 **Scrolling.** The page scrolls as a whole. The focused row, and a row being moved, is kept in view with the browser's "nearest" scrolling.
 
-**Look.** Rows follow the list pattern in `docs/design.md`: a muted JetBrains Mono date, the task name in Geist, line-coloured dividers. Buttons follow its button rule. `--color-attention` marks only overdue dates and "behind" figures. Blocked is shown in muted text with a word, never by colour alone. The outline and line colours are added as tokens. The Tasks page and every new control (§3.11) are **a proposal**: `docs/design.md` gains them under a heading that says "proposed in #6, not yet confirmed by the owner", each PR that adds a screen includes screenshots of its states, `docs/TODO.md` gains "Owner to confirm the look of Tasks", and no document says the owner approved it. All look is in `styles.css` behind class names, so a restyle doesn't touch logic or tests.
+**Look.** Rows follow the list pattern in `docs/design.md`: a muted JetBrains Mono date, the task name in Geist, line-coloured dividers. Buttons follow its button rule. `--color-attention` marks only overdue dates and "behind" figures. Blocked is shown in muted text with a word, never by colour alone. The outline and line colours are tokens from #116. The Tasks page and every new control (§3.11) are **a proposal**: `docs/design.md` gains them under a heading that says "proposed in #6, not yet confirmed by the owner", each PR that adds a screen includes screenshots of its states, `docs/TODO.md` gains "Owner to confirm the look of Tasks", and no document says the owner approved it. All look is in `styles.css` behind class names, so a restyle doesn't touch logic or tests.
 
 ### 3.11 Shared frontend pieces, built once
 
-Parallel tasks must not each invent these. They live in `frontend/src/ui/` (and `frontend/src/api/client.ts`), each with its own test, and every Tasks view uses them. **Before adding one, check `main`: #3 and #17 need several of the same pieces, and whichever lands first owns it.**
+Parallel tasks must not each invent these, and this epic must not build a second copy of a piece another issue delivers. None of them is on `main` today. Form parts live in `frontend/src/forms/` (#116's folder), the client in `frontend/src/api/client.ts`, and the rest in `frontend/src/ui/`, each with its own test. **Check `main` before adding one.**
 
-| Piece | What it is |
-|---|---|
-| `ApiError` with details | Gains `code`, `message` and `fields`, read from the error body when it has the shape in §3.9, and left undefined otherwise. `status` stays. |
-| `apiSend` | A small helper beside `apiFetch` that sets the method, the JSON body and `Content-Type`. `apiFetch` keeps its signature. |
-| Write queue | A hook that sends a view's writes one at a time, in order, and tells the view when it is empty or when a write failed. |
-| `Button` | Main and secondary, per `docs/design.md`. |
-| `TextField`, `TextArea`, `NumberField` | With a visible label and a place for a field error. |
-| `DateField` | The browser's date input. Its value is a `YYYY-MM-DD` string and never passes through `Date`. |
-| `Select` | The browser's select, styled. |
-| `Checkbox` | Used for "done", "optional" and "cancelled". |
-| `Dialog` | The browser's `<dialog>`: traps focus, closes on `Esc`, returns focus to where it was. Used for confirmations and the triage picker. |
-| Row grid hook | The roving-focus behaviour of §3.10 (one `Tab` stop, arrows, `Home`/`End`, focus repair when a row disappears). |
-| `StatusMessage` | A `role="status"` region that stays mounted, as Home does, for "added", "saved", "moved" and errors. |
-| `ErrorBoundary` | Wraps the section inside `Shell`, so a render error shows a short message and a reload button while the navigation keeps working. |
-| Date helpers | Display of a `YYYY-MM-DD` string, and the number of days between two of them, without time zones. |
+**Delivered by other issues. Wait for them, and use their interface as it is:**
 
-A field error from the API (`fields`) is shown under the matching field, and any other error's `message` in the status region. An error with no readable body shows a fixed sentence.
+| Piece | Delivered by | Interface | What waits |
+|---|---|---|---|
+| Error body, 422 handler, `error_response` | Open issue #109 (PR #149) | §3.9 | Every route task. Storage and `miles.tasks` don't wait. |
+| `SettingsDep`; `/docs` and `/redoc` off; hidden statement values | Open issue #109 (PR #149); #86 (PR #126) makes the last two changes too | Task routes don't need `SettingsDep` | Covered by the wait above |
+| `ApiError` details | Open issue #115 | `status`, plus `code`, `detail` and `errors` (`{loc, msg, type}`), undefined when the body isn't a MILES error. `message` is a fixed text, never the server's. | The write queue, and every view that shows an error |
+| JSON write helper | Open issue #102, after #115 | `apiWrite<T>(method, path, body?, init?)` with `POST`, `PUT`, `PATCH` or `DELETE`. `apiFetch` keeps its signature. | Every frontend call that writes |
+| Text field, text area, number field, select, checkbox, field error line, form error line, outlined button, ordered-list editor; outline and line tokens; the forms part of `docs/design.md` | Open issue #116 (nothing built yet, so names and props aren't fixed) | Native controls with a visible label; a field error tied to its field | Every Tasks screen |
+
+**Built by this epic. No open issue delivers them:**
+
+| Piece | What it is | Can start |
+|---|---|---|
+| Write queue | A hook that sends a view's writes one at a time, in order, and tells the view when it is empty or when a write failed. It takes a function per write, so it doesn't depend on `apiWrite` itself. | After #115, for the error it reports |
+| `DateField` | The browser's date input, in `frontend/src/forms/`, built like #116's fields. Its value is a `YYYY-MM-DD` string and never passes through `Date`. | After #116 |
+| `Dialog` | The browser's `<dialog>`: traps focus, closes on `Esc`, returns focus to where it was. Used for confirmations and the triage picker. #3 builds none on purpose. | After #116, for its buttons |
+| Row grid hook | The roving-focus behaviour of §3.10 (one `Tab` stop, arrows, `Home`/`End`, focus repair when a row disappears). | Now |
+| `StatusMessage` | A `role="status"` region that stays mounted, as Home does, for "added", "saved", "moved" and errors. #104 and #117 plan such a region inside their own pages, not as a shared part. | Now |
+| Date helpers | Display of a `YYYY-MM-DD` string, and the number of days between two of them, without time zones. | Now |
+
+**Built by whoever comes first:** `ErrorBoundary`, which shows a short message and a reload button on a render error while the navigation keeps working. Open issue #117 plans one around the Systems pages only, and it waits for #112, #115 and #116. If #117 is on `main` when the Tasks page is built, use its component. If not, this epic builds it in `frontend/src/ui/` and wraps the section inside `Shell`, so that it covers every section and #117 can use it. Tasks doesn't wait for #117.
+
+A field error from the API (an entry of `errors`, matched by its `loc`) is shown under the matching field, and any other error's `detail` in the status region. An error without a `code` shows a fixed sentence.
 
 ### 3.12 Tests, verification and docs
 
-- **Backend:** unit tests for recurrence (the table in §3.5), ordering (§3.3), catch-up (§3.4), parents (§3.6), checklists and "behind" (§3.7), each view (§3.8), and API tests for every route, error code and the error shape. A fixed-clock fixture and a small factory for synthetic lists and tasks are added to `tests/conftest.py`.
-- **Guards:** the `miles.tasks` import rule; only `ordering` writes positions; only `clock` reads the time; `CHECK` lists match the enums; `AUTOINCREMENT` is present at head; `env.py` loads `miles.db.models`; no route returns `204`.
-- **Types in step:** one committed file of sample responses with invented values. A backend test checks each sample against its response model, with no missing or extra field. A frontend test checks each sample has exactly the fields of the hand-written type. A field renamed on one side then fails CI.
+- **Backend:** unit tests for recurrence (the table in §3.5), ordering (§3.3), catch-up (§3.4), parents (§3.6), checklists and "behind" (§3.7), each view (§3.8), and API tests for every route and error code. #109 tests the error shape itself. A fixed-clock fixture and a small factory for synthetic lists and tasks are added to `tests/conftest.py`.
+- **Guards:** the `miles.tasks` import rule; only `ordering` writes positions; only `clock` reads the time; `CHECK` lists match the enums; `AUTOINCREMENT` is present at head; no route returns `204`. (`tests/test_db_systems.py` already checks that `env.py` loads `miles.db.models`.)
+- **Types in step:** one committed file of sample responses with invented values, `frontend/src/api/tasks.examples.json`, following the pattern #112 sets with `systems.examples.json`. The frontend tests use it for their stubbed answers too. A backend test checks each sample against its response model, with no missing or extra field. A frontend test checks each sample has exactly the fields of the hand-written type. A field renamed on one side then fails CI.
 - **Frontend:** component tests by role with `user-event` for each keyboard path in §3.10, and for each shared piece. `fetch` is stubbed.
-- **Manual checks:** a start script under `tests/` (never importable from `src/`) starts the real app on a temporary database with synthetic lists, tasks, a recurring task and a checklist series, and takes an optional fixed date. `docs/TESTING_AND_EVALUATION.md` gains a section (the next free number when the task runs) with the start command and the rows, including look, layout and scrolling, which jsdom can't check.
-- **Docs:** the files in §2.9. The README gains the feature-package import rule, the first-table and first-write conventions of §3.2 and §3.9, the error shape, "today comes from the clock", and the shared UI pieces.
+- **Manual checks:** a start script under `tests/` (never importable from `src/`) starts the real app on a temporary database with synthetic lists, tasks, a recurring task and a checklist series, and takes an optional fixed date. `docs/TESTING_AND_EVALUATION.md` gains a section (the next free number when the task runs, 20 today) with the start command and the rows, including look, layout and scrolling, which jsdom can't check.
+- **Docs:** the files in §2.9. The README and `docs/architecture.md` gain `miles.tasks`, the task tables and their rules (§3.2), the write conventions of §3.9, "today comes from the clock", and the shared UI pieces this epic adds.
 
 ## 4. Non-functional requirements
 
@@ -687,7 +733,7 @@ A field error from the API (`fields`) is shown under the matching field, and any
 ### 4.5 Maintainability
 
 1. The import rules of §3.1 hold, enforced by tests.
-2. `upgrade` and `downgrade` both work for every revision, and there is one migration head when each PR merges.
+2. `upgrade` and `downgrade` both work for every revision, and there is one migration head when each PR merges (the rule in §3.2).
 3. `.claude/`, `plan/MASTER_PLAN.md` and `plan/PLANNING_BACKLOG.md` aren't changed.
 4. `npm run check` passes and CI is green. The permanent docs in §2.9 are updated in the same PRs as the behaviour they describe.
 
@@ -711,23 +757,23 @@ Settled here as not part of this epic:
 - Postponing or skipping a single occurrence by hand.
 - Checklist occurrences taken from the calendar (#5), a series on several weekdays in one rule, and applying a template edit to occurrences already generated.
 - Drag and drop as a designed feature, and any drag-and-drop library.
-- Sub-pages in the section registry, a data-fetching or state library, and generated API types.
+- Sub-pages for Tasks (#115 adds them to the registry for other sections), a data-fetching or state library, and generated API types.
 - Backups before an upgrade (#40). The entry in `docs/TODO.md` stays, and it matters more once this merges (§6.1, hazard 1).
-- A check of links after every migration run in `env.py`. This epic's revisions only create tables.
+- A check of links after every migration run in `env.py`. This epic's revision only creates tables.
 
 ## 6. Risks and hazards
 
-### 6.1 First tables and first personal data
+### 6.1 Storage and first personal data
 
-`docs/TODO.md` holds several decisions for "the first table", naming #3. They apply to whichever epic gets there first.
+The first tables are on `main` (#111), but nothing writes them yet, so tasks may still be the first personal data MILES stores.
 
-1. **No backup before an upgrade.** Every start upgrades the real database with no copy first, and a wrong upgrade that succeeds can't be undone. #40 isn't built. Tasks would be the first data that exists nowhere else.
-2. **Deleted ids are reused.** Without `AUTOINCREMENT`, SQLite can give a deleted task's id to the next one, so an id kept elsewhere (history, a log) could point at a different task. The setting is also lost silently when a later migration rebuilds the table (§2.2), and #8 is likely to rebuild it.
+1. **No backup before an upgrade.** Every start upgrades the real database with no copy first, and a wrong upgrade that succeeds can't be undone. #40 isn't built. `docs/TODO.md` asks for a decision before the first real data is written.
+2. **Deleted ids are reused.** Without `AUTOINCREMENT`, SQLite can give a deleted task's id to the next one, so an id kept elsewhere (history, a log) could point at a different task. #111 settled this for the systems tables only; `docs/TODO.md` leaves it open for the rest. The setting is also lost silently when a later migration rebuilds the table (§2.2), and #8 is likely to rebuild it.
 3. **Nothing checks links after a migration**, because foreign keys are off while one runs. Task tables link to each other and to themselves.
-4. **Database errors print task text.** **(probed)** An unhandled error on the app's engine includes the statement's values, so a task title would appear in the server's traceback. Only the migration engine hides them.
-5. **`/docs` and `/redoc` load scripts from outside sites** on the same origin as an API with no login. The owner is asked to decide before MILES holds real data. `tests/test_api_health.py` currently requires `/docs` to work.
-6. **The first autogenerated revision needs a close read**, and nothing tests that `env.py` loads `miles.db.models`.
-7. **Migration heads collide.** #3, #5, #17 and #68 would each add a revision on the same baseline, as would two tasks of this epic built in parallel. Two heads fail `test_single_head_and_base` and stop MILES from starting. Whoever merges second must re-point their revision.
+4. **Database errors print task text.** **(probed)** An unhandled error on the app's engine includes the statement's values, so a task title would appear in the server's traceback. Only the migration engine hides them today. #109 fixes this.
+5. **`/docs` and `/redoc` load scripts from outside sites** on the same origin as an API with no login. #109 turns them off.
+6. **The autogenerated revision needs a close read.** Eleven tables with many hand-written `CHECK`s are more than any revision so far, and the drift check doesn't see a wrong `CHECK` (§2.2). `env.py` loading the registry is now tested.
+7. **Migration heads collide.** PR #151, #97 and #100 each add a revision, and #5 and #68 are expected to. Two heads fail `test_single_head_and_base` and stop MILES from starting. The rule is in §3.2. The three tests that list every table (§2.5) conflict at the same moment.
 
 ### 6.2 Order and concurrency
 
@@ -753,9 +799,9 @@ Settled here as not part of this epic:
 
 ### 6.5 Interface
 
-21. **First forms, lists and shared controls.** Every component is new, and tasks that build UI in parallel could each invent their own button, text field and list row.
+21. **First forms, lists and shared controls.** Every component is new, and tasks that build UI in parallel could each invent their own button, text field and list row. #116 covers the form parts, but nothing of it is built yet.
 22. **Keyboard use is untested ground.** Focus doesn't move when a section opens, so reaching the quick-add field takes several Tab presses. After completing, triaging, moving or deleting a row, the focused element may disappear and focus falls back to the page. Arrow keys and `Enter` mean different things in a list, a text field and a select. The shortcut layer (#49) comes later.
-23. **Error details don't reach the UI.** `ApiError` carries only the status, an empty answer throws, and the two `detail` shapes differ (§2.3). `docs/TODO.md` leaves this to the first epic with real error messages. #3, #5 and #17 may change `client.ts` for the same reason.
+23. **Error details don't reach the UI.** `ApiError` carries only the status, an empty answer throws, and the two `detail` shapes differ (§2.3). #109 (backend) and #115 (frontend) fix the error details, and neither is merged. An empty answer still throws, so no route sends one (§3.9).
 24. **Views go stale.** Nothing refetches. Counts, the inbox and the due-task pass show the same tasks in different places, and a page left open overnight keeps yesterday's "today".
 25. **A render error blanks the whole app**, because there is no error boundary.
 26. **Long lists scroll the whole page.** `.shell` has a minimum height and no maximum. Moving a row with the keyboard must also keep it in view.
@@ -780,8 +826,8 @@ Settled here as not part of this epic:
 39. **Checklist items are unit tasks outside every list.** If #7 counts unit tasks by querying the table instead of using the waterfall-order function (§3.8), hundreds of checklist items inflate the count.
 40. **Template edits don't reach generated occurrences,** and a series can't change its rule after creation. Fixing a typo in an item means editing each generated task, or deleting and recreating the series, which loses its ticks.
 41. **Done tasks pile up.** They keep their positions and there is no paging, so a list used for years returns thousands of rows under `status=all`, and deleting a list deletes its done tasks.
-42. **Shared decisions could be made twice.** The feature-package import rule, the error shape, `ApiError`, `apiSend`, the error boundary, the form controls, hidden statement values, `/docs` off and a new keyword argument on `create_app` are all wanted by #17 or #3 as well (§2.8). Two versions on `main` would be worse than either. Every task that touches one must check `main` first.
-43. **The 422 handler is app-wide.** It changes the validation error body for every `/api` route, including other epics' routes and their frontend code.
+42. **Shared pieces could be built twice.** Most now have one owner (§3.11), but the error boundary has none until someone starts it, and #104's text still includes styles for a text field and an outlined button that #116 delivers. Every task that touches a shared piece must check `main` first.
+43. **This epic waits on unmerged work.** Routes need #109. Screens need #115, #102 and #116. #102 can't start before #115 merges, and #116 has only a branch. If #116 ends up with different parts from those its issue lists, the Tasks screens have to adapt.
 44. **Saving each field as it is committed** means a half-finished edit is already stored, and a slip can't be cancelled. Combined with hard deletes, there is no way back from a mistake except typing it again.
 45. **The gear range is a guess** (0 to 99). If the owner's scale uses other values, #7 needs a migration.
 46. **The look is unapproved** when it merges (§3.10). A restyle after the owner's feedback is likely.
@@ -792,8 +838,8 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 
 ### 7.1 From the context pass
 
-- ASSUMED: issue #6 overrides the ML-05 row in `plan/MASTER_PLAN.md` on `main` (because that row predates the split of #6 and #72, and PR #74 updates it).
-- ASSUMED: the README "Backend conventions" and "Frontend conventions" are the current rules (because the issue says so until #31 adds `docs/architecture.md`).
+- ASSUMED: issue #6 overrides the ML-05 row in `plan/MASTER_PLAN.md` on `main` (because that row predates the split of #6 and #72, and PR #74, still open, updates it).
+- ASSUMED: `docs/architecture.md` and the README "Backend conventions" and "Frontend conventions" are the current rules (because #31 has merged).
 
 ### 7.2 From the issue
 
@@ -802,15 +848,19 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 
 ### 7.3 Where the code lives and shared conventions
 
-- ASSUMED: all task logic lives in a new package `miles.tasks`, which `miles.api` may import and which may itself import only `miles.config` and `miles.db`; the import-rule tests and the README change to say so (because #7 and #70 must call task logic without HTTP, and #17's scope makes the same choice for `miles.ai`).
+- ASSUMED: all task logic lives in a new package `miles.tasks`, which `miles.api` may import and which may itself import only `miles.config` and `miles.db` (because #7 and #70 must call task logic without HTTP, and `main` now has this service-package rule, with `miles.ai` as its first package).
 - ASSUMED: table models stay in `miles.db` (because `miles.db.models` must register them and may not import a higher layer).
-- ASSUMED: every route answers with a JSON body and none returns `204` (because `apiFetch` parses every success as JSON, and #17's scope does the same).
-- ASSUMED: errors carry `detail` as `{code, message}` plus `fields` for validation errors, with an app-wide handler for 422, and `ApiError` gains those three (because the owner must see which field is wrong, `docs/TODO.md` leaves the decision to the first epic with real messages, and #17's scope uses the same `code` and `message`).
-- ASSUMED: the app engine hides statement values in errors (because a database error would otherwise print a task title).
-- ASSUMED: `/docs` and `/redoc` are turned off (because `docs/TODO.md` asks for a decision before private data is served, off is the smaller and reversible choice, and #17's scope does the same).
-- ASSUMED: tables use `AUTOINCREMENT`, with a test that it is still there at head (because #68 and #72 will keep task ids, and `docs/TODO.md` leaves the general question open). **[DATA]**
+- ASSUMED: every route answers with a JSON body and none returns `204` (because `apiFetch` parses every success as JSON, and the scopes of #3 and #17 do the same).
+- ASSUMED: errors use the body `{detail, code, errors?}` from #109, with `detail` as a sentence and the code `validation_failed` for a rejected request, and `ApiError` gets the same three from #115. This replaces the `{code, message, fields}` shape first written here (because the owner settled PR #149 as built on 2026-12-18).
+- ASSUMED: hidden statement values and turning off `/docs` and `/redoc` come from #109, not from this epic (because PR #149 already contains both).
+- ASSUMED: route tasks wait for #109, and screens wait for #115, #102 and #116; storage and the `miles.tasks` logic start without them (because building temporary versions would put second copies on `main`).
+- ASSUMED: the error boundary is built here, for every section, unless #117 has merged first (because #117 plans one for its own pages only and waits for three other issues).
+- ASSUMED: all eleven tables come in one Alembic revision, and whoever merges second re-points `down_revision` (because #3 did the same, and every extra revision is another chance of two heads).
+- ASSUMED: `task_tag` keeps its own `id` and has a unique constraint on the pair, not a composite primary key (because every MILES table subclasses `MilesModel`, which supplies the key). **[DATA]**
+- ASSUMED: the default clock is built on `miles.db.base.utc_now` (because tests and the other epics already use that as the one source of "now").
+- ASSUMED: tables use `AUTOINCREMENT`, with a test that it is still there at head (because #68 and #72 will keep task ids, and `docs/TODO.md` leaves the question open for tables outside #3). **[DATA]**
 - ASSUMED: fixed-choice columns are lower-case strings with named `CHECK` constraints, not enum columns (because an enum column stores the member name and adds no check). **[DATA]**
-- ASSUMED: no backup is taken before an upgrade, and this epic's migrations get no link check (because #40 owns backups and these revisions only create tables).
+- ASSUMED: no backup is taken before an upgrade, and this epic's migration gets no link check (because #40 owns backups and the revision only creates tables).
 - ASSUMED: one sample-response file is checked against both the backend models and the frontend types (because nothing else catches a field renamed on one side).
 - ASSUMED: a start script under `tests/` with synthetic data and an optional fixed date is how `/verify` checks Tasks (because verification otherwise has no backend, and running `miles serve` in the main checkout opens the real database).
 
@@ -864,7 +914,7 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 - ASSUMED: "under 15 minutes" is guidance text; nothing times or enforces it (because the issue describes the owner's choice, not a rule). **[BEHAVIOUR]**
 - ASSUMED: blocked and "low gears only" items stay in the due view, marked (because this epic doesn't know the gear, and hiding is #7's job). **[BEHAVIOUR]**
 - ASSUMED: filters are status, one tag and blocked; sorts are manual, due date, created and title; reordering is offered only in manual order without a tag or blocked filter (because the issue says "filter and sort" without a list). **[BEHAVIOUR]**
-- ASSUMED: the view and filters are kept in the address, not stored (because the registry has no sub-pages and the desktop window keeps no `localStorage`). **[BEHAVIOUR]**
+- ASSUMED: the view and filters are kept in the address, not stored (because a section loses its state when the owner leaves it and the desktop window keeps no `localStorage`). **[BEHAVIOUR]**
 - ASSUMED: quick add is present in every Tasks view and always adds to the inbox (because the issue says everything new lands there). **[BEHAVIOUR]**
 
 ### 7.9 Checklists
@@ -882,7 +932,8 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 
 - ASSUMED: the keyboard model uses only focus, arrows, `Enter`, `Space`, `Home`, `End` and `Esc`, with rows as one grid (because the issue says "normal focus, arrow keys and `Enter`" and leaves shortcuts to #72). **[BEHAVIOUR]**
 - ASSUMED: each field in the detail panel saves when committed, with no save button (because hard rule 7 asks for few steps). **[BEHAVIOUR]**
-- ASSUMED: the shared controls in §3.11 are built here unless `main` already has them (because #3 and #17 need the same ones and may land first).
+- ASSUMED: the template editor uses #116's ordered-list editor, so `Alt+Up` and `Alt+Down` also move a row there (because building a second list editor without them would duplicate a shared part, and the keyboard model still works without the shortcut). **[BEHAVIOUR]**
+- ASSUMED: this epic builds only the shared pieces in §3.11 that no open issue delivers (because two versions on `main` would be worse than waiting).
 - ASSUMED: views reload after writes, on a change of view and when the window regains focus; there is no timer (because that covers a page left open overnight without polling).
 - ASSUMED: the page scrolls as a whole (because an inner scrolling area isn't needed until #49 adds its bar).
 - ASSUMED: the look of Tasks and its new controls is a proposal that ships with screenshots and a `docs/TODO.md` entry for the owner to confirm (because `docs/design.md` requires the owner to see a new screen and this run has no owner present). **[BEHAVIOUR]**
@@ -892,8 +943,8 @@ Marks: **[BEHAVIOUR]** changes what the owner sees or does. **[DATA]** changes w
 On 2026-12-18 the owner was shown the defaults for 1, 3 and 6, changed none of 1 and 3, and confirmed 6. None blocks the work; each has an assumption above. The ones most worth a look before the first real use:
 
 1. Is one late completion of a "must do" task enough, or should each date in between need its own tick? (§3.5)
-2. Should a recurring task be able to sit in a named list, in the waterfall? (§3.6)
+2. ~~Should a recurring task be able to sit in a named list, in the waterfall? (§3.6)~~ **No, confirmed 2026-12-18.** Recurring tasks appear only in their own due-date view.
 3. Is blocking per task enough, or is a switch per device wanted? (§3.6)
-4. Is the gear range 0 to 99 wide enough? (§3.2)
-5. Should a checklist occurrence count as behind on its own day, and should checklist items ever enter the waterfall? (§3.7)
+4. ~~Is the gear range 0 to 99 wide enough? (§3.2)~~ **Yes, whole numbers 0 to 99, confirmed 2026-12-18.**
+5. ~~Should a checklist occurrence count as behind on its own day? (§3.7)~~ **No, confirmed 2026-12-18.** It counts from the next day. Still open: should checklist items ever enter the waterfall?
 6. ~~Does the day really start at midnight for due dates? (§3.4)~~ **Yes, confirmed 2026-12-18.** Work rarely runs past midnight, even at the highest gear.

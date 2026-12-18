@@ -5,24 +5,21 @@ own fields. It returns the document and writes nothing itself;
 :func:`write_staging` does the writing.
 """
 
-import contextlib
 import json
-import os
-import tempfile
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from miles.privatefiles import WriteResult as WriteResult
+from miles.privatefiles import write_bytes_atomic
+
 SCHEMA_VERSION = 1
 """Version of the staging file layout."""
 
 Source = Literal["apple_notes", "apple_reminders", "course_checklist"]
 """Where a staging document's data came from."""
-
-WriteResult = Literal["written", "unchanged"]
-"""What :func:`write_staging` did."""
 
 WARN_ENCODING_REPAIRED = "encoding_repaired"
 """Warning code: invalid bytes were repaired. ``detail`` is their count."""
@@ -125,23 +122,6 @@ def write_staging(document: StagingDocument, path: Path) -> WriteResult:
     Returns ``"unchanged"``, and writes nothing, if the file already holds the
     same bytes. Otherwise the file is replaced in one step, so a failed write
     leaves the old file intact and no temporary file. ``OSError`` propagates.
+    The mechanics are in :func:`miles.privatefiles.write_bytes_atomic`.
     """
-    new = to_json_bytes(document)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_file() and path.read_bytes() == new:
-        return "unchanged"
-    handle = tempfile.NamedTemporaryFile(
-        mode="wb", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False
-    )
-    temp = Path(handle.name)
-    try:
-        with handle:
-            handle.write(new)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            temp.unlink()
-        raise
-    return "written"
+    return write_bytes_atomic(path, to_json_bytes(document))

@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,10 @@ from pydantic import ValidationError
 from miles.config import Settings, find_repo_root, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+FAKE_KEY = "sk-ant-invented-000"
+FAKE_APPLE_ID = "someone@example.invalid"
+FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop"
+SECRET_FIELDS = ["anthropic_api_key", "icloud_username", "icloud_app_password"]
 
 
 def _write_env(path: Path, lines: list[str]) -> Path:
@@ -19,7 +24,17 @@ def _write_env(path: Path, lines: list[str]) -> Path:
 
 
 def test_settings_has_exactly_expected_fields() -> None:
-    assert set(Settings.model_fields) == {"db_path", "private_dir", "port"}
+    assert set(Settings.model_fields) == {
+        "db_path",
+        "private_dir",
+        "port",
+        "anthropic_api_key",
+        "ai_monthly_cap_nzd",
+        "ai_hard_stop",
+        "ai_nzd_per_usd",
+        "icloud_username",
+        "icloud_app_password",
+    }
 
 
 def test_find_repo_root_is_directory_holding_pyproject() -> None:
@@ -193,6 +208,23 @@ def test_invalid_port_raises_validation_error(
         load_settings()
 
 
+@pytest.mark.parametrize("port", ["0", "-1", "65536"])
+def test_port_outside_the_range_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, port: str
+) -> None:
+    monkeypatch.setenv("MILES_PORT", port)
+    with pytest.raises(ValidationError):
+        load_settings()
+
+
+@pytest.mark.parametrize("port", ["1", "65535"])
+def test_port_at_either_end_of_the_range_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, port: str
+) -> None:
+    monkeypatch.setenv("MILES_PORT", port)
+    assert load_settings().port == int(port)
+
+
 def _parse_env_template(path: Path) -> dict[str, str]:
     values = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -208,14 +240,186 @@ def test_env_example_matches_settings_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     example = REPO_ROOT / ".env.example"
-    assert set(_parse_env_template(example)) == {
+    values = _parse_env_template(example)
+    assert set(values) == {
         "MILES_DB_PATH",
         "MILES_PRIVATE_DIR",
         "MILES_PORT",
+        "MILES_ANTHROPIC_API_KEY",
+        "MILES_AI_MONTHLY_CAP_NZD",
+        "MILES_AI_HARD_STOP",
+        "MILES_AI_NZD_PER_USD",
+        "MILES_ICLOUD_USERNAME",
+        "MILES_ICLOUD_APP_PASSWORD",
     }
+    assert values["MILES_ANTHROPIC_API_KEY"] == ""
+    assert values["MILES_ICLOUD_USERNAME"] == ""
+    assert values["MILES_ICLOUD_APP_PASSWORD"] == ""
 
     monkeypatch.delenv("MILES_DB_PATH")
     monkeypatch.delenv("MILES_PRIVATE_DIR")
     from_example = load_settings(env_file=example)
     defaults = load_settings(env_file=None)
     assert from_example == defaults
+
+
+def test_ai_defaults() -> None:
+    settings = load_settings()
+    assert settings.anthropic_api_key is None
+    assert settings.ai_monthly_cap_nzd == Decimal("30")
+    assert settings.ai_hard_stop is False
+    assert settings.ai_nzd_per_usd == Decimal("1.80")
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_blank_secret_in_environment_is_unset(
+    monkeypatch: pytest.MonkeyPatch, field: str, blank: str
+) -> None:
+    defaults = load_settings()
+    monkeypatch.setenv(f"MILES_{field.upper()}", blank)
+    settings = load_settings()
+    assert getattr(settings, field) is None
+    assert settings == defaults
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+@pytest.mark.parametrize("value", ["", '"  "'])
+def test_blank_secret_in_env_file_is_unset(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    env_file = _write_env(tmp_path / ".env", [f"MILES_{field.upper()}={value}"])
+    settings = load_settings(env_file=env_file)
+    assert getattr(settings, field) is None
+    assert settings == load_settings(env_file=None)
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_secret_init_argument_is_unset(field: str, blank: str) -> None:
+    assert getattr(Settings(**{field: blank}), field) is None
+
+
+def test_key_is_kept_as_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    settings = load_settings()
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
+    assert FAKE_KEY not in repr(settings)
+    assert FAKE_KEY not in str(settings)
+
+
+def test_environment_key_overrides_env_file_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = _write_env(
+        tmp_path / ".env", ["MILES_ANTHROPIC_API_KEY=sk-ant-invented-111"]
+    )
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    settings = load_settings(env_file=env_file)
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == FAKE_KEY
+
+
+@pytest.mark.parametrize("field", ["ai_monthly_cap_nzd", "ai_nzd_per_usd"])
+@pytest.mark.parametrize("value", ["0", "-1", "-0.01", "NaN", "Infinity", "", "lots"])
+def test_bad_cap_or_rate_is_rejected_without_showing_the_key(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", FAKE_KEY)
+    monkeypatch.setenv(f"MILES_{field.upper()}", value)
+    with pytest.raises(ValidationError) as caught:
+        load_settings()
+    errors = caught.value.errors()
+    assert [error["loc"] for error in errors] == [(field,)]
+    assert FAKE_KEY not in str(caught.value)
+    assert FAKE_KEY not in repr(errors)
+
+
+def test_icloud_defaults() -> None:
+    settings = load_settings(env_file=None)
+    assert settings.icloud_username is None
+    assert settings.icloud_app_password is None
+
+
+def test_icloud_values_are_kept_as_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    settings = load_settings()
+    assert settings.icloud_username is not None
+    assert settings.icloud_username.get_secret_value() == FAKE_APPLE_ID
+    assert settings.icloud_app_password is not None
+    assert settings.icloud_app_password.get_secret_value() == FAKE_APP_PASSWORD
+    for shown in (repr(settings), str(settings)):
+        assert FAKE_APPLE_ID not in shown
+        assert FAKE_APP_PASSWORD not in shown
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+def test_secret_is_kept_exactly_as_typed(
+    monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    monkeypatch.setenv(f"MILES_{field.upper()}", "  made-up value ")
+    assert getattr(load_settings(), field).get_secret_value() == "  made-up value "
+
+
+@pytest.mark.parametrize("field", ["icloud_username", "icloud_app_password"])
+def test_environment_icloud_value_overrides_env_file_value(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, field: str
+) -> None:
+    variable = f"MILES_{field.upper()}"
+    env_file = _write_env(tmp_path / ".env", [f"{variable}=from-dotenv"])
+    assert (
+        getattr(load_settings(env_file=env_file), field).get_secret_value()
+        == "from-dotenv"
+    )
+    monkeypatch.setenv(variable, "from-environment")
+    assert (
+        getattr(load_settings(env_file=env_file), field).get_secret_value()
+        == "from-environment"
+    )
+
+
+def test_bad_cap_is_rejected_without_showing_the_icloud_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    monkeypatch.setenv("MILES_AI_MONTHLY_CAP_NZD", "0")
+    with pytest.raises(ValidationError) as caught:
+        load_settings()
+    errors = caught.value.errors()
+    assert [error["loc"] for error in errors] == [("ai_monthly_cap_nzd",)]
+    for shown in (str(caught.value), repr(errors)):
+        assert FAKE_APPLE_ID not in shown
+        assert FAKE_APP_PASSWORD not in shown
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("ai_monthly_cap_nzd", "0.01"),
+        ("ai_monthly_cap_nzd", "45.50"),
+        ("ai_nzd_per_usd", "1.65"),
+    ],
+)
+def test_cap_and_rate_are_exact_decimals(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setenv(f"MILES_{field.upper()}", value)
+    loaded = getattr(load_settings(), field)
+    assert isinstance(loaded, Decimal)
+    assert loaded == Decimal(value)
+
+
+def test_hard_stop_can_be_turned_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_AI_HARD_STOP", "true")
+    assert load_settings().ai_hard_stop is True
+
+
+def test_hard_stop_that_is_not_a_boolean_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MILES_AI_HARD_STOP", "maybe")
+    with pytest.raises(ValidationError):
+        load_settings()

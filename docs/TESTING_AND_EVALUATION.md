@@ -15,9 +15,19 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, because MILES has no backend server yet. Until one exists, `/api/...` requests return 502. The task that adds it (T5 or T7 of epic #19) must add its start command here.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8765. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Sections that need a backend say how to start it.
+
+To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
+
+```bash
+MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verify/private" MILES_PORT=8765 uv run miles serve
+```
+
+It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout. Bare `miles` also opens a window.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
+
+The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
 
 Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
 
@@ -32,6 +42,21 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 7. [Manual Checklist Importer Testing (dev/test-only)](#7-manual-checklist-importer-testing-devtest-only)
 8. [Manual Reminders Importer Testing (dev/test-only)](#8-manual-reminders-importer-testing-devtest-only)
 9. [Manual App Shell Testing (dev/test-only)](#9-manual-app-shell-testing-devtest-only)
+10. [Manual Migration Testing (dev/test-only)](#10-manual-migration-testing-devtest-only)
+11. [Manual Backend Status Testing (dev/test-only)](#11-manual-backend-status-testing-devtest-only)
+12. [Manual API App Testing (dev/test-only)](#12-manual-api-app-testing-devtest-only)
+13. [Manual Built UI Serving Testing (dev/test-only)](#13-manual-built-ui-serving-testing-devtest-only)
+14. [Manual `miles serve` Testing (dev/test-only)](#14-manual-miles-serve-testing-devtest-only)
+15. [Manual Desktop Window Testing (dev/test-only)](#15-manual-desktop-window-testing-devtest-only)
+16. [Manual Import Command Testing (dev/test-only)](#16-manual-import-command-testing-devtest-only)
+17. [Manual AI Package Testing (dev/test-only)](#17-manual-ai-package-testing-devtest-only)
+18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
+19. [Manual Systems Storage Testing (dev/test-only)](#19-manual-systems-storage-testing-devtest-only)
+20. [Manual API Foundations Testing (dev/test-only)](#20-manual-api-foundations-testing-devtest-only)
+21. [Manual Frontend Foundations Testing (dev/test-only)](#21-manual-frontend-foundations-testing-devtest-only)
+22. [Manual Budget Service Testing (dev/test-only)](#22-manual-budget-service-testing-devtest-only)
+23. [Manual Calendar Storage Testing (dev/test-only)](#23-manual-calendar-storage-testing-devtest-only)
+24. [Manual Part Selection Testing (dev/test-only)](#24-manual-part-selection-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -42,7 +67,7 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 | Fresh setup on Windows | In a clean checkout on Windows 11 with uv and Node 26 installed, delete `.venv\` if it exists, then run `npm run setup` in `cmd.exe` | uv creates `.venv\` using Python 3.15.x and installs packages without errors, then `npm ci` installs the frontend packages without errors. `git status` shows no change to `uv.lock` or `frontend/package-lock.json` | cli |
 | Full check passes | After setup, run `npm run check` in `cmd.exe` | `ruff check` prints `All checks passed!`, `ruff format --check` reports all files already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Version from metadata | `uv run python -c "import miles; print(miles.__version__, miles.__file__)"` | Prints `0.1.0` and a path ending in `src\miles\__init__.py` | — |
-| Webview guard fails on a top-level import | Create `src/miles/_tmp.py` containing `import webview`, run `npm run test`, then delete the file | `test_no_module_imports_webview_at_top_level` fails with `top-level webview imports found: ['src\\miles\\_tmp.py:1']` (or the `/` form on Linux) | — |
+| Webview guard fails on a top-level import | Create `src/miles/_tmp.py` containing `import webview`, run `npm run test`, then delete the file | Two tests fail. `test_no_module_imports_webview_at_top_level` fails with `top-level webview imports found: ['src\\miles\\_tmp.py:1']` (or the `/` form on Linux). `test_importing_any_miles_module_never_tries_to_import_webview` fails with a `ModuleNotFoundError` for `webview` | cli |
 | Webview guard allows a lazy import | Create `src/miles/_tmp.py` containing `def f():\n    import webview`, run `npm run test`, then delete the file | All tests pass | cli |
 | Lint failure is reported | Add a line `import os` (unused) to `src/miles/__init__.py`, run `npm run lint`, then revert | `ruff check` reports an `F401` error saying `os` is imported but unused and the script exits non-zero (the format check doesn't run) | — |
 | Format script fixes formatting | Change `__version__ = version("miles")` to `__version__=version( "miles" )`, run `npm run lint` (fails on format), then `npm run format`, then `npm run lint` again | The first lint fails with `Would reformat: src/miles/__init__.py`. `format` reports `1 file reformatted`. The second lint passes. `git diff` is empty afterwards | — |
@@ -53,7 +78,7 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 
 ## 2. Manual Settings and Test Isolation Testing (dev/test-only)
 
-Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
+Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53), the Claude settings (issue #87) and the iCloud settings (PR #204, issue #155). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
 
 Run these from the repo root after `npm run setup`, with synthetic values only. Several rows create and delete `.env`, so use a separate clean worktree, or move any real `.env` aside first (`move .env .env.bak` / `mv .env .env.bak`) and restore it afterwards.
 
@@ -78,6 +103,19 @@ It prints three lines: the private folder, the database path, and whether the pr
 | `.env.example` matches the defaults | `cp .env.example .env`, run the first command, then delete `.env` | Prints exactly the same as the "Defaults" row | cli |
 | Tests don't see the developer's shell or real `.env` | Create `.env` with `MILES_PORT=1234`, then in bash run `MILES_PORT=4321 npm run check` (PowerShell: set `$env:MILES_PORT='4321'` first) | All checks and tests pass. Afterwards no `private/miles.db` exists (`dir private` / `ls private` shows no new `.db` file) | cli |
 | Full check on Windows | On Windows 11 in `cmd.exe`, run `npm run check` | ruff, the format check and the typecheck pass, pytest and vitest report that all tests passed, and the frontend builds. Exit code 0 | cli |
+| AI settings: defaults are the same with no `.env` and with `.env.example` copied | In bash, with no `.env` and no `MILES_*`/`ANTHROPIC_*` variables set, run `uv run python -c "from miles.config import load_settings as l; s=l(); print(s.anthropic_api_key, s.ai_monthly_cap_nzd, s.ai_hard_stop, s.ai_nzd_per_usd)"`. Then `cp .env.example .env`, run the same command again, then `rm .env` | Both runs print exactly `None 30 False 1.80` | cli |
+| AI settings: printing the settings never shows the key | `printf 'MILES_ANTHROPIC_API_KEY=sk-ant-invented-000\n' > .env; uv run python -c "from miles.config import load_settings; print(load_settings())"; rm .env` | Output contains `anthropic_api_key=SecretStr('**********')` and does not contain `sk-ant-invented-000` | cli |
+| AI settings: the key from `.env` is read exactly | `printf 'MILES_ANTHROPIC_API_KEY=sk-ant-invented-000\n' > .env; uv run python -c "from miles.config import load_settings; print(load_settings().anthropic_api_key.get_secret_value())"; rm .env` | Prints exactly `sk-ant-invented-000` | cli |
+| AI settings: a whitespace-only key counts as no key | `MILES_ANTHROPIC_API_KEY="   " uv run python -c "from miles.config import load_settings; print(load_settings().anthropic_api_key)"` | Prints `None`, no error | cli |
+| AI settings: a cap of 0 stops the start, without creating a database | `MILES_DB_PATH="$TEMP/miles-cap/m.db" MILES_AI_MONTHLY_CAP_NZD=0 uv run miles serve; echo "exit=$?"; ls "$TEMP/miles-cap"` | stderr is exactly two lines: `MILES could not start: MILES_AI_MONTHLY_CAP_NZD: Input should be greater than 0` and `Fix it in .env or in the environment.` Then `exit=1`. Then `ls` reports that `$TEMP/miles-cap` doesn't exist. MILES does not start serving | cli |
+| AI settings: a `NaN` rate stops the start, and neither the value nor the key is shown | `MILES_DB_PATH="$TEMP/miles-rate/m.db" MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 MILES_AI_NZD_PER_USD=NaN uv run miles serve; echo "exit=$?"` | stderr is exactly `MILES could not start: MILES_AI_NZD_PER_USD: Input should be a finite number` then `Fix it in .env or in the environment.`, then `exit=1`. `sk-ant-invented-000` does not appear | cli |
+| AI settings: the hard stop can be turned on, and a non-boolean is refused | Run `MILES_AI_HARD_STOP=true uv run python -c "from miles.config import load_settings; print(load_settings().ai_hard_stop)"`. Then `MILES_DB_PATH="$TEMP/miles-hs/m.db" MILES_AI_HARD_STOP=maybe uv run miles serve; echo "exit=$?"` | The first prints `True`. The second prints `MILES could not start: MILES_AI_HARD_STOP: Input should be a valid boolean, unable to interpret input`, then `Fix it in .env or in the environment.`, then `exit=1` | cli |
+| AI settings: a shell `ANTHROPIC_API_KEY` is not taken as MILES's key | `ANTHROPIC_API_KEY=sk-ant-invented-000 uv run python -c "from miles.config import load_settings; print(load_settings().anthropic_api_key)"` | Prints `None` | cli |
+| Tests don't see the developer's Claude variables | `ANTHROPIC_API_KEY=sk-ant-invented-000 ANTHROPIC_BASE_URL=http://127.0.0.1:9 ANTHROPIC_LOG=debug npm run check; echo "exit=$?"` | ruff, the format check and the typecheck pass, pytest and vitest report all tests passed, the frontend builds, and the last line is `exit=0` | cli |
+| iCloud settings: both are read exactly from a settings file | `printf 'MILES_ICLOUD_USERNAME=someone@example.invalid\nMILES_ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop\n' > "$TEMP/miles-155.env"; uv run python -c "import sys; from pathlib import Path; from miles.config import load_settings as l; s=l(Path(sys.argv[1])); print(s.icloud_username.get_secret_value(), s.icloud_app_password.get_secret_value())" "$TEMP/miles-155.env"; rm "$TEMP/miles-155.env"` | Prints exactly `someone@example.invalid abcd-efgh-ijkl-mnop` | cli |
+| iCloud settings: printing the settings shows neither value | `MILES_ICLOUD_USERNAME=someone@example.invalid MILES_ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop uv run python -c "from miles.config import load_settings as l; print(l(None))"` | Output contains `icloud_username=SecretStr('**********')` and `icloud_app_password=SecretStr('**********')`. It contains neither `someone@example.invalid` nor `abcd-efgh-ijkl-mnop` | cli |
+| iCloud settings: not set, and blank or whitespace-only, all count as not set | Run `uv run python -c "from miles.config import load_settings as l; s=l(None); print(s.icloud_username, s.icloud_app_password)"`. Then run the same command with `MILES_ICLOUD_USERNAME= MILES_ICLOUD_APP_PASSWORD="   "` in front | Both runs print exactly `None None`, no error | cli |
+| iCloud settings: a start stopped by another bad setting shows neither value | `MILES_DB_PATH="$TEMP/miles-155/m.db" MILES_PRIVATE_DIR="$TEMP/miles-155/private" MILES_ICLOUD_USERNAME=someone@example.invalid MILES_ICLOUD_APP_PASSWORD=abcd-efgh-ijkl-mnop MILES_AI_MONTHLY_CAP_NZD=0 uv run miles serve; echo "exit=$?"` | `MILES could not start: MILES_AI_MONTHLY_CAP_NZD: Input should be greater than 0`, then `Fix it in .env or in the environment.`, then `exit=1`. Neither iCloud value appears | cli |
 | Private folder: default, nothing created | `SHOW; ls -d private` | `<repo root>\private`, `<repo root>\private\miles.db`, `False`. Then `ls` reports that `private` doesn't exist | cli |
 | Private folder: a relative value resolves against the repo root, not the cwd | `(cd src && MILES_PRIVATE_DIR=data/exports SHOW)` | First line is `<repo root>\data\exports`, with no `src` in it. Third line is `False` | cli |
 | Private folder: an absolute value is kept, and the database doesn't follow it | `MILES_PRIVATE_DIR=C:/invented/exports SHOW` | `C:\invented\exports`, then `<repo root>\private\miles.db`, then `False` | cli |
@@ -97,13 +135,13 @@ Run these from the repo root after `npm run setup`. Some rows create and delete 
 | Full check runs every step (Windows) | After setup, run `npm run check` in `cmd.exe` | In order: ruff prints `All checks passed!`, the format check reports everything already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, vitest exits by itself, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Production build has the MILES title | Run `npm run build`, then open `frontend\dist\index.html` in a text editor | The file exists and contains `<title>MILES</title>` and a `<script type="module" ... src="/assets/index-<hash>.js">` tag | cli |
 | Build clears stale output | Create `frontend\dist\stale.txt`, run `npm run build`, then list `frontend\dist` | `stale.txt` is gone | cli |
-| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. No console errors | browser |
+| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console error is the 502 for `/api/health` (a first visit may also log a 404 for `/favicon.ico`) | browser |
 | Dev proxy targets the default port | With no `MILES_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8765 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
 | Dev proxy follows `MILES_PORT` from `.env` | Create a repo-root `.env` with `MILES_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
 | Process env overrides `.env` | Keep `.env` with `MILES_PORT=9001`, run `set MILES_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
-| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card. The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
+| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card, which shows `Can't reach the backend` and `The request to /api/health failed with status 502.` The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
 | Typecheck catches errors | Add the line `const n: number = "x";` to the end of `frontend/src/App.tsx`, run `npm run lint`, then revert | ruff passes, then `tsc` reports a `TS2322` "Type 'string' is not assignable to type 'number'" error and the script exits non-zero | cli |
-| Failing UI test fails `npm run test` | In `frontend/src/sections/Home.tsx`, change `<h1>Home</h1>` to `<h1>Hom</h1>`, run `npm run test`, then revert | pytest passes, then vitest reports `1 failed` for `renders the MILES frame with Home in the navigation and the main area` and the script exits non-zero | cli |
+| Failing UI test fails `npm run test` | In `frontend/src/sections/Home.tsx`, change `<h1>Home</h1>` to `<h1>Hom</h1>`, run `npm run test`, then revert | pytest passes, then vitest reports `4 failed`: `renders the MILES frame with Home in the navigation and the main area` in `App.test.tsx`, and the loading, no-answer and error-status tests in `Home.test.tsx`, and the script exits non-zero | cli |
 | Generated files stay untracked | After running setup, check and build, run `git status --porcelain` | No output: `frontend/node_modules` and `frontend/dist` are ignored | cli |
 | CI frontend job on a PR | Open any PR (or look at PR #36's checks) | Two checks appear, `CI / backend` and `CI / frontend`, and they run in parallel. `frontend` runs checkout, setup-node (Node 26.x), `npm ci`, typecheck, test and build, and passes | cli |
 | CI rejects a stale npm lockfile | On a scratch branch, add a dependency to `frontend/package.json` by hand without re-locking, push, and open a draft PR | The `CI / frontend` job fails at `npm ci` with an error that `package.json` and `package-lock.json` are not in sync. `CI / backend` is unaffected | human |
@@ -127,13 +165,13 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A check constraint with no name is refused | `uv run python -c $'from sqlalchemy import CheckConstraint\nfrom miles.db import MilesModel\ntry:\n    class Thing(MilesModel, table=True):\n        __table_args__ = (CheckConstraint("size > 0"),)\n        size: int\n    print("accepted")\nexcept Exception as x:\n    print(type(x).__name__, x)'` | Prints `InvalidRequestError Naming convention including %(constraint_name)s token requires that constraint is explicitly named.` Doesn't print `accepted` | cli |
 | A session opened on one thread works on another | `uv run python -c $'import tempfile, pathlib\nfrom concurrent.futures import ThreadPoolExecutor\nfrom sqlalchemy import text\nfrom sqlmodel import Session\nfrom miles.config import Settings\nfrom miles.db import create_db_engine\ne = create_db_engine(Settings(db_path=pathlib.Path(tempfile.mkdtemp()) / "t.db"))\nwith Session(e) as s, ThreadPoolExecutor(1) as pool:\n    print(s.scalar(text("SELECT 1")), pool.submit(s.scalar, text("SELECT 2")).result())\ne.dispose()'` | Prints `1 2` with no error | cli |
 | The shared test fixture releases the database file before its folder is deleted (run on Windows; Linux can't show a failure) | `D="$(cygpath -m "$(mktemp -d)")/bt"; uv run pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed --basetemp="$D" tests/test_db_engine.py tests/test_db_base.py; echo "leftover databases:"; find "$D" -name '*.db'` | pytest reports that all tests passed. `leftover databases:` is the last line, with no file paths after it | cli |
-| The table list is empty and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(list(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `[] []` | cli |
+| The table list holds ML-02's four tables, `ai_call` and the three calendar tables, and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
 | The backend tests pass without creating a real database | `uv run pytest -q; ls private` | pytest reports that all tests passed. `ls` then reports `No such file or directory`, because a fresh worktree has no `private` folder and the tests don't create one | cli |
 | The full check passes on Windows | On Windows 11: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest and vitest each report that all tests passed, Vite reports a build into `dist/`, and the last line is `exit 0` | cli |
 
 ## 5. Manual Extract Package Testing (dev/test-only)
 
-Covers the shared base of the data importers, `miles.extract` (PR #63, issue #54): decoding, lines, export dates, file order, the staging writer and the guard test. See [`extract-package.md`](extract-package.md) for how it works. The automated tests cover most of this too, but the open-file row must be run on Windows, because CI only covers Linux.
+Covers the shared base of the data importers, `miles.extract` (PR #63, issue #54): decoding, lines, export dates, file order, the staging writer and the guard test. See [`extract-package.md`](extract-package.md) for how it works. The automated tests cover most of this too, but the open-file row must be run on Windows, because CI only covers Linux. Since PR #145 (#110), the folder check and the atomic write live in `miles.privatefiles`; the extract names call them.
 
 Run `npm run setup` first, then run every command in Git Bash from the root of a clean worktree. The app doesn't need to be running. All data is invented and goes into new temporary folders; never point a row at a real `private/` folder. `uv` may print a `VIRTUAL_ENV ... will be ignored` warning, which doesn't matter.
 
@@ -146,6 +184,8 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A missing folder and an empty folder each fail with a fixed reason | Run both: `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()) / 'missing', '.txt')"` and `uv run python -c "import tempfile, pathlib; from miles.extract.text import list_export_files as f; f(pathlib.Path(tempfile.mkdtemp()), '.txt')"` | Both exit with code 1 and a traceback. The last line is `miles.extract.staging.SourceFailed: input folder not found` for the first and `miles.extract.staging.SourceFailed: no input files` for the second | cli |
 | The first write creates the folder and file; an identical second write touches nothing; the format is right | `uv run python -c "import json, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'new' / 'notes.json'; d = StagingDocument(source='apple_notes', warnings=[StagingWarning(code='date_unparsed', file='Export ' + chr(0x2043) + '.txt', detail='Created')]); print(write_staging(d, p)); m = p.stat().st_mtime_ns; print(write_staging(d, p), p.stat().st_mtime_ns == m); b = p.read_bytes(); print(list(json.loads(b)), b.count(bytes([13])), b[:1], list(b[-2:]), chr(0x2043).encode() in b); print([x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged True`; `['schema_version', 'source', 'skipped', 'warnings'] 0 b'{' [125, 10] True`; `['notes.json']` | cli |
 | On Windows, writing while another program has the file open fails safely (CI can't check this) | On Windows: `uv run python -c "import atexit, tempfile, pathlib; from miles.extract.staging import *; p = pathlib.Path(tempfile.mkdtemp()) / 'notes.json'; write_staging(StagingDocument(source='apple_notes'), p); old = p.read_bytes(); h = open(p, 'rb'); atexit.register(lambda: print(p.read_bytes() == old, [x.name for x in p.parent.iterdir()])); write_staging(StagingDocument(source='apple_reminders'), p)"` | A traceback ending in a `PermissionError` line, then `True ['notes.json']` (the old content is kept and no temporary file is left). Exit code 1 | cli |
+| The shared atomic write works directly from its new home, including Windows line endings | `uv run python -c "import tempfile, pathlib; from miles.privatefiles import write_bytes_atomic as w; p = pathlib.Path(tempfile.mkdtemp()) / 'sub' / 'example.bin'; print(w(p, b'a\r\nb\n')); print(w(p, b'a\r\nb\n')); print(w(p, b'two\n')); print(p.read_bytes(), [x.name for x in p.parent.iterdir()])"` | Four lines: `written`; `unchanged`; `written`; `b'two\n' ['example.bin']` | cli |
+| The shared folder check accepts a `private` folder inside the repo and a folder outside it, and refuses the repo root | `uv run python -c "import tempfile, pathlib; from miles.privatefiles import check_private_dir as c; t = pathlib.Path(tempfile.mkdtemp()).resolve(); r = t / 'repo'; r.mkdir(); print(c(r / 'private' / 'x', r)); print(c(t / 'elsewhere', r)); print(c(r, r) is not None)"` | Three lines: `None`; `None`; `True` | cli |
 | The guard catches a module that looks up settings | `echo "from miles.config import load_settings" > src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; rm src/miles/extract/_tmp.py; uv run pytest -q tests/test_extract_guard.py; git status --porcelain src` | In the first run only `test_package_has_no_offences` fails, and it names `_tmp.py:1: miles.config`. In the second run all tests pass. `git status` prints nothing | cli |
 
 ## 6. Manual Notes Importer Testing (dev/test-only)
@@ -312,20 +352,1235 @@ Unless a row says otherwise, `RLOAD` output also ends with `skipped=[]` and `war
 
 ## 9. Manual App Shell Testing (dev/test-only)
 
-Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
+Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, which is expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
 
-Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root.
+Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Home opens in the dark MILES frame | Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters and the grey text `Welcome to MILES.` No console errors | browser |
+| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502 for `/api/health` and, on a first visit, a 404 for `/favicon.ico` | browser |
 | The page has the right structure and loads nothing from the internet | Open `/`, then run in the page: `[document.querySelectorAll('header').length, document.querySelectorAll('main').length, document.querySelectorAll('h1').length, document.querySelectorAll('nav ul > li > a[href]').length, document.querySelectorAll('img,svg').length, document.querySelector('.wordmark').textContent, [...new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).host))].join()].join(' ; ')` | Returns `1 ; 1 ; 1 ; 1 ; 0 ; MILES ; localhost:5173` | browser |
-| Text and links have enough contrast | Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Welcome to MILES. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
+| Text and links have enough contrast | Stub off. Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p, main dt, main dd')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Can't reach the backend 6.18 ; The request to /api/health failed with status 502. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
 | An unknown address shows a not-found page inside the frame, and survives a reload | Open `/no-such-page`, then reload the page | Both times, the card shows the heading `Page not found` and the text `There is nothing at this address.` The header is still there, and `home` is grey with no underline. The address is still `/no-such-page` | browser |
 | Switching page doesn't reload the app, and Back works | Open `/no-such-page` and run in the page: `window.__kept = 'yes'`. Click the `home` link and run in the page: `location.pathname + ' ' + window.__kept`. Then press the browser's Back button | After the click, the heading is `Home`, the `home` link is green and underlined, and the code returns `/ yes` (a full reload would give `/ undefined`). After Back, the address is `/no-such-page` and the heading is `Page not found` | browser |
 | The navigation works by keyboard, with a visible focus outline | Open `/no-such-page`. Without clicking in the page, press Tab once and look at the `home` link. Then press Enter | After one Tab, a solid pale green outline surrounds the `home` link. After Enter, the address is `/` and the heading is `Home` | browser |
-| The fonts load from MILES itself, and each is used where it should be | Open `/`, then run in the page: `document.fonts.ready.then(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '') + ' ' + f.weight).sort().join(' ; '))`. Then run: `['.wordmark', 'nav a', 'h1', 'main p'].map(s => getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/["']/g, '')).join(' ; ')` | The first returns `Geist 400 ; JetBrains Mono 400 ; JetBrains Mono 700 ; Michroma 400`. The second returns `JetBrains Mono ; JetBrains Mono ; Michroma ; Geist` | browser |
-| Links are easy to hit, and a narrow window doesn't scroll sideways | Open `/`, then run in the page: `(async () => { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:500px;height:800px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1000)); const d = f.contentDocument; const out = [d.documentElement.scrollWidth, d.querySelector('nav a').getBoundingClientRect().height >= 44].join(' ; '); f.remove(); return out; })()` | Returns `500 ; true` | browser |
+| The fonts load from MILES itself, and each is used where it should be | Open `/`, then run in the page: `await document.fonts.ready.then(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '') + ' ' + f.weight).sort().join(' ; '))`. Then run: `['.wordmark', 'nav a', 'h1', 'main p'].map(s => getComputedStyle(document.querySelector(s)).fontFamily.split(',')[0].replace(/["']/g, '')).join(' ; ')` | The first returns `Geist 400 ; JetBrains Mono 400 ; JetBrains Mono 700 ; Michroma 400`. The second returns `JetBrains Mono ; JetBrains Mono ; Michroma ; Geist` | browser |
+| Links are easy to hit, and a narrow window doesn't scroll sideways | Open `/`, then run in the page: `await (async () => { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:500px;height:800px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1000)); const d = f.contentDocument; const out = [d.documentElement.scrollWidth, d.querySelector('nav a').getBoundingClientRect().height >= 44].join(' ; '); f.remove(); return out; })()` | Returns `500 ; true` | browser |
 | The background is dark before the stylesheet loads | `curl -s http://localhost:5173/ \| grep -c 'background: #1a1b1d;'` | Prints `1` | cli |
-| Colours come only from the tokens, and nothing decorative crept in | `git grep -nE -e '#[0-9a-fA-F]{3,8}\b' -e 'rgba?\(' -e 'hsla?\(' -- frontend/src \| grep -v -e '--color-'; git grep -nE -e 'gradient' -e 'shadow' -e 'prefers-color-scheme' -e 'url\(' -e 'fetch\(' -- frontend/src; echo done` | Prints only `done` | cli |
+| Colours come only from the tokens, nothing decorative crept in, and only the API client calls the backend | Run this, typing each `\|` as a plain pipe: `git grep -nE -e '#[0-9a-fA-F]{3,8}\b' -e 'rgba?\(' -e 'hsla?\(' -- frontend/src \| grep -v -e '--color-'; git grep -nE -e 'gradient' -e 'shadow' -e 'prefers-color-scheme' -e 'url\(' -- frontend/src; git grep -lE -e 'fetch\(' -- frontend/src ':!*.test.ts' ':!*.test.tsx'; echo done` | Prints exactly two lines: `frontend/src/api/client.ts` and `done` | cli |
 | The look suits the owner | Open `/` and `/no-such-page` at your usual window size | You're happy with the colours, fonts, spacing and card | human |
+
+## 10. Manual Migration Testing (dev/test-only)
+
+Covers the migration runner, the Alembic environment and command line, and the empty baseline revision (PR #77, issue #23). The automated tests cover most of this too. CI runs on Linux only, so the rows also confirm it on Windows.
+
+The expected ids, tables and file lists are those of the latest revision, `7353c1d58eb8`, which adds the three calendar tables (issue #157); update them when a revision is added.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app already running; the health check row starts its own copy on port 8765, which must be free. All databases are made up and live in `$TEMP/miles-pr77`.
+
+Run this block once. It must end with `ready`. To repeat any row, run the block again first, then every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr77"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV MILES_PRIVATE_DIR
+export MILES_DB_PATH="\$W/default/miles.db"
+migrate() { uv run python "\$W/migrate.py" "\$@"; }
+show() { uv run python "\$W/show.py"; }
+EOF
+
+cat > "$W/migrate.py" <<'EOF'
+# Does what the app will do at startup. Optional argument: another migrations folder.
+import sys
+from pathlib import Path
+from miles.config import load_settings
+from miles.db import migrate
+
+if len(sys.argv) > 1:
+    migrate.MIGRATIONS_DIR = Path(sys.argv[1])
+try:
+    migrate.migrate_to_head(load_settings())
+    print("migrated")
+except migrate.DatabaseSetupError as error:
+    print("DatabaseSetupError:", error)
+EOF
+
+cat > "$W/show.py" <<'EOF'
+# Prints the whole database as SQL: tables, rows and revision id.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+print("\n".join(" ".join(line.split()) for line in db.iterdump()))
+EOF
+
+cat > "$W/folders.py" <<'EOF'
+# Copies the real migrations folder and adds made-up revisions to the copies.
+import shutil, sys
+from pathlib import Path
+from alembic.script import ScriptDirectory
+from miles.db.migrate import MIGRATIONS_DIR
+
+W = Path(sys.argv[1])
+
+def add(folder, name, after, *steps):
+    if not (W / folder).exists():
+        shutil.copytree(W / "start" if folder != "start" else MIGRATIONS_DIR, W / folder)
+    head = f"import sqlalchemy as sa\nfrom alembic import op\nrevision = {name!r}\ndown_revision = {after!r}\ndef upgrade():\n"
+    (W / folder / "versions" / f"{name}.py").write_text(head + "".join(f"    {s}\n" for s in steps))
+
+add("start", "start", ScriptDirectory(str(MIGRATIONS_DIR)).get_current_head(),
+    'op.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY, label VARCHAR)")',
+    'op.execute("CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id) ON DELETE CASCADE)")',
+    'op.execute("INSERT INTO parent VALUES (1, \'one\')")',
+    'op.execute("INSERT INTO child VALUES (10, 1)")')
+for folder in ("broken", "fixed"):
+    add(folder, "step1", "start", 'op.add_column("parent", sa.Column("first", sa.String))')
+second = 'op.add_column("parent", sa.Column("second", sa.String))'
+add("broken", "step2", "step1", second, 'op.execute("INSERT INTO missing VALUES (1)")')
+add("fixed", "step2", "step1", second)
+add("rebuild", "rebuild", "start",
+    'with op.batch_alter_table("parent", recreate="always") as batch:',
+    '    batch.add_column(sa.Column("extra", sa.String))')
+add("secret", "secret", "start",
+    'op.get_bind().execute(sa.text("INSERT INTO parent VALUES (1, :label)"), {"label": "made-up-secret"})')
+EOF
+
+. "$W/env.sh" && uv run python "$W/folders.py" "$W" && echo ready
+```
+
+- **Every row starts by loading `env.sh`.** It goes to the worktree and points `MILES_DB_PATH` at the temporary folder, so no row can touch a real database.
+- **`migrate`** does what the app will do at startup. **`show`** prints the whole database.
+- **`<temp>`** in an expected output stands for the full Windows path of the `miles-pr77` folder.
+- **npm** also prints the command it runs, as lines starting with `>`. Ignore those.
+- **When finished:** `rm -rf "$TEMP/miles-pr77" "$TEMP/miles-pr151" "$TEMP/miles-pr151.log"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `ledger_entry`, `system` and `system_primitive` (no others), where `ai_call` starts `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` and has seven `CONSTRAINT ck_ai_call_` checks, one `INSERT` line with the value `7353c1d58eb8`, and `DELETE FROM "sqlite_sequence";` | cli |
+| Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
+| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `7353c1d58eb8 (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
+| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `7353c1d58eb8 (head)` | cli |
+| One step down removes only the three calendar tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | Nine `CREATE TABLE` lines, three of them for `calendar`, `calendar_event` and `calendar_source`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `ledger_entry`, `system` and `system_primitive` only (no calendar tables), the value `ebd7a3d25ed5` and `DELETE FROM "sqlite_sequence";`. Then `ebd7a3d25ed5` | cli |
+| A database at the baseline upgrades through the systems tables to the newest revision | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/owner-like/miles.db"; npm run alembic -- upgrade 0ce10d6767db; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE ai_call"` | `0ce10d6767db`, then `7353c1d58eb8 (head)`, then `1` | cli |
+| A database at PR #148's revision upgrades to the newest revision, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `7353c1d58eb8 (head)`, then `9` | cli |
+| The database refuses an unknown origin by the check's name | After the row "The developer commands work from the repo root": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; uv run python -c $'import os, sqlite3\nc = sqlite3.connect(os.environ["MILES_DB_PATH"])\ntry:\n    c.execute("INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (\'2026-01-01 00:00:00\', \'2026-01-01 00:00:00\', \'chat\', \'user\', 1, \'synthetic-model\', \'started\', 0, 0, 1, \'1.80\')")\n    print("accepted")\nexcept sqlite3.IntegrityError as e:\n    print(e)'` | Prints `CHECK constraint failed: ck_ai_call_origin_valid` | cli |
+| The health check reports the new revision | `D="$(cygpath -m "$TEMP")/miles-pr151"; rm -rf "$D"; MILES_DB_PATH="$D/miles.db" MILES_PRIVATE_DIR="$D/private" MILES_PORT=8765 uv run miles serve > "$D.log" 2>&1 & P=$!; for i in $(seq 30); do curl -s http://127.0.0.1:8765/api/health && break; sleep 1; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}` | cli |
+| An upgrade that fails partway leaves the database exactly as it was | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/start"; show > "$W/before.txt"; migrate "$W/broken"; show > "$W/after.txt"; cmp "$W/before.txt" "$W/after.txt" && echo unchanged; cat "$W/after.txt"` | `migrated`, then an error starting `DatabaseSetupError: Could not set up the MILES database at <temp>\fail\miles.db:` that contains `no such table: missing`, then `unchanged`. The SQL shows `alembic_version` with the value `start`, and `parent` with only the columns `id` and `label` (no `first` or `second`) | cli |
+| After a failed upgrade, a corrected one runs normally | Right after the row "An upgrade that fails partway leaves the database exactly as it was": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/fixed"; show` | `migrated`. The SQL shows `alembic_version` with the value `step2`, `parent` with the columns `id`, `label`, `first` and `second`, and the rows `VALUES(1,'one',NULL,NULL)` in `parent` and `VALUES(10,1)` in `child` | cli |
+| Rebuilding a table keeps the records linked to it | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/rebuild-db/miles.db"; migrate "$W/start"; migrate "$W/rebuild"; show` | `migrated` twice. The SQL shows `parent` with the columns `id`, `label` and `extra`, and `child` still has its row, `VALUES(10,1)` | cli |
+| An error doesn't show the values a migration was saving | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/secret-db/miles.db"; migrate "$W/start"; migrate "$W/secret"` | `migrated`, then a `DatabaseSetupError` that contains `UNIQUE constraint failed: parent.id` and `SQL parameters hidden`. The text `made-up-secret` doesn't appear | cli |
+| Clear error when the database's folder can't be created | `. "$TEMP/miles-pr77/env.sh"; echo hello > "$W/blocker"; export MILES_DB_PATH="$W/blocker/miles.db"; migrate; cat "$W/blocker"` | `DatabaseSetupError: Could not set up the MILES database at <temp>\blocker\miles.db: can't create its folder:`, then a Windows error, ending with `Check MILES_DB_PATH.`. The last line is `hello` | cli |
+| Clear error when the path is a folder | `. "$TEMP/miles-pr77/env.sh"; mkdir -p "$W/folder"; export MILES_DB_PATH="$W/folder"; migrate; ls -A "$W/folder"; echo done` | `DatabaseSetupError: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.`, then `done` with nothing listed before it | cli |
+| Clear error when the file isn't a database, and the file is left alone | `. "$TEMP/miles-pr77/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; export MILES_DB_PATH="$W/notes.txt"; migrate; cat "$W/notes.txt"` | A `DatabaseSetupError` that names `<temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.`. The last line is the made-up text, unchanged | cli |
+| Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
+| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py`, `ebd7a3d25ed5_ai_call_table.py`, `7353c1d58eb8_calendar_tables.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `7 files already formatted`. `git status` prints nothing | cli |
+| Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
+
+## 11. Manual Backend Status Testing (dev/test-only)
+
+Covers the API client and the three states of Home's backend status (PR #76, issue #30). Automated tests use invented answers and don't load the stylesheet, so the dev proxy, colours and layout are checked only here. These rows use a stub, because they need a fixed answer, a delay and an off state. Home on the real backend is checked in section 12. Not tried yet: whether a screen reader speaks each change (only the markup for it is checked).
+
+Start the app as described in `Local verification setup`. Run everything in Git Bash from the worktree root.
+
+Some rows need a stand-in backend, called the stub. Create it once, outside the repo:
+
+```bash
+cat > "$TEMP/miles-stub.py" <<'EOF'
+import http.server, json, sys, threading, time
+
+DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 0
+HEALTH = {"status": "ok", "name": "MILES", "version": "0.1.0", "db_revision": "abc123def456"}
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/health":
+            time.sleep(DELAY)
+            self.reply(200, HEALTH)
+        elif self.path == "/stop":
+            self.reply(200, {"stub": "stopped"})
+            threading.Thread(target=self.server.shutdown).start()
+        else:
+            self.reply(404, {"detail": "Not Found"})
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+http.server.ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+EOF
+```
+
+- **Start the stub:** `uv run python "$TEMP/miles-stub.py"`, in the background or a second terminal. It's ready when `curl -s http://127.0.0.1:8765/` prints `{"detail": "Not Found"}`.
+- **Start the slow stub:** `uv run python "$TEMP/miles-stub.py" 5`. It waits 5 seconds before each health answer.
+- **Stop either one:** `curl -s http://127.0.0.1:8765/stop` prints `{"stub": "stopped"}`, and the process ends by itself.
+- **Ignore** a `ConnectionAbortedError` traceback in the stub's own output. It comes from the cancelled request described below.
+
+Run the rows in order. Where a row says the stub is off, nothing may listen on port 8765.
+
+"Run in the page" means the DevTools console or the browser tool's JavaScript runner. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
+
+**Expected in the console and network list:**
+
+- With the stub off, each time Home opens, the console logs one `Failed to load resource` error with status 502 for `/api/health`. This is not a failure.
+- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request.
+- A browser that hasn't visited the app before may also log a 404 for `/favicon.ico`. This is harmless.
+- The Chrome extension doesn't list `Failed to load resource` entries. Check those parts of a row in DevTools or a separate headless Chrome.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Home shows a clear error when the backend isn't running | Stub off. Open `/` | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 502.` in grey. No `Connected`, and no `Checking the backend…`. The console logs the 502 for `/api/health` | browser |
+| Home says so when there is no answer at all | Open `/no-such-page`, then run in the page: `await (async () => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); [...document.querySelectorAll('nav a')].find(a => a.textContent === 'Home').click(); await new Promise(r => setTimeout(r, 500)); return [...document.querySelectorAll('main h1, main p')].map(e => e.textContent).join(' ; '); })()`. Reload the page afterwards to undo the change | Returns `Home ; Can't reach the backend ; The request to /api/health got no answer.` | browser |
+| Home shows the backend's details, and a reload recovers from an error | Stub off. Open `/` and see the error state. Start the stub (no delay), wait until it's ready, then reload the page | After the reload, under `Home`: `Connected` in green, then three rows with a grey label on the left and a near-white value on the right: `Name` `MILES`, `Version` `0.1.0`, `Database revision` `abc123def456`. The orange error is gone, and the reload adds no console error for `/api/health` | browser |
+| The connected state uses the guide's colours, sizes and font, inside the card | Stub running (no delay). Open `/`, then run in the page: `[document.querySelector('main .card h1').textContent, ...[...document.querySelectorAll('main .card p, main .card dt, main .card dd')].map(e => { const s = getComputedStyle(e); return [e.textContent, s.color, s.fontSize, s.fontFamily.split(',')[0].replace(/["']/g, '')].join(' '); })].join(' ; ')`. Then run the code from section 9's contrast row | The first returns `Home ; Connected rgb(140, 196, 160) 16px Geist ; Name rgb(160, 163, 165) 15px Geist ; MILES rgb(236, 236, 232) 16px Geist ; Version rgb(160, 163, 165) 15px Geist ; 0.1.0 rgb(236, 236, 232) 16px Geist ; Database revision rgb(160, 163, 165) 15px Geist ; abc123def456 rgb(236, 236, 232) 16px Geist`. The second returns `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Connected 7.70 ; Name 6.06 ; MILES 12.99 ; Version 6.06 ; 0.1.0 12.99 ; Database revision 6.06 ; abc123def456 12.99` | browser |
+| In a narrow window the values move under their labels | Stub running (no delay). Open `/`, then run in the page: `await (async () => { const out = []; for (const w of [360, 500, 501]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;height:800px;width:' + w + 'px'; f.src = '/'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 1500)); const d = f.contentDocument; const under = d.querySelector('dd').getBoundingClientRect().top >= d.querySelector('dt').getBoundingClientRect().bottom; out.push(d.documentElement.scrollWidth + ' ' + (under ? 'under' : 'beside')); f.remove(); } return out.join(' ; '); })()` | Returns `360 under ; 500 under ; 501 beside` | browser |
+| Home shows a loading text until the answer arrives | Stop the stub and start the slow stub. Open `/no-such-page`, then run in the page (it takes about 5 seconds): `await (async () => { [...document.querySelectorAll('nav a')].find(a => a.textContent === 'Home').click(); await new Promise(r => setTimeout(r, 300)); const box = document.querySelector('main [role=status]'); const first = box.textContent; for (let i = 0; i < 100 && box.textContent === first; i++) await new Promise(r => setTimeout(r, 100)); return [first, box.querySelector('p').textContent, box === document.querySelector('main [role=status]')].join(' ; '); })()`. Afterwards, stop the stub | Returns `Checking the backend… ; Connected ; true`. The `true` means the status area stayed in place, which screen readers need in order to announce the change. Stopping the stub prints `{"stub": "stopped"}` | browser |
+| The three states suit the owner | At your usual window size, open `/` with the stub off (error), with the stub running (connected), and with the slow stub running (loading, for 5 seconds). Stop the stub afterwards | You're happy with the wording, the green `Connected`, the orange error and the spacing | human |
+
+## 12. Manual API App Testing (dev/test-only)
+
+Covers the app factory, startup and shutdown, the health check and Home on the real backend (PR #79, issue #24). The automated tests cover most of this through a test client. These rows use a real server, and CI runs on Linux only, so they also confirm it on Windows. The expected version and database revision are today's; update them when either changes.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The rows run `miles serve` on a temporary database in `$TEMP/miles-pr79`. **Never run `miles serve` without loading `env.sh` first.** Without it, the command creates or upgrades the checkout's own database.
+
+Nothing else may use port 8765, so stop the stub from section 11 first. Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr79"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8765
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+serve() { uv run miles serve; }
+port() { netstat -ano | grep -E '127\.0\.0\.1:8765 .*LISTENING' || echo "port free"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port 8765 is in use"; return 1; }
+  uv run python "$W/run.py" > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null http://127.0.0.1:8765/api/health && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+EOF
+
+cat > "$W/run.py" <<'EOF'
+# Runs the real "miles serve". When a file named "stop" appears next to this
+# script, it sends the server Ctrl+Break, which stops it the way Ctrl+C does.
+import signal, subprocess, time
+from pathlib import Path
+
+stop = Path(__file__).with_name("stop")
+stop.unlink(missing_ok=True)
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+while server.poll() is None and not stop.exists():
+    time.sleep(0.2)
+if server.poll() is None:
+    server.send_signal(signal.CTRL_BREAK_EVENT)
+print(f"miles serve exited with {server.wait()}", flush=True)
+EOF
+
+cat > "$W/routes.py" <<'EOF'
+# Prints the app's title and every address in its API description.
+import json, urllib.request
+api = json.load(urllib.request.urlopen("http://127.0.0.1:8765/openapi.json"))
+print(api["info"]["title"], list(api["paths"]))
+EOF
+
+cat > "$W/unstamp.py" <<'EOF'
+# Removes the upgrade id from the temporary database.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+db.execute("DELETE FROM alembic_version")
+db.commit()
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs the backend in the background and prints `started` when it answers. Its output goes to `server.log` in the temporary folder.
+- **`stop`** ends it the way Ctrl+C does, then prints `port free`.
+- **`port`** prints `port free`, or the line of whatever is using port 8765.
+- **The `browser` rows** also need the UI dev server from `Local verification setup`, and the backend that the rows before them left running.
+- **When finished**, run `. "$TEMP/miles-pr79/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
+| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}` | cli |
+| An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
+| The API documentation pages are off, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health']`. (Changed by #109, which turned the pages off.) | cli |
+| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7353c1d58eb8`. No orange text | browser |
+| Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
+| Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
+| Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
+| Home shows the backend's error status | Right after the row above, open `/` (reload it if it's already open) | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 503.` in grey. No `Connected` | browser |
+| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then `MILES database:` and the folder's path, then `MILES could not start: Could not set up the MILES database at`, the same path and `the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `curl exit 7` (nothing is listening) and `port free` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-pr79/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Deprecation warnings are fine | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-pr79/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+
+## 13. Manual Built UI Serving Testing (dev/test-only)
+
+Covers the UI served by the backend, the "UI not built" page and the limits on which files can be read (PR #80, issue #25). The automated tests cover most of this with made-up files. These rows use a real build, a real server and a real browser, and CI runs on Linux only, so they also confirm it on Windows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. A small throwaway script runs the backend on port 8766, with a temporary database in `$TEMP/miles-pr80`. The UI dev server isn't needed, and the `browser` rows give full addresses because they don't use the base URL.
+
+Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr80"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+U=http://127.0.0.1:8766
+unset VIRTUAL_ENV MILES_PORT
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+port() { netstat -ano | grep -E '127\.0\.0\.1:8766 .*LISTENING' || echo "port free"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port 8766 is in use"; return 1; }
+  uv run python "$W/serve.py" > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null $U/api/health && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+# Status line, content type and cache header of a GET. -a because fonts are binary.
+head3() { curl -s -i "$1" | grep -a -i -E '^(HTTP|content-type|cache-control)'; }
+# Status line and content length of a HEAD.
+headlen() { curl -s -I "$1" | grep -i -E '^(HTTP|content-length)'; }
+# Status code only. Extra arguments go to curl, e.g. status -X POST <url>.
+status() { curl -s -o /dev/null -w "%{http_code}\n" "$@"; }
+# How many lines of the answer contain the text.
+count() { curl -s "$1" | grep -c -F -- "$2"; }
+# Name of the first built asset with this extension.
+asset() { basename "$(ls frontend/dist/assets/*."$1" | head -n 1)"; }
+# Asks for files outside the build folder in nine ways. Prints 0 for each that leaks nothing.
+escapes() {
+  local root; root="$(cygpath -m "$PWD")"
+  for p in "/../package.json" "/../../pyproject.toml" "/%2e%2e/%2e%2e/pyproject.toml" \
+    "/..%5C..%5Cpyproject.toml" "/assets/..%5C..%5C..%5Cpyproject.toml" \
+    "/assets/../../../pyproject.toml" "/$root/pyproject.toml" "/C:/Windows/win.ini" \
+    '/%5C%5C127.0.0.1%5CC$%5CWindows%5Cwin.ini'; do
+    curl -s --path-as-is "$U$p" | grep -a -c -i -E 'miles-frontend|\[project\]|\[fonts\]'
+  done
+}
+EOF
+
+cat > "$W/serve.py" <<'EOF'
+# Runs the real MILES app. Settings come from MILES_* variables only, never from .env.
+# Creating a file named "stop" next to this script does the same as pressing Ctrl+C.
+import signal
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+
+from miles.api import create_app
+from miles.config import Settings
+
+STOP = Path(__file__).with_name("stop")
+STOP.unlink(missing_ok=True)
+
+
+def wait_for_stop():
+    while not STOP.exists():
+        time.sleep(0.2)
+    signal.raise_signal(signal.SIGINT)
+
+
+threading.Thread(target=wait_for_stop, daemon=True).start()
+uvicorn.run(create_app(Settings()), host="127.0.0.1", port=8766)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs the backend in the background and prints `started` when it answers. If it prints `port 8766 is in use`, something else has the port. Report it, and don't end that process.
+- **`stop`** ends the backend the way Ctrl+C does, then prints `port free`.
+- **`port`** prints `port free`, or the line of whatever is using port 8766.
+- **The backend keeps running** from the first row until the row that stops it.
+- **When finished**, run `. "$TEMP/miles-pr80/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The app starts with no build | `. "$TEMP/miles-pr80/env.sh"; rm -rf frontend/dist; start; head3 $U/; count $U/ "npm run build"; curl -s $U/api/health` | `started`, then `HTTP/1.1 503 Service Unavailable`, `cache-control: no-store` and `content-type: text/html; charset=utf-8` (the order of the headers doesn't matter in any row), then `1`, then one line of JSON that contains `"status":"ok"` | cli |
+| The "UI not built" page looks right and loads nothing | Open `http://127.0.0.1:8766/` and take a screenshot. Then run in the page: `JSON.stringify([document.title, document.querySelector('pre').innerText, performance.getEntriesByType('resource').filter(e => e.name.startsWith('http')).map(e => new URL(e.name).host).filter(h => h !== '127.0.0.1:8766')])` | A dark page. At the top left, `miles` in lower-case monospace with a green block after it. Below, one slightly lighter rounded card fills the window. It holds the heading `The UI isn't built yet`, grey text, `> npm run build` in a darker block with a green `>`, `Then reload this page. MILES doesn't need a restart.` and a note about `npm run setup`. No orange, no borders, no shadows. The script returns `["MILES: UI not built","npm run build",[]]`. The empty list means nothing came from another host | browser |
+| A section address shows the same page when there is no build | Open `http://127.0.0.1:8766/tasks/today` | The same page as in the row above | browser |
+| Unknown API addresses stay JSON when there is no build | `. "$TEMP/miles-pr80/env.sh"; head3 $U/api/nope; curl -s $U/api/nope` | `HTTP/1.1 404 Not Found`, `content-type: application/json`, then `{"detail":"Not Found"}` | cli |
+| Building the UI needs no restart | `. "$TEMP/miles-pr80/env.sh"; npm run build; head3 $U/; count $U/ 'id="root"'` | The build ends with `built in` and a time. Then `HTTP/1.1 200 OK`, `cache-control: no-cache`, `content-type: text/html; charset=utf-8`, then `1` | cli |
+| The real UI loads from the backend | Open `http://127.0.0.1:8766/` (reload it if it's already open) and wait for `Connected`. Then run in the page: `await (async () => { await document.fonts.ready; const all = performance.getEntriesByType('resource').filter(e => e.name.startsWith('http')); return JSON.stringify({ fonts: [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')))].sort(), badFonts: all.filter(e => e.name.includes('.woff2') && e.responseStatus !== 200).length, otherHosts: all.filter(e => new URL(e.name).host !== '127.0.0.1:8766').length }); })()` | The MILES page: `miles` and `home` along the top, then a card with the heading `Home`, `Connected` in green, `Name` `MILES`, a `Version` and a `Database revision`. The script returns the three MILES fonts (Geist, JetBrains Mono and Michroma), `"badFonts":0` and `"otherHosts":0` | browser |
+| Opening or reloading an unknown address keeps the UI, and the keyboard gets you home | Open `http://127.0.0.1:8766/no/such/page`, then reload it. Then press Tab until `home` has a green outline, and press Enter | Both times the MILES page with `Page not found` and `There is nothing at this address.` Enter opens Home, the address becomes `http://127.0.0.1:8766/`, and `Connected` appears | browser |
+| Assets have the right type and are kept by the browser | `. "$TEMP/miles-pr80/env.sh"; head3 $U/assets/$(asset js); head3 $U/assets/$(asset css); head3 $U/assets/$(asset woff2)` | Three times `HTTP/1.1 200 OK` and `cache-control: public, max-age=31536000, immutable`. The content types are `text/javascript; charset=utf-8`, then `text/css; charset=utf-8`, then `font/woff2` | cli |
+| `HEAD` requests work | `. "$TEMP/miles-pr80/env.sh"; headlen $U/; wc -c < frontend/dist/index.html; headlen $U/some/section` | `HTTP/1.1 200 OK` and a `content-length`, then the same number from `wc`, then the same two lines again | cli |
+| A missing asset is "Not Found", not the UI | `. "$TEMP/miles-pr80/env.sh"; head3 $U/assets/missing-abc.js` | `HTTP/1.1 404 Not Found` and `content-type: application/json` | cli |
+| The API keeps its addresses when the build has a folder named `api` | `. "$TEMP/miles-pr80/env.sh"; mkdir -p frontend/dist/api; echo fake > frontend/dist/api/health; echo fake > frontend/dist/api/nope.json; curl -s $U/api/health; echo; head3 $U/api/nope.json; status -X POST $U/api/nope.json; status -X POST $U/api/health; status $U/docs` | JSON that contains `"status":"ok"` (not `fake`), then `HTTP/1.1 404 Not Found` and `content-type: application/json`, then `404`, `405`, `200` | cli |
+| No request gets a file from outside the build folder | `. "$TEMP/miles-pr80/env.sh"; escapes` | Nine lines, each `0` | cli |
+| A changed main page is served at once | `. "$TEMP/miles-pr80/env.sh"; echo "<!-- marker-25 -->" >> frontend/dist/index.html; count $U/ marker-25; count $U/any/route marker-25` | `1`, then `1` | cli |
+| Losing the build brings the "UI not built" page back, and a new build brings the UI back | `. "$TEMP/miles-pr80/env.sh"; rm frontend/dist/index.html; status $U/; npm run build > /dev/null; status $U/; ls frontend/dist/api` | `503`, then `200`, then `No such file or directory` (the build emptied the folder). Other lines from the build are fine | cli |
+| The server stops cleanly and frees the port | `. "$TEMP/miles-pr80/env.sh"; stop; tail -n 4 "$W/server.log"` | `port free`, then log lines that include `Application shutdown complete.` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-pr80/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Skipped tests and deprecation warnings are fine | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-pr80/env.sh"; ls -d private .env; git status --short; echo done` | `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| The "UI not built" page suits the owner | Run the block above, then `. "$TEMP/miles-pr80/env.sh"; rm -rf frontend/dist; start`. Open `http://127.0.0.1:8766/` at your usual window size. Afterwards, run `stop; rm -rf "$W"; npm run build` in the same terminal | You're happy with the wording, the layout and the spacing | human |
+
+## 14. Manual `miles serve` Testing (dev/test-only)
+
+Covers the start command: what it prints, each way a start can fail, stopping it, and Home on the real backend (PR #81, issue #26). The automated tests cover most of this. These rows use the installed command on Windows, while CI runs on Linux only. The expected version and database revision are today's; update them when either changes.
+
+**Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`, which installs the `miles` command. The rows use a temporary database in `$TEMP/miles-issue26` and port 8791. Only the `browser` row uses port 8765, because the UI dev server looks for the backend there.
+
+Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue26"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8791
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+port() { netstat -ano | grep -E "127\.0\.0\.1:$MILES_PORT .*LISTENING" || echo "port free"; }
+# Every line that listens on the port, on any address.
+listeners() { netstat -ano | grep -E ":$MILES_PORT .*LISTENING"; }
+start() {
+  [ "$(port)" = "port free" ] || { echo "port $MILES_PORT is in use"; return 1; }
+  uv run python "$W/run.py" > "$W/server.log" 2>&1 &
+  for _ in $(seq 60); do
+    curl -s -o /dev/null "http://127.0.0.1:$MILES_PORT/api/health" && { echo started; return; }
+    sleep 0.5
+  done
+  echo "did not start"; cat "$W/server.log"; return 1
+}
+stop() {
+  touch "$W/stop"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+# Runs MILES with a made-up .env saved as UTF-16, then removes that file.
+bad_env() {
+  [ ! -e .env ] || { echo "STOP: a .env file already exists"; return 1; }
+  printf 'MILES_PORT=8791\nOTHER=made-up-secret\n' | iconv -f UTF-8 -t UTF-16 > .env
+  uv run miles serve; echo "exit $?"
+  rm -f .env
+}
+EOF
+
+cat > "$W/run.py" <<'EOF'
+# Runs the real "miles serve". When a file named "stop" appears next to this
+# script, it sends the server Ctrl+Break, which stops it the way Ctrl+C does.
+import signal, subprocess, time
+from pathlib import Path
+
+stop = Path(__file__).with_name("stop")
+stop.unlink(missing_ok=True)
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+while server.poll() is None and not stop.exists():
+    time.sleep(0.2)
+if server.poll() is None:
+    server.send_signal(signal.CTRL_BREAK_EVENT)
+print(f"miles serve exited with {server.wait()}", flush=True)
+EOF
+
+cat > "$W/ctrl_c.py" <<'EOF'
+# Runs a command in a hidden terminal of its own, waits until MILES answers,
+# sends Ctrl+C to that terminal, then prints the output and the exit code.
+import ctypes, os, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+LOG = Path(__file__).with_name("ctrl_c.log")
+
+if sys.argv[1] != "inside":
+    args = [sys.executable, __file__, "inside", *sys.argv[1:]]
+    subprocess.run(args, creationflags=subprocess.CREATE_NO_WINDOW)
+    print(LOG.read_text(encoding="utf-8"), end="")
+    sys.exit()
+
+url = f"http://127.0.0.1:{os.environ['MILES_PORT']}/api/health"
+console = ctypes.windll.kernel32
+with LOG.open("w", encoding="utf-8") as log:
+    console.SetConsoleCtrlHandler(None, False)  # the calling shell may ignore Ctrl+C
+    server = subprocess.Popen(sys.argv[2:], stdout=log, stderr=log)
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(url)
+            break
+        except OSError:
+            time.sleep(0.5)
+    console.SetConsoleCtrlHandler(None, True)  # only the server should stop
+    console.GenerateConsoleCtrlEvent(0, 0)
+    try:
+        code = server.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(server.pid)], stdout=log)
+        code = "nothing: it ignored Ctrl+C"
+    print(f"exited with {code}", file=log)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start`** runs `miles serve` in the background and prints `started` when it answers. Its output goes to `server.log` in the temporary folder. If it prints `port 8791 is in use`, something else has the port. Report it, and don't end that process.
+- **`stop`** interrupts it with Ctrl+Break, then prints `port free`. The helper starts `miles.exe` directly, because Ctrl+Break also ends `uv` itself, which then reports its own exit code.
+- **`port`** prints `port free`, or the line of whatever is using the port.
+- **Paths:** `<temp>` stands for the temporary folder's full path, which ends in `miles-issue26`.
+- **When finished**, run `. "$TEMP/miles-issue26/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A wrong command shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles nope; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line that contains `invalid choice: 'nope'`, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-issue26/env.sh"; start; ls "$W/data"; cat "$W/server.log"` | `started`, then `miles.db`. The log contains, in this order: `MILES database: <temp>\data\miles.db`, `MILES is starting at http://127.0.0.1:8791 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
+| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}` | cli |
+| Only this computer can reach it | `. "$TEMP/miles-issue26/env.sh"; listeners` | Exactly one line. Its first address is `127.0.0.1:8791` (not `0.0.0.0:8791` or `[::]:8791`) | cli |
+| A second copy is refused and leaves the first one running | `. "$TEMP/miles-issue26/env.sh"; uv run miles serve; echo "exit $?"; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8791/api/health` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and advice that mentions `MILES_PORT`. No `Traceback` and no `MILES database:`. Then `exit 1` and `200` | cli |
+| An interrupt stops it cleanly and lets go of the port and the database file | `. "$TEMP/miles-issue26/env.sh"; stop; sleep 1; tail -n 4 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.` and end with `miles serve exited with 0`. No `Traceback`. Then `released` (Windows refuses to move a file that is still open) | cli |
+| Starting again at once works and changes nothing in the database | `. "$TEMP/miles-issue26/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical; stop` | `started`, `identical`, `port free` | cli |
+| A port used by another program is reported, and no database is created | `. "$TEMP/miles-issue26/env.sh"; export MILES_DB_PATH="$W/other/miles.db"; .venv/Scripts/python.exe -m http.server 8791 --bind 127.0.0.1 > /dev/null 2>&1 & sleep 3; uv run miles serve; echo "exit $?"; kill $!; sleep 1; port; ls "$W/other"` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and the same advice as in the row "A second copy is refused". Then `exit 1` and `port free`. `ls` says `No such file or directory` | cli |
+| A bad port setting gives a short message without the value | `. "$TEMP/miles-issue26/env.sh"; for v in abc "" 0 70000; do MILES_PORT="$v" uv run miles serve; echo "exit $?"; done` | Four times the same three lines: `MILES could not start: MILES_PORT must be a whole number from 1 to 65535.`, `Fix it in .env or in the environment.` and `exit 1`. `abc`, `70000` and `Traceback` don't appear | cli |
+| A `.env` file that isn't UTF-8 gives a short message without its content | `. "$TEMP/miles-issue26/env.sh"; bad_env; ls .env` | `MILES could not start: the .env file is not valid UTF-8 text. Save it again as UTF-8.`, then `exit 1`. No `Traceback`, no `made-up-secret` and no `MILES database:`. `ls` says `No such file or directory`, because the helper removed its file | cli |
+| A database path that is a folder gives a short message | `. "$TEMP/miles-issue26/env.sh"; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" uv run miles serve; echo "exit $?"; port; ls -A "$W/folder"; echo done` | `MILES database: <temp>\folder`, then `MILES could not start: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `port free` and `done`, with nothing listed before `done` | cli |
+| A file that isn't a database gives a short message and is left alone | `. "$TEMP/miles-issue26/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; MILES_DB_PATH="$W/notes.txt" uv run miles serve; echo "exit $?"; cat "$W/notes.txt"` | `MILES database: <temp>\notes.txt`, then a message of about three lines that starts with `MILES could not start: Could not set up the MILES database at <temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.` No `Traceback`. Then `exit 1` and the made-up text, unchanged | cli |
+| Ctrl+C stops it cleanly, also when it was started with `uv run` | `. "$TEMP/miles-issue26/env.sh"; uv run python "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe" serve; echo ---; uv run python "$W/ctrl_c.py" uv run miles serve; port` | Two logs with `---` between them. Each contains `Application startup complete.`, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` | cli |
+| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7353c1d58eb8`. No orange text. Afterwards `port free` | browser |
+| The address it prints opens the built UI | `. "$TEMP/miles-issue26/env.sh"; npm run build; start; curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/; stop` | The build ends with `built in` and a time. Then `started`, `200 text/html; charset=utf-8` and `port free` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| Ctrl+C typed in a real terminal | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue26-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue26-human\private"; $env:MILES_PORT="8791"; uv run miles serve`. Check that the `MILES database:` line ends in `miles-issue26-human\miles.db`. Wait for `Application startup complete.`, press Ctrl+C, then run `$LASTEXITCODE`. Close the window afterwards, so the settings are gone | The last lines from MILES include `Application shutdown complete.` and `Finished server process`. No `Traceback`. The prompt comes back, and `$LASTEXITCODE` shows `0` | human |
+
+## 15. Manual Desktop Window Testing (dev/test-only)
+
+Covers the window that bare `miles` opens: what it shows, closing it, each way a start can fail, and the folder it deletes (PR #82, issue #27). The automated tests never open a real window, so these rows are the only check of one. The expected version and database revision are today's; update them when either changes. Two failures aren't in the table, because neither can be caused safely by hand: a server that isn't ready in time, and a window that can't be opened. Automated tests cover both.
+
+**Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one. Bare `miles` counts too: it doesn't just print a usage text. Every `cli` row sets both by loading `env.sh` first. The first `human` row sets them in its own command, and the other two `human` rows continue in the same PowerShell window. Never open the real `private/` folder.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup` and `npm run build`. The rows use `$TEMP/miles-issue27` and port 8792. They open real windows on the owner's desktop. Each row closes its own within seconds, and takes up to about 25 seconds in all.
+
+Run this block once. It must end with `ready`. Run it again to start over.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue27"
+[ -d frontend/dist ] || mv "$W/dist-aside" frontend/dist 2> /dev/null
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/data/miles.db"
+export MILES_PRIVATE_DIR="\$W/private"
+export MILES_PORT=8792
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+win() { powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$W/win.ps1")" "$@"; }
+port() { netstat -ano | grep -E "127\.0\.0\.1:$MILES_PORT .*LISTENING" || echo "port free"; }
+# Every line that listens on the port, on any address.
+listeners() { netstat -ano | grep -E ":$MILES_PORT .*LISTENING"; }
+# Starts the real "miles", or the command given, and waits for its window.
+start_miles() {
+  [ "$(port)" = "port free" ] || { echo "port $MILES_PORT is in use"; return 1; }
+  [ $# -gt 0 ] || set -- .venv/Scripts/miles.exe
+  rm -f "$W/exit.txt"
+  ( "$@" > "$W/miles.log" 2>&1; echo "exit $?" > "$W/exit.txt" ) &
+  win wait || cat "$W/miles.log"
+}
+# Waits up to 20 seconds for MILES to end, then prints how it ended.
+ended() {
+  for _ in $(seq 40); do [ -e "$W/exit.txt" ] && break; sleep 0.5; done
+  cat "$W/exit.txt" || echo "MILES did not end"
+  port
+  win left
+}
+# Closes the window the way a click on its X does.
+close_miles() { win close; ended; }
+# Starts a "miles" that should fail. If it doesn't end by itself, stops it.
+fail_miles() {
+  rm -f "$W/failed.txt"
+  ( .venv/Scripts/miles.exe > "$W/failed.log" 2>&1; echo "exit $?" > "$W/failed.txt" ) &
+  for _ in $(seq 40); do [ -e "$W/failed.txt" ] && break; sleep 0.5; done
+  cat "$W/failed.log"
+  cat "$W/failed.txt" || { echo "STILL RUNNING, so it was stopped"; win kill; }
+}
+# Another program that uses the port, and how to end it.
+block_port() {
+  .venv/Scripts/python.exe -m http.server "$MILES_PORT" --bind 127.0.0.1 > /dev/null 2>&1 &
+  BLOCKER=$!
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] || break; sleep 0.5; done
+}
+unblock_port() {
+  kill "$BLOCKER"
+  for _ in $(seq 20); do [ "$(port)" = "port free" ] && break; sleep 0.5; done
+  port
+}
+hide_build() { mv frontend/dist "$W/dist-aside" && echo "build moved aside"; }
+show_build() { mv "$W/dist-aside" frontend/dist && echo "build put back"; }
+EOF
+
+cat > "$W/win.ps1" <<'EOF'
+# Acts only on the test's own window: the title is exactly MILES, and the window
+# belongs to this worktree's python process that listens on MILES_PORT. A browser
+# tab with that title, or the owner's own MILES, is never touched.
+#   wait    waits up to 30 seconds for the window, then prints it
+#   find    prints its process and its size, without display scaling
+#   shot    waits 3 seconds, then saves a picture of that window only
+#   shrink  asks for a 300x300 window, then prints the size it got
+#   close   sends the message that a click on the X sends
+#   kill    ends the process at once, as a crash would
+#   left    waits up to 10 seconds for the test's processes to end
+param([string]$Action, [string]$Out = "")
+Add-Type -ReferencedAssemblies System.Drawing @"
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class MilesWin {
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    public static IntPtr Find(string title, uint pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            uint owner; GetWindowThreadProcessId(h, out owner);
+            if (owner != pid || !IsWindowVisible(h)) return true;
+            var text = new StringBuilder(256); GetWindowText(h, text, 256);
+            if (text.ToString() != title) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static string Size(IntPtr h) {
+        RECT r; GetWindowRect(h, out r); double scale = GetDpiForWindow(h) / 96.0;
+        return Math.Round((r.R - r.L) / scale) + "x" + Math.Round((r.B - r.T) / scale);
+    }
+    public static void Shot(IntPtr h, string path) {
+        RECT r; GetWindowRect(h, out r);
+        using (var picture = new Bitmap(r.R - r.L, r.B - r.T)) {
+            using (var g = Graphics.FromImage(picture)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+            picture.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
+    public static void Shrink(IntPtr h) { SetWindowPos(h, IntPtr.Zero, 0, 0, 300, 300, 0x0002 | 0x0004 | 0x0010); }
+    public static void Close(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+}
+"@
+[MilesWin]::SetProcessDPIAware() | Out-Null
+
+function Get-MilesProcess {
+    $venv = "$(Get-Location)\.venv\Scripts\".ToLower()
+    Get-CimInstance Win32_Process -Filter "Name='miles.exe' OR Name='python.exe' OR Name='msedgewebview2.exe'" | Where-Object {
+        $command = "$($_.CommandLine)".Replace("/", "\").ToLower()
+        $command.Contains("miles-issue27\private") -or ($command.Contains($venv) -and $command.Contains("miles.exe"))
+    }
+}
+function Get-TestProcess {
+    $line = netstat -ano | Select-String "127\.0\.0\.1:$($env:MILES_PORT) .*LISTENING\s+(\d+)" | Select-Object -First 1
+    if ($line) { Get-MilesProcess | Where-Object { $_.Name -eq "python.exe" -and $_.ProcessId -eq $line.Matches[0].Groups[1].Value } }
+}
+function Get-TestWindow {
+    $process = Get-TestProcess
+    if ($process) { [MilesWin]::Find("MILES", $process.ProcessId) } else { [IntPtr]::Zero }
+}
+
+if ($Action -eq "left") {
+    for ($i = 0; $i -lt 20 -and ($left = Get-MilesProcess); $i++) { Start-Sleep -Milliseconds 500 }
+    if ($left) { $left | ForEach-Object { "LEFT RUNNING: $($_.Name) $($_.ProcessId)" }; exit 1 }
+    "no processes left"; exit
+}
+if ($Action -eq "kill") {
+    Get-TestProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; "MILES killed" }; exit
+}
+$h = Get-TestWindow
+for ($i = 0; $Action -eq "wait" -and $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) {
+    Start-Sleep -Milliseconds 500; $h = Get-TestWindow
+}
+if ($h -eq [IntPtr]::Zero) { "no test window"; exit 1 }
+switch ($Action) {
+    { $_ -in "wait", "find" } { "window MILES, process python, size $([MilesWin]::Size($h))" }
+    "shot"   { Start-Sleep -Seconds 3; [MilesWin]::Shot($h, $Out); "picture saved" }
+    "shrink" { [MilesWin]::Shrink($h); Start-Sleep -Milliseconds 500; "size $([MilesWin]::Size($h))" }
+    "close"  { [MilesWin]::Close($h); "close sent" }
+}
+EOF
+
+cat > "$W/ctrl_c.py" <<'EOF'
+# Runs a command in a hidden terminal of its own, waits for the MILES window,
+# sends Ctrl+C to that terminal, then prints the output and the exit code.
+import ctypes, subprocess, sys, time
+from pathlib import Path
+
+LOG = Path(__file__).with_name("ctrl_c.log")
+
+if sys.argv[1] != "inside":
+    args = [sys.executable, __file__, "inside", *sys.argv[1:]]
+    subprocess.run(args, creationflags=subprocess.CREATE_NO_WINDOW)
+    print(LOG.read_text(encoding="utf-8"), end="")
+    sys.exit()
+
+wait = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+wait += [str(Path(__file__).with_name("win.ps1")), "wait"]
+console = ctypes.windll.kernel32
+with LOG.open("w", encoding="utf-8") as log:
+    console.SetConsoleCtrlHandler(None, False)  # the calling shell may ignore Ctrl+C
+    miles = subprocess.Popen(sys.argv[2:], stdout=log, stderr=log)
+    subprocess.run(wait, stdout=log, stderr=log)
+    time.sleep(2)  # let the page load
+    console.SetConsoleCtrlHandler(None, True)  # only MILES should stop
+    console.GenerateConsoleCtrlEvent(0, 0)
+    try:
+        code = miles.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(miles.pid)], stdout=log)
+        code = "nothing: it ignored Ctrl+C"
+    print(f"exited with {code}", file=log)
+EOF
+
+echo ready
+```
+
+- **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
+- **`start_miles`** starts `miles` in the background and prints `window MILES, process python, size 1280x800` when its window exists. The size is without display scaling. If it prints `port 8792 is in use`, something else has the port. Report it, and don't end that process.
+- **`close_miles`** does what a click on the X does. MILES needs 3 to 5 seconds to end after that, and the helper waits for it. It prints `close sent`, `exit` with the exit code, `port free` and `no processes left`. The rows call these four lines, with `exit 0`, **a clean close**.
+- **A rare, harmless error when MILES stops:** if a `Traceback` ends in `ConnectionResetError` and the log also has `Cancel 0 running task(s), timeout graceful shutdown exceeded`, Windows reset a connection at the wrong moment. MILES must still end with `exit 0`. Run the row again, and report it if it happens twice in a row. Any other `Traceback` fails the row.
+- **`fail_miles`** starts a `miles` that should fail, and prints its output and exit code. `STILL RUNNING` means that it started after all, and the row fails.
+- **`win shot`** saves a picture of the test window only. Open the picture to judge the row.
+- **The helpers act only on the test's own window.** It must have the exact title `MILES` and belong to this worktree's `python` process on port 8792. A browser tab titled "MILES", and any other copy of MILES, is never touched.
+- **If a row stops halfway**, run `. "$TEMP/miles-issue27/env.sh"; win kill; show_build; port; win left`. An error from `show_build` is fine if `frontend/dist` exists.
+- **Paths:** `<temp>` stands for the temporary folder's full path, which ends in `miles-issue27`.
+- **When finished**, run `. "$TEMP/miles-issue27/env.sh"; port; win left; ls frontend/dist && rm -rf "$W"`. It must print `port free`, `no processes left` and the two names `assets` and `index.html`.
+
+Run the rows in order.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Without a built UI, the window says so | `. "$TEMP/miles-issue27/env.sh"; hide_build; start_miles; win shot "$W/notbuilt.png"; close_miles; show_build; ls frontend/dist`. Then open `notbuilt.png` in `$TEMP/miles-issue27` | `build moved aside`, the `window MILES` line, `picture saved`, a clean close, `build put back`, then `assets` and `index.html`. The picture shows a window with `MILES` in its title bar and a dark page with `The UI isn't built yet` | cli |
+| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `7353c1d58eb8`. No white area below the title bar, apart from a thin edge around the window | cli |
+| The window can't be made smaller than 800 x 600 | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shrink; close_miles` | The `window MILES` line, `size 800x600`, a clean close | cli |
+| The window's data is in the private folder, and only this computer can reach the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; ls "$W/private/webview"; listeners; close_miles` | The `window MILES` line, then `EBWebView` and nothing else. Then exactly one line, whose first address is `127.0.0.1:8792` (not `0.0.0.0:8792` or `[::]:8792`). Then a clean close | cli |
+| A second copy is refused and leaves the first window open | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES could not start: port 8792 on 127.0.0.1 is not available.` with advice that mentions `MILES_PORT`, and `exit 1`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli |
+| Closing the window stops everything and lets go of the port, the database and the data folder | `. "$TEMP/miles-issue27/env.sh"; start_miles; close_miles; tail -n 3 "$W/miles.log"; grep -c Traceback "$W/miles.log"; ls -A "$W/private"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | The `window MILES` line and a clean close. The log lines include `Application shutdown complete.` and end with `Finished server process` and a number. Then `0` (no `Traceback`), and directly after it `released`: nothing is listed in between, because the `webview` folder is gone. Windows refuses to move a file that is still open, so `released` shows that the database is free | cli |
+| A port used by another program gives a message, and no window or database | `. "$TEMP/miles-issue27/env.sh"; export MILES_DB_PATH="$W/other/miles.db"; block_port; fail_miles; unblock_port; ls "$W/other"` | `MILES could not start: port 8792 on 127.0.0.1 is not available.` and the advice, `exit 1`, `port free`. `ls` says `No such file or directory` | cli |
+| A data folder that holds something else stops the start, and nothing in it is deleted | `. "$TEMP/miles-issue27/env.sh"; mkdir -p "$W/private/webview"; echo made-up > "$W/private/webview/keep.txt"; fail_miles; mkdir "$W/private/webview/EBWebView"; fail_miles; cat "$W/private/webview/keep.txt"; rm -r "$W/private/webview"; port` | Twice the same: the two lines `MILES database:` and `MILES is opening its window at`, then `MILES could not start: the folder <temp>\private\webview is not MILES's own.` with advice that ends in `Move or delete it, then start MILES again.`, then `exit 1`. No `Traceback`. Then `made-up` and `port free` | cli |
+| After a crash, the next start works and the next close cleans up | `. "$TEMP/miles-issue27/env.sh"; start_miles; win kill; ended; ls "$W/private/webview"; start_miles; close_miles; ls -A "$W/private"; echo done` | The `window MILES` line, `MILES killed`, `exit` with a number that isn't 0, `port free`, `no processes left`, and `EBWebView` (left behind). Then the `window MILES` line, a clean close, and `done` with nothing listed before it | cli |
+| A bad port setting gives a short message without the value | `. "$TEMP/miles-issue27/env.sh"; MILES_PORT=abc fail_miles` | `MILES could not start: MILES_PORT must be a whole number from 1 to 65535.`, `Fix it in .env or in the environment.` and `exit 1`. No `abc` and no `Traceback` | cli |
+| It also works when started with `uv run miles` | `. "$TEMP/miles-issue27/env.sh"; start_miles uv run miles; close_miles` | The `window MILES` line and a clean close | cli |
+| Ctrl+C in the terminal closes the window and removes the data folder, also with `uv run` | `. "$TEMP/miles-issue27/env.sh"; .venv/Scripts/python.exe "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe"; ls -A "$W/private"; echo ---; .venv/Scripts/python.exe "$W/ctrl_c.py" uv run miles; ls -A "$W/private"; echo ---; port; win left` | Two logs, each followed by `---`. Each contains the `window MILES` line, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Nothing is listed between `exited with 0` and `---`, because the `webview` folder is gone. Then `port free` and `no processes left` | cli |
+| A wrong command and the help text open nothing | `. "$TEMP/miles-issue27/env.sh"; uv run miles nope; echo "exit $?"; uv run miles --help; echo "exit $?"; uv run miles serve --help; echo "exit $?"; port` | A `usage: miles` line, an error with `invalid choice: 'nope'`, `exit 2`. Then a help text with `Open the MILES window. "miles serve" runs MILES without one.` and `exit 0`. Then a `usage: miles serve` line, a help text and `exit 0`. Then `port free` | cli |
+| All automated checks pass on Windows | `. "$TEMP/miles-issue27/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
+| No real data or repo file was touched | `. "$TEMP/miles-issue27/env.sh"; ls -d private .env webview; git status --short; echo done` | `ls` says `No such file or directory` for all three. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
+| The window appears without a white flash | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue27-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue27-human\private"; $env:MILES_PORT="8792"; uv run miles`. Check that the `MILES database:` line ends in `miles-issue27-human\miles.db`, and watch the window as it appears | Below the title bar, the window is dark from the first moment, then shows Home. No white or light flash. Leave it open for the next row | human |
+| The window looks right and resizes well | In the window that the row "The window appears without a white flash" left open, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is a generic one. Note whether you want either changed. Leave it open for the next row | human |
+| Closing by hand and Ctrl+C both end MILES | Close the window that the row above left open with the X, then run `$LASTEXITCODE`. In the same PowerShell window, where the temporary settings from the row "The window appears without a white flash" still apply, run `uv run miles` again. Click the terminal, press Ctrl+C, then run `$LASTEXITCODE`. Close the terminal afterwards, so the settings are gone | Both times the window disappears at once or within a second, and the prompt comes back within about five seconds with no `Traceback`. `$LASTEXITCODE` shows `0` both times | human |
+
+## 16. Manual Import Command Testing (dev/test-only)
+
+Covers the import command, `python -m miles.extract` (PR #78, issue #59; this section from issue #60). See [`extract-package.md`](extract-package.md#the-import-command) for how it works and [`setup/data-export.md`](setup/data-export.md) for the owner's guide. The automated tests cover most of this, but CI runs on Linux only, so these rows are the Windows run.
+
+Run `npm run setup` first if the worktree has no `.venv`, then run everything in one **Git Bash** shell on Windows, from the root of a clean worktree. The app doesn't need to be running. A `VIRTUAL_ENV ... will be ignored` warning from uv doesn't matter.
+
+All data is invented and goes into new temporary folders. **Never leave out `--private-dir`, and never point it at a real `private/` folder.** Without it, the command reads the checkout's own private folder.
+
+Define these helpers once per shell:
+
+```bash
+unset VIRTUAL_ENV
+NEW() { D="$(mktemp -d)/exports"; uv run --frozen python tests/build_synthetic_exports.py "$D"; }
+RUN() { uv run --frozen python -m miles.extract "$@"; echo "exit $?"; }
+```
+
+- `NEW` makes a fresh set of invented exports and puts its folder in `$D`. It prints `wrote synthetic exports to <D>`. The expected outputs leave that line out.
+- `RUN` runs the command and prints its exit code.
+- `<D>` stands for that folder's Windows path, and `<repo>` for the worktree's.
+
+The rows don't depend on each other.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The builder script makes a full set, and the command imports all of it | `NEW; RUN --private-dir "$D"; ls "$D"; ls "$D/staging"` | `notes: 10 files, 10 records, 0 skipped, 1 warning -> <D>\staging\notes.json (written)`, then `  encoding_repaired: 1`, `reminders: 5 files, 5 records, 0 skipped, 0 warnings -> <D>\staging\reminders.json (written)`, `checklist: 1 file, 2 courses, 13 items, 0 skipped, 0 warnings -> <D>\staging\checklist.json (written)`, `exit 0`. Then `notes`, `reminders`, `sheets`, `staging`, and `checklist.json`, `notes.json`, `reminders.json` | cli |
+| A second run changes nothing | `NEW; RUN --private-dir "$D" > /dev/null; cksum "$D/staging/"* > "$D/before"; RUN --private-dir "$D"; cksum "$D/staging/"* > "$D/after"; cmp "$D/before" "$D/after" && echo same` | The same summary as the first row, but all three sources end with `(unchanged)`. Then `exit 0` and `same` | cli |
+| Only the named sources run, in a fixed order and once each; the others' staging is left alone | `NEW; mkdir "$D/staging"; echo old > "$D/staging/reminders.json"; RUN --private-dir "$D" checklist notes checklist; ls "$D/staging"; cat "$D/staging/reminders.json"` | The `notes:` line with `  encoding_repaired: 1`, then one `checklist:` line, both `(written)`. No `reminders:` line. `exit 0`, then `checklist.json`, `notes.json`, `reminders.json`, and last `old` | cli |
+| A removed export is gone from staging after the next run | `NEW; RUN --private-dir "$D" notes; grep -c 'NotesExport-2.txt' "$D/staging/notes.json"; rm "$D/notes/NotesExport-2.txt"; RUN --private-dir "$D" notes; grep -c 'NotesExport-2.txt' "$D/staging/notes.json"` | First `10 files, 10 records`, `exit 0` and `1`. Then `notes: 9 files, 9 records, 0 skipped, 1 warning -> <D>\staging\notes.json (written)`, `  encoding_repaired: 1`, `exit 0` and `0` | cli |
+| A missing or empty export folder fails only its own source and keeps its old staging | `NEW; mkdir "$D/staging"; echo old > "$D/staging/notes.json"; echo old > "$D/staging/reminders.json"; rm -r "$D/notes"; rm "$D/reminders/"*; RUN --private-dir "$D"; cat "$D/staging/notes.json" "$D/staging/reminders.json"` | `notes: FAILED input folder not found in <D>\notes`, `reminders: FAILED no input files in <D>\reminders`, the `checklist:` line of the first row with `(written)`, `exit 1`, `old`, `old` | cli |
+| Files that can't be understood are left out, listed in staging, and give exit code 1 every time | `NEW; printf 'no title line\n' > "$D/notes/Odd.txt"; printf 'no layout\n' > "$D/reminders/Odd.txt"; RUN --private-dir "$D"; RUN --private-dir "$D"; grep -A5 '"skipped"' "$D/staging/notes.json"; grep -A5 '"skipped"' "$D/staging/reminders.json"` | Both runs: `notes: 11 files, 10 records, 1 skipped, 1 warning`, `  encoding_repaired: 1`, `reminders: 6 files, 5 records, 1 skipped, 0 warnings`, the `checklist:` line of the first row, and `exit 1`. The first run says `(written)`, the second `(unchanged)`. Then two `"skipped"` lists, each with `"file": "Odd.txt"`: the first with `"reason": "missing_header"`, the second with `"reason": "bad_layout"` | cli |
+| If every file is skipped, good staging is replaced by an empty set (a known decision; the guide says to keep the exports) | `NEW; RUN --private-dir "$D" notes; rm "$D/notes/"*; printf 'no title line\n' > "$D/notes/Odd.txt"; RUN --private-dir "$D" notes; grep '"records"' "$D/staging/notes.json"` | The first run has `10 records` and `exit 0`. The second prints `notes: 1 file, 0 records, 1 skipped, 0 warnings -> <D>\staging\notes.json (written)` and `exit 1`. The last line is `  "records": [],` | cli |
+| A later export in its own folder leaves the first staging alone | `NEW; RUN --private-dir "$D" > /dev/null; cksum "$D/staging/"* > "$D/before"; C="$D/catch-up-2032-05-20"; mkdir "$C"; cp -r "$D/notes" "$D/reminders" "$C"; rm "$C/notes/NotesExport-2.txt"; RUN --private-dir "$C" notes reminders; cksum "$D/staging/"* > "$D/after"; cmp "$D/before" "$D/after" && echo same; ls "$C/staging"` | `notes: 9 files, 9 records, 0 skipped, 1 warning -> <D>\catch-up-2032-05-20\staging\notes.json (written)`, `  encoding_repaired: 1`, `reminders: 5 files, 5 records, 0 skipped, 0 warnings -> <D>\catch-up-2032-05-20\staging\reminders.json (written)`, `exit 0`, `same`. Then `notes.json`, `reminders.json` | cli |
+| A folder inside the repo that git doesn't ignore is refused, and nothing is created | `for P in . data/exports; do RUN --private-dir "$P"; done; ls -d staging data; git status --short; echo done` | Twice `error: private folder <path> is inside the repository but not under a folder named "private"; nothing was read or written` and `exit 2`, where `<path>` is `<repo>` and `<repo>\data\exports`. Then two `No such file or directory` errors, for `staging` and `data`. `git status` lists neither (it lists nothing in a clean worktree, or only a PR summary file that Verify has edited). Then `done` | cli |
+
+## 17. Manual AI Package Testing (dev/test-only)
+
+Covers the import rule of the `miles.ai` service package (issue #88). The automated guard proves itself on a temporary tree; these rows check the real one.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Import guard fails on a forbidden import | Create `src/miles/ai/_tmp.py` containing `import fastapi`, run `npm run test`, then delete the file | The static test in `tests/test_ai_imports.py` fails and names `miles/ai/_tmp.py: fastapi`. Nothing else fails. | cli |
+| Import guard allows the lower layers | Create `src/miles/ai/_tmp.py` containing `from miles.config import Settings`, run `npm run test`, then delete the file | All tests pass | cli |
+| A Haiku call is priced in USD and NZD micros | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import cost; print(cost('claude-haiku-5-5', input_tokens=1000, cache_write_5m_tokens=0, cache_write_1h_tokens=0, cache_read_tokens=0, output_tokens=500, nzd_per_usd=D('1.80')))"` | Prints `Cost(usd_micros=350, nzd_micros=630)` | cli |
+| The worst-case estimate of a long message uses Haiku's higher prices | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import worst_case_cost; print(worst_case_cost('claude-haiku-5-5', sent_chars=300003, max_output_tokens=2000, nzd_per_usd=D('1.80')))"` | Prints `Cost(usd_micros=55001, nzd_micros=99001)` | cli |
+| An unknown model is refused, never priced as free | `uv run python -c "from decimal import Decimal as D; from miles.ai.pricing import cost; cost('claude-haiku-4-5', input_tokens=1, cache_write_5m_tokens=0, cache_write_1h_tokens=0, cache_read_tokens=0, output_tokens=0, nzd_per_usd=D('1.80'))" 2>&1 \| tail -1` | Prints `miles.ai.pricing.UnknownModel: no price for model 'claude-haiku-4-5'` | cli |
+| The AI package adds no dependency | On a branch that changes `miles.ai`: `git fetch -q origin; git diff --quiet origin/main...HEAD -- pyproject.toml uv.lock && echo unchanged` | Prints `unchanged`, unless the branch is meant to add a dependency | cli |
+
+## 18. Manual Claude Client Testing (dev/test-only)
+
+Covers `miles.ai.client` (issue #89). No row calls Claude or needs a key: each send goes to a fake Claude inside the same Python process. Run everything in Git Bash from the repo root. First create the probe script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue89" && cat > "$TEMP/miles-issue89/probe.py" <<'EOF'
+# Sends one message through the real client to a fake Claude inside this
+# process (an httpx2 mock transport), so nothing leaves the machine.
+# Usage: python probe.py ok|401|429|500|connect [root-debug]
+import logging
+import sys
+
+if sys.argv[2:] == ["root-debug"]:
+    logging.basicConfig(level=logging.DEBUG)
+
+import anthropic
+import httpx2
+from pydantic import SecretStr
+
+from miles.ai.client import AIUnavailable, AnthropicClaudeClient, Turn
+
+KEY = "sk-ant-invented-miles-000"
+MODE = sys.argv[1]
+calls = []
+
+
+def handler(request):
+    calls.append(request)
+    if MODE == "connect":
+        raise httpx2.ConnectError("refused")
+    if MODE != "ok":
+        error = {"type": "error", "request_id": "req_test",
+                 "error": {"type": "api_error", "message": "SERVER-MARKER"}}
+        return httpx2.Response(int(MODE), json=error)
+    return httpx2.Response(200, json={
+        "id": "msg_test", "type": "message", "role": "assistant",
+        "model": "claude-haiku-5-5", "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "content": [{"type": "thinking", "thinking": "", "signature": "s"},
+                    {"type": "text", "text": "Hello from the fake."}],
+        "usage": {"input_tokens": 12, "output_tokens": 7}})
+
+
+client = AnthropicClaudeClient(
+    SecretStr(KEY),
+    http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+)
+try:
+    reply = client.send(model="claude-haiku-5-5", system="",
+                        messages=[Turn("user", "PROMPT-MARKER")], max_tokens=64)
+    print(f"reply: {reply.text!r} {reply.stop_reason} in={reply.usage.input_tokens} out={reply.usage.output_tokens}")
+except AIUnavailable as error:
+    print(f"failure: {error} billed={error.may_be_billed}")
+request = calls[0]
+print(f"requests: {len(calls)}")
+print(f"url: {request.url}")
+print(f"x-api-key is the MILES key: {request.headers.get('x-api-key') == KEY}")
+print(f"authorization header: {'authorization' in request.headers}")
+EOF
+```
+
+`uv run` may print a warning about `VIRTUAL_ENV` first if another environment is active; ignore it.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| The SDK is locked at the planned version | `grep -A1 '^name = "anthropic"$' uv.lock` | Two lines: `name = "anthropic"` then `version = "2.22.0"` | cli |
+| The lock only adds the SDK and its own packages, changing no existing version | `git fetch -q origin; git diff origin/main...HEAD -- uv.lock \| grep -E '^\+name = ' \| sed 's/+name = //' \| tr '\n' ' '; echo; git diff origin/main...HEAD -- uv.lock \| grep -cE '^-[^-]'` (on the PR branch, before merge) | First line exactly `"anthropic" "docstring-parser" "httpcore2" "httpx2" "httpx2-jsfetch" "jiter" "sniffio" "truststore"`, second line `0` (no removed lines) | cli |
+| A reply comes back as plain text, without the thinking block, sent to Claude's address with the MILES key | `uv run python "$TEMP/miles-issue89/probe.py" ok` | Exactly five lines: `reply: 'Hello from the fake.' end_turn in=12 out=7`, `requests: 1`, `url: https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| Other Anthropic variables don't change the key, address or auth header | `ANTHROPIC_API_KEY=sk-ant-invented-other-111 ANTHROPIC_AUTH_TOKEN=invented-token ANTHROPIC_BASE_URL=http://127.0.0.1:9 uv run python "$TEMP/miles-issue89/probe.py" ok` | The same five lines as the row above: URL `https://api.anthropic.com/v1/messages`, `x-api-key is the MILES key: True`, `authorization header: False` | cli |
+| A rate limit is one request, not billed, with no server text | `uv run python "$TEMP/miles-issue89/probe.py" 429` | First two lines: `failure: Claude is unavailable (rate_limited: RateLimitError) billed=False` and `requests: 1`. `SERVER-MARKER` appears nowhere | cli |
+| A server error is one request and may be billed | `uv run python "$TEMP/miles-issue89/probe.py" 500` | First two lines: `failure: Claude is unavailable (unreachable: InternalServerError) billed=True` and `requests: 1` | cli |
+| A lost connection is one request, not retried | `uv run python "$TEMP/miles-issue89/probe.py" connect` | First two lines: `failure: Claude is unavailable (unreachable: APIConnectionError) billed=True` and `requests: 1` | cli |
+| `ANTHROPIC_LOG=debug` logs no key, prompt or server text, even with the root logger at DEBUG | `ANTHROPIC_LOG=debug uv run python "$TEMP/miles-issue89/probe.py" 401 root-debug > "$TEMP/miles-issue89/debug.txt" 2>&1; grep -c 'auth: AuthenticationError' "$TEMP/miles-issue89/debug.txt"; grep -cE 'sk-ant-invented-miles-000\|PROMPT-MARKER\|SERVER-MARKER' "$TEMP/miles-issue89/debug.txt"` | Two lines: `1` (the call ran and failed as `auth`), then `0` (no key or marker anywhere in the output) | cli |
+| A key with an inner space is refused without being shown | `uv run python -c "from pydantic import SecretStr; from miles.ai.client import AnthropicClaudeClient; AnthropicClaudeClient(SecretStr('sk-ant invented'))" 2>&1 \| tail -1` | `miles.ai.client.InvalidApiKey: the Claude API key is empty or contains spaces, control characters or non-ASCII characters` | cli |
+| The guard catches another module importing the SDK | Create `src/miles/_tmp.py` containing `import anthropic`, run `uv run pytest -q tests/test_ai_imports.py`, then delete the file | `1 failed`, and the failure is `test_only_the_client_imports_anthropic`, naming `miles/_tmp.py`. After deleting the file, `git status --short` shows nothing new | cli |
+
+## 19. Manual Systems Storage Testing (dev/test-only)
+
+Covers ML-02's four storage tables (`system`, `system_primitive`, `ledger_entry`, `active_system`) and their revision `7029ccf01790` (PR #148, issue #111). It extends §4 and §10. The automated tests in `tests/test_db_systems.py` cover most of this too.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app running except the last. All databases are made up and live in `$TEMP/miles-pr148`. Run this block once; it must end with `ready`. The first three rows run in order on the same database; the others stand alone.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr148"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private"
+tables() { uv run python "\$W/tables.py"; }
+migrate() { uv run python "\$W/migrate.py"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/migrate.py" <<'EOF'
+# Does what the app does at startup.
+from miles.config import load_settings
+from miles.db.migrate import migrate_to_head
+migrate_to_head(load_settings())
+print("migrated")
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+`npm` also prints the command it runs, as lines starting with `>`; ignore those. When finished: `rm -rf "$TEMP/miles-pr148"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `7353c1d58eb8 (head)`. Then exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| The models and the revision agree | After the first row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- check; echo "exit $?"` | `No new upgrade operations detected.`, then `exit 0` | cli |
+| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `7353c1d58eb8 (head)` and the same ten lines as the first row | cli |
+| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `7353c1d58eb8 (head)` and the same ten lines as the first row | cli |
+| The active-system table holds one row at most | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/one/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import ActiveSystem\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    s.commit()\n    print("first row", s.get(ActiveSystem, 1) is not None)\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    try:\n        s.commit()\n        print("saved")\n    except Exception as x:\n        print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, `first row True`, then `IntegrityError CHECK constraint failed: ck_active_system_single_row`. Doesn't print `saved` | cli |
+| A primitive's definition can't be left empty, and a primitive can't point at a missing system | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/json/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import System, SystemPrimitive\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    sy = System(uid="s1", name="Synthetic")\n    s.add(sy)\n    s.commit()\n    sid = sy.id\nfor system_id, definition in ((sid, None), (999, {})):\n    with Session(e) as s:\n        s.add(SystemPrimitive(uid="p1", system_id=system_id, kind="k", schema_version=1, name="n", definition=definition))\n        try:\n            s.commit()\n            print("saved")\n        except Exception as x:\n            print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, then `IntegrityError NOT NULL constraint failed: system_primitive.definition`, then `IntegrityError FOREIGN KEY constraint failed`. Doesn't print `saved` | cli |
+| The model registry lists the four tables, `ai_call` and the three calendar tables, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
+| The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}` | cli |
+
+## 20. Manual API Foundations Testing (dev/test-only)
+
+Covers the API foundations (PR #149, issue #109). Start the backend as in [Local verification setup](#local-verification-setup), with the `MILES_DB_PATH=... MILES_PRIVATE_DIR=... MILES_PORT=8765 uv run miles serve` command from the worktree root and no UI build in `frontend/dist`. The rows call the backend directly at `http://127.0.0.1:8765`, not the dev server. The 422 body can't be checked by hand, because no real route takes a body or a parameter yet; `tests/test_api_errors.py` covers it.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli |
+| The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli |
+| The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
+| Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
+
+## 21. Manual Frontend Foundations Testing (dev/test-only)
+
+Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
+
+The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+
+```js
+window.__client = await import('/src/api/client.ts');
+window.__realFetch = window.__realFetch ?? window.fetch;
+window.__try = async (fakeFetch, init) => {
+  window.fetch = fakeFetch;
+  try {
+    const e = await window.__client.apiFetch('/x', init).catch((r) => r);
+    return JSON.stringify([e.name, e.status ?? null, e.message, e.code ?? null, e.detail ?? null, e.errors ?? null]);
+  } finally {
+    window.fetch = window.__realFetch;
+  }
+};
+'ready'
+```
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Home still reports a failed backend | Open `/` and wait for the status to settle | Under the heading `Home`: `Can't reach the backend` and `The request to /api/health failed with status 502.` The `home` link is highlighted | browser |
+| A MILES error gives its code, sentence and problems, without the rejected input | After the helper, run in the page: `await window.__try(async () => new Response('{"detail":"Not valid.","code":"validation_failed","errors":[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id","input":"SECRET"}]}', { status: 422 }))` | Returns `["ApiError",422,"Request failed with status 422","validation_failed","Not valid.",[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id"}]]`. `SECRET` doesn't appear | browser |
+| Any other error body leaves the details empty and still gives the status | After the helper, run in the page: `(await Promise.resolve([['{"detail":"Not Found"}', 404], ['{"detail":{"code":"c","message":"m"}}', 400], ['Internal Server Error', 500], ['', 500]]).then(async (cases) => { const out = []; for (const [b, s] of cases) out.push(await window.__try(async () => new Response(b, { status: s }))); return out; })).join(' ; ')` | Returns `["ApiError",404,"Request failed with status 404",null,null,null] ; ["ApiError",400,"Request failed with status 400",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null]` | browser |
+| A network failure is still the browser's own error | After the helper, run in the page: `await window.__try(async () => { throw new TypeError('Failed to fetch'); })` | Returns `["TypeError",null,"Failed to fetch",null,null,null]` | browser |
+| Cancelling while the error body is being read gives an `ApiError`, with the signal marked as aborted | After the helper, run in the page: `await (async () => { const c = new AbortController(); setTimeout(() => c.abort(), 200); const r = await window.__try(async (_u, { signal }) => new Response(new ReadableStream({ start(s) { signal.addEventListener('abort', () => s.error(signal.reason)); } }), { status: 409 }), { signal: c.signal }); return r + ' ' + c.signal.aborted; })()` | Returns `["ApiError",409,"Request failed with status 409",null,null,null] true` | browser |
+| Sub-pages open, and the section's link stays current on them (no real section has any yet) | `npm --prefix frontend run test -- src/App.test.tsx -t "sub-page" --reporter=verbose` | Three tests pass: `shows a section's sub-page and keeps the section's link current`, `shows a section with sub-pages at its own path`, and `shows not-found, with the link still current, for an unknown path below sub-pages`. None fail | cli |
+| An unknown address still highlights no link | Open `/no-such-page/extra` | The heading is `Page not found`, inside the MILES frame. The `home` link is grey with no underline | browser |
+
+## 22. Manual Budget Service Testing (dev/test-only)
+
+Covers `miles.ai.budget` (PR #210, issue #91). Run in Git Bash from the worktree root after `npm run setup`. No row needs the app, a key or the internet. All calls are made up, and each run uses its own temporary database. The script sets its clock to 15 December 2026. Create it once:
+
+```bash
+mkdir -p "$TEMP/miles-issue91" && cat > "$TEMP/miles-issue91/probe.py" <<'PROBE'
+# Runs the budget service on a throwaway database of made-up calls.
+# Usage: probe.py status SPEND_MICROS on|off    status with the hard stop on or off, cap NZ$30
+#        probe.py month                         which calls count, in the computer's own time zone
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from sqlmodel import Session
+
+from miles.ai.budget import budget_status, decide, limits_for
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+base.utc_now = lambda: datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def midnight(year, month):
+    # Local midnight on the 1st, from the operating system's own clock rules.
+    return datetime.fromtimestamp(time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1)), UTC)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(
+        db_path=Path(folder) / "m.db", private_dir=Path(folder) / "private",
+        ai_monthly_cap_nzd=Decimal("30"), ai_hard_stop=sys.argv[-1] == "on",
+    )
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+
+    def add(micros, when):
+        with Session(engine) as session:
+            session.add(AICall(
+                created_at=when, request_type="chat", origin="owner", essential=True,
+                model="made-up", outcome="unknown", cost_usd_micros=0,
+                cost_nzd_micros=micros, cost_is_estimate=True, nzd_per_usd=Decimal("1.80"),
+            ))
+            session.commit()
+
+    if sys.argv[1] == "month":
+        tick = timedelta(microseconds=1)
+        start, end = midnight(2026, 12), midnight(2027, 1)
+        for micros, when in ((1, start - tick), (10, start), (100, end - tick), (1000, end)):
+            add(micros, when)
+        status = budget_status(settings, engine)
+        print(status.month, int(status.spend_nzd * 1_000_000))
+    else:
+        add(int(sys.argv[2]), base.utc_now())
+        status = budget_status(settings, engine)
+        print(status.state, f"{status.percent_used}%", f"spend={status.spend_nzd}", f"cap={status.cap_nzd}")
+        limits = limits_for(status.state)
+        print("limits", limits.history_messages, limits.history_chars, limits.document_chars, limits.max_output_tokens)
+        for origin, essential in (("owner", True), ("scheduled", True), ("scheduled", False)):
+            for quality in ("standard", "high"):
+                d = decide(status.state, origin=origin, essential=essential, quality=quality)
+                print(origin, "essential" if essential else "optional", quality, d.action, d.refusal or "")
+    engine.dispose()
+PROBE
+```
+
+`uv run` may first print a warning about `VIRTUAL_ENV`; ignore it. When finished: `rm -rf "$TEMP/miles-issue91"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Just under 80% of the cap, everything is allowed at full size | `uv run python "$TEMP/miles-issue91/probe.py" status 23999999 off` | `normal 79% spend=23.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly 80%, the state is a warning but nothing is restricted | `uv run python "$TEMP/miles-issue91/probe.py" status 24000000 off` | `warning 80% spend=24.000000 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| Past the cap with the hard stop off, calls get smaller and cheaper, and optional background work pauses | `uv run python "$TEMP/miles-issue91/probe.py" status 45300000 off` | `degraded 151% spend=45.300000 cap=30`, `limits 4 2000 8000 1000`, `owner essential standard go`, `owner essential high downgrade`, `scheduled essential standard go`, `scheduled essential high downgrade`, `scheduled optional standard refuse paused`, `scheduled optional high refuse paused` | cli |
+| The hard stop does nothing just under the cap | `uv run python "$TEMP/miles-issue91/probe.py" status 29999999 on` | `warning 99% spend=29.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly the cap with the hard stop on, everything is refused | `uv run python "$TEMP/miles-issue91/probe.py" status 30000000 on` | `stopped 100% spend=30.000000 cap=30`, then `limits 4 2000 8000 1000`, then six lines that all end in `refuse hard_stop` | cli |
+| The month starts and ends at midnight in this computer's own time zone | `uv run python "$TEMP/miles-issue91/probe.py" month` | `2026-12 110`. The script logs four calls: 1 just before the month, 10 at its first instant, 100 at its last and 1000 just after. Only the middle two count | cli |
+| An owner request marked non-essential is an error, not a guess | `uv run python -c "from miles.ai.budget import decide; decide('normal', origin='owner', essential=False, quality='standard')" 2>&1 \| tail -1` | `ValueError: an owner request is always essential` | cli |
+
+## 23. Manual Calendar Storage Testing (dev/test-only)
+
+Covers ML-07's three calendar tables (`calendar_source`, `calendar`, `calendar_event`) and their revision `7353c1d58eb8` (PR #213, issue #157). It extends §4 and §10. The automated tests in `tests/test_db_calendar.py` cover most of this too.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running; the last row starts and stops its own copy on port 8813, which must be free. All data is invented and lives in `$TEMP/miles-pr213`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr213"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8813
+py() { .venv/Scripts/python "\$@"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/events.py" <<'EOF'
+# Saves invented events through the app's own engine, then tries rows the database must refuse.
+from datetime import UTC, date, datetime
+from sqlalchemy import text
+from sqlmodel import Session
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.calendar import Calendar, CalendarEvent
+
+engine = create_db_engine(load_settings())
+nine, ten = datetime(2031, 3, 4, 9, tzinfo=UTC), datetime(2031, 3, 4, 10, tzinfo=UTC)
+day, next_day = date(2031, 3, 4), date(2031, 3, 5)
+timed = {"all_day": False, "starts_at": nine, "ends_at": ten}
+all_day = {"all_day": True, "start_date": day, "end_date": next_day}
+
+def save(label, row):
+    with Session(engine) as session:
+        session.add(row)
+        try:
+            session.commit()
+            print(label, "-> saved")
+            return row.id
+        except Exception as error:
+            print(label, "->", error.orig)
+
+def event(key, **values):
+    base = {"calendar_id": cal, "external_key": key, "title": "Test event", "shows_as": "busy", "response": "none"}
+    return CalendarEvent(**(base | values))
+
+cal = save("calendar", Calendar(source="google", workspace="work", external_id="cal-1", name="Test calendar"))
+save("timed event", event("e1", **timed))
+save("all-day event", event("e2", **all_day))
+save("both shapes", event("e3", **(all_day | timed)))
+save("no times", event("e4", all_day=False))
+save("declined", event("e5", **(timed | {"response": "declined"})))
+save("same key again", event("e1", **timed))
+with engine.begin() as connection:
+    try:
+        connection.execute(text("DELETE FROM calendar"))
+        print("delete calendar -> deleted")
+    except Exception as error:
+        print("delete calendar ->", error.orig)
+engine.dispose()
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Puts one invented row in an existing table.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+now = "2031-01-01 00:00:00"
+db.execute("INSERT INTO system (created_at, updated_at, uid, name, description, version) VALUES (?, ?, 's1', 'Synthetic', '', 1)", (now, now))
+db.commit()
+EOF
+
+cat > "$W/kept.py" <<'EOF'
+# Prints the rows of that table.
+import os, sqlite3
+print(sqlite3.connect(os.environ["MILES_DB_PATH"]).execute("SELECT id, uid, name, created_at FROM system").fetchall())
+EOF
+
+cat > "$W/start.sh" <<'EOF'
+# Starts the app, prints its health check, then stops it.
+.venv/Scripts/miles serve > "$W/serve.log" 2>&1 & P=$!
+for i in $(seq 60); do curl -s "http://127.0.0.1:$MILES_PORT/api/health" && break; sleep 0.5; done; echo
+kill $P; wait $P 2>/dev/null; true
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+`npm` also prints the command it runs, as lines starting with `>`; ignore those. The first three rows run in order on the same database; the last stands alone. To repeat a row, run the block again first. When finished: `rm -rf "$TEMP/miles-pr213"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Upgrading a new database creates the three calendar tables, and the models and migration agree | `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `7353c1d58eb8 (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| Valid events are saved, and the database refuses bad ones | After the first row: `. "$TEMP/miles-pr213/env.sh"; py "$W/events.py"` | Exactly eight lines: `calendar -> saved`, `timed event -> saved`, `all-day event -> saved`, `both shapes -> CHECK constraint failed: ck_calendar_event_time_shape`, `no times -> CHECK constraint failed: ck_calendar_event_time_shape`, `declined -> CHECK constraint failed: ck_calendar_event_response_valid`, `same key again -> UNIQUE constraint failed: calendar_event.calendar_id, calendar_event.external_key`, `delete calendar -> FOREIGN KEY constraint failed` | cli |
+| Downgrading removes only the calendar tables, even with rows in them, and upgrading restores them | After the second row: `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- downgrade ebd7a3d25ed5; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep calendar` | After the downgrade, exactly seven lines: `active_system True`, `ai_call True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `7353c1d58eb8 (head)`, `calendar True`, `calendar_event True`, `calendar_source True` | cli |
+| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr213/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep calendar; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"7353c1d58eb8"}`, then `calendar True`, `calendar_event True`, `calendar_source True`, then the same first line again | cli |
+
+## 24. Manual Part Selection Testing (dev/test-only)
+
+Covers how MILES chooses the parts of the system document that a question needs, and how the document is split around code blocks on list items (PR #211, issue #95). Nothing in the app calls the selector yet, so a small script does. All text is invented.
+
+Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app, an account or a key. First create the test script once:
+
+```bash
+mkdir -p "$TEMP/miles-issue95" && cat > "$TEMP/miles-issue95/probe.py" <<'EOF'
+# Prints the headings of the chosen parts, or of all the parts after a split.
+# Usage: python probe.py select <message> <previous message> <limit>
+#        python probe.py split <document, with \n for line breaks>
+import sys
+
+from miles.ai.documents import split_document
+from miles.ai.selection import select_parts
+
+DOC = """# Example area
+## Gears
+Gear 1 is slow. Gear 2 is quick.
+## Rotation
+Swap the blue box for the red box.
+# Meals
+Soup on the first day. Change gear before cooking.
+# Empty heading
+"""
+if sys.argv[1] == "select":
+    _, _, message, previous, limit = sys.argv
+    parts = select_parts(message, previous, split_document(DOC), int(limit))
+else:
+    parts = split_document(sys.argv[2].replace("\\n", "\n"))
+print([part.heading for part in parts])
+EOF
+```
+
+A `VIRTUAL_ENV` warning from `uv` can be ignored. When finished: `rm -rf "$TEMP/miles-issue95"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A question selects the matching part first and leaves out parts with no match | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 10000` | `['Example area > Gears', 'Meals']` | cli |
+| With room for one part, only the best match is taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 52` | `['Example area > Gears']` | cli |
+| A part one character too large is left out, not cut | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 51` | `[]` | cli |
+| A better match that doesn't fit is skipped and a smaller one is still taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "rotation soup" "" 56` | `['Meals']` | cli |
+| A follow-up selects through the previous message | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "and after that?" "what gear am I in?" 10000` | `['Example area > Gears', 'Meals']` | cli |
+| A message that matches nothing gets the parts in document order, without the heading that has no text | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "zebra quartz" "" 10000` | `['Example area > Gears', 'Example area > Rotation', 'Meals']` | cli |
+| A code block on a list item no longer hides later headings | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n  ~~~\n# B\n# C'` | `['A', 'B', 'C']` | cli |
+| An unclosed code block on a list item runs to the end | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n# B'` | `['A']` | cli |
+| Regression: an ordinary code block isn't closed by a marker indented four spaces | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n~~~\n    ~~~\n# Inside\n~~~\n# B'` | `['A', 'B']` | cli |

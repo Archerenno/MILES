@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { MemoryRouter, useParams } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import indexHtml from "../index.html?raw";
 import App from "./App";
@@ -16,6 +16,17 @@ const withSynthetic: readonly Section[] = [
     label: "Synthetic",
     path: "/synthetic",
     component: () => <h1>Synthetic section</h1>,
+  },
+];
+
+const withSubPages: readonly Section[] = [
+  ...defaultSections,
+  {
+    id: "parent",
+    label: "Parent",
+    path: "/parent",
+    component: () => <h1>Parent section</h1>,
+    routes: [{ path: ":itemId", component: () => <h1>Item {useParams().itemId}</h1> }],
   },
 ];
 
@@ -39,6 +50,15 @@ function expectNotFoundInsideFrame() {
   }
 }
 
+// Home calls the backend on load. No test may make a real request.
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("App", () => {
   it("renders the MILES frame with Home in the navigation and the main area", () => {
     renderApp("/");
@@ -46,6 +66,13 @@ describe("App", () => {
     expect(link("Home")).toHaveAttribute("href", "/");
     expect(link("Home")).toHaveAttribute("aria-current", "page");
     expect(main().getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+  });
+
+  it("shows the backend's version from the API in the main area", async () => {
+    const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(health), { status: 200 }));
+    renderApp("/");
+    expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });
 
   it("navigates to a section added to the registry and marks it current", async () => {
@@ -89,10 +116,30 @@ describe("App", () => {
     expectNotFoundInsideFrame();
   });
 
+  it("shows a section's sub-page and keeps the section's link current", () => {
+    renderApp("/parent/123", withSubPages);
+    expect(main().getByRole("heading", { name: "Item 123" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+    expect(link("Home")).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows a section with sub-pages at its own path", () => {
+    renderApp("/parent", withSubPages);
+    expect(main().getByRole("heading", { name: "Parent section" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows not-found, with the link still current, for an unknown path below sub-pages", () => {
+    renderApp("/parent/123/extra", withSubPages);
+    expect(main().getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(link("Parent")).toHaveAttribute("aria-current", "page");
+  });
+
   it("registers only Home", () => {
     expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
       { id: "home", path: "/" },
     ]);
+    expect(defaultSections[0]?.routes).toBeUndefined();
   });
 
   it("sets the document title to MILES", () => {

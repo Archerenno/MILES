@@ -10,13 +10,18 @@ dependencies = [
     "alembic>=1.20.1",
     "pydantic-settings>=2.16.4",
     "pywebview>=6.2.1",
+    "anthropic>=2.22.0",
 ]
+
+[project.scripts]
+miles = "miles.cli:main"
 
 [dependency-groups]
 dev = [
     "ruff>=0.17.6",
     "pytest>=9.2.0",
     "httpx>=0.29.0",
+    "httpx2>=2.18.1",
 ]
 
 [build-system]

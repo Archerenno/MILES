@@ -31,5 +31,6 @@ Everything goes in gitignored locations. Never paste the values into chat, issue
    MILES_ICLOUD_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
    ```
 3. MILES connects via CalDAV at `https://caldav.icloud.com`.
+4. MILES reads `.env` only when it starts, so restart MILES after adding or changing these lines. Use the names exactly as shown: MILES ignores a key it doesn't know, without a warning.
 
 If either set of credentials is missing, MILES disables that provider with a clear message and keeps running.
