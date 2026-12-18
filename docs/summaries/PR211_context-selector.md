@@ -114,15 +114,19 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored.
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| A question selects the matching part first and leaves out parts with no match | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 10000` | `['Example area > Gears', 'Meals']` | cli | pending |
-| With room for one part, only the best match is taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 52` | `['Example area > Gears']` | cli | pending |
-| A part one character too large is left out, not cut | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 51` | `[]` | cli | pending |
-| A better match that doesn't fit is skipped and a smaller one is still taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "rotation soup" "" 56` | `['Meals']` | cli | pending |
-| A follow-up selects through the previous message | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "and after that?" "what gear am I in?" 10000` | `['Example area > Gears', 'Meals']` | cli | pending |
-| A message that matches nothing gets the parts in document order, without the heading that has no text | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "zebra quartz" "" 10000` | `['Example area > Gears', 'Example area > Rotation', 'Meals']` | cli | pending |
-| A code block on a list item no longer hides later headings | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n  ~~~\n# B\n# C'` | `['A', 'B', 'C']` | cli | pending |
-| An unclosed code block on a list item runs to the end | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n# B'` | `['A']` | cli | pending |
-| Regression: an ordinary code block isn't closed by a marker indented four spaces | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n~~~\n    ~~~\n# Inside\n~~~\n# B'` | `['A', 'B']` | cli | pending |
+| A question selects the matching part first and leaves out parts with no match | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 10000` | `['Example area > Gears', 'Meals']` | cli | ✅ auto: printed `['Example area > Gears', 'Meals']` |
+| With room for one part, only the best match is taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 52` | `['Example area > Gears']` | cli | ✅ auto: printed `['Example area > Gears']` |
+| A part one character too large is left out, not cut | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "what gear am I in?" "" 51` | `[]` | cli | ✅ auto: printed `[]` |
+| A better match that doesn't fit is skipped and a smaller one is still taken | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "rotation soup" "" 56` | `['Meals']` | cli | ✅ auto: printed `['Meals']` |
+| A follow-up selects through the previous message | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "and after that?" "what gear am I in?" 10000` | `['Example area > Gears', 'Meals']` | cli | ✅ auto: printed `['Example area > Gears', 'Meals']` |
+| A message that matches nothing gets the parts in document order, without the heading that has no text | `uv run --frozen python "$TEMP/miles-issue95/probe.py" select "zebra quartz" "" 10000` | `['Example area > Gears', 'Example area > Rotation', 'Meals']` | cli | ✅ auto: printed `['Example area > Gears', 'Example area > Rotation', 'Meals']` |
+| A code block on a list item no longer hides later headings | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n  ~~~\n# B\n# C'` | `['A', 'B', 'C']` | cli | ✅ auto: printed `['A', 'B', 'C']` |
+| An unclosed code block on a list item runs to the end | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n- ~~~\n# Inside\n# B'` | `['A']` | cli | ✅ auto: printed `['A']` |
+| Regression: an ordinary code block isn't closed by a marker indented four spaces | `uv run --frozen python "$TEMP/miles-issue95/probe.py" split '# A\n~~~\n    ~~~\n# Inside\n~~~\n# B'` | `['A', 'B']` | cli | ✅ auto: printed `['A', 'B']` |
+
+### Verification run
+- Commit: 42a66e1 · Date: 2026-12-18 · Result: PASS
+- ✅ 9 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 7. Ready to merge?
 
