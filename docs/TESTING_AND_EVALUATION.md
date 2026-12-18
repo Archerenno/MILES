@@ -52,6 +52,9 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 17. [Manual AI Package Testing (dev/test-only)](#17-manual-ai-package-testing-devtest-only)
 18. [Manual Claude Client Testing (dev/test-only)](#18-manual-claude-client-testing-devtest-only)
 19. [Manual Systems Storage Testing (dev/test-only)](#19-manual-systems-storage-testing-devtest-only)
+20. [Manual API Foundations Testing (dev/test-only)](#20-manual-api-foundations-testing-devtest-only)
+21. [Manual Frontend Foundations Testing (dev/test-only)](#21-manual-frontend-foundations-testing-devtest-only)
+22. [Manual Budget Service Testing (dev/test-only)](#22-manual-budget-service-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -625,7 +628,7 @@ Run the rows in order.
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
 | The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"ebd7a3d25ed5"}` | cli |
 | An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
-| The API documentation is at the default addresses, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs 200`, `redoc 200`, `openapi.json 200`, then `MILES ['/api/health']` | cli |
+| The API documentation pages are off, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health']`. (Changed by #109, which turned the pages off.) | cli |
 | Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `ebd7a3d25ed5`. No orange text | browser |
 | Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
 | Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
@@ -1298,3 +1301,127 @@ EOF
 | A primitive's definition can't be left empty, and a primitive can't point at a missing system | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/json/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import System, SystemPrimitive\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    sy = System(uid="s1", name="Synthetic")\n    s.add(sy)\n    s.commit()\n    sid = sy.id\nfor system_id, definition in ((sid, None), (999, {})):\n    with Session(e) as s:\n        s.add(SystemPrimitive(uid="p1", system_id=system_id, kind="k", schema_version=1, name="n", definition=definition))\n        try:\n            s.commit()\n            print("saved")\n        except Exception as x:\n            print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, then `IntegrityError NOT NULL constraint failed: system_primitive.definition`, then `IntegrityError FOREIGN KEY constraint failed`. Doesn't print `saved` | cli |
 | The model registry lists the four tables and `ai_call`, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
 | The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"ebd7a3d25ed5"}` | cli |
+
+## 20. Manual API Foundations Testing (dev/test-only)
+
+Covers the API foundations (PR #149, issue #109). Start the backend as in [Local verification setup](#local-verification-setup), with the `MILES_DB_PATH=... MILES_PRIVATE_DIR=... MILES_PORT=8765 uv run miles serve` command from the worktree root and no UI build in `frontend/dist`. The rows call the backend directly at `http://127.0.0.1:8765`, not the dev server. The 422 body can't be checked by hand, because no real route takes a body or a parameter yet; `tests/test_api_errors.py` covers it.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli |
+| The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli |
+| The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
+| Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
+
+## 21. Manual Frontend Foundations Testing (dev/test-only)
+
+Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
+
+The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+
+```js
+window.__client = await import('/src/api/client.ts');
+window.__realFetch = window.__realFetch ?? window.fetch;
+window.__try = async (fakeFetch, init) => {
+  window.fetch = fakeFetch;
+  try {
+    const e = await window.__client.apiFetch('/x', init).catch((r) => r);
+    return JSON.stringify([e.name, e.status ?? null, e.message, e.code ?? null, e.detail ?? null, e.errors ?? null]);
+  } finally {
+    window.fetch = window.__realFetch;
+  }
+};
+'ready'
+```
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Home still reports a failed backend | Open `/` and wait for the status to settle | Under the heading `Home`: `Can't reach the backend` and `The request to /api/health failed with status 502.` The `home` link is highlighted | browser |
+| A MILES error gives its code, sentence and problems, without the rejected input | After the helper, run in the page: `await window.__try(async () => new Response('{"detail":"Not valid.","code":"validation_failed","errors":[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id","input":"SECRET"}]}', { status: 422 }))` | Returns `["ApiError",422,"Request failed with status 422","validation_failed","Not valid.",[{"loc":["items",1,"id"],"msg":"Used twice.","type":"duplicate_id"}]]`. `SECRET` doesn't appear | browser |
+| Any other error body leaves the details empty and still gives the status | After the helper, run in the page: `(await Promise.resolve([['{"detail":"Not Found"}', 404], ['{"detail":{"code":"c","message":"m"}}', 400], ['Internal Server Error', 500], ['', 500]]).then(async (cases) => { const out = []; for (const [b, s] of cases) out.push(await window.__try(async () => new Response(b, { status: s }))); return out; })).join(' ; ')` | Returns `["ApiError",404,"Request failed with status 404",null,null,null] ; ["ApiError",400,"Request failed with status 400",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null] ; ["ApiError",500,"Request failed with status 500",null,null,null]` | browser |
+| A network failure is still the browser's own error | After the helper, run in the page: `await window.__try(async () => { throw new TypeError('Failed to fetch'); })` | Returns `["TypeError",null,"Failed to fetch",null,null,null]` | browser |
+| Cancelling while the error body is being read gives an `ApiError`, with the signal marked as aborted | After the helper, run in the page: `await (async () => { const c = new AbortController(); setTimeout(() => c.abort(), 200); const r = await window.__try(async (_u, { signal }) => new Response(new ReadableStream({ start(s) { signal.addEventListener('abort', () => s.error(signal.reason)); } }), { status: 409 }), { signal: c.signal }); return r + ' ' + c.signal.aborted; })()` | Returns `["ApiError",409,"Request failed with status 409",null,null,null] true` | browser |
+| Sub-pages open, and the section's link stays current on them (no real section has any yet) | `npm --prefix frontend run test -- src/App.test.tsx -t "sub-page" --reporter=verbose` | Three tests pass: `shows a section's sub-page and keeps the section's link current`, `shows a section with sub-pages at its own path`, and `shows not-found, with the link still current, for an unknown path below sub-pages`. None fail | cli |
+| An unknown address still highlights no link | Open `/no-such-page/extra` | The heading is `Page not found`, inside the MILES frame. The `home` link is grey with no underline | browser |
+
+## 22. Manual Budget Service Testing (dev/test-only)
+
+Covers `miles.ai.budget` (PR #210, issue #91). Run in Git Bash from the worktree root after `npm run setup`. No row needs the app, a key or the internet. All calls are made up, and each run uses its own temporary database. The script sets its clock to 15 December 2026. Create it once:
+
+```bash
+mkdir -p "$TEMP/miles-issue91" && cat > "$TEMP/miles-issue91/probe.py" <<'PROBE'
+# Runs the budget service on a throwaway database of made-up calls.
+# Usage: probe.py status SPEND_MICROS on|off    status with the hard stop on or off, cap NZ$30
+#        probe.py month                         which calls count, in the computer's own time zone
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from sqlmodel import Session
+
+from miles.ai.budget import budget_status, decide, limits_for
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+base.utc_now = lambda: datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def midnight(year, month):
+    # Local midnight on the 1st, from the operating system's own clock rules.
+    return datetime.fromtimestamp(time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1)), UTC)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(
+        db_path=Path(folder) / "m.db", private_dir=Path(folder) / "private",
+        ai_monthly_cap_nzd=Decimal("30"), ai_hard_stop=sys.argv[-1] == "on",
+    )
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+
+    def add(micros, when):
+        with Session(engine) as session:
+            session.add(AICall(
+                created_at=when, request_type="chat", origin="owner", essential=True,
+                model="made-up", outcome="unknown", cost_usd_micros=0,
+                cost_nzd_micros=micros, cost_is_estimate=True, nzd_per_usd=Decimal("1.80"),
+            ))
+            session.commit()
+
+    if sys.argv[1] == "month":
+        tick = timedelta(microseconds=1)
+        start, end = midnight(2026, 12), midnight(2027, 1)
+        for micros, when in ((1, start - tick), (10, start), (100, end - tick), (1000, end)):
+            add(micros, when)
+        status = budget_status(settings, engine)
+        print(status.month, int(status.spend_nzd * 1_000_000))
+    else:
+        add(int(sys.argv[2]), base.utc_now())
+        status = budget_status(settings, engine)
+        print(status.state, f"{status.percent_used}%", f"spend={status.spend_nzd}", f"cap={status.cap_nzd}")
+        limits = limits_for(status.state)
+        print("limits", limits.history_messages, limits.history_chars, limits.document_chars, limits.max_output_tokens)
+        for origin, essential in (("owner", True), ("scheduled", True), ("scheduled", False)):
+            for quality in ("standard", "high"):
+                d = decide(status.state, origin=origin, essential=essential, quality=quality)
+                print(origin, "essential" if essential else "optional", quality, d.action, d.refusal or "")
+    engine.dispose()
+PROBE
+```
+
+`uv run` may first print a warning about `VIRTUAL_ENV`; ignore it. When finished: `rm -rf "$TEMP/miles-issue91"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Just under 80% of the cap, everything is allowed at full size | `uv run python "$TEMP/miles-issue91/probe.py" status 23999999 off` | `normal 79% spend=23.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly 80%, the state is a warning but nothing is restricted | `uv run python "$TEMP/miles-issue91/probe.py" status 24000000 off` | `warning 80% spend=24.000000 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| Past the cap with the hard stop off, calls get smaller and cheaper, and optional background work pauses | `uv run python "$TEMP/miles-issue91/probe.py" status 45300000 off` | `degraded 151% spend=45.300000 cap=30`, `limits 4 2000 8000 1000`, `owner essential standard go`, `owner essential high downgrade`, `scheduled essential standard go`, `scheduled essential high downgrade`, `scheduled optional standard refuse paused`, `scheduled optional high refuse paused` | cli |
+| The hard stop does nothing just under the cap | `uv run python "$TEMP/miles-issue91/probe.py" status 29999999 on` | `warning 99% spend=29.999999 cap=30`, then `limits 12 6000 24000 2000`, then six lines that all end in `go` | cli |
+| At exactly the cap with the hard stop on, everything is refused | `uv run python "$TEMP/miles-issue91/probe.py" status 30000000 on` | `stopped 100% spend=30.000000 cap=30`, then `limits 4 2000 8000 1000`, then six lines that all end in `refuse hard_stop` | cli |
+| The month starts and ends at midnight in this computer's own time zone | `uv run python "$TEMP/miles-issue91/probe.py" month` | `2026-12 110`. The script logs four calls: 1 just before the month, 10 at its first instant, 100 at its last and 1000 just after. Only the middle two count | cli |
+| An owner request marked non-essential is an error, not a guess | `uv run python -c "from miles.ai.budget import decide; decide('normal', origin='owner', essential=False, quality='standard')" 2>&1 \| tail -1` | `ValueError: an owner request is always essential` | cli |
