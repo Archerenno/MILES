@@ -61,6 +61,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 26. [Manual Conversation Storage Testing (dev/test-only)](#26-manual-conversation-storage-testing-devtest-only)
 27. [Manual AI Service Testing (dev/test-only)](#27-manual-ai-service-testing-devtest-only)
 28. [Manual Activity Storage Testing (dev/test-only)](#28-manual-activity-storage-testing-devtest-only)
+29. [Manual AI App Wiring Testing (dev/test-only)](#29-manual-ai-app-wiring-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -638,7 +639,7 @@ Run the rows in order.
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
 | The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` | cli |
 | An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
-| The API documentation pages are off, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health']`. (Changed by #109, which turned the pages off.) | cli |
+| The API documentation pages are off | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health', '/api/ai/budget']`, in either order. (Changed by #109, which turned the pages off, and #93, which added the budget.) | cli |
 | Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `a9771580536e`. No orange text | browser |
 | Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
 | Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
@@ -1319,7 +1320,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli |
-| The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli |
+| The API schema is still served and lists every route | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/ai/budget', '/api/health']` | cli |
 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
 
@@ -2095,3 +2096,152 @@ EOF
 | Malformed entries are refused by the right check, nothing is stored, and no error shows the note | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/refuse/miles.db"; py "$W/entries.py" refuse` | Exactly eleven lines: `capital in kind -> CHECK constraint failed: ck_activity_entry_kind_format`, `empty kind -> CHECK constraint failed: ck_activity_entry_kind_format`, `hyphen in reason -> CHECK constraint failed: ck_activity_entry_reason_format`, `digit in item type -> CHECK constraint failed: ck_activity_entry_item_type_format`, `item type without id -> CHECK constraint failed: ck_activity_entry_item_link_together`, `item id without type -> CHECK constraint failed: ck_activity_entry_item_link_together`, `negative duration -> CHECK constraint failed: ck_activity_entry_duration_not_negative`, `no time, not a lapse -> CHECK constraint failed: ck_activity_entry_occurred_at_unless_lapse`, `no day -> NOT NULL constraint failed: activity_entry.day`, `entries: 0 refused: 9`, `note in an error: False` | cli |
 | Undoing the revision removes only the activity table, even with entries in it, and upgrading brings it back empty | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/entries.py" ids; py "$W/seed.py"; npm run alembic -- downgrade fcd812f39f71; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/rows.py"` | `deleted id: 2 next id: 3`. After the downgrade, exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `a9771580536e (head)`, `system: [(1, 's1', 'Synthetic')]`, `activity entries: 0` | cli |
 | A normal start upgrades a database from the previous version, keeps its rows and records nothing | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade fcd812f39f71; py "$W/seed.py"; . "$W/start.sh"; py "$W/rows.py"` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `system: [(1, 's1', 'Synthetic')]` and `activity entries: 0` | cli |
+
+## 29. Manual AI App Wiring Testing (dev/test-only)
+
+Covers the AI service in the running app and `GET /api/ai/budget` (PR #238, issue #93). It extends §22 and §27. The automated tests in `tests/test_api_ai.py` cover most of this too.
+
+Every row runs the real app on a temporary database and a free port. No row needs a real key: the keys are invented. Nothing can reach Anthropic, because the helper sends any outgoing https request to a listener on this computer and counts it as an `outside connection`. (The last row uses an unusable proxy instead.)
+
+Run in Git Bash on Windows from the worktree root, after `npm run setup`. The worktree must have no `.env`. Run this block once; it must end with `ready`:
+
+```bash
+export T="$(cygpath -m "$TEMP")/miles-issue93"
+rm -rf "$T" && mkdir -p "$T"
+
+cat > "$T/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+T="$T"
+export MILES_PORT=$(.venv/Scripts/python.exe -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])" | tr -d '\r')
+EOF
+
+cat >> "$T/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY MILES_AI_NZD_PER_USD
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
+for v in $(env | grep -o '^ANTHROPIC_[A-Z_]*'); do unset "$v"; done
+export MILES_DB_PATH="$T/data/miles.db" MILES_PRIVATE_DIR="$T/private"
+export MILES_AI_MONTHLY_CAP_NZD=30 MILES_AI_HARD_STOP=false
+PY=.venv/Scripts/python.exe
+URL="http://127.0.0.1:$MILES_PORT"
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+db() { "$PY" "$T/db.py" "$@" | tr -d '\r'; }
+fresh() { rm -rf "$T/data" "$T/stop" && db create; }
+start() {
+  rm -f "$T/stop"; "$PY" "$T/run.py" > "$T/server.log" 2>&1 &
+  RUNNER=$!
+  until curl -s -o /dev/null "$URL/api/health"; do
+    kill -0 $RUNNER 2> /dev/null || { echo "did not start"; return; }
+    sleep 0.2
+  done
+  echo started
+}
+stop() { touch "$T/stop"; wait $RUNNER; grep -E "^(miles serve exited|outside connections)" "$T/server.log" | tr -d '\r'; }
+# The lines of the log that say how a start ended.
+why() { grep -E "^(miles.ai.service.ClientBuildFailed|sqlalchemy.exc.IntegrityError|AttributeError|MILES could not start|miles serve exited)" "$T/server.log" | tr -d '\r'; }
+# How many log lines show the made-up key or proxy password.
+leaks() { echo "leaks: $(grep -cE "invented|made-up-pass" "$T/server.log")"; }
+budget() { curl -s "$URL/api/ai/budget"; echo; }
+EOF
+
+cat > "$T/run.py" <<'EOF'
+# Runs the real "miles serve" until a file named "stop" appears, then interrupts
+# it. Every https request MILES could make is pointed at a listener in this
+# script, which answers nothing and counts the attempts.
+import os, signal, socket, subprocess, time
+from pathlib import Path
+
+stop = Path(__file__).with_name("stop")
+listener = socket.create_server(("127.0.0.1", 0))
+listener.setblocking(False)
+os.environ.setdefault("HTTPS_PROXY", f"http://127.0.0.1:{listener.getsockname()[1]}")
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+attempts = 0
+while server.poll() is None:
+    if stop.exists():
+        server.send_signal(signal.CTRL_BREAK_EVENT)
+        server.wait(30)
+    time.sleep(0.1)
+    try:
+        listener.accept()[0].close()
+        attempts += 1
+    except BlockingIOError:
+        pass
+print(f"miles serve exited with {server.returncode}", flush=True)
+print(f"outside connections: {attempts}", flush=True)
+EOF
+
+cat > "$T/db.py" <<'EOF'
+# create | add COST_NZD_MICROS OUTCOME | show | block  (on the temporary database)
+import sys
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlmodel import Session
+
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+assert "miles-issue93" in str(settings.db_path)
+command = sys.argv[1]
+if command == "create":
+    migrate_to_head(settings)
+engine = create_db_engine(settings)
+with Session(engine) as session:
+    if command == "add":
+        session.add(AICall(
+            request_type="made_up", origin="owner", essential=True, model="made-up",
+            outcome=sys.argv[3], cost_usd_micros=0, cost_nzd_micros=int(sys.argv[2]),
+            cost_is_estimate=False, nzd_per_usd=Decimal("1.90"),
+        ))
+    elif command == "block":  # makes the startup sweep's UPDATE fail
+        session.execute(text(
+            "CREATE TRIGGER blocked BEFORE UPDATE ON ai_call "
+            "BEGIN SELECT RAISE(ABORT, 'made-up failure'); END"
+        ))
+    elif command == "show":
+        rows = session.execute(text(
+            "SELECT outcome, cost_nzd_micros FROM ai_call ORDER BY id")).all()
+        print("rows:", "; ".join(f"{o} {c}" for o, c in rows) or "none")
+    session.commit()
+engine.dispose()
+EOF
+
+cat > "$T/client.py" <<'EOF'
+# Starts the app in this process and says whether it holds a Claude client.
+import os
+
+from fastapi.testclient import TestClient
+
+from miles.api import create_app
+from miles.config import load_settings
+
+os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"  # nothing could get out
+app = create_app(load_settings())
+with TestClient(app, base_url="http://127.0.0.1"):
+    print("has a client:", app.state.ai_service.has_client)
+EOF
+
+. "$T/env.sh" && echo ready
+```
+
+Run one row at a time. Each starts from an empty database, so the order doesn't matter. `db add` takes a cost in millionths of a NZ dollar. `<this month>` is the current month, such as `2026-12`. When finished: `rm -rf "$TEMP/miles-issue93"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| With no MILES key, MILES starts without a Claude client, even with an `ANTHROPIC_API_KEY` in the shell, and reports an empty budget | `. "$TEMP/miles-issue93/env.sh"; export ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; start; budget; "$PY" "$T/client.py"; stop; db show` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"30","percent_used":0,"state":"normal","hard_stop":false}`, `has a client: False`, `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| With an invented key, MILES holds a Claude client, but starting it and asking for the budget sends and logs nothing, and the key is never shown | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; start; budget; "$PY" "$T/client.py"; stop; db show; leaks` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"30","percent_used":0,"state":"normal","hard_stop":false}`, `has a client: True`, `miles serve exited with 0`, `outside connections: 0`, `rows: none`, `leaks: 0` | cli |
+| A malformed key (a space inside it) is treated as no key and never shown | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY="sk-ant invented-000"; fresh; start; budget; "$PY" "$T/client.py"; stop; leaks` | `started`, the same budget line as the first row, `has a client: False`, `miles serve exited with 0`, `outside connections: 0`, `leaks: 0` | cli |
+| From 80% of the cap the budget says `warning` | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 24150000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"24.150000","cap_nzd":"30","percent_used":80,"state":"warning","hard_stop":false}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| At the cap, with the hard stop off (the default), it says `degraded` | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 30000000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"30.000000","cap_nzd":"30","percent_used":100,"state":"degraded","hard_stop":false}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Past the cap with the hard stop on, it says `stopped`, and the percentage passes 100 | `. "$TEMP/miles-issue93/env.sh"; export MILES_AI_HARD_STOP=true; fresh; db add 45300000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"45.300000","cap_nzd":"30","percent_used":151,"state":"stopped","hard_stop":true}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| A cap typed as `1e2` is sent as plain digits | `. "$TEMP/miles-issue93/env.sh"; export MILES_AI_MONTHLY_CAP_NZD=1e2; fresh; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"100","percent_used":0,"state":"normal","hard_stop":false}` (not `1E+2`), `miles serve exited with 0`, `outside connections: 0` | cli |
+| The budget can only be read, and the health check answers as before | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -X POST -w " %{http_code}\n" "$URL/api/ai/budget"; curl -s -w " %{http_code}\n" "$URL/api/health"; stop; db show` | `started`, `{"detail":"Method Not Allowed"} 405`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"} 200` (the version and revision are those of 2026-12-19), `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| A call cut off before the start is marked `unknown` and keeps its cost; a finished one is untouched | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db add 7600 ok; db show; start; db show; stop` | `rows: started 38380; ok 7600`, `started`, `rows: unknown 38380; ok 7600`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| If marking cut-off calls fails, MILES doesn't start, and it lets go of the database file | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db block; start; why; db show; mv "$T/data/miles.db" "$T/data/moved.db" && echo released` | `did not start`, `sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) made-up failure`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `rows: started 38380`, `released` | cli |
+| With an unusable proxy setting, MILES doesn't start. It names only the kind of error, and shows neither the key nor the proxy password | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 HTTPS_PROXY=ftp://someone:made-up-pass@127.0.0.1:9; fresh; start; why; leaks` | `did not start`, `AttributeError: 'SyncHttpxClientWrapper' object has no attribute '_state'` (the SDK's harmless clean-up message), `miles.ai.service.ClientBuildFailed: the Claude client could not be built (ValueError)`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `leaks: 0` | cli |

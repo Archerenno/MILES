@@ -30,7 +30,15 @@ from miles.ai.budget import (
     decide,
     limits_for,
 )
-from miles.ai.client import AIUnavailable, ClaudeClient, Reply, Turn, check_request
+from miles.ai.client import (
+    AIUnavailable,
+    AnthropicClaudeClient,
+    ClaudeClient,
+    InvalidApiKey,
+    Reply,
+    Turn,
+    check_request,
+)
 from miles.ai.pricing import UnknownModel
 from miles.config import Settings
 from miles.db.ai_call import AICall
@@ -42,9 +50,11 @@ __all__ = [
     "AIService",
     "AIUnavailable",
     "BudgetRefused",
+    "ClientBuildFailed",
     "NoApiKey",
     "Outcome",
     "UnknownModel",
+    "build_ai_service",
     "sweep_started_calls",
 ]
 
@@ -108,6 +118,17 @@ class BudgetRefused(Exception):
         return f"the Claude budget refused this call ({self.reason})"
 
 
+class ClientBuildFailed(Exception):
+    """The real Claude client couldn't be built. Holds only an error class name."""
+
+    def __init__(self, error_class: str) -> None:
+        super().__init__(error_class)
+        self.error_class = error_class
+
+    def __str__(self) -> str:
+        return f"the Claude client could not be built ({self.error_class})"
+
+
 def _check(request: AIRequest) -> None:
     """Raise ``ValueError`` for a request that is a bug in the caller."""
     check_request(request.messages, request.max_output_tokens)
@@ -149,6 +170,11 @@ class AIService:
         self._engine = engine
         self._client = client
         self._zone = zone
+
+    @property
+    def has_client(self) -> bool:
+        """Whether there is a Claude client, which needs an API key."""
+        return self._client is not None
 
     def call(self, request: AIRequest) -> AIResult:
         """Send one request to Claude, at most once, and log what it cost.
@@ -262,6 +288,30 @@ class AIService:
         with Session(self._engine) as session:
             session.execute(update(AICall).where(AICall.id == call_id).values(**values))
             session.commit()
+
+
+def build_ai_service(
+    settings: Settings, engine: Engine, client: ClaudeClient | None = None
+) -> AIService:
+    """The one AI service of an app or a script. Sends nothing.
+
+    With ``client`` given, it is used. Otherwise the real client is built when a
+    usable key is set, and none when the key is unset, blank or malformed. Any
+    other failure to build it raises ``ClientBuildFailed``.
+    """
+    if client is not None or settings.anthropic_api_key is None:
+        return AIService(settings, engine, client)
+    failure: ClientBuildFailed | None = None
+    try:
+        client = AnthropicClaudeClient(settings.anthropic_api_key)
+    except InvalidApiKey:
+        pass
+    except Exception as error:
+        failure = ClientBuildFailed(type(error).__name__)
+    # Outside the except block, so the SDK's error isn't kept on __context__.
+    if failure is not None:
+        raise failure
+    return AIService(settings, engine, client)
 
 
 def sweep_started_calls(engine: Engine) -> int:

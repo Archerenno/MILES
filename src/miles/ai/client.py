@@ -15,8 +15,8 @@ Safety rules, each pinned by tests:
   ``AIUnavailable`` holds only a category, the error's class name and whether
   the call may have been billed, and is raised outside the ``except`` block so
   the original error isn't left on ``__context__``.
-- The SDK's own logging (switched on by ``ANTHROPIC_LOG``) is held at
-  ``WARNING``. This module logs nothing.
+- The SDK's own logging (switched on by ``ANTHROPIC_LOG``) and that of its
+  transport, ``httpcore2``, are held at ``WARNING``. This module logs nothing.
 """
 
 import logging
@@ -35,8 +35,9 @@ Role = Literal["user", "assistant"]
 Category = Literal["auth", "rate_limited", "unreachable", "rejected"]
 
 _ROLES = ("user", "assistant")
-# Loggers the SDK turns up when ANTHROPIC_LOG is set (anthropic/_utils/_logs.py).
-_SDK_LOGGERS = ("anthropic", "httpx2")
+# The first two are those the SDK turns up when ANTHROPIC_LOG is set
+# (anthropic/_utils/_logs.py). httpcore2, below httpx2, logs requests at DEBUG.
+_SDK_LOGGERS = ("anthropic", "httpx2", "httpcore2")
 
 
 def _silence_sdk_logging() -> None:
