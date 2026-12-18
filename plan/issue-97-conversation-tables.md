@@ -253,6 +253,7 @@ class MessagePage:
 
 def current_conversation_id(engine: Engine) -> int | None: ...
 
+
 def read_messages(
     engine: Engine,
     conversation_id: int,
@@ -260,6 +261,7 @@ def read_messages(
     before: int | None = None,
     limit: int = PAGE_SIZE,
 ) -> MessagePage: ...
+
 
 def delete_conversation(engine: Engine, conversation_id: int) -> None: ...
 ```
