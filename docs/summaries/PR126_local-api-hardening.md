@@ -97,13 +97,14 @@ The reviewer probed three things that have no automated test: a refused websocke
 ## 5. Check before merging
 
 - The decision in §3.1.
-- CI is green on the PR's latest commit. After `main` (`2c604a1`) was merged in, the full local checks gave 1824 backend tests passed and 4 skipped, and 85 frontend tests passed.
+- CI is green on the PR's latest commit. After `main` (`f5bb374`) was merged in, the full local checks gave 2245 backend tests passed and 4 skipped, and 98 frontend tests passed.
+- The verification run in §7 was on commit `89a5860`. `main` (`f5bb374`) was merged in afterwards, with a conflict in `README.md` only and no change to this PR's own code.
 
 ## 6. Proposed doc changes
 
 Apply these at Finish:
 
-1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **32, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 31 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
+1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **35, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 34 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
 2. `docs/TODO.md`, new entry:
    > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. (From PR #126's review.)
 3. `docs/TODO.md`, new entry:
