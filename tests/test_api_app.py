@@ -219,6 +219,10 @@ def test_the_allowed_hosts_are_fixed() -> None:
     assert host_check.ALLOWED_HOSTS == ("127.0.0.1", "localhost")
 
 
+def test_the_host_check_is_the_outermost_middleware(app: FastAPI) -> None:
+    assert app.user_middleware[0].cls is host_check.HostCheckMiddleware
+
+
 @pytest.mark.parametrize("host", REFUSED_HOSTS)
 def test_a_foreign_host_is_refused(client: TestClient, host: str) -> None:
     _assert_refused(client.get("/api/health", headers={"host": host}))
@@ -229,6 +233,7 @@ def test_a_foreign_host_is_refused(client: TestClient, host: str) -> None:
     ("method", "path"),
     [
         ("GET", "/api/health"),
+        ("GET", "/api/ai/budget"),
         ("GET", "/openapi.json"),
         ("GET", "/"),
         ("GET", "/some/section"),
