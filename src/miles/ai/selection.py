@@ -9,6 +9,7 @@ It is pure and deterministic. It never logs, because part text is private.
 """
 
 import re
+import unicodedata
 from collections.abc import Sequence
 
 from miles.ai.documents import DocumentPart
@@ -18,6 +19,10 @@ HEADING_WEIGHT = 3
 
 BODY_WEIGHT = 1
 """Score for each query word found in a part's text. A starting value."""
+
+PART_OVERHEAD_CHARS = 150
+"""Charged to each part for the tags and label it is sent with, so thousands of
+tiny parts can't add up to far more than the limit."""
 
 COMMON_WORDS = frozenset(
     """
@@ -34,7 +39,11 @@ Words that can carry meaning in a question about the system, such as "now",
 "next" and "today", stay out of it.
 """
 
-_WORD = re.compile(r"[^\W_]+")
+_WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
+"""A word, with any apostrophes inside it. Quote marks around it are left out."""
+
+_CONTRACTIONS = ("n't", "'m", "'ll", "'re", "'ve", "'d")
+"""Endings of words that say nothing about the topic, such as "don't"."""
 
 
 def select_parts(
@@ -48,12 +57,14 @@ def select_parts(
     Ties keep document order. If no part matches, parts are taken in document
     order instead. Either way a part that doesn't fit in what is left of
     ``limit`` is skipped whole, and later parts are still tried. A part costs
-    the characters of its joined heading and its text. Parts without text are
-    never chosen.
+    the characters of its joined heading and its text, plus
+    ``PART_OVERHEAD_CHARS``. Parts without text are never chosen.
     """
     query = _words(message) | _words(previous_message or "")
     eligible = [part for part in parts if part.text]
-    scores = [_score(part, query) for part in eligible]
+    # Parts share their parent headings, so each heading is read only once.
+    in_heading: dict[str, frozenset[str]] = {}
+    scores = [_score(part, query, in_heading) for part in eligible]
     # The sort is stable, so ties stay in document order.
     ranked = sorted(
         (index for index, score in enumerate(scores) if score > 0),
@@ -64,24 +75,45 @@ def select_parts(
     left = limit
     for index in ranked or range(len(eligible)):
         part = eligible[index]
-        cost = len(part.heading) + len(part.text)
+        cost = _cost(part)
         if cost <= left:
             chosen.append(part)
             left -= cost
     return tuple(chosen)
 
 
-def _score(part: DocumentPart, query: frozenset[str]) -> int:
-    in_headings = query & _words(" ".join(part.heading_path))
+def _cost(part: DocumentPart) -> int:
+    # The length of ``part.heading``, without building it for every part.
+    path = part.heading_path
+    heading = sum(len(name) for name in path) + len(" > ") * (len(path) - 1)
+    return heading + len(part.text) + PART_OVERHEAD_CHARS
+
+
+def _score(
+    part: DocumentPart, query: frozenset[str], in_heading: dict[str, frozenset[str]]
+) -> int:
+    in_headings: set[str] = set()
+    for name in part.heading_path:
+        if name not in in_heading:
+            in_heading[name] = query & _words(name)
+        in_headings |= in_heading[name]
     in_text = query & _words(part.text)
     return HEADING_WEIGHT * len(in_headings) + BODY_WEIGHT * len(in_text)
 
 
 def _words(text: str) -> frozenset[str]:
     """The distinct words of ``text`` that count for matching."""
+    # Twice, because casefolding can undo the normalisation.
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = unicodedata.normalize("NFKC", text).replace("\u2019", "'")
+    words = (
+        word.removesuffix("'s")
+        for word in _WORD.findall(text)
+        if not word.endswith(_CONTRACTIONS)
+    )
     return frozenset(
         _singular(word)
-        for word in _WORD.findall(text.casefold())
+        for word in words
         if word not in COMMON_WORDS and not (len(word) == 1 and word.isalpha())
     )
 
