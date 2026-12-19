@@ -8,12 +8,10 @@ The Chat section (T19 onwards) sends messages, retries, deletes conversations an
 
 The other half of the original T17, `ApiError.code`, moved to #115 (epic #3, T7) by the owner decision of 2026-12-18. It isn't built here.
 
-### State of `main` and work in flight (checked 2026-12-18)
+### State of `main` (checked 2026-12-19, after merging `main` at 2c604a1)
 
-- `origin/main` has `apiFetch<T>(path, init?)` and an `ApiError` with only `status`. There is no write helper and no caller that writes.
-- **#115** (`feat/issue-115-frontend-foundations`) holds only its plan so far, with no code and no PR. It will change `ApiError` (adds `code`, `detail`, `errors`), one line of `apiFetch`, `client.test.ts`, the README "Frontend conventions", the "API client" paragraph in `docs/architecture.md`, and the "API client" entry in `docs/TODO.md`. Its plan says explicitly that the write helper is left to this task.
-- **PR #149** (#109) is backend only. It touches no frontend file, but it edits the same `docs/TODO.md` "API client" entry.
-- This task **depends on #115** (the issue says so). See "Order of work" under Design notes.
+- **#115 has merged.** `ApiError` has `status`, `code`, `detail` and `errors`, read from `{detail, code, errors?}`. `docs/TODO.md` no longer says error details are dropped, so that file needs no change.
+- `main` has no write helper and no caller that writes. No open PR adds one (#216 for #194 and #154 for #116 don't touch `frontend/src/api/`).
 
 ## Requirements
 
@@ -46,7 +44,6 @@ The other half of the original T17, `ApiError.code`, moved to #115 (epic #3, T7)
 | `frontend/src/api/client.test.ts` | A new `describe("apiWrite")` block. Existing tests unchanged. |
 | `README.md` | "Frontend conventions": one bullet for the write helper. |
 | `docs/architecture.md` | "API client" paragraph: one sentence saying writes go through `apiWrite`. |
-| `docs/TODO.md` | Only if needed: see "Docs" below. |
 
 ### `client.ts`
 
@@ -82,7 +79,7 @@ Read the call that reached the `fetch` stub and check its parts (the URL, `init.
 
 - **README, "Frontend conventions":** a bullet such as "**Writes.** Use `apiWrite(method, path, body)` from `api/client.ts` for `POST`, `PUT`, `PATCH` and `DELETE`. It sets the method, the JSON body and `Content-Type`, and otherwise behaves as `apiFetch`. Every answer must be JSON, so a route answers with a small JSON body, not `204`." Put it beside the `ApiError` bullet that #115 adds.
 - **`docs/architecture.md`, "API client":** one sentence to the same effect.
-- **`docs/TODO.md`:** the "drops error details" half of the "API client" entry belongs to #115, which closes or shortens it. Here, only check that the entry doesn't still say error details are dropped once #115 is in. Change nothing else in that file.
+- **`docs/TODO.md`:** no change; #115 already removed the "drops error details" entry.
 
 ### Alternatives considered and rejected
 
@@ -105,7 +102,7 @@ Read the call that reached the `fetch` stub and check its parts (the URL, `init.
 
 ### Order of work
 
-Execute starts only when #115 is on `main`. First step: fetch, rebase this branch onto `origin/main`, and confirm that `ApiError` has `code`. If it doesn't, stop and report; don't add it here. After #115 merges, expect small conflicts only in `client.test.ts` (both add tests at the end), the README bullet list and `docs/architecture.md`; rebasing first avoids them.
+#115 is on `main`. The branch was brought up to date by merging `origin/main`, not by rebasing, because the pipeline never rebases.
 
 ### Edge cases
 
@@ -116,8 +113,7 @@ Execute starts only when #115 is on `main`. First step: fetch, rebase this branc
 
 ### Overlap with other work
 
-- **#115:** same file (`client.ts`), different parts. #115 changes `ApiError` and the `throw` line in `apiFetch`; this task only adds a new export below them. No contradiction: #115's plan leaves the write helper to this task.
-- **PR #149 (#109):** backend only. The error body it defines, `{detail, code, errors?}`, is the one the issue names, and test 4 uses that shape. If the owner's shape decision changed again, only the invented body in test 4 would change, not the helper.
+- **#115 and #109** have merged. Test 4 uses the error body they define, `{detail, code, errors?}`.
 - **Epic scope §3.9** still shows the older `{detail: {code, message}}` shape. The issue replaces it; this plan follows the issue.
 
 ## Open Questions
