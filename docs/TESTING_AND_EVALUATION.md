@@ -65,6 +65,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 30. [Manual Choice List Testing (dev/test-only)](#30-manual-choice-list-testing-devtest-only)
 31. [Manual Conversation Service Testing (dev/test-only)](#31-manual-conversation-service-testing-devtest-only)
 32. [Manual Activity Service Testing (dev/test-only)](#32-manual-activity-service-testing-devtest-only)
+33. [Manual Chat Routes Testing (dev/test-only)](#33-manual-chat-routes-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2332,7 +2333,7 @@ window.__look = (n) => {
 
 ## 31. Manual Conversation Service Testing (dev/test-only)
 
-Covers `send_message`, `retry_message` and `sweep_pending_messages` (PR #239, issue #98). Nothing in the app calls them yet, so a script does. All text is invented, each run uses its own temporary database, and the tests' stand-in for Claude answers, so nothing is sent or billed and no key is needed.
+Covers `send_message`, `retry_message` and `sweep_pending_messages` (PR #239, issue #98). A script calls them directly. All text is invented, each run uses its own temporary database, and the tests' stand-in for Claude answers, so nothing is sent or billed and no key is needed.
 
 Run in Git Bash from the worktree root, after `npm run setup`. Create the script once:
 
@@ -2514,7 +2515,7 @@ def run(settings, engine):
         rows()
         attempt("retry", lambda: retry(1))
     elif mode == "delete":
-        hooked = Hooked(lambda: chat.delete_conversation(engine, 1))
+        hooked = Hooked(lambda: attempt("delete", lambda: chat.delete_conversation(engine, 1)))
         attempt("send", lambda: send(client=hooked))
         rows()
     elif mode == "lost":
@@ -2586,7 +2587,7 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 | Past the cap, the request shrinks, and MILES is told when the outline was cut | `uv run --frozen python "$TEMP/miles-issue98/probe.py" limits` | `earlier turns 12 outline True parts 51 output 2000 told of the cut: True`, then `earlier turns 4 outline True parts 17 output 1000 told of the cut: True`. `outline True` means it is within 6,000 characters, or 2,000 past the cap | cli |
 | With no system document there is still a reply | `uv run --frozen python "$TEMP/miles-issue98/probe.py" nodocument` | `send -> answered None`, `told why: True`, `sections sent: 0` | cli |
 | A message cut off by a crash blocks sending until the sweep, and can then be retried | `uv run --frozen python "$TEMP/miles-issue98/probe.py" crash` | `row 1 owner pending None None None None`, `calls logged: 1`, `next send before the sweep -> SendRefused reply_in_progress`, `swept 1`, `row 1 owner failed interrupted None None None`, `calls logged: 1`, `retry -> answered None` | cli |
-| Deleting the conversation during a call drops the reply and keeps the cost | `uv run --frozen python "$TEMP/miles-issue98/probe.py" delete` | `send -> MessageNotFound`, no `row` line, `calls logged: 1` | cli |
+| Deleting the conversation during a call is refused, and the reply is kept | `uv run --frozen python "$TEMP/miles-issue98/probe.py" delete` | `delete -> SendRefused reply_in_progress`, `send -> answered None`, one `owner` row, one `miles` row and `calls logged: 1` | cli |
 | Known limit: if storing the reply fails, it is lost and a retry pays again | `uv run --frozen python "$TEMP/miles-issue98/probe.py" lost` | `send -> RuntimeError`, `row 1 owner failed internal_error None None None`, `calls logged: 1`, `retry -> answered None`, one `owner` row and one `miles` row, `calls logged: 2` | cli |
 | A contraction no longer picks a part, and a possessive does match | `uv run --frozen python "$TEMP/miles-issue98/probe.py" words` | `["Example area > Gears", "Example area > Rotation"]` (nothing matched "I don't know", so document order), then `["Example area > Gears"]` | cli |
 | A retry that overtakes a failed send keeps its claim, so there is no extra call | `uv run --frozen python "$TEMP/miles-issue98/probe.py" overtaken` | `send -> SendRefused reply_in_progress`, `swept 0`, `retry -> answered None`, `requests: 2` (the failed send and its one retry), one `owner` row, one `miles` row, `calls logged: 2` | cli |
@@ -2760,3 +2761,16 @@ EOF
 | 7 | A local day and time become the right moment, no time gives none, and malformed times are refused | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/clock/miles.db"; py "$W/write.py" clock` | Exactly five lines: `09:00 at +13: 2031-01-01 20:00:00+00:00`, `no time: None`, then `24:00`, `9:00` and `09:00:00`, each followed by `-> time must be a 24-hour time written as HH:MM.` | cli |
 | 8 | The app still starts normally and records nothing by itself | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/start/miles.db"; . "$W/start.sh"; py "$W/rows.py"` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `activity entries: 0` | cli |
 | 9 | The automated cases pass, including clock changes and the import rule in both directions | `. "$TEMP/miles-pr240/env.sh"; uv run pytest -q tests/test_activity_entries.py tests/test_activity_localday.py tests/test_activity_imports.py tests/test_ai_imports.py tests/test_api_imports.py` | `220 passed`; none fail. One warning is normal | cli |
+
+## 33. Manual Chat Routes Testing (dev/test-only)
+
+Covers the chat routes in the running app with no Claude key (issue #99). Nothing is sent or billed, and the text is invented. Rows that need a reply come with T18. The automated tests are in `tests/test_api_chat.py`.
+
+First run the setup block of §29 once in Git Bash from the worktree root; it must end with `ready`. Run one row at a time. Each starts from an empty database. When finished: `rm -rf "$TEMP/miles-issue93"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| With no key, the status says so and reading works | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s "$URL/api/chat/status"; echo; curl -s "$URL/api/chat/conversations/current"; echo; stop` | `started`, a line with `"ai":"no_key"`, `"document":"missing"` and a `budget` object, `{"conversation_id":null,"messages":[],"older_before":null}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| With no key, a message is refused and nothing is stored or sent | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -w " %{http_code}\n" --json '{"text":"ZQ words","client_token":"t1"}' "$URL/api/chat/messages"; curl -s "$URL/api/chat/conversations/current"; echo; stop; db show; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"No Claude API key is set.","code":"no_api_key"} 409`, `{"conversation_id":null,"messages":[],"older_before":null}`, `miles serve exited with 0`, `outside connections: 0`, `rows: none`, `in the log: 0` | cli |
+| A bad message is refused, and neither the answer nor the log repeats it | `. "$TEMP/miles-issue93/env.sh"; fresh; start; for body in '{"text":"ZQ\ud83d","client_token":"t1"}' '{"text":"ZQ","client_token":"t1","extra":"ZQ"}' '{"text":" ","client_token":"ZQ"}' '{"text":"ZQ'; do curl -s -w " %{http_code}\n" --json "$body" "$URL/api/chat/messages"; done; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, then four lines ending in `422`, each with `"code":"validation_failed"` and no `ZQ`. Their types are `lone_surrogate`, `extra_forbidden`, `message_empty` and `json_invalid`. Then `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |
+| Ids out of range are refused, and unknown ones are not found | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -o /dev/null -w "%{http_code}\n" "$URL/api/chat/conversations/9223372036854775808/messages"; curl -s -w " %{http_code}\n" "$URL/api/chat/conversations/1/messages"; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; stop` | `started`, `422`, then `{"detail":"No conversation has this id.","code":"not_found"} 404` twice, `miles serve exited with 0`, `outside connections: 0` | cli |

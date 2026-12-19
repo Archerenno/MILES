@@ -88,7 +88,11 @@ FAILURE_CODES = frozenset(
 
 
 class SendRefused(Exception):
-    """Nothing was stored and no call was made. ``code`` says why."""
+    """This request made no call. ``code`` says why.
+
+    With ``reply_in_progress`` the message may already be stored: a retry can
+    overtake the send whose call just failed. Read the conversation again.
+    """
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -216,9 +220,13 @@ def read_messages(
 def delete_conversation(engine: Engine, conversation_id: int) -> None:
     """Delete the conversation and all its messages.
 
-    Raises :class:`ConversationNotFound` for an unknown id.
+    Raises :class:`ConversationNotFound` for an unknown id, and
+    :class:`SendRefused` while one of its messages is being answered, so that a
+    paid reply isn't thrown away.
     """
-    with Session(engine) as session:
+    # Under the lock, no message can be claimed between the check and the delete.
+    with _CLAIM_LOCK, Session(engine) as session:
+        _refuse_if_pending(session, conversation_id)
         # ON DELETE CASCADE removes the messages.
         result = session.exec(
             delete(Conversation).where(col(Conversation.id) == conversation_id)
@@ -602,7 +610,9 @@ def _stored_result(
         if message.reply_status == "answered":
             reply = session.exec(
                 select(Message).where(Message.reply_to_id == message_id)
-            ).one()
+            ).one_or_none()
+            if reply is None:  # Deleted since the message was read.
+                raise MessageNotFound(message_id)
     return SendResult(
         owner_message=message,
         reply=reply,
