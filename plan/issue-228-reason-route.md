@@ -78,7 +78,7 @@ Update the `entry_response` docstring: the entry needs its id, so flush or commi
 
 - `docs/architecture.md`: the route in "The routes so far"; the one exception in "Write only through `record` or `add_entry`"; `set_reason` (caller commits, or rolls back on refusal); 409 for a lapse; and in "Reading", #228 is no longer "to come".
 - `README.md`: the "Activity history" and "Activity route" bullets.
-- `docs/TODO.md`: add #228 to the "Merge #126 before #227 and #229" item (see Open Questions).
+- `docs/TODO.md`: extend the text of the "Merge #126 before #227 and #229" item, without adding #228 to its list (see Open Questions).
 - `docs/TESTING_AND_EVALUATION.md`: a new manual section, if the pipeline's later stage doesn't add it.
 
 ### Likely conflicts with #227 and #229
@@ -134,4 +134,6 @@ Known limit, unchanged here: a commit that fails because another connection is r
 
 ## Open Questions
 
-1. **[security]** #126 (the Host check) is still open. `docs/TODO.md` says to merge it before #227 and #229, and the same reason covers this route: without the check, a website using DNS rebinding could read an answer back, or use up an entry's only answer. The build doesn't depend on #126. Should this PR wait for it to merge?
+None. One was decided before the build:
+
+1. **[security]** #126 (the Host check) is still open. Without it, a website using DNS rebinding could read an answer back, or use up an entry's only answer. Should this PR wait for it to merge? **Decided by the orchestrator: no.** #227 and #229, which create entries over HTTP, are held until #126 merges, so until then there is no entry for this route to expose or answer. The "Merge #126 before #227 and #229" item in `docs/TODO.md` doesn't gain #228. Its text now says that #126 also protects this route's one-time answers.
