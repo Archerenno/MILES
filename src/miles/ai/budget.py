@@ -38,6 +38,9 @@ class Limits:
     history_messages: int
     history_chars: int
     document_chars: int
+    outline_chars: int
+    """For the outline alone; ``document_chars`` doesn't count it."""
+
     max_output_tokens: int
 
 
@@ -46,12 +49,14 @@ NORMAL_LIMITS = Limits(
     history_messages=12,
     history_chars=6_000,
     document_chars=24_000,
+    outline_chars=6_000,
     max_output_tokens=2_000,
 )
 DEGRADED_LIMITS = Limits(
     history_messages=4,
     history_chars=2_000,
     document_chars=8_000,
+    outline_chars=2_000,
     max_output_tokens=1_000,
 )
 
