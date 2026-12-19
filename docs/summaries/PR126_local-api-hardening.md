@@ -7,7 +7,7 @@ By the owner's decision of 2026-12-19, this PR now holds only the Host check. Th
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API has no paid route yet (its only routes are health and the read-only `GET /api/ai/budget`, which shows this month's Claude spend and cap).
+- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API has no paid route yet (its only routes are health and two read-only ones: `GET /api/ai/budget`, which shows this month's Claude spend and cap, and `GET /api/activity`, which can return private notes).
 - Design decisions: high, in one sentence: this sets MILES's whole rule for who may use it (being on this computer and using one of two names, with no login), and the owner hasn't approved that rule yet (§3.1).
 - Considered higher: technical high, because this is security code. It didn't apply, because no harm would outlast a revert. Considered lower: design med, because the PR is smaller now and the owner will notice no difference in daily use. The rating stays high because the removed parts weren't what made it high; the access rule was, and it's still here.
 - Criteria resting only on testing-table rows: none
@@ -97,14 +97,14 @@ The reviewer probed three things that have no automated test: a refused websocke
 ## 5. Check before merging
 
 - The decision in §3.1.
-- CI is green on the PR's latest commit. After `main` (`f5bb374`) was merged in, the full local checks gave 2245 backend tests passed and 4 skipped, and 98 frontend tests passed.
-- The verification run in §7 was on commit `89a5860`. `main` (`f5bb374`) was merged in afterwards, with a conflict in `README.md` only and no change to this PR's own code.
+- CI is green on the PR's latest commit. After `main` (`3fd9a67`) was merged in, the full local checks gave 2304 backend tests passed and 4 skipped, and 98 frontend tests passed.
+- The verification run in §7 was on commit `89a5860`. `main` was merged in afterwards, twice (`f5bb374`, then `3fd9a67`), with one conflict each in `README.md` and `docs/TODO.md` and no change to this PR's own code.
 
 ## 6. Proposed doc changes
 
 Apply these at Finish:
 
-1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **35, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 34 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
+1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **36, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 35 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
 2. `docs/TODO.md`, new entry:
    > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. (From PR #126's review.)
 3. `docs/TODO.md`, new entry:
