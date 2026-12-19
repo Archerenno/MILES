@@ -1332,7 +1332,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 
 ## 21. Manual Frontend Foundations Testing (dev/test-only)
 
-Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
+Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115), and JSON writes (PR #241, issue #102). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
 
 The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
 
@@ -1351,6 +1351,29 @@ window.__try = async (fakeFetch, init) => {
 'ready'
 ```
 
+The rows that call `window.__write` need the write helper, because no screen uses `apiWrite` yet. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
+
+```js
+window.__client = await import('/src/api/client.ts');
+window.__realFetch = window.__realFetch ?? window.fetch;
+window.__write = async (args, fakeFetch = async () => new Response('{"id":7}')) => {
+  let sent = null;
+  window.fetch = async (url, init) => {
+    sent = [url, init.method, init.body ?? null, new Headers(init.headers).get('Content-Type'), new Headers(init.headers).get('X-Sample')];
+    return fakeFetch();
+  };
+  try {
+    const r = await window.__client.apiWrite(...args).catch((e) => [e.name, e.status ?? null, e.code ?? null, e.message]);
+    return JSON.stringify([sent, r]);
+  } finally {
+    window.fetch = window.__realFetch;
+  }
+};
+'ready'
+```
+
+The unit tests pass a caller's headers only as a plain object, so the caller's-headers row below is the only check of the other forms. With no body, `apiWrite` adds no `Content-Type`, but one the caller sets is still sent.
+
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | Home still reports a failed backend | Open `/` and wait for the status to settle | Under the heading `Home`: `Can't reach the backend` and `The request to /api/health failed with status 502.` The `home` link is highlighted | browser |
@@ -1360,6 +1383,11 @@ window.__try = async (fakeFetch, init) => {
 | Cancelling while the error body is being read gives an `ApiError`, with the signal marked as aborted | After the helper, run in the page: `await (async () => { const c = new AbortController(); setTimeout(() => c.abort(), 200); const r = await window.__try(async (_u, { signal }) => new Response(new ReadableStream({ start(s) { signal.addEventListener('abort', () => s.error(signal.reason)); } }), { status: 409 }), { signal: c.signal }); return r + ' ' + c.signal.aborted; })()` | Returns `["ApiError",409,"Request failed with status 409",null,null,null] true` | browser |
 | Sub-pages open, and the section's link stays current on them (no real section has any yet) | `npm --prefix frontend run test -- src/App.test.tsx -t "sub-page" --reporter=verbose` | Three tests pass: `shows a section's sub-page and keeps the section's link current`, `shows a section with sub-pages at its own path`, and `shows not-found, with the link still current, for an unknown path below sub-pages`. None fail | cli |
 | An unknown address still highlights no link | Open `/no-such-page/extra` | The heading is `Page not found`, inside the MILES frame. The `home` link is grey with no underline | browser |
+| Each write method sends the method, the JSON body and `Content-Type`, and returns the answer | After the write helper, run in the page: `(await ['POST', 'PUT', 'PATCH', 'DELETE'].reduce(async (out, m) => [...(await out), await window.__write([m, '/things', { name: 'Sample' }])], [])).join(' ; ')` | Returns `[["/api/things","POST","{\"name\":\"Sample\"}","application/json",null],{"id":7}] ; [["/api/things","PUT","{\"name\":\"Sample\"}","application/json",null],{"id":7}] ; [["/api/things","PATCH","{\"name\":\"Sample\"}","application/json",null],{"id":7}] ; [["/api/things","DELETE","{\"name\":\"Sample\"}","application/json",null],{"id":7}]` | browser |
+| With no body, no body and no `Content-Type` are sent | After the write helper, run in the page: `await window.__write(['DELETE', '/things/7'])` | Returns `[["/api/things/7","DELETE",null,null,null],{"id":7}]` | browser |
+| A caller's headers are passed on as a `Headers` object or a list of pairs, the JSON `Content-Type` wins, and the caller's own object isn't changed | After the write helper, run in the page: `await (async () => { const h = new Headers({ 'Content-Type': 'text/plain', 'X-Sample': 'yes' }); const a = await window.__write(['POST', '/things', {}, { headers: h }]); const b = await window.__write(['POST', '/things', {}, { headers: [['content-type', 'text/plain'], ['X-Sample', 'yes']] }]); return [a, b, h.get('Content-Type')].join(' ; '); })()` | Returns `[["/api/things","POST","{}","application/json","yes"],{"id":7}] ; [["/api/things","POST","{}","application/json","yes"],{"id":7}] ; text/plain` | browser |
+| A refused write gives the status and the MILES error code | After the write helper, run in the page: `await window.__write(['POST', '/things', {}], async () => new Response('{"detail":"Synthetic sentence.","code":"some_code"}', { status: 409 }))` | Returns `[["/api/things","POST","{}","application/json",null],["ApiError",409,"some_code","Request failed with status 409"]]` | browser |
+| A network failure on a write is still the browser's own error | After the write helper, run in the page: `await window.__write(['POST', '/things', {}], async () => { throw new TypeError('Failed to fetch'); })` | Returns `[["/api/things","POST","{}","application/json",null],["TypeError",null,null,"Failed to fetch"]]` | browser |
 
 ## 22. Manual Budget Service Testing (dev/test-only)
 
