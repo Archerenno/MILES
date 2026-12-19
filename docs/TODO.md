@@ -170,5 +170,3 @@ Open follow-ups that were deferred rather than fixed.
 - **Narrow the calendar migration test when a second calendar migration is added.** `test_revision_downgrades_and_upgrades` in `tests/test_db_calendar.py` finds its revision by "calendar" in the message and expects exactly one. (From PR #213.)
 - **Small test gap.** `test_source_round_trip` in `tests/test_db_calendar.py` writes `last_outcome` but doesn't check it on reading back. (From PR #213.)
 - **Add `miles.activity` to the import guards of `miles.tasks` (#214) and the calendar service (#215).** Whichever merges after #240 does it. (From PR #240.)
-- **For #227: `add_entry` takes `item` as a tuple, so convert a JSON list first. It refuses dates too far away to convert (such as 1500 or 3500) when a time is given, but not for a lapse with only a day.** (From PR #240.)
-- **For #227: `add_entry` doesn't refuse future times. That rule is left to the route.** Exceptions from the activity table can carry the note in `params`, so never log them. (From PR #240.)
