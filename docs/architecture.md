@@ -95,7 +95,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`; `ai_call`, the Claude call log, in `miles.db.ai_call`; ML-07's three calendar tables (`calendar_source`, `calendar` and `calendar_event`), in `miles.db.calendar`; `conversation` and `message`, MILES chat's stored conversation, in `miles.db.conversation`; and `activity_entry`, the activity history (ML-30), in `miles.db.activity`.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`; `ai_call`, the Claude call log, in `miles.db.ai_call`; ML-07's three calendar tables (`calendar_source`, `calendar` and `calendar_event`), in `miles.db.calendar`; `conversation` and `message`, MILES chat's stored conversation, in `miles.db.conversation`; `activity_entry`, the activity history (ML-30), in `miles.db.activity`; and `question`, what MILES asks the owner, in `miles.db.question`.
 
 ### Migrations
 
@@ -232,6 +232,21 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - **Extra sections** are outside text from the caller, such as calendar events: at most 20, with 8,000 characters of label and text in total, and never of kind `outline` or `system_document`.
 - **Size of one request.** Every input has a limit. The largest requests the tests build are about 52,000 characters, and 28,000 past the cap.
 
+### Ask service
+
+`miles.ai.ask` is how a feature asks the owner something and reads the answer later, even after a restart. Callers are code inside MILES. `raise_question` stores a question, `read_question`, `pending_questions` and `questions_since` read them, and `answer_question` resolves one from the owner's typed text. Each takes only an `Engine`: the module never calls Claude and needs no key. Nothing calls it yet; the routes (T16, #101) will.
+
+- **Two kinds.** With choices (2 to 6, each a value and a label) the owner names one. Without, the answer is free text, trimmed for `answer_value` and kept as typed in `answer_text`.
+- **Matching is exact.** A choice is named by its number, label or value, ignoring case, Unicode form (NFKC) and outer spaces. `02` and `2.` match nothing.
+- **Choices can't overlap.** `raise_question` refuses a question (`ambiguous_choices`) if a number, label or value of one choice equals one of another, so "2 / 4 / 6" needs labels such as "2 blocks". If a stored question overlaps anyway, text that matches two choices is refused. The code never picks between them.
+- **Timeouts need no scheduler.** A timeout comes with a default. Every read, list and answer first gives each overdue question its default, with `resolved_at` set to `expires_at`, so the outcome doesn't depend on when MILES looked.
+- **The boundary.** A question can be answered until just before `expires_at`. From that instant on, the default applies.
+- **One outcome.** The answer and the timeout are each one `UPDATE` guarded by `status = 'pending'` with opposite time tests, so only one can win, across threads and processes. The loser of an answer gets `already_resolved`.
+- **If the clock moves back,** a stored outcome stays. Lists are ordered by id, so their order stays too, but `questions_since` can miss a question raised after the change. `pending_questions` can't.
+- **Refusals.** `InvalidQuestion` and `InvalidAnswer` (free text only) have a `reason`; `AnswerRefused` has a `code`, `no_matching_choice` or `already_resolved`; `QuestionNotFound` has the id. None holds any text. After `no_matching_choice` or `InvalidAnswer` the question stays open.
+- **Limits** are starting values: 2,000 characters for a prompt, 100 for a value or label and 4,000 for an answer.
+- **Privacy.** The module logs nothing. A `Question`'s `repr` shows its text, so never log or format one. A database error hides the values in its text but carries them in `params`, so never log that.
+
 ## Commands
 
 The first-time flow is in the README's [Local setup](../README.md#local-setup).
@@ -284,4 +299,5 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
 - **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.
 - **Deleting a conversation relies on foreign keys being on.** Its messages go through `ON DELETE CASCADE`, which SQLite applies only when the connection has turned foreign keys on, as MILES's own engine does. Deleting a `conversation` row with another tool that leaves them off keeps the private messages behind.
+- **An overdue question can become answerable again.** A timeout is written only when something reads or answers a question. If the clock passes `expires_at` and is set back before that, the question is still open.
 - **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.

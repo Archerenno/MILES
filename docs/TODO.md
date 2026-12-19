@@ -152,6 +152,8 @@ Open follow-ups that were deferred rather than fixed.
 - **T14 (#99): a delete between the two reads in `_stored_result`** (`src/miles/ai/conversation.py`) raises `NoResultFound` instead of `MessageNotFound`. Turn it into `MessageNotFound`, or have the route treat both as not found. (From PR #239's review.)
 - **T14 (#99): retrying an answered message while another is pending** gives `reply_in_progress` instead of the stored result. No extra call is made. Decide whether the route or `retry_message` should return the stored result. (From PR #239's review.)
 - **#73: extra sections are limited** to 20, with 8,000 characters in total (`MAX_EXTRA_SECTIONS` and `MAX_EXTRA_SECTION_CHARS` in `src/miles/ai/conversation.py`). Raise them there if calendar events need more. (From #98.)
+- **T16 (#101): turn the ask service's failures into HTTP answers.** Map `QuestionNotFound`, `AnswerRefused` and `InvalidAnswer` (`miles.ai.ask`). On `no_matching_choice`, read the question to list the valid choices. Decide whether `questions_since` needs a row limit; it has none. (From #100.)
+- **Owner to confirm the ask rules.** (1) A question whose choices overlap is refused when a feature raises it, so "2 / 4 / 6" must use labels such as "2 blocks". (2) An answer at the exact instant of the timeout counts as late. (3) The limits are 2,000 characters for a question, 100 for a choice and 4,000 for an answer. (From #100.)
 
 ## Calendar (ML-07)
 
