@@ -5,16 +5,25 @@ ids, because the access log prints it, and no error repeats a sent value.
 """
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
-from pydantic import AfterValidator, BaseModel, BeforeValidator
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 from pydantic_core import PydanticCustomError
 
 from miles.activity.entries import KINDS
+from miles.activity.errors import InvalidEntry
+from miles.activity.lapses import add_lapse
 from miles.activity.reads import MAX_ID, read_entries
-from miles.api.deps import EngineDep
+from miles.api.deps import EngineDep, SessionDep
+from miles.api.errors import (
+    VALIDATION_DETAIL,
+    VALIDATION_FAILED,
+    ErrorItem,
+    error_response,
+)
 from miles.db.activity import ActivityEntry
 
 router = APIRouter(prefix="/activity")
@@ -111,3 +120,44 @@ def get_entries(
         entries=[entry_response(entry) for entry in page.entries],
         next_before=page.next_before,
     )
+
+
+def local_zone() -> tzinfo | None:
+    """The owner's time zone: None, the computer's own. Tests override this."""
+    return None
+
+
+ZoneDep = Annotated[tzinfo | None, Depends(local_zone)]
+
+
+class LapseBody(BaseModel):
+    """What the owner logs. ``add_lapse`` checks the values themselves."""
+
+    # A misspelt "day" would otherwise log the lapse for now, and it can't be changed.
+    model_config = ConfigDict(extra="forbid")
+
+    cause: str
+    note: str | None = None
+    day: Day | None = None
+    time: str | None = None
+
+
+@router.post("/lapses", status_code=201, response_model=EntryResponse)
+def post_lapse(
+    body: LapseBody, session: SessionDep, zone: ZoneDep
+) -> EntryResponse | JSONResponse:
+    try:
+        entry = add_lapse(
+            session,
+            body.cause,
+            note=body.note,
+            day=body.day,
+            time=body.time,
+            zone=zone,
+        )
+    except InvalidEntry as error:
+        # Its text is fixed and never holds a sent value.
+        item = ErrorItem(loc=[], msg=str(error), type="invalid_entry")
+        return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
+    session.commit()
+    return entry_response(entry)
