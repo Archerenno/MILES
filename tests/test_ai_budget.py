@@ -301,12 +301,14 @@ def test_limits_per_state() -> None:
         history_messages=12,
         history_chars=6_000,
         document_chars=24_000,
+        outline_chars=6_000,
         max_output_tokens=2_000,
     )
     degraded = Limits(
         history_messages=4,
         history_chars=2_000,
         document_chars=8_000,
+        outline_chars=2_000,
         max_output_tokens=1_000,
     )
     assert limits_for("normal") == limits_for("warning") == normal

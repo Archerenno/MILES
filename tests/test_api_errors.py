@@ -388,6 +388,12 @@ def test_clean_msg(error: dict, expected: str) -> None:
     assert errors.clean_msg(error) == expected
 
 
+def test_not_found_is_a_404_with_the_miles_body() -> None:
+    response = errors.not_found("There is no such thing.")
+    assert response.status_code == 404
+    assert response.body == b'{"detail":"There is no such thing.","code":"not_found"}'
+
+
 def test_error_response_leaves_out_errors() -> None:
     response = errors.error_response(409, "some_code", "Something clashed.")
     assert response.status_code == 409

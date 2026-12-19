@@ -271,6 +271,29 @@ def test_a_lost_connection_does_not_hold_up_stopping_serve(
     _assert_port_is_free(free_port)
 
 
+def test_the_serve_child_never_builds_a_client_from_an_env_file_key(
+    tmp_path: Path, free_port: int
+) -> None:
+    # Stands in for the repo root's .env, which may hold the owner's real key.
+    env_file = tmp_path / "invented.env"
+    env_file.write_text(f"MILES_ANTHROPIC_API_KEY={FAKE_KEY}\n", encoding="utf-8")
+    looked_up, built = tmp_path / "looked-up", tmp_path / "built"
+    exit_code, text, _ = _serve_and_interrupt(
+        tmp_path,
+        tmp_path / "miles.db",
+        free_port,
+        setup="from pathlib import Path; import miles.config, miles.ai.service; "
+        "miles.config.default_env_file = lambda: "
+        f"(Path({str(looked_up)!r}).touch(), Path({str(env_file)!r}))[1]; "
+        "miles.ai.service.AnthropicClaudeClient = lambda *args, **kwargs: "
+        f"Path({str(built)!r}).touch(); ",
+    )
+    assert exit_code == 0, text
+    assert looked_up.exists()  # the .env above really was the one in use
+    assert not built.exists()
+    assert FAKE_KEY not in text
+
+
 def _serve_and_interrupt(
     tmp_path: Path, db_path: Path, port: int, setup: str = ""
 ) -> tuple[int, str, float]:
@@ -279,12 +302,14 @@ def _serve_and_interrupt(
     ``setup`` is code the child runs first. Gives the exit code, the output and
     the seconds it took to stop.
     """
-    # The child is outside the autouse isolation, so it needs all three settings
-    # here. The environment wins over the repo root's .env.
+    # The child is outside the autouse isolation, so it needs these settings here.
+    # The environment wins over the repo root's .env. The blank key means "no key",
+    # so the child never holds the owner's real one.
     env = {
         "MILES_DB_PATH": str(db_path),
         "MILES_PRIVATE_DIR": str(tmp_path / "private"),
         "MILES_PORT": str(port),
+        "MILES_ANTHROPIC_API_KEY": "",
     }
     for key in ("SYSTEMROOT", "PATH"):  # needed for Python to start on Windows
         if key in os.environ:

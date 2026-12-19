@@ -245,7 +245,9 @@ def test_the_api_docs_addresses_belong_to_the_ui(
     for either in (ui_client, client):
         schema = either.get("/openapi.json")
         assert schema.status_code == 200
-        assert list(schema.json()["paths"]) == ["/api/health"]
+        paths = list(schema.json()["paths"])
+        assert "/api/health" in paths
+        assert [path for path in paths if not path.startswith("/api/")] == []
 
 
 # Path safety
