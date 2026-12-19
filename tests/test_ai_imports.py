@@ -1,9 +1,10 @@
 """Guards: what ``miles.ai`` may import.
 
-From MILES, only ``miles.config``, ``miles.privatefiles``, ``miles.db`` and
-``miles.ai`` itself. Never ``fastapi``, ``starlette`` or ``webview``. A new
-service package copies this file. Only ``miles/ai/client.py`` imports
-``anthropic``, and nothing under ``src`` imports ``httpx`` or ``httpx2``.
+From MILES, only ``miles.config``, ``miles.privatefiles``, ``miles.db``,
+``miles.activity`` and ``miles.ai`` itself. Never ``fastapi``, ``starlette`` or
+``webview``. A new service package copies this file; ``miles.activity`` is the
+only sibling it may import. Only ``miles/ai/client.py`` imports ``anthropic``, and
+nothing under ``src`` imports ``httpx`` or ``httpx2``.
 """
 
 import subprocess
@@ -15,7 +16,13 @@ import pytest
 from conftest import SRC, imported_names
 
 AI_PACKAGE = SRC / "miles" / "ai"
-ALLOWED_MILES = ("miles.config", "miles.privatefiles", "miles.db", "miles.ai")
+ALLOWED_MILES = (
+    "miles.config",
+    "miles.privatefiles",
+    "miles.db",
+    "miles.activity",
+    "miles.ai",
+)
 FORBIDDEN_OUTSIDE = ("fastapi", "starlette", "webview")
 
 
@@ -72,13 +79,14 @@ def test_guard_reports_a_forbidden_import(tmp_path: Path, source: str) -> None:
     assert offenders[0].startswith("miles/ai/_tmp.py: ")
 
 
-def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
+def test_guard_allows_the_lower_layers_activity_and_itself(tmp_path: Path) -> None:
     package = tmp_path / "miles" / "ai"
     package.mkdir(parents=True)
     (package / "_tmp.py").write_text(
         "from miles.config import Settings\n"
         "from miles.privatefiles import check_private_dir\n"
         "from miles.db import MilesModel\n"
+        "from miles.activity.entries import add_entry\n"
         "from miles.ai import pricing\n"
         "from . import pricing\n"
         "from decimal import Decimal\n",
