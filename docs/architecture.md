@@ -68,7 +68,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
-| Recording an activity entry | `add_entry` in `miles.activity.entries`; see [Activity history](#activity-history) |
+| Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
 | Reading activity entries | `read_entries` in `miles.activity.reads`, or `GET /api/activity` in `miles.api.activity`; see [Activity history](#activity-history) |
 | A new kind of activity entry | a name in `KINDS` in `miles.activity.entries`, in the PR that first records it |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
@@ -147,14 +147,16 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### Activity history
 
-`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. Nothing calls it yet. The database checks little, so these rules are the service's:
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. Nothing calls either yet. The database checks little, so these rules are the service's:
 
-- **Write only through `add_entry`, and only ever add.** The database doesn't stop a change or a delete, or check text length.
-- **The caller commits.** `add_entry` checks every value, adds one row to the caller's session and returns it, with no `id` until a flush or commit. It never flushes or commits. A refused value raises `InvalidEntry` and leaves the session untouched.
+- **Other features call `record`, after their own commit.** It writes one entry through `add_entry` on its own connection, commits, and returns the id, or `None` when nothing was stored. It never raises an `Exception`. Called while the caller's own write is still open, it loses the entry and leaves that write alone. It takes no `day`.
+- **A lock delays `record` only briefly.** SQLite may wait 250 ms (`LOCK_WAIT_MS`) over the whole call, so the real delay is about 0.35 s, or up to about 0.8 s under an exclusive lock. The connection gets its normal wait back, with no open transaction, before it returns to the pool. Waiting for a free connection when the pool is used up isn't bounded.
+- **Write only through `record` or `add_entry`, and only ever add.** `add_entry` is for this feature's own routes, where a failure must reach the client. The database doesn't stop a change or a delete, or check text length.
+- **The caller of `add_entry` commits.** `add_entry` checks every value, adds one row to the caller's session and returns it, with no `id` until a flush or commit. It never flushes or commits. A refused value raises `InvalidEntry` and leaves the session untouched.
 - **`day` is derived** from `occurred_at` (default now) in the computer's time zone. Only a lapse whose time isn't known passes `day` itself, and its `occurred_at` stays null. A datetime passed as `day` is refused, not converted. Future days and times aren't refused here.
 - **Values are refused, never converted.** An item is a type (`a-z` and `_`) and an id, together. Item types, item ids, `gear` and `subsystem_uid` are non-blank and at most 200 characters. A note is trimmed, empty becomes null, and it's at most 500 characters. A duration is exactly an `int`, 0 or more. Text with a NUL or a lone surrogate is refused. A lapse needs a reason from `LAPSE_CAUSES`; any other kind takes none or one from `REASONS`.
 - **A new kind** goes in `KINDS` in the PR that uses it, with a test that its entries are stored. It needs no migration.
-- **Privacy.** The package logs nothing, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
+- **Privacy.** The package logs only one fixed line, when `record` stores nothing, and it names just the exception's class. No value, SQL or traceback is logged, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
 - **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
 - **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 to #229).
 

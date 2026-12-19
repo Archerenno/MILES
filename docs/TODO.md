@@ -70,6 +70,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm two choices in `miles serve`, if wanted:** Ctrl+C ends with exit code 0, and every start prints the database path. (From PR #81.)
 - **Owner to confirm the "UI not built" page**, if not already done: its look and wording. The choices behind it are easy to change too: it has status 503, it appears at every address outside `/api`, and a missing file under `/assets/` is a "Not Found" instead of the UI. (From PR #80.)
 - **Decide what Verify should test, now that `miles serve` exists.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
+- **A commit that fails because another connection is reading can leave the database locked.** SQLAlchemy counts the transaction as over and rolls nothing back, so the connection returns to the pool still holding SQLite's write lock, and later writes wait 5 seconds and fail. `record` in `src/miles/activity/recorder.py` rolls back on the driver's connection itself; ordinary sessions elsewhere in MILES don't. A general fix belongs in the engine. (From #225.)
 
 ## Data extraction (ML-03)
 

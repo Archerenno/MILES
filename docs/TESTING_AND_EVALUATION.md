@@ -65,6 +65,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 30. [Manual Choice List Testing (dev/test-only)](#30-manual-choice-list-testing-devtest-only)
 31. [Manual Conversation Service Testing (dev/test-only)](#31-manual-conversation-service-testing-devtest-only)
 32. [Manual Activity Service Testing (dev/test-only)](#32-manual-activity-service-testing-devtest-only)
+33. [Manual Activity Recorder Testing (dev/test-only)](#33-manual-activity-recorder-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2760,3 +2761,171 @@ EOF
 | 7 | A local day and time become the right moment, no time gives none, and malformed times are refused | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/clock/miles.db"; py "$W/write.py" clock` | Exactly five lines: `09:00 at +13: 2031-01-01 20:00:00+00:00`, `no time: None`, then `24:00`, `9:00` and `09:00:00`, each followed by `-> time must be a 24-hour time written as HH:MM.` | cli |
 | 8 | The app still starts normally and records nothing by itself | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/start/miles.db"; . "$W/start.sh"; py "$W/rows.py"` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `activity entries: 0` | cli |
 | 9 | The automated cases pass, including clock changes and the import rule in both directions | `. "$TEMP/miles-pr240/env.sh"; uv run pytest -q tests/test_activity_entries.py tests/test_activity_localday.py tests/test_activity_imports.py tests/test_ai_imports.py tests/test_api_imports.py` | `220 passed`; none fail. One warning is normal | cli |
+
+## 33. Manual Activity Recorder Testing (dev/test-only)
+
+Covers `record` in `miles.activity.recorder` (PR #243, issue #225). Nothing in the app calls `record` yet, so a small script does. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. All data is invented. The script always uses a new database inside its own folder, `$TEMP/miles-pr243`, so it can't reach a real one. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr243"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/app/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8843
+probe() { .venv/Scripts/python -u "\$W/probe.py" "\$@" 2>&1; }
+EOF
+
+cat > "$W/probe.py" <<'EOF'
+# Calls record() on a new throwaway database next to this script.
+# Usage: python probe.py store|refuse|damaged|locked|reader|normal|early
+import shutil
+import sqlite3
+import sys
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from miles.activity.entries import add_entry
+from miles.activity.recorder import record
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.activity import ActivityEntry
+from miles.db.migrate import migrate_to_head
+
+PRIVATE = "Invented private words"
+folder = Path(__file__).resolve().parent / "db" / sys.argv[1]
+shutil.rmtree(folder, ignore_errors=True)
+folder.mkdir(parents=True)
+settings = Settings(db_path=folder / "miles.db", private_dir=folder / "private")
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+
+
+def rows():
+    with Session(engine) as session:
+        return list(session.exec(select(ActivityEntry)))
+
+
+@contextmanager
+def held(*statements, release_after=None):
+    """Another connection that holds a lock."""
+    other = sqlite3.connect(
+        settings.db_path, isolation_level=None, check_same_thread=False
+    )
+    timer = None
+    try:
+        for statement in statements:
+            other.execute(statement).fetchall()
+        if release_after:
+            timer = threading.Timer(release_after, other.rollback)
+            timer.start()
+        yield
+    finally:
+        if timer:
+            timer.join()
+        other.close()
+
+
+def store():
+    full = record(
+        engine, "section_opened", item=("section", "home"), gear="Invented gear",
+        reason="no_time", note="Invented note", duration_seconds=90, subsystem_uid="s1",
+    )
+    small = record(engine, "section_opened")
+    print("ids:", full, small)
+    for r in rows():
+        print(r.id, r.kind, r.item_type, r.item_id, r.gear, r.reason, r.note,
+              r.duration_seconds, r.subsystem_uid)
+
+
+def refuse():
+    print("unknown kind:", record(engine, PRIVATE, note=PRIVATE))
+    print("blank gear:", record(engine, "section_opened", gear="", note=PRIVATE))
+    print("half a second:", record(engine, "section_opened", duration_seconds=0.5))
+    print("entries:", len(rows()))
+
+
+def damaged():
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE activity_entry"))
+    print("no table:", record(engine, "section_opened", note=PRIVATE))
+    lost = Settings(db_path=folder / "gone" / "miles.db", private_dir=folder)
+    print("no folder:", record(create_db_engine(lost), "section_opened", note=PRIVATE))
+
+
+def locked():
+    for lock in ("BEGIN IMMEDIATE", "BEGIN EXCLUSIVE"):
+        results, times = [], []
+        with held(lock):
+            for _ in range(3):
+                start = time.monotonic()
+                results.append(record(engine, "section_opened"))
+                times.append(time.monotonic() - start)
+        # A busy machine only adds time, so the quickest of three counts.
+        print(lock, results, "quickest under 3 s:", min(times) < 3)
+        print("  measured:", " ".join(f"{t:.2f}" for t in times))
+    print("entries:", len(rows()))
+
+
+def reader():
+    with held("BEGIN", "SELECT * FROM activity_entry"):
+        print("while someone reads:", record(engine, "section_opened"))
+        other = sqlite3.connect(settings.db_path, timeout=0, isolation_level=None)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            print("another writer can start: True")
+        except sqlite3.OperationalError as error:
+            print("another writer can start: False,", error)
+        finally:
+            other.close()
+    print("entries:", len(rows()))
+
+
+def normal():
+    with held("BEGIN IMMEDIATE"):
+        print("during the lock:", record(engine, "section_opened"))
+    with held("BEGIN IMMEDIATE", release_after=1), Session(engine) as session:
+        add_entry(session, "section_opened", gear="Ordinary save")
+        session.commit()
+    print("saved after a 1 s lock:", [r.gear for r in rows()])
+
+
+def early():
+    with Session(engine) as session:
+        add_entry(session, "section_opened", gear="The action")
+        session.flush()
+        print("before the action is saved:", record(engine, "section_opened"))
+        session.commit()
+    print("after the action is saved:", record(engine, "section_opened") is not None)
+    print("entries:", [r.gear for r in rows()])
+
+
+modes = (store, refuse, damaged, locked, reader, normal, early)
+{f.__name__: f for f in modes}[sys.argv[1]]()
+engine.dispose()
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own new database, so the rows can run in any order and be repeated.
+- `NOT STORED` below stands for a whole line that starts `An activity entry was not stored: `, followed by the name given.
+- When finished: `rm -rf "$TEMP/miles-pr243"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode  |
+|---|---|---|---|--- |
+| 1 | A full entry and a minimal one are saved, and their ids come back | `. "$TEMP/miles-pr243/env.sh"; probe store` | Exactly three lines: `ids: 1 2`, `1 section_opened section home Invented gear no_time Invented note 90 s1`, `2 section_opened None None None None None None None` | cli  |
+| 2 | Bad values store nothing, raise nothing, and log no private text | `. "$TEMP/miles-pr243/env.sh"; probe refuse` | Exactly seven lines: NOT STORED `InvalidEntry`, `unknown kind: None`, NOT STORED `InvalidEntry`, `blank gear: None`, NOT STORED `InvalidEntry`, `half a second: None`, `entries: 0`. No `Traceback` and no `Invented private words` | cli  |
+| 3 | A missing table or database folder stores nothing, raises nothing, and logs no private text | `. "$TEMP/miles-pr243/env.sh"; probe damaged` | Exactly four lines: NOT STORED `OperationalError`, `no table: None`, NOT STORED `OperationalError`, `no folder: None`. No `Traceback`, no SQL and no `Invented private words` | cli  |
+| 4 | A locked database delays the call only briefly, not for the normal 5 seconds | `. "$TEMP/miles-pr243/env.sh"; probe locked` | Six NOT STORED `OperationalError` lines, three before each result. The results are `BEGIN IMMEDIATE [None, None, None] quickest under 3 s: True` and `BEGIN EXCLUSIVE [None, None, None] quickest under 3 s: True`, each followed by a `measured:` line. The last line is `entries: 0`. On a quiet machine the times are roughly 0.3 to 0.9; higher ones are fine while the results say `True` | cli  |
+| 5 | A save that fails because someone is reading doesn't leave the database locked | `. "$TEMP/miles-pr243/env.sh"; probe reader` | Exactly four lines: NOT STORED `OperationalError`, `while someone reads: None`, `another writer can start: True`, `entries: 0` | cli  |
+| 6 | After a failed call, an ordinary save still waits the normal time for a lock | `. "$TEMP/miles-pr243/env.sh"; probe normal` | Exactly three lines: NOT STORED `OperationalError`, `during the lock: None`, `saved after a 1 s lock: ['Ordinary save']` | cli  |
+| 7 | Called too early, the entry is lost and the action is still saved; called afterwards, it is stored | `. "$TEMP/miles-pr243/env.sh"; probe early` | Exactly four lines: NOT STORED `OperationalError`, `before the action is saved: None`, `after the action is saved: True`, `entries: ['The action', None]` | cli  |
+| 8 | The automated cases pass, including the shared wait, the failed clean-up, Ctrl+C and the import rules | `. "$TEMP/miles-pr243/env.sh"; uv run pytest -q tests/test_activity_recorder.py tests/test_activity_imports.py` | The last line says `passed` and doesn't mention `failed` or `error`. A warning is fine | cli  |
