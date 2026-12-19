@@ -234,14 +234,18 @@ def test_a_path_that_only_starts_like_api_belongs_to_the_ui(
         _assert_not_built(client, "/apiary")
 
 
-def test_the_api_docs_win_over_the_ui(either_client: TestClient) -> None:
+def test_the_api_docs_addresses_belong_to_the_ui(
+    ui_client: TestClient, client: TestClient
+) -> None:
     for path in ("/docs", "/redoc"):
-        response = either_client.get(path)
-        assert response.status_code == 200
-        assert "openapi.json" in response.text
-    schema = either_client.get("/openapi.json")
-    assert schema.status_code == 200
-    assert list(schema.json()["paths"]) == ["/api/health"]
+        _assert_index(ui_client, path)
+        _assert_not_built(client, path)
+    for either in (ui_client, client):
+        schema = either.get("/openapi.json")
+        assert schema.status_code == 200
+        paths = list(schema.json()["paths"])
+        assert "/api/health" in paths
+        assert [path for path in paths if not path.startswith("/api/")] == []
 
 
 # Path safety

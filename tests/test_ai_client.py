@@ -5,6 +5,7 @@ No test here reaches the network: every client that sends is built by
 """
 
 import json
+import logging
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -379,6 +380,40 @@ def test_ambient_sources_change_nothing(
 
     [request] = recorder.requests
     assert_request_is_miles_own(request)
+
+
+def test_open_telemetry_is_turned_off_in_the_constructor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # With no OpenTelemetry SDK installed, leaving the setting out changes no
+    # request, so the argument itself is what's checked.
+    built: list[dict[str, Any]] = []
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kwargs: built.append(kwargs))
+    AnthropicClaudeClient(SecretStr(KEY))
+    [arguments] = built
+    assert arguments["open_telemetry"] == {"traces": False, "propagation": False}
+
+
+def test_telemetry_variables_do_not_turn_propagation_on(
+    client_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in TELEMETRY.items():
+        monkeypatch.setenv(name, value)
+    client = client_factory(reply_with(200, message_body()))
+    assert client._sdk.open_telemetry["propagation"] is False
+
+
+def test_the_transport_logger_is_held_at_warning(
+    client_factory,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_LOG", "debug")
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger("httpcore2").setLevel(logging.NOTSET)
+    client_factory(reply_with(200, message_body()))
+    for name in ("httpcore2.http11", "httpcore2.connection"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
 
 
 # One request per send

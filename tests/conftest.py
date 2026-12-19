@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from fake_claude import FakeClaudeClient
 from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
@@ -190,3 +191,22 @@ def imported_names(path: Path, root: Path = SRC) -> list[str]:
             module = ".".join([*parts, *([node.module] if node.module else [])])
             names += [f"{module}.{alias.name}" for alias in node.names]
     return names
+
+
+@pytest.fixture
+def fake_claude() -> FakeClaudeClient:
+    """The fake Claude client inside ``ai_app`` and ``ai_client``."""
+    return FakeClaudeClient()
+
+
+@pytest.fixture
+def ai_app(settings: Settings, fake_claude: FakeClaudeClient) -> FastAPI:
+    """The MILES app with the fake Claude client. Not started."""
+    return create_app(settings, claude_client=fake_claude)
+
+
+@pytest.fixture
+def ai_client(ai_app: FastAPI) -> Iterator[TestClient]:
+    """A started ``ai_app``."""
+    with TestClient(ai_app, base_url="http://127.0.0.1") as client:
+        yield client
