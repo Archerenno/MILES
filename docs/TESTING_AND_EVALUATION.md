@@ -64,6 +64,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 29. [Manual AI App Wiring Testing (dev/test-only)](#29-manual-ai-app-wiring-testing-devtest-only)
 30. [Manual Choice List Testing (dev/test-only)](#30-manual-choice-list-testing-devtest-only)
 31. [Manual Conversation Service Testing (dev/test-only)](#31-manual-conversation-service-testing-devtest-only)
+32. [Manual Activity Service Testing (dev/test-only)](#32-manual-activity-service-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2590,3 +2591,172 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 | A contraction no longer picks a part, and a possessive does match | `uv run --frozen python "$TEMP/miles-issue98/probe.py" words` | `["Example area > Gears", "Example area > Rotation"]` (nothing matched "I don't know", so document order), then `["Example area > Gears"]` | cli |
 | A retry that overtakes a failed send keeps its claim, so there is no extra call | `uv run --frozen python "$TEMP/miles-issue98/probe.py" overtaken` | `send -> SendRefused reply_in_progress`, `swept 0`, `retry -> answered None`, `requests: 2` (the failed send and its one retry), one `owner` row, one `miles` row, `calls logged: 2` | cli |
 | Known limit: half of a broken emoji is refused with a raw error, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue98/probe.py" surrogate` | `send -> UnicodeEncodeError surrogates not allowed`, no `row` line, `calls logged: 0` | cli |
+
+## 32. Manual Activity Service Testing (dev/test-only)
+
+Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). Nothing in the app calls them yet, so a script does.
+
+Nothing in the app uses the package yet, so a small script calls it. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr240"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8840
+py() { .venv/Scripts/python "\$@"; }
+EOF
+
+cat > "$W/write.py" <<'EOF'
+# Writes invented entries with add_entry.
+# Usage: python write.py store|days|today|notes|refuse|commit|clock
+import sys
+from datetime import UTC, date, datetime, timedelta, timezone
+from sqlmodel import Session, select
+from miles.activity.entries import add_entry
+from miles.activity.errors import InvalidEntry
+from miles.activity.localday import local_instant
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.activity import ActivityEntry
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+AHEAD = timezone(timedelta(hours=13))
+NOON = datetime(2031, 1, 2, 12, tzinfo=UTC)
+SECRET = "Invented private words"
+
+def write(kind="section_opened", **values):
+    with Session(engine) as session:
+        add_entry(session, kind, **values)
+        session.commit()
+    with Session(engine) as session:
+        return session.exec(select(ActivityEntry).order_by(ActivityEntry.id.desc())).first()
+
+def count():
+    with Session(engine) as session:
+        return len(session.exec(select(ActivityEntry)).all())
+
+def store():
+    row = write(occurred_at=NOON, item=("section", "home"), gear="Invented gear", reason="no_time",
+                note="Invented note", duration_seconds=90, subsystem_uid="s1", zone=UTC)
+    print("full:", ", ".join(str(v) for v in (row.day, row.occurred_at, row.kind, row.item_type, row.item_id,
+          row.gear, row.reason, row.note, row.duration_seconds, row.subsystem_uid)))
+    row = write("lapse", reason="tired", day=date(2031, 1, 5))
+    print("lapse with only a day:", row.day, row.occurred_at, row.reason)
+    print("entries:", count())
+
+def days():
+    midnight = datetime(2031, 1, 1, 11, tzinfo=UTC)
+    print("one second before local midnight:", write(occurred_at=midnight - timedelta(seconds=1), zone=AHEAD).day)
+    print("local midnight:", write(occurred_at=midnight, zone=AHEAD).day)
+    print("same moment, UTC:", write(occurred_at=midnight, zone=UTC).day)
+
+def today():
+    before = datetime.now().date()
+    row = write()
+    print("day is this computer's date:", row.day in (before, datetime.now().date()))
+    print("time is now:", abs(datetime.now(UTC) - row.occurred_at) < timedelta(minutes=1))
+
+def notes():
+    print("trimmed:", repr(write(note="  first\nsecond  ").note))
+    print("only spaces:", write(note="   ").note)
+    print("500 characters after trimming:", len(write(note=" " + "n" * 500 + " ").note))
+
+def refuse():
+    lapse = {"kind": "lapse", "reason": "tired"}
+    cases = [
+        ("unknown kind", {"kind": SECRET}),
+        ("lapse with no cause", {"kind": "lapse"}),
+        ("lapse with a skip reason", {"kind": "lapse", "reason": "no_time"}),
+        ("section open with a lapse cause", {"reason": "tired"}),
+        ("time with no time zone", {"occurred_at": datetime(2031, 1, 2)}),
+        ("day with a section open", {"day": date(2031, 1, 2)}),
+        ("day and time together", lapse | {"day": date(2031, 1, 2), "occurred_at": NOON}),
+        ("datetime as the day", lapse | {"day": NOON}),
+        ("item with no id", {"item": ("task",)}),
+        ("item as a list", {"item": ["task", "1"]}),
+        ("capital in item type", {"item": ("Task", "1")}),
+        ("line break after item type", {"item": ("task\n", "1")}),
+        ("blank gear", {"gear": "  "}),
+        ("201-character id", {"item": ("task", "x" * 201)}),
+        ("501-character note", {"note": SECRET.ljust(501, "n")}),
+        ("NUL in note", {"note": SECRET + "\x00"}),
+        ("half an emoji in note", {"note": SECRET + "\ud83d"}),
+        ("duration as text", {"duration_seconds": "5"}),
+        ("duration 1.5", {"duration_seconds": 1.5}),
+        ("duration True", {"duration_seconds": True}),
+        ("duration -1", {"duration_seconds": -1}),
+    ]
+    leaked = False
+    for label, values in cases:
+        try:
+            write(**values)
+            print(label, "-> SAVED")
+        except InvalidEntry as error:
+            leaked = leaked or SECRET in repr(error) or error.__context__ is not None
+            print(label, "->", error)
+    print("entries:", count(), "leaked:", leaked)
+
+def commit():
+    with Session(engine) as session:
+        add_entry(session, "section_opened")
+    print("not committed:", count())
+    with Session(engine) as session:
+        add_entry(session, "section_opened", gear="kept")
+        try:
+            add_entry(session, "section_opened", gear="")
+        except InvalidEntry as error:
+            print("refused:", error)
+        session.commit()
+    print("committed after a refusal:", count())
+
+def clock():
+    print("09:00 at +13:", local_instant(date(2031, 1, 2), "09:00", zone=AHEAD))
+    print("no time:", local_instant(date(2031, 1, 2), None, zone=AHEAD))
+    for text in ("24:00", "9:00", "09:00:00"):
+        try:
+            print(text, "->", local_instant(date(2031, 1, 2), text, zone=AHEAD))
+        except InvalidEntry as error:
+            print(text, "->", error)
+
+{f.__name__: f for f in (store, days, today, notes, refuse, commit, clock)}[sys.argv[1]]()
+engine.dispose()
+EOF
+
+cat > "$W/rows.py" <<'EOF'
+# Prints how many activity entries there are.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+print("activity entries:", db.execute("SELECT count(*) FROM activity_entry").fetchone()[0])
+EOF
+
+cat > "$W/start.sh" <<'EOF'
+# Starts the app, prints its health check, then stops it.
+.venv/Scripts/miles serve > "$W/serve.log" 2>&1 & P=$!
+for i in $(seq 60); do curl -s "http://127.0.0.1:$MILES_PORT/api/health" && break; sleep 0.5; done; echo
+kill $P; wait $P 2>/dev/null; true
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Every row that needs a database uses its own, so the rows can run in any order. To repeat a row, run the block again first.
+- When finished: `rm -rf "$TEMP/miles-pr240"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A full entry, and a lapse with only a day, are saved and read back | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/store/miles.db"; py "$W/write.py" store` | Exactly three lines: `full: 2031-01-02, 2031-01-02 12:00:00+00:00, section_opened, section, home, Invented gear, no_time, Invented note, 90, s1`, `lapse with only a day: 2031-01-05 None tired`, `entries: 2` | cli |
+| 2 | The day changes at local midnight, not UTC midnight | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/days/miles.db"; py "$W/write.py" days` | Exactly three lines: `one second before local midnight: 2031-01-01`, `local midnight: 2031-01-02`, `same moment, UTC: 2031-01-01` | cli |
+| 3 | With no time given, an entry is stored as now, on this computer's own date | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/today/miles.db"; py "$W/write.py" today` | Exactly two lines: `day is this computer's date: True`, `time is now: True` | cli |
+| 4 | Notes are trimmed, an empty one is stored as nothing, and 500 characters fit | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/notes/miles.db"; py "$W/write.py" notes` | Exactly three lines: `trimmed: 'first\nsecond'` (with a visible `\n`), `only spaces: None`, `500 characters after trimming: 500` | cli |
+| 5 | Every kind of wrong value is refused, nothing is stored, and no error repeats the private text | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/refuse/miles.db"; py "$W/write.py" refuse` | 22 lines. The first 21 each name a case, then `->` and the rule it broke, such as `datetime as the day -> day must be a date with no time.` and `duration as text -> duration_seconds must be a whole number, 0 or more.` None says `SAVED` or contains `Invented private words`. The last is `entries: 0 leaked: False` | cli |
+| 6 | Nothing is stored until the caller saves, and a refusal doesn't harm the caller's other work | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/commit/miles.db"; py "$W/write.py" commit` | Exactly three lines: `not committed: 0`, `refused: gear must not be blank.`, `committed after a refusal: 1` | cli |
+| 7 | A local day and time become the right moment, no time gives none, and malformed times are refused | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/clock/miles.db"; py "$W/write.py" clock` | Exactly five lines: `09:00 at +13: 2031-01-01 20:00:00+00:00`, `no time: None`, then `24:00`, `9:00` and `09:00:00`, each followed by `-> time must be a 24-hour time written as HH:MM.` | cli |
+| 8 | The app still starts normally and records nothing by itself | `. "$TEMP/miles-pr240/env.sh"; export MILES_DB_PATH="$W/start/miles.db"; . "$W/start.sh"; py "$W/rows.py"` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `activity entries: 0` | cli |
+| 9 | The automated cases pass, including clock changes and the import rule in both directions | `. "$TEMP/miles-pr240/env.sh"; uv run pytest -q tests/test_activity_entries.py tests/test_activity_localday.py tests/test_activity_imports.py tests/test_ai_imports.py tests/test_api_imports.py` | `220 passed`; none fail. One warning is normal | cli |
