@@ -38,15 +38,16 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
 | `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
-| `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.activity` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_activity_imports.py` |
+| `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -67,6 +68,8 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
+| Recording an activity entry | `add_entry` in `miles.activity.entries`; see [Activity history](#activity-history) |
+| A new kind of activity entry | a name in `KINDS` in `miles.activity.entries`, in the PR that first records it |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`, `AIServiceDep`) | `src/miles/api/deps.py` |
 | The API error body and the validation-error handler | `src/miles/api/errors.py` |
@@ -133,7 +136,19 @@ Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(tran
 
 ### Service packages
 
-A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself, so not bare `miles`, `miles.__version__` or a sibling service package. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself and `miles.activity`, so not bare `miles`, `miles.__version__` or any other sibling service package. `miles.activity` is the one exception, so that every service can record history. It goes one way: `miles.activity` imports no other service package, so there can be no cycle. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+
+### Activity history
+
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. Nothing calls it yet. The database checks little, so these rules are the service's:
+
+- **Write only through `add_entry`, and only ever add.** The database doesn't stop a change or a delete, or check text length.
+- **The caller commits.** `add_entry` checks every value, adds one row to the caller's session and returns it, with no `id` until a flush or commit. It never flushes or commits. A refused value raises `InvalidEntry` and leaves the session untouched.
+- **`day` is derived** from `occurred_at` (default now) in the computer's time zone. Only a lapse whose time isn't known passes `day` itself, and its `occurred_at` stays null. A datetime passed as `day` is refused, not converted. Future days and times aren't refused here.
+- **Values are refused, never converted.** An item is a type (`a-z` and `_`) and an id, together. Item types, item ids, `gear` and `subsystem_uid` are non-blank and at most 200 characters. A note is trimmed, empty becomes null, and it's at most 500 characters. A duration is exactly an `int`, 0 or more. Text with a NUL or a lone surrogate is refused. A lapse needs a reason from `LAPSE_CAUSES`; any other kind takes none or one from `REASONS`.
+- **A new kind** goes in `KINDS` in the PR that uses it, with a test that its entries are stored. It needs no migration.
+- **Privacy.** The package logs nothing, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
+- **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
 
 ### AI costs
 
