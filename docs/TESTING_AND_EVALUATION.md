@@ -68,6 +68,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 33. [Manual Activity Recorder Testing (dev/test-only)](#33-manual-activity-recorder-testing-devtest-only)
 34. [Manual Ask Service Testing (dev/test-only)](#34-manual-ask-service-testing-devtest-only)
 35. [Manual Activity Reading Testing (dev/test-only)](#35-manual-activity-reading-testing-devtest-only)
+36. [Manual Question Routes Testing (dev/test-only)](#36-manual-question-routes-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2962,7 +2963,7 @@ EOF
 
 ## 34. Manual Ask Service Testing (dev/test-only)
 
-Covers `miles.ai.ask` and the `question` table (issue #100). Nothing in the app calls the service yet, so a script does. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
+Covers `miles.ai.ask` and the `question` table (issue #100). A script calls the service directly; section 36 covers its HTTP routes. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
 
 Run in Git Bash from the worktree root, after `npm run setup` and `unset VIRTUAL_ENV`. Create the two scripts once:
 
@@ -3248,3 +3249,130 @@ EOF
 | 7 | A wrong kind, day or `before` is refused, and the answer never repeats what was sent | `. "$TEMP/miles-pr242/env.sh"; start bad few; py "$W/bad.py" "$BASE_URL"; stop` | 12 lines. The first 11 each contain `-> 422 validation_failed` and name the parameter that was wrong. The two `kind` lines say `This isn't a known kind of entry.`, and the five `from` and `to` lines say `This must be a real day, as YYYY-MM-DD.` The last line is `repeated a sent value: False` | cli |
 | 8 | Reading changes nothing stored, and the app's log shows no private text | `. "$TEMP/miles-pr242/env.sh"; start log few; py "$W/rows.py"; list kind=lapse; curl -s "$BASE_URL/api/activity" \| grep -c "Invented private note"; py "$W/rows.py"; stop; grep -c "GET /api/activity" "$LOG"; grep -c "Invented" "$LOG"` | Six lines: `4 entries` and a 12-character code; `ids: 4 2 \| next_before: None`; `1` (the note was in the answer); the same `4 entries` line with the same code; `2` (both reads are in the log); `0` (no private text is) | cli |
 | 9 | The automated cases pass, including the import rules | `. "$TEMP/miles-pr242/env.sh"; uv run pytest -q tests/test_activity_reads.py tests/test_api_activity.py tests/test_activity_imports.py tests/test_api_imports.py` | `95 passed`; none fail. One warning is normal | cli |
+
+## 36. Manual Question Routes Testing (dev/test-only)
+
+Covers the four routes under `/api/questions` (issue #101). Extends section 34 and replaces none of its rows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own temporary database and no key, and stops it again. All text is invented and lives in `$TEMP/miles-issue101`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue101"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# start NAME: a new database with three invented questions, and the app on it.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  URL="http://127.0.0.1:$MILES_PORT/api/questions"; LOG="$W/$1.log"
+  rm -rf "$W/$1"; py "$W/seed.py"
+  .venv/Scripts/miles serve > "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$MILES_PORT/api/health" && return; sleep 0.5; done
+  echo "did not start"
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# get PATH, send ID JSON and answer ID TEXT: the status and the main parts of the answer.
+get() { curl -s -w "\n%{http_code}" "$URL$1" | py "$W/brief.py"; }
+send() { curl -s -w "\n%{http_code}" -H "Content-Type: application/json" -d "$2" "$URL/$1/answer" | py "$W/brief.py"; }
+answer() { send "$1" "{\"text\": \"$2\"}"; }
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Raises three invented questions: a choice, free text, and a choice that times out at once.
+from datetime import timedelta
+from miles.ai.ask import Choice, raise_question
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+choices = [Choice("long", "Two hours"), Choice("short", "One hour"), Choice("none", "No break")]
+ask = {"source": "made_up", "prompt": "An invented question?"}
+raise_question(engine, **ask, choices=choices)
+raise_question(engine, **ask)
+raise_question(engine, **ask, choices=choices, timeout=timedelta(milliseconds=1), default="none")
+engine.dispose()
+EOF
+
+cat > "$W/brief.py" <<'EOF'
+import json, sys
+text, status = sys.stdin.read().rsplit("\n", 1)
+body = json.loads(text)
+def line(q):
+    match = q["matched_choice"]
+    return (f"#{q['id']} {q['status']}, value {q['answer_value']}, typed [{q['answer_text']}], "
+            f"by {q['answered_by']}, matched {match and match['label']}")
+if "code" in body:
+    print(status, body["code"], body["detail"])
+    if "choices" in body:
+        print("  choices:", *[f"{c['number']}={c['label']}" for c in body["choices"]])
+    for e in body.get("errors", []):
+        print(" ", e["loc"], e["type"])
+elif "questions" in body:
+    print(status, "truncated:", body["truncated"])
+    for q in body["questions"]:
+        print(" ", line(q))
+else:
+    print(status, line(body))
+EOF
+
+cat > "$W/lock.py" <<'EOF'
+# Sends all four requests at once while another connection holds the write lock, then again without it.
+import os, sqlite3, sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+def send(path, data=None):
+    request = Request(sys.argv[1] + path, data, {"Content-Type": "application/json"})
+    try:
+        with urlopen(request) as answer:
+            answer.read()
+            return answer.status
+    except HTTPError as error:
+        return f"{error.code} {'database_busy' in error.read().decode()}"
+
+def all_four():
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(lambda args: send(*args), [
+            ("?status=pending",), ("?since=2020-01-01T00:00:00Z",), ("/1",), ("/1/answer", b'{"text": "2"}')]))
+
+lock = sqlite3.connect(os.environ["MILES_DB_PATH"], isolation_level=None)
+def status():
+    return lock.execute("SELECT status FROM question WHERE id = 1").fetchone()[0]
+lock.execute("BEGIN IMMEDIATE")
+print("locked:", all_four(), status())
+lock.execute("ROLLBACK")
+print("free:", all_four(), status())
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- When finished: `rm -rf "$TEMP/miles-issue101"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Waiting questions are listed oldest first, without the one that timed out | `. "$TEMP/miles-issue101/env.sh"; start list; get "?status=pending"; stop` | `200 truncated: False`, then `#1 pending, value None, typed [None], by None, matched None` and the same for `#2` | cli |
+| 2 | A choice is answered by its number, and the answer shows which choice was matched | `. "$TEMP/miles-issue101/env.sh"; start number; answer 1 2; get /1; get "?status=pending"; stop` | `200 #1 answered, value short, typed [2], by owner, matched One hour` twice, then `200 truncated: False` and only `#2 pending, ...` | cli |
+| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
+| 4 | A second answer is refused and the first one stays | `. "$TEMP/miles-issue101/env.sh"; start twice; answer 2 "  Invented answer"; answer 2 other; get /2; stop` | `200 #2 answered, value Invented answer, typed [  Invented answer], by owner, matched None`, `409 already_resolved This question already has an outcome.`, then the first line again | cli |
+| 5 | After its timeout a question has its default, and a late answer is refused | `. "$TEMP/miles-issue101/env.sh"; start timeout; get "?since=2020-01-01T00:00:00Z"; answer 3 1; stop` | `200 truncated: False`, `#1 pending, ...`, `#2 pending, ...`, `#3 timed_out, value none, typed [None], by default, matched No break`, then `409 already_resolved This question already has an outcome.` | cli |
+| 6 | An unknown id is not found, and an impossible one is refused | `. "$TEMP/miles-issue101/env.sh"; start ids; get /99; answer 99 1; get /0; get /invented; stop` | `404 not_found No question has this id.` twice, then `422 validation_failed The request isn't valid.` twice, each with `['path', 'question_id']`: first `greater_than_equal`, then `int_parsing` | cli |
+| 7 | A wrong body is refused and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start bodies; answer 2 "$(printf "z%.0s" $(seq 4001))"; answer 2 "   "; send 2 '{"text": "a", "more": 1}'; send 2 "{"; get /2; stop` | Four times `422 validation_failed The request isn't valid.`, with `['text'] string_too_long`, `['text'] answer_empty`, `['more'] extra_forbidden` and `[] json_invalid`. Then `200 #2 pending, ...` | cli |
+| 8 | A list needs exactly one filter, and a time needs a time zone | `. "$TEMP/miles-issue101/env.sh"; start filters; get ""; get "?status=pending&since=2030-01-01T00:00:00Z"; get "?status=answered"; get "?since=2030-01-01T00:00:00"; get "?since=2030-01-01T00:00:00%2B13:00"; stop` | Four times `422 validation_failed The request isn't valid.`, with `['query'] filter_required` twice, `['query', 'status'] literal_error` and `['query', 'since'] time_format`. Then `200 truncated: False` and no question | cli |
+| 9 | A locked database gives 503 on every route after about 5 seconds, stores nothing, and works again afterwards | `. "$TEMP/miles-issue101/env.sh"; start locked; py "$W/lock.py" "$URL"; grep -c "OperationalError" "$LOG"; grep -c "sqlite3.OperationalError" "$LOG"; stop` | `locked: ['503 True', '503 True', '503 True', '503 True'] pending`, `free: [200, 200, 200, 200] answered`, `4`, `0` | cli |
+| 10 | The log shows the requests but no question or answer text | `. "$TEMP/miles-issue101/env.sh"; start log; answer 2 "Invented answer"; answer 2 "Invented again"; stop; grep -c "POST /api/questions/2/answer" "$LOG"; grep -ci "invented" "$LOG"` | `200 #2 answered, value Invented answer, ...`, `409 already_resolved ...`, `2`, `0` | cli |
+| 11 | The automated cases pass, including the import rules | `. "$TEMP/miles-issue101/env.sh"; uv run pytest -q tests/test_api_questions.py tests/test_ai_ask.py tests/test_api_imports.py` | The last line contains `passed` and no `failed` or `error` | cli |
