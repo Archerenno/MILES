@@ -66,6 +66,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 31. [Manual Conversation Service Testing (dev/test-only)](#31-manual-conversation-service-testing-devtest-only)
 32. [Manual Activity Service Testing (dev/test-only)](#32-manual-activity-service-testing-devtest-only)
 33. [Manual Activity Recorder Testing (dev/test-only)](#33-manual-activity-recorder-testing-devtest-only)
+34. [Manual Activity Reading Testing (dev/test-only)](#34-manual-activity-reading-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2929,3 +2930,142 @@ EOF
 | 6 | After a failed call, an ordinary save still waits the normal time for a lock | `. "$TEMP/miles-pr243/env.sh"; probe normal` | Exactly three lines: NOT STORED `OperationalError`, `during the lock: None`, `saved after a 1 s lock: ['Ordinary save']` | cli  |
 | 7 | Called too early, the entry is lost and the action is still saved; called afterwards, it is stored | `. "$TEMP/miles-pr243/env.sh"; probe early` | Exactly four lines: NOT STORED `OperationalError`, `before the action is saved: None`, `after the action is saved: True`, `entries: ['The action', None]` | cli  |
 | 8 | The automated cases pass, including the shared wait, the failed clean-up, Ctrl+C and the import rules | `. "$TEMP/miles-pr243/env.sh"; uv run pytest -q tests/test_activity_recorder.py tests/test_activity_imports.py` | The last line says `passed` and doesn't mention `failed` or `error`. A warning is fine | cli  |
+
+
+## 34. Manual Activity Reading Testing (dev/test-only)
+
+Covers `GET /api/activity` and `read_entries` (PR #242, issue #226). Extends section 32 and replaces none of its rows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own temporary database, and stops it again. All data is invented and lives in `$TEMP/miles-pr242`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr242"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# start NAME few|many|none: a new database with invented entries, and the app on it.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  BASE_URL="http://127.0.0.1:$MILES_PORT"; LOG="$W/$1.log"
+  rm -rf "$W/$1"; py "$W/seed.py" "$2"
+  .venv/Scripts/miles serve > "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "$BASE_URL/api/health" && return; sleep 0.5; done
+  echo "did not start"
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# list QUERY: the ids of one page, and next_before.
+list() { curl -s "$BASE_URL/api/activity?$1" | py "$W/ids.py"; }
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Stores invented entries, all logged at 2031-01-10 03:00 UTC.
+import sys
+from datetime import UTC, date, datetime, timedelta, timezone
+from sqlmodel import Session
+from miles.activity.entries import add_entry
+from miles.config import load_settings
+from miles.db import base, create_db_engine
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+base.utc_now = lambda: datetime(2031, 1, 10, 3, tzinfo=UTC)
+engine = create_db_engine(settings)
+with Session(engine) as session:
+    def add(kind, **values):
+        add_entry(session, kind, zone=timezone(timedelta(hours=13)), **values)
+        session.flush()
+    if sys.argv[1] == "few":
+        add("section_opened", occurred_at=datetime(2031, 1, 1, 11, 30, tzinfo=UTC),
+            item=("section", "invented-item"), gear="Invented gear", reason="no_time",
+            note="Invented private note", duration_seconds=90, subsystem_uid="invented-uid")
+        add("lapse", reason="tired", day=date(2031, 1, 3))
+        add("section_opened", occurred_at=datetime(2031, 1, 3, 3, tzinfo=UTC))
+        add("lapse", reason="distracted", day=date(2031, 1, 1))
+    if sys.argv[1] == "many":
+        for number in range(240):
+            if number % 2:
+                add("lapse", reason="tired", day=date(2031, 1, 2))
+            else:
+                add("section_opened")
+    session.commit()
+engine.dispose()
+EOF
+
+cat > "$W/ids.py" <<'EOF'
+import json, sys
+page = json.load(sys.stdin)
+print("ids:", *[entry["id"] for entry in page["entries"]], "| next_before:", page["next_before"])
+EOF
+
+cat > "$W/pages.py" <<'EOF'
+# Follows next_before to the end, through the running app.
+import json, sys
+from urllib.request import urlopen
+ids, before = [], ""
+while True:
+    page = json.load(urlopen(f"{sys.argv[1]}/api/activity?kind=lapse{before}"))
+    ids += [entry["id"] for entry in page["entries"]]
+    print(len(page["entries"]), "entries, next_before:", page["next_before"])
+    if page["next_before"] is None:
+        break
+    before = f"&before={page['next_before']}"
+print("every lapse once, highest id first:", ids == list(range(240, 0, -2)))
+EOF
+
+cat > "$W/bad.py" <<'EOF'
+# Sends wrong values and prints each answer's status, place and message.
+import json, sys
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import urlopen
+MARKER = "zq_marker"
+leaked = False
+cases = [("kind", MARKER), ("kind", ""), ("from", MARKER), ("from", "1893456000"),
+         ("from", "2031-02-30"), ("to", "2031-1-2"), ("to", "2031-01-02T00:00:00"),
+         ("before", MARKER), ("before", "0"), ("before", str(2**63)), ("before", "9" * 5000)]
+for name, value in cases:
+    try:
+        status, text = 200, urlopen(f"{sys.argv[1]}/api/activity?{urlencode({name: value})}").read().decode()
+    except HTTPError as error:
+        status, text = error.code, error.read().decode()
+    leaked = leaked or (len(value) > 2 and value in text)
+    body = json.loads(text)
+    shown = value if len(value) < 30 else f"{len(value)} digits"
+    print(f"{name}={shown} -> {status} {body.get('code')} {[(e['loc'], e['msg']) for e in body.get('errors', [])]}")
+print("repeated a sent value:", leaked)
+EOF
+
+cat > "$W/rows.py" <<'EOF'
+# Prints a fingerprint of every stored entry.
+import hashlib, os, sqlite3
+rows = sqlite3.connect(os.environ["MILES_DB_PATH"]).execute("SELECT * FROM activity_entry ORDER BY id").fetchall()
+print(len(rows), "entries", hashlib.sha256(repr(rows).encode()).hexdigest()[:12])
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- When finished: `rm -rf "$TEMP/miles-pr242"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | An empty history answers with an empty page, not an error | `. "$TEMP/miles-pr242/env.sh"; start empty none; curl -s -w "\n%{http_code}\n" "$BASE_URL/api/activity"; stop` | `{"entries":[],"next_before":null}`, then `200` | cli |
+| 2 | A fully filled entry comes back with every value | `. "$TEMP/miles-pr242/env.sh"; start full few; curl -s "$BASE_URL/api/activity?kind=section_opened&to=2031-01-02" \| py -m json.tool; stop` | One entry with exactly eleven fields, in this order: `id` 1, `kind` `section_opened`, `day` `2031-01-02`, `occurred_at` `2031-01-01T11:30:00Z`, `logged_at` `2031-01-10T03:00:00Z`, `item` `{type: section, id: invented-item}`, `gear` `Invented gear`, `reason` `no_time`, `note` `Invented private note`, `duration_seconds` 90, `subsystem_uid` `invented-uid`. Then `next_before` null | cli |
+| 3 | A back-dated lapse is found on its own day, not the day it was logged, and unset fields are null | `. "$TEMP/miles-pr242/env.sh"; start minimal few; curl -s "$BASE_URL/api/activity?from=2031-01-01&to=2031-01-01"; echo; stop` | `{"entries":[{"id":4,"kind":"lapse","day":"2031-01-01","occurred_at":null,"logged_at":"2031-01-10T03:00:00Z","item":null,"gear":null,"reason":"distracted","note":null,"duration_seconds":null,"subsystem_uid":null}],"next_before":null}` | cli |
+| 4 | Entries can be filtered by one kind, several kinds, days (both included) and all together | `. "$TEMP/miles-pr242/env.sh"; start filters few; for q in "" kind=lapse "kind=lapse&kind=section_opened" from=2031-01-02 to=2031-01-02 "from=2031-01-03&to=2031-01-03" "kind=lapse&from=2031-01-03&before=4"; do list "$q"; done; stop` | Exactly seven lines, each ending in `\| next_before: None`. In order, the ids are `4 3 2 1`, `4 2`, `4 3 2 1`, `3 2 1`, `4 1`, `3 2` and `2` | cli |
+| 5 | `from` later than `to` gives an empty page, not an error | `. "$TEMP/miles-pr242/env.sh"; start backwards few; curl -s -w " %{http_code}\n" "$BASE_URL/api/activity?from=2031-01-03&to=2031-01-01"; stop` | `{"entries":[],"next_before":null} 200` | cli |
+| 6 | A long history is read page by page, with nothing missing or repeated | `. "$TEMP/miles-pr242/env.sh"; start paging many; py "$W/pages.py" "$BASE_URL"; stop` | Exactly four lines: `50 entries, next_before: 142`, `50 entries, next_before: 42`, `20 entries, next_before: None`, `every lapse once, highest id first: True` | cli |
+| 7 | A wrong kind, day or `before` is refused, and the answer never repeats what was sent | `. "$TEMP/miles-pr242/env.sh"; start bad few; py "$W/bad.py" "$BASE_URL"; stop` | 12 lines. The first 11 each contain `-> 422 validation_failed` and name the parameter that was wrong. The two `kind` lines say `This isn't a known kind of entry.`, and the five `from` and `to` lines say `This must be a real day, as YYYY-MM-DD.` The last line is `repeated a sent value: False` | cli |
+| 8 | Reading changes nothing stored, and the app's log shows no private text | `. "$TEMP/miles-pr242/env.sh"; start log few; py "$W/rows.py"; list kind=lapse; curl -s "$BASE_URL/api/activity" \| grep -c "Invented private note"; py "$W/rows.py"; stop; grep -c "GET /api/activity" "$LOG"; grep -c "Invented" "$LOG"` | Six lines: `4 entries` and a 12-character code; `ids: 4 2 \| next_before: None`; `1` (the note was in the answer); the same `4 entries` line with the same code; `2` (both reads are in the log); `0` (no private text is) | cli |
+| 9 | The automated cases pass, including the import rules | `. "$TEMP/miles-pr242/env.sh"; uv run pytest -q tests/test_activity_reads.py tests/test_api_activity.py tests/test_activity_imports.py tests/test_api_imports.py` | `95 passed`; none fail. One warning is normal | cli |
