@@ -80,3 +80,23 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
   return (await response.json()) as T;
 }
+
+export type WriteMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
+/**
+ * A write to the backend. Sends `body` as JSON unless it's undefined. Otherwise the same as
+ * `apiFetch`, so the answer must be JSON too.
+ */
+export function apiWrite<T>(
+  method: WriteMethod,
+  path: string,
+  body?: unknown,
+  init?: Omit<RequestInit, "method" | "body">,
+): Promise<T> {
+  if (body === undefined) {
+    return apiFetch<T>(path, { ...init, method });
+  }
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+  return apiFetch<T>(path, { ...init, method, headers, body: JSON.stringify(body) });
+}

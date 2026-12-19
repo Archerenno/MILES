@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiFetch } from "./client";
+import { ApiError, apiFetch, apiWrite } from "./client";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -149,5 +149,101 @@ describe("ApiError", () => {
 
   it("can be built without a body", () => {
     expectNoDetails(new ApiError(404), 404);
+  });
+});
+
+describe("apiWrite", () => {
+  function sentRequest() {
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    return { url, init, headers: new Headers(init?.headers) };
+  }
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "sends a %s with a JSON body and returns the parsed answer",
+    async (method) => {
+      const answer = { id: 7 };
+      fetchMock.mockResolvedValue(new Response(JSON.stringify(answer), { status: 200 }));
+
+      await expect(apiWrite<{ id: number }>(method, "/things", { name: "Sample" })).resolves.toEqual(
+        answer,
+      );
+
+      const { url, init, headers } = sentRequest();
+      expect(url).toBe("/api/things");
+      expect(init?.method).toBe(method);
+      expect(init?.body).toBe('{"name":"Sample"}');
+      expect(headers.get("Content-Type")).toBe("application/json");
+    },
+  );
+
+  it("sends no body and no Content-Type when there is no body", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+
+    await apiWrite("DELETE", "/things/7");
+
+    const { url, init, headers } = sentRequest();
+    expect(url).toBe("/api/things/7");
+    expect(init?.method).toBe("DELETE");
+    expect(init?.body).toBeUndefined();
+    expect(headers.has("Content-Type")).toBe(false);
+  });
+
+  it.each([
+    [null, "null"],
+    [0, "0"],
+    ["", '""'],
+    [false, "false"],
+  ])("sends %j as a JSON body", async (body, sent) => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+
+    await apiWrite("POST", "/things", body);
+
+    const { init, headers } = sentRequest();
+    expect(init?.body).toBe(sent);
+    expect(headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("passes on the signal and headers, but keeps its own Content-Type with a body", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const { signal } = new AbortController();
+
+    await apiWrite("POST", "/things", {}, {
+      signal,
+      headers: { "X-Sample": "yes", "content-type": "text/plain" },
+    });
+
+    const { init, headers } = sentRequest();
+    expect(init?.signal).toBe(signal);
+    expect(headers.get("X-Sample")).toBe("yes");
+    expect(headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("passes on the signal and headers without a body", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    const { signal } = new AbortController();
+
+    await apiWrite("DELETE", "/things/7", undefined, { signal, headers: { "X-Sample": "yes" } });
+
+    const { init, headers } = sentRequest();
+    expect(init?.signal).toBe(signal);
+    expect(headers.get("X-Sample")).toBe("yes");
+  });
+
+  it("rejects with the status and code of a MILES error", async () => {
+    const body = { detail: "Synthetic sentence.", code: "some_code" };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status: 409 }));
+
+    const error: unknown = await apiWrite("POST", "/things", {}).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 409, code: "some_code" });
+  });
+
+  it("surfaces a network failure as fetch's own error", async () => {
+    const failure = new TypeError("Failed to fetch");
+    fetchMock.mockRejectedValue(failure);
+
+    await expect(apiWrite("POST", "/things", {})).rejects.toBe(failure);
   });
 });
