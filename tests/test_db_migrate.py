@@ -57,6 +57,7 @@ def test_second_call_changes_nothing(
         "conversation",
         "ledger_entry",
         "message",
+        "question",
         "sqlite_sequence",
         "system",
         "system_primitive",
