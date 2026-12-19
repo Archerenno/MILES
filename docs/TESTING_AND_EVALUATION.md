@@ -473,7 +473,7 @@ EOF
 | Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
 | The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `e21617475b99 (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
 | The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `e21617475b99 (head)` | cli |
-| One step down removes only the activity table | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | Twelve `CREATE TABLE` lines, one of them for `activity_entry`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `conversation`, `ledger_entry`, `message`, `question`, `system` and `system_primitive` only (no `activity_entry`), the value `fcd812f39f71` and `DELETE FROM "sqlite_sequence";`. Then `fcd812f39f71` | cli |
+| One step down removes only the question table | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | Thirteen `CREATE TABLE` lines, one of them for `question`. Then SQL with `CREATE TABLE` lines for `active_system`, `activity_entry`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `conversation`, `ledger_entry`, `message`, `system` and `system_primitive` only (no `question`), the value `a9771580536e` and `DELETE FROM "sqlite_sequence";`. Then `a9771580536e` | cli |
 | A database at the baseline upgrades through the systems tables to the newest revision | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/owner-like/miles.db"; npm run alembic -- upgrade 0ce10d6767db; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE ai_call"` | `0ce10d6767db`, then `e21617475b99 (head)`, then `1` | cli |
 | A database at PR #148's revision upgrades to the newest revision, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `e21617475b99 (head)`, then `13` | cli |
 | The database refuses an unknown origin by the check's name | After the row "The developer commands work from the repo root": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; uv run python -c $'import os, sqlite3\nc = sqlite3.connect(os.environ["MILES_DB_PATH"])\ntry:\n    c.execute("INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (\'2026-01-01 00:00:00\', \'2026-01-01 00:00:00\', \'chat\', \'user\', 1, \'synthetic-model\', \'started\', 0, 0, 1, \'1.80\')")\n    print("accepted")\nexcept sqlite3.IntegrityError as e:\n    print(e)'` | Prints `CHECK constraint failed: ck_ai_call_origin_valid` | cli |
@@ -2935,7 +2935,7 @@ EOF
 
 Covers `miles.ai.ask` and the `question` table (issue #100). Nothing in the app calls the service yet, so a script does. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
 
-Run in Git Bash from the worktree root, after `npm run setup`. Create the script once:
+Run in Git Bash from the worktree root, after `npm run setup` and `unset VIRTUAL_ENV`. Create the two scripts once:
 
 ```bash
 mkdir -p "$TEMP/miles-issue100" && cat > "$TEMP/miles-issue100/probe.py" <<'PROBE'
@@ -3010,7 +3010,63 @@ engine.dispose()
 PROBE
 ```
 
-A `VIRTUAL_ENV` warning from `uv` can be ignored. A shown question is its status, answer value, typed text and who answered. When finished: `rm -rf "$TEMP/miles-issue100"`.
+```bash
+cat > "$TEMP/miles-issue100/probe2.py" <<'PROBE'
+# More made-up questions on a throwaway database. Usage: probe2.py names|free|lists
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+from miles.ai import ask
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.migrate import migrate_to_head
+
+folder = Path(__file__).resolve().parent
+(folder / "more.db").unlink(missing_ok=True)
+settings = Settings(db_path=folder / "more.db", private_dir=folder / "private")
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+
+
+def ask_one(choices=None):
+    return ask.raise_question(
+        engine, source="made_up", prompt="An invented question?", choices=choices
+    ).id
+
+
+def attempt(number, text):
+    try:
+        q = ask.answer_question(engine, number, text)
+        print(f"[{text}] -> [{q.answer_value}]")
+    except Exception as error:
+        print(f"[{text}] -> {type(error).__name__} {error}")
+
+
+if sys.argv[1] == "names":
+    choices = [
+        ask.Choice("2h", "Two hours"),
+        ask.Choice("1h", "One hour"),
+        ask.Choice("none", "No break"),
+    ]
+    for text in ("1", "ONE HOUR", " 2H ", "02", "one"):
+        attempt(ask_one(choices), text)
+elif sys.argv[1] == "free":
+    number = ask_one()
+    attempt(number, "   ")
+    attempt(number, "  Invented answer  ")
+elif sys.argv[1] == "lists":
+    since = base.utc_now() - timedelta(minutes=1)
+    for _ in range(3):
+        ask_one()
+    attempt(1, "done")
+    print("pending:", [q.id for q in ask.pending_questions(engine)])
+    print("all:", [(q.id, q.status) for q in ask.questions_since(engine, since)])
+engine.dispose()
+PROBE
+```
+
+A shown question is its status, answer value, typed text and who answered. When finished: `rm -rf "$TEMP/miles-issue100"`.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
@@ -3018,4 +3074,10 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. A shown question is its status
 | The answer is still there after a restart | Right after the first row: `uv run --frozen python "$TEMP/miles-issue100/probe.py" read` | `answered 1h 2 owner` | cli |
 | Text that names no choice leaves the question open | `uv run --frozen python "$TEMP/miles-issue100/probe.py" wrong` | `AnswerRefused question 1: no_matching_choice`, `pending None None None`, `stored`, `answered none  NONE  owner` (the typed text keeps its spaces) | cli |
 | After its timeout a question has its default, and a late answer is refused | `uv run --frozen python "$TEMP/miles-issue100/probe.py" timeout` | `pending None None None`, then about a second later `timed_out none None default` and `AnswerRefused question 1: already_resolved` | cli |
-| Choices that could be confused are refused | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
+| Choices that overlap are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
+| A choice can be named by number, label or value in any case, but not loosely | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" names` | Five lines: `[1] -> [2h]`, `[ONE HOUR] -> [1h]`, `[ 2H ] -> [2h]`, `[02] -> AnswerRefused question 4: no_matching_choice`, `[one] -> AnswerRefused question 5: no_matching_choice` | cli |
+| A free-text question refuses a blank answer, stays open, and trims the next one | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" free` | Two lines: `[   ] -> InvalidAnswer the answer is not valid: empty`, `[  Invented answer  ] -> [Invented answer]` | cli |
+| Open questions, and all recent questions, are listed oldest first | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" lists` | Three lines: `[done] -> [done]`, `pending: [2, 3]`, `all: [(1, 'answered'), (2, 'pending'), (3, 'pending')]` | cli |
+| There is one Alembic head, and the revision can be undone and reapplied | `export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-issue100/revision.db"; rm -f "$MILES_DB_PATH"; for c in "heads" "upgrade head" "check" "downgrade -1" "current" "upgrade head" "current"; do npm run --silent alembic -- $c; done; unset MILES_DB_PATH` | `e21617475b99 (head)` (one line only; update the ids when a revision is added), `No new upgrade operations detected.`, `a9771580536e`, `e21617475b99 (head)` | cli |
+| A question survives deleting a conversation, and the ask service loads nothing that calls Claude | `uv run --frozen pytest -q tests/test_ai_ask.py -k "survives_deleting or importing_ask"` | The last line contains `2 passed` and no `failed` or `error` | cli |
+| All automated cases pass, including an answer and a timeout at once, no private text in logs or errors, and the database's own checks | `uv run --frozen pytest -q tests/test_ai_ask.py tests/test_db_question.py` | The last line contains `passed` and no `failed` or `error` | cli |
