@@ -3,12 +3,13 @@
 Issue #225, task T3 of epic #68 (activity history). Branch `feat/issue-225-activity-recorder`, plan `plan/issue-225-activity-recorder.md`. One review round, approved.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 
 - Technical risk: low. This is one new module that nothing in the app calls yet, so no real data is written and reverting the PR puts everything back. Once features call it, the worst likely faults are a history entry that goes missing, a short pause after an action, or a database left locked so that the next save fails. Automated tests cover all three. The log line can't carry private text, and that is tested too.
 - Design decisions: low. The owner sees no change (§3).
 - Considered higher: med, because later features will share this call and its lock handling is delicate. It didn't apply because the module is new, unused and well tested, no existing code changed, and it needed one review round. High for "storing real data for the first time" didn't apply either: nothing is stored until a later task calls it, and the table came with #223.
 - Criteria resting only on testing-table rows: none
+- Raised from low to med by /autoship: two assumptions change stored data (a crash between the action and the record loses the entry) or add a visible delay (about 0.35 to 0.8 s when the database is locked). The thorough review covers them.
 
 ## 2. What was built
 
