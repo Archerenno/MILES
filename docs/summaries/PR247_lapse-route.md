@@ -59,7 +59,7 @@ Errors about the cause, note, time format or a future date carry the rule that w
 
 ### 4.2 Risks and limits
 - **Duplicates.** Sending the same request twice stores two lapses. Nobody asked for a duplicate check. T11 should stop a double press of Enter from sending twice, or the owner would see a lapse they can't remove.
-- **A locked database.** If saving fails because something else is reading the database at that moment, later saves can fail too (already in `docs/TODO.md`, from #225). The owner would see saves fail until MILES restarts. This route is exposed to it, and the fix belongs in the engine.
+- **A locked database.** If saving fails because something else is reading the database at that moment, later saves can fail too (already in `docs/TODO.md`, from #225). The owner would see saves wait 5 seconds and then fail. This route is exposed to it, and the fix belongs in the engine.
 - **Test gap, from the review.** The test time zone (UTC+13) matches this computer's. If the zone override were lost, the tests would still pass here and fail only where the zone differs, as in CI.
 - **A body that isn't valid UTF-8** gets FastAPI's own 400, not the MILES error body. It still stores nothing.
 
