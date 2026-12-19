@@ -7,7 +7,7 @@ By the owner's decision of 2026-12-19, this PR now holds only the Host check. Th
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API holds no private data and no paid route yet (health is its only route).
+- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API has no paid route yet (its only routes are health and the read-only `GET /api/ai/budget`, which shows this month's Claude spend and cap).
 - Design decisions: high, in one sentence: this sets MILES's whole rule for who may use it (being on this computer and using one of two names, with no login), and the owner hasn't approved that rule yet (§3.1).
 - Considered higher: technical high, because this is security code. It didn't apply, because no harm would outlast a revert. Considered lower: design med, because the PR is smaller now and the owner will notice no difference in daily use. The rating stays high because the removed parts weren't what made it high; the access rule was, and it's still here.
 - Criteria resting only on testing-table rows: none
@@ -16,7 +16,7 @@ Criticality: high
 
 1. **Decide:** is a Host check with no login enough for now? This is an `ASSUMED:` choice that needs your approval (§3.1).
 2. **Read** `src/miles/api/host_check.py` (44 lines): only `127.0.0.1` and `localhost` are allowed, and a refused request never reaches the app.
-3. **Read** the `add_middleware` hunk in `src/miles/api/app.py`. Only its comment and the README keep the check outermost (§4.1).
+3. **Read** the `add_middleware` hunk in `src/miles/api/app.py`. A test keeps the check outermost (§4.1).
 4. **Run** rows 1, 2, 4 and 12 of §7: a foreign name is refused everywhere, the local names work, and Home connects.
 
 ### 1.2 How it works now
@@ -49,7 +49,7 @@ Starlette, which comes with FastAPI, already has a tested Host check, but its re
 
 The test client calls the app `testserver` by default, which is now refused. `tests/conftest.py` has `BASE_URL = "http://127.0.0.1"`, and every test client uses that address except one, which checks that the default name is refused. A future test that forgets it fails with a 400.
 
-New tests cover ten refused names, six kinds of request with and without a UI build, five accepted names, and the exact list of allowed hosts, so widening the list is always a visible change.
+New tests cover ten refused names, seven kinds of request with and without a UI build (`GET /api/ai/budget` included), five accepted names, that the check is the outermost middleware, and the exact list of allowed hosts, so widening the list is always a visible change.
 
 ### 2.3 Divergence from the plan
 
@@ -57,7 +57,7 @@ None in the code. One statement in the plan was wrong and is corrected on this b
 
 ### 2.4 Docs already changed on the branch
 
-README ("API" and "API tests" bullets), `docs/architecture.md` ("Local only"), the `miles.api` docstring, and `docs/TODO.md`: a new entry about the host list for #14 and #16, and the entry about this PR's overlap with #109 removed.
+README ("API" and "API tests" bullets), `docs/architecture.md` ("Local only"), the `miles.api` docstring, and `docs/TODO.md`: a new entry about the host list for #14 and #16, and the two entries about this PR's overlap with #109 and its conflicts with PR #238 removed. The `miles.api` docstring now also says that the package may import `miles.ai`, which `main` already allowed.
 
 ## 3. Design decisions
 
@@ -76,9 +76,9 @@ README ("API" and "API tests" bullets), `docs/architecture.md` ("Local only"), t
 
 ## 4. Technical notes
 
-### 4.1 Nothing tests that the check stays outermost
+### 4.1 A test keeps the check outermost
 
-The middleware added last runs first. A later task that adds its own below this line would run before the check, and could answer a foreign request. The owner would see nothing wrong. Only a comment in `create_app` and a README line guard against this. A one-line test on `app.user_middleware[0]` would pin it (§6, item 2). Row 9 checks it by hand.
+The middleware added last runs first. A later task that adds its own below this line would run before the check, and could answer a foreign request. The owner would see nothing wrong. `test_the_host_check_is_the_outermost_middleware` in `tests/test_api_app.py` fails if that happens, and a comment in `create_app` and a README line say why. Row 9 checks it by hand.
 
 ### 4.2 The dev server has its own host check
 
@@ -92,27 +92,25 @@ Under HTTP/1.1, a request with no `Host`, or with more than one, is refused by u
 
 ### 4.4 Behaviour the suite doesn't test
 
-The reviewer probed three things that have no automated test: a refused websocket, forwarded headers being ignored, and a route's own `400` passing through unchanged. Rows 7 to 9 reproduce them, and §6 item 3 drafts the follow-up. uvicorn has no websocket library installed, so the real server treats an upgrade as an ordinary request (row 8); row 9 checks a real websocket route in the test client.
+The reviewer probed three things that have no automated test: a refused websocket, forwarded headers being ignored, and a route's own `400` passing through unchanged. Rows 7 to 9 reproduce them, and §6 item 2 drafts the follow-up. uvicorn has no websocket library installed, so the real server treats an upgrade as an ordinary request (row 8); row 9 checks a real websocket route in the test client.
 
 ## 5. Check before merging
 
 - The decision in §3.1.
-- CI passed on `48731b7` (backend and frontend). The PR reports 1618 backend tests passed and 4 skipped, and 41 frontend tests passed.
+- CI is green on the PR's latest commit. After `main` (`2c604a1`) was merged in, the full local checks gave 1824 backend tests passed and 4 skipped, and 85 frontend tests passed.
 
 ## 6. Proposed doc changes
 
 Apply these at Finish:
 
-1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **28, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 27 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
+1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **32, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 31 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
 2. `docs/TODO.md`, new entry:
-   > **Pin the Host check as the outermost middleware.** Only a comment in `src/miles/api/app.py` and the README keep `HostCheckMiddleware` outermost. A middleware added below that line would run before it and could answer a foreign request. A one-line test would pin it: `assert app.user_middleware[0].cls is HostCheckMiddleware`. (From PR #126's review.)
-3. `docs/TODO.md`, new entry:
    > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. (From PR #126's review.)
-4. `docs/TODO.md`, new entry:
+3. `docs/TODO.md`, new entry:
    > **Owner to approve: a Host check with no login.** Remove this entry if the approval is already on PR #126. (From PR #126.)
-5. README, "Dev proxy" bullet, add:
+4. README, "Dev proxy" bullet, add:
    > Vite replaces the request's `Host` with the target's, so the backend always sees `127.0.0.1:<MILES_PORT>`. Foreign hosts are stopped by Vite's own check (403), so never set `server.allowedHosts` to `true`.
-6. README, "API" bullet, add after the Host check sentence:
+5. README, "API" bullet, add after the Host check sentence:
    > uvicorn itself answers an HTTP/1.1 request with no `Host`, or with several, with a plain-text 400.
 
 ## 7. Manual testing for this branch
@@ -243,4 +241,4 @@ start_api; start_ui
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the owner approves the choice in §3.1 and finishes the checklist in §1.1, and Verify has passed. The code matches the plan and every acceptance criterion is covered. No further code change is needed for this PR; the one-line test in §4.1 is worth adding soon, because later tasks in this epic edit the same file.
+Ready to merge once the owner approves the choice in §3.1 and finishes the checklist in §1.1, and Verify has passed. The code matches the plan and every acceptance criterion is covered. No further code change is needed for this PR.
