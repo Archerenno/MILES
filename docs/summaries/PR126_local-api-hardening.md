@@ -1,15 +1,17 @@
 # PR #126 summary: refuse requests from foreign hosts (#86)
 
-Task T1 of epic #17 (MILES v0 chat core). Plan: `plan/issue-86-local-api-hardening.md`. Branch: `feat/issue-86-local-api-hardening`. Team setting: solo. Review since the rework: approved in round 1, no declined round. The earlier, larger version was also approved in one round.
+Task T1 of epic #17 (MILES v0 chat core). Plan: `plan/issue-86-local-api-hardening.md`. Branch: `feat/issue-86-local-api-hardening`. Team setting: solo. Review since the rework: three rounds, all approved; rounds 2 and 3 were only needed because `main` was merged in. The earlier, larger version was approved in one round.
+
+**Other work waits for this PR:** #99 (PR #244), #227 and #229.
 
 By the owner's decision of 2026-12-19, this PR now holds only the Host check. The other two protections it once had (documentation pages off, values hidden in database errors) reached `main` through PR #149.
 
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. Reverting the PR would put things right: nothing is migrated or stored, and the API has no paid route yet (its only routes are health and two read-only ones: `GET /api/ai/budget`, which shows this month's Claude spend and cap, and `GET /api/activity`, which can return private notes).
+- Technical risk: med. Every request passes through this check. If it were too strict, the window and the browser tab would get a refusal instead of MILES; if too loose, a website could still reach the API. `GET /api/activity` can return private notes, and a revert can't recall notes that have leaked. But if the check failed open, exposure would be no worse than on `main` today, which has no check. Nothing is migrated or stored, and the API has no paid route yet (the other routes are health and `GET /api/ai/budget`, which shows this month's Claude spend and cap).
 - Design decisions: high, in one sentence: this sets MILES's whole rule for who may use it (being on this computer and using one of two names, with no login), and the owner hasn't approved that rule yet (§3.1).
-- Considered higher: technical high, because this is security code. It didn't apply, because no harm would outlast a revert. Considered lower: design med, because the PR is smaller now and the owner will notice no difference in daily use. The rating stays high because the removed parts weren't what made it high; the access rule was, and it's still here.
+- Considered higher: technical high, because this is security code. It didn't apply, because this PR only narrows who gets an answer: at worst, things stay as exposed as they are on `main` now. Considered lower: design med, because the PR is smaller now and the owner will notice no difference in daily use. The rating stays high because the removed parts weren't what made it high; the access rule was, and it's still here.
 - Criteria resting only on testing-table rows: none
 
 ### 1.1 Formal review checklist
@@ -92,7 +94,7 @@ Under HTTP/1.1, a request with no `Host`, or with more than one, is refused by u
 
 ### 4.4 Behaviour the suite doesn't test
 
-The reviewer probed three things that have no automated test: a refused websocket, forwarded headers being ignored, and a route's own `400` passing through unchanged. Rows 7 to 9 reproduce them, and §6 item 2 drafts the follow-up. uvicorn has no websocket library installed, so the real server treats an upgrade as an ordinary request (row 8); row 9 checks a real websocket route in the test client.
+The reviewer probed three things that have no automated test: a refused websocket, forwarded headers being ignored, and a route's own `400` passing through unchanged. Rows 7 to 9 reproduce them, and §6 item 2 drafts the follow-up. A small gap besides these: `/api/activity` isn't in the path list of `test_the_host_check_runs_before_routing`. The middleware covers every path, so it is protected all the same. uvicorn has no websocket library installed, so the real server treats an upgrade as an ordinary request (row 8); row 9 checks a real websocket route in the test client.
 
 ## 5. Check before merging
 
@@ -106,13 +108,15 @@ Apply these at Finish:
 
 1. `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section **36, "Manual Host Check Testing (dev/test-only)"**, with a Contents entry. Section 35 is the last one on `main` today; other PRs are open, so recheck the number. The rows are new and replace none.
 2. `docs/TODO.md`, new entry:
-   > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. (From PR #126's review.)
+   > **Test gaps in the Host check.** No automated test covers a refused websocket, ignored `X-Forwarded-Host` and `Forwarded` headers, or a route's own 400 passing through unchanged. They were checked by hand. Add the websocket test before the first websocket route. Also add `/api/activity` to the path list of `test_the_host_check_runs_before_routing` in `tests/test_api_app.py`; the middleware already covers every path. (From PR #126's review.)
 3. `docs/TODO.md`, new entry:
    > **Owner to approve: a Host check with no login.** Remove this entry if the approval is already on PR #126. (From PR #126.)
 4. README, "Dev proxy" bullet, add:
    > Vite replaces the request's `Host` with the target's, so the backend always sees `127.0.0.1:<MILES_PORT>`. Foreign hosts are stopped by Vite's own check (403), so never set `server.allowedHosts` to `true`.
 5. README, "API" bullet, add after the Host check sentence:
    > uvicorn itself answers an HTTP/1.1 request with no `Host`, or with several, with a plain-text 400.
+6. `src/miles/api/__init__.py` docstring: drop the words "(:mod:`miles.ai` so far)", because `tests/test_api_imports.py` holds the list.
+7. `docs/TODO.md`: remove the entry "Merge #126 before #227 and #229" once this PR has merged.
 
 ## 7. Manual testing for this branch
 
