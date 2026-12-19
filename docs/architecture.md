@@ -118,6 +118,7 @@ The routes so far:
 - `GET /api/health`
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
+- `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
 
 ### Settings
 
@@ -147,7 +148,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### Activity history
 
-`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. Nothing calls either yet. The database checks little, so these rules are the service's:
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. `POST /api/activity/section-opens` calls `add_entry`; nothing calls `record` yet. The database checks little, so these rules are the service's:
 
 - **Other features call `record`, after their own commit.** It writes one entry through `add_entry` on its own connection, commits, and returns the id, or `None` when nothing was stored. It never raises an `Exception`. Called while the caller's own write is still open, it loses the entry and leaves that write alone. It takes no `day`.
 - **A lock delays `record` only briefly.** SQLite may wait 250 ms (`LOCK_WAIT_MS`) over the whole call, so the real delay is about 0.35 s, or up to about 0.8 s under an exclusive lock. The connection gets its normal wait back, with no open transaction, before it returns to the pool. Waiting for a free connection when the pool is used up isn't bounded.
@@ -158,7 +159,8 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - **A new kind** goes in `KINDS` in the PR that uses it, with a test that its entries are stored. It needs no migration.
 - **Privacy.** The package logs only one fixed line, when `record` stores nothing, and it names just the exception's class. No value, SQL or traceback is logged, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
 - **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
-- **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 to #229).
+- **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 and #228).
+- **Section opens.** `POST /api/activity/section-opens` takes `{section}`, stores one `section_opened` entry for now with the item `section` / the id, and answers 201 with `{id}`. The id is 1 to 40 characters, each `a-z`, `0-9` or `-`. The backend checks only that form, because the list of sections lives in the frontend's registry, so an unknown id is stored. Every call stores an entry; nothing is de-duplicated here. Nothing in the frontend calls it yet.
 
 ### AI costs
 
