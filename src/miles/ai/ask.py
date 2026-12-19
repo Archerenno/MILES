@@ -1,0 +1,396 @@
+"""The ask channel: a feature asks the owner something and reads the answer later.
+
+Callers are code inside MILES. :func:`raise_question` stores a question, and the
+owner's typed text resolves it through :func:`answer_question`. A question with a
+timeout takes its default once the clock reaches ``expires_at``. Nothing runs in
+the background: every read, list and answer first resolves what is overdue.
+
+An outcome is written once, by one of two guarded updates, and never changes.
+Answers are matched by code. This module never calls Claude and needs no key.
+
+Prompts, choices, defaults and answers are the owner's private words: never log
+them, put them in an error, or format a ``Question``.
+"""
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import Engine, or_, update
+from sqlmodel import Session, col, select
+
+from miles.db import base
+from miles.db.question import Question
+
+MIN_CHOICES = 2
+MAX_CHOICES = 6
+
+MAX_SOURCE_CHARS = 50
+
+MAX_PROMPT_CHARS = 2_000
+"""Longest question. A starting value."""
+
+MAX_CHOICE_CHARS = 100
+"""Longest value, and longest label, of a choice. A starting value."""
+
+MAX_ANSWER_CHARS = 4_000
+"""Longest typed answer, the same as a chat message. A starting value."""
+
+CODE_NO_MATCHING_CHOICE = "no_matching_choice"
+CODE_ALREADY_RESOLVED = "already_resolved"
+REFUSAL_CODES = frozenset({CODE_NO_MATCHING_CHOICE, CODE_ALREADY_RESOLVED})
+"""Every value of ``AnswerRefused.code``."""
+
+_MAX_ID = 2**63 - 1
+"""The largest integer SQLite can store."""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One choice: what the caller reads back, and what the owner sees."""
+
+    value: str
+    label: str
+
+
+class InvalidQuestion(ValueError):
+    """The question can't be raised. ``reason`` says why; never holds its text."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"the question is not valid: {reason}")
+        self.reason = reason
+
+
+class InvalidAnswer(ValueError):
+    """A free-text answer is ``empty``, ``too_long`` or ``not_text`` (``reason``).
+
+    Never holds the text.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"the answer is not valid: {reason}")
+        self.reason = reason
+
+
+class AnswerRefused(Exception):
+    """The answer was not stored. ``code`` is one of ``REFUSAL_CODES``."""
+
+    def __init__(self, code: str, question_id: int) -> None:
+        super().__init__(f"question {question_id}: {code}")
+        self.code = code
+        self.question_id = question_id
+
+
+class QuestionNotFound(LookupError):
+    """No question has this id. Holds the id only."""
+
+    def __init__(self, question_id: int) -> None:
+        super().__init__(f"no question with id {question_id}")
+        self.question_id = question_id
+
+
+def raise_question(
+    engine: Engine,
+    *,
+    source: str,
+    prompt: str,
+    choices: Sequence[Choice] | None = None,
+    timeout: timedelta | None = None,
+    default: str | None = None,
+) -> Question:
+    """Store a pending question and return it.
+
+    ``source`` names the feature that asks. Without ``choices`` the owner answers
+    in free text. ``timeout`` and ``default`` go together; for a choice question the
+    default is one of the values. Raises :class:`InvalidQuestion`, also when two
+    choices could be confused: no number, label or value of one may equal one of
+    another, ignoring case.
+    """
+    now = base.utc_now()
+    _check_source_and_prompt(source, prompt)
+    if choices is not None:
+        choices = tuple(choices)
+        _check_choices(choices)
+    expires_at = _expiry(now, timeout)
+    _check_default(default, choices, expires_at)
+
+    question = Question(
+        created_at=now,
+        updated_at=now,
+        source=source,
+        prompt=prompt,
+        kind="free_text" if choices is None else "choice",
+        choices=None
+        if choices is None
+        else [{"value": choice.value, "label": choice.label} for choice in choices],
+        default_value=default,
+        expires_at=expires_at,
+        status="pending",
+    )
+    with Session(engine) as session:
+        session.add(question)
+        session.commit()
+        session.refresh(question)
+    return question
+
+
+def read_question(engine: Engine, question_id: int) -> Question:
+    """The question, with its outcome once it has one.
+
+    Raises :class:`QuestionNotFound`.
+    """
+    _check_id(question_id)
+    _resolve_overdue(engine, base.utc_now())
+    return _load(engine, question_id)
+
+
+def pending_questions(engine: Engine) -> list[Question]:
+    """Every question still waiting for an answer, oldest first."""
+    _resolve_overdue(engine, base.utc_now())
+    with Session(engine) as session:
+        return list(
+            session.exec(
+                select(Question)
+                .where(col(Question.status) == "pending")
+                .order_by(col(Question.id))
+            )
+        )
+
+
+def questions_since(engine: Engine, since: datetime) -> list[Question]:
+    """Every question raised at or after ``since``, whatever its status.
+
+    Oldest first. Raises ``ValueError`` for a ``since`` with no time zone.
+    """
+    if since.utcoffset() is None:
+        raise ValueError("since must be a timezone-aware datetime")
+    _resolve_overdue(engine, base.utc_now())
+    with Session(engine) as session:
+        return list(
+            session.exec(
+                select(Question)
+                .where(col(Question.created_at) >= since)
+                .order_by(col(Question.id))
+            )
+        )
+
+
+def answer_question(engine: Engine, question_id: int, text: str) -> Question:
+    """Resolve a pending question from what the owner typed, and return it.
+
+    A choice is named by its number (1 for the first), label or value. Raises
+    :class:`QuestionNotFound`; :class:`AnswerRefused` when the question already has
+    an outcome or the text names no choice; and :class:`InvalidAnswer` for free
+    text that can't be stored. Nothing changes when an answer is refused.
+    """
+    _check_id(question_id)
+    now = base.utc_now()
+    _resolve_overdue(engine, now)
+    question = _load(engine, question_id)
+    if question.status != "pending":
+        raise AnswerRefused(CODE_ALREADY_RESOLVED, question_id)
+
+    value = _answer_value(question, text)
+    if value is None:
+        raise AnswerRefused(CODE_NO_MATCHING_CHOICE, question_id)
+
+    if not _store_answer(engine, question_id, value, text, now):
+        # Another answer or a timeout got there first, or the row is gone.
+        _load(engine, question_id)
+        raise AnswerRefused(CODE_ALREADY_RESOLVED, question_id)
+    return _load(engine, question_id)
+
+
+def _resolve_overdue(engine: Engine, now: datetime) -> None:
+    """Give every overdue question its default. The only place this is written.
+
+    The time test is the exact opposite of the one in :func:`_store_answer`, so
+    for one clock reading only one of the two can apply to a question.
+    """
+    with Session(engine) as session:
+        session.exec(
+            update(Question)
+            .where(
+                col(Question.status) == "pending",
+                col(Question.expires_at).is_not(None),
+                col(Question.expires_at) <= now,
+            )
+            .values(
+                status="timed_out",
+                answer_value=col(Question.default_value),
+                answered_by="default",
+                # Not `now`: the outcome must not depend on when MILES looked.
+                resolved_at=col(Question.expires_at),
+                updated_at=now,
+            )
+        )
+        session.commit()
+
+
+def _store_answer(
+    engine: Engine, question_id: int, value: str, text: str, now: datetime
+) -> bool:
+    """Store the owner's answer if the question is still open at ``now``."""
+    with Session(engine) as session:
+        result = session.exec(
+            update(Question)
+            .where(
+                col(Question.id) == question_id,
+                col(Question.status) == "pending",
+                or_(
+                    col(Question.expires_at).is_(None),
+                    col(Question.expires_at) > now,
+                ),
+            )
+            .values(
+                status="answered",
+                answer_value=value,
+                answer_text=text,
+                answered_by="owner",
+                resolved_at=now,
+                updated_at=now,
+            )
+        )
+        session.commit()
+        return result.rowcount == 1
+
+
+def _load(engine: Engine, question_id: int) -> Question:
+    with Session(engine) as session:
+        question = session.get(Question, question_id)
+    if question is None:
+        raise QuestionNotFound(question_id)
+    return question
+
+
+def _check_id(question_id: int) -> None:
+    if not (isinstance(question_id, int) and 1 <= question_id <= _MAX_ID):
+        raise QuestionNotFound(question_id)
+
+
+def _answer_value(question: Question, text: str) -> str | None:
+    """The value to store, or ``None`` when the text names no choice."""
+    if question.choices is not None:
+        return _match(question.choices, text)
+    reason = _free_text_problem(text)
+    if reason is not None:
+        raise InvalidAnswer(reason)
+    return text.strip()
+
+
+def _match(choices: list[dict[str, str]], text: str) -> str | None:
+    """The value of the one choice that ``text`` names, or ``None``.
+
+    Never picks between two choices: if both match, neither does.
+    """
+    if not _is_text(text) or len(text) > MAX_ANSWER_CHARS:
+        return None
+    typed = _key(text)
+    if not typed:
+        return None
+    matches = [
+        choice["value"]
+        for number, choice in enumerate(choices, start=1)
+        if typed in _choice_keys(number, choice["value"], choice["label"])
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _choice_keys(number: int, value: str, label: str) -> set[str]:
+    """Everything the owner can type to name this choice."""
+    return {str(number), _key(value), _key(label)}
+
+
+def _key(text: str) -> str:
+    """``text`` as compared: ignoring case, Unicode form and outer spaces."""
+    # Casefolding can undo the normalisation, so it is done again.
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return unicodedata.normalize("NFKC", folded).strip()
+
+
+def _is_text(value: object) -> bool:
+    """Whether ``value`` is a string that can be stored (no lone surrogate)."""
+    if not isinstance(value, str):
+        return False
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _free_text_problem(text: str) -> str | None:
+    if not _is_text(text):
+        return "not_text"
+    if not text.strip():
+        return "empty"
+    if len(text) > MAX_ANSWER_CHARS:
+        return "too_long"
+    return None
+
+
+def _check_source_and_prompt(source: str, prompt: str) -> None:
+    if not (
+        isinstance(source, str)
+        and len(source) <= MAX_SOURCE_CHARS
+        and re.fullmatch("[a-z_]+", source)
+    ):
+        raise InvalidQuestion("source")
+    # Text that can't be stored counts as no prompt.
+    if not _is_text(prompt) or not prompt.strip():
+        raise InvalidQuestion("prompt_empty")
+    if len(prompt) > MAX_PROMPT_CHARS:
+        raise InvalidQuestion("prompt_too_long")
+
+
+def _check_choices(choices: tuple[Choice, ...]) -> None:
+    if not MIN_CHOICES <= len(choices) <= MAX_CHOICES:
+        raise InvalidQuestion("choices_count")
+    for choice in choices:
+        for text in (choice.value, choice.label):
+            if not (
+                _is_text(text)
+                and 1 <= len(text) <= MAX_CHOICE_CHARS
+                and text == text.strip()
+            ):
+                raise InvalidQuestion("choice_text")
+    if len({choice.value for choice in choices}) < len(choices):
+        raise InvalidQuestion("duplicate_values")
+
+    taken: set[str] = set()
+    for number, choice in enumerate(choices, start=1):
+        keys = _choice_keys(number, choice.value, choice.label)
+        if keys & taken:
+            raise InvalidQuestion("ambiguous_choices")
+        taken |= keys
+
+
+def _expiry(now: datetime, timeout: timedelta | None) -> datetime | None:
+    if timeout is None:
+        return None
+    if not (isinstance(timeout, timedelta) and timeout > timedelta(0)):
+        raise InvalidQuestion("timeout")
+    try:
+        return now + timeout
+    except OverflowError:
+        raise InvalidQuestion("timeout") from None
+
+
+def _check_default(
+    default: str | None,
+    choices: tuple[Choice, ...] | None,
+    expires_at: datetime | None,
+) -> None:
+    if default is None:
+        if expires_at is not None:
+            raise InvalidQuestion("timeout_without_default")
+        return
+    if expires_at is None:
+        raise InvalidQuestion("default_without_timeout")
+    if choices is not None:
+        if default not in [choice.value for choice in choices]:
+            raise InvalidQuestion("default_not_a_choice")
+    elif _free_text_problem(default) is not None or default != default.strip():
+        raise InvalidQuestion("default_text")
