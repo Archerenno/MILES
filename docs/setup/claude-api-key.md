@@ -1,6 +1,6 @@
 # Claude API key (ML-16)
 
-**Status: read but not used yet.** MILES reads the key from issue #87 on, but nothing calls Claude until the rest of ML-16 (#17) lands. Without a key, MILES starts and runs normally.
+**Status: ready but not used yet.** With a key set, MILES gets its Claude client ready at start, but nothing sends a request until chat lands (ML-16, #17). Without a key, MILES starts and runs normally.
 
 Everything goes in gitignored locations. Never paste the key into chat, issues, PRs, code or tests.
 
@@ -20,7 +20,7 @@ Everything goes in gitignored locations. Never paste the key into chat, issues, 
    ```
 6. Restart MILES. Settings are read once, at start.
 
-MILES reads only `MILES_ANTHROPIC_API_KEY`. An `ANTHROPIC_API_KEY` in your shell is ignored on purpose, so a key meant for other tools never runs up MILES's bill, or the other way round. A blank or whitespace-only value counts as no key.
+MILES reads only `MILES_ANTHROPIC_API_KEY`. An `ANTHROPIC_API_KEY` in your shell is ignored on purpose, so a key meant for other tools never runs up MILES's bill, or the other way round. A blank or whitespace-only value counts as no key, and so does a key with a space inside it or an odd character: MILES starts as if none were set.
 
 ## The other three settings
 

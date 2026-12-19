@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy import Engine
 from sqlmodel import Session
 
+from miles.ai.service import AIService
 from miles.config import Settings
 from miles.db import iter_session
 
@@ -25,6 +26,14 @@ def get_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_ai_service(request: Request) -> AIService:
+    """Return the app's one AI service, built when the app started."""
+    return request.app.state.ai_service
+
+
+AIServiceDep = Annotated[AIService, Depends(get_ai_service)]
 
 
 def get_session(engine: EngineDep) -> Iterator[Session]:

@@ -53,7 +53,7 @@ None that the owner can experience yet. These take effect when #99 connects chat
 6. **A contrived document can be very slow.** A 1 MB document made only of the Arabic ligature U+FDFA took about 17 seconds to match in review, and 77 seconds here on a heavily loaded computer. Ordinary text of that size took 0.8 seconds in the same loaded run.
 7. **A section's `kind` has no length limit**, so it isn't covered by the request size limit. Only calling code sets it.
 8. **Two function signatures changed.** `document_sections` now needs `outline_chars` and also returns how many headings were left out. The manual test script in §25 of `docs/TESTING_AND_EVALUATION.md` breaks (§7.2).
-9. **`AIService.has_client` is new.** PR #238 also edits `src/miles/ai/service.py`, so whichever merges second may have a small conflict.
+9. **`AIService.has_client` was added by PR #238 too.** `main` is merged into this branch, and one copy of the property and of its test is kept.
 10. **No message text is logged**, and errors and `repr` output don't hold it. A test checks this.
 
 ## 5. Departures from the plan
@@ -66,8 +66,7 @@ None that the owner can experience yet. These take effect when #99 connects chat
 
 ### 6.1 For the merge stage
 
-1. `docs/TODO.md` conflicts with `main` since PR #236 merged. The conflict is at "Decide on a backup" under Core platform: keep this branch's wording of that entry (due before #99 merges) and the four `activity_entry` entries from `main` after it. No other file conflicts.
-2. Apply §7.
+1. Apply §7. The conflicts with PRs #236 and #238 are resolved on this branch.
 
 ### 6.2 Owner questions (none blocks this PR)
 
@@ -103,7 +102,8 @@ with:
 
 ```python
     sections, left_out = document_sections(
-        [parts[1]], [p.heading_path for p in parts], outline_chars=6_000)
+        [parts[1]], [p.heading_path for p in parts], outline_chars=6_000
+    )
     prompt = build(sections=sections, headings_left_out=left_out, headings_total=len(parts))
 ```
 
@@ -123,7 +123,7 @@ Each part now costs 150 characters more, so three rows give a different result a
 
 ### 7.4 `docs/TESTING_AND_EVALUATION.md`: new section
 
-Add §8 as "Manual Conversation Service Testing (dev/test-only)", with a line in Contents. The next free number on `main` is 29, but PRs #126 and #238 also draft new sections, so **recheck the number at merge**.
+Add §8 as "Manual Conversation Service Testing (dev/test-only)", with a line in Contents. The next free number on `main` is 30, but PR #126 also drafts a new section, so **recheck the number at merge**.
 
 ## 8. Manual testing for this branch
 
@@ -391,6 +391,6 @@ The automated tests also cover simultaneous sends and retries with real threads.
 
 ## 9. Recommendation
 
-**Ready to merge?** Yes, once Verify has run §8, the conflict in §6.1 is resolved and §7 is applied.
+**Ready to merge?** Yes, once Verify has run §8 and §7 is applied.
 
 **Suggested further changes?** None needed on this branch. The known limits in §4 are drafted as follow-ups in §7.1.

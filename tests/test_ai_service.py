@@ -4,6 +4,7 @@ import logging
 import math
 import sqlite3
 import threading
+import traceback
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
@@ -26,7 +28,9 @@ from miles.ai.service import (
     AIRequest,
     AIService,
     BudgetRefused,
+    ClientBuildFailed,
     NoApiKey,
+    build_ai_service,
     sweep_started_calls,
 )
 from miles.config import Settings
@@ -323,11 +327,6 @@ def test_no_client_means_no_key_and_no_sql(db: Engine) -> None:
         _service(db).call(_request())
     assert statements == []
     assert _rows(db) == []
-
-
-def test_has_client(db: Engine) -> None:
-    assert _service(db, FakeClaudeClient()).has_client is True
-    assert _service(db).has_client is False
 
 
 def test_an_unpriced_model_is_not_sent(
@@ -637,6 +636,86 @@ def test_two_calls_cannot_share_the_last_room_under_the_cap(
     assert isinstance(results[1], BudgetRefused)
     assert results[1].reason == "hard_stop"
     assert len(_rows(db)) == 2
+
+
+# Building the service
+
+KEY = "sk-ant-invented-service-000"
+
+
+@pytest.fixture
+def built(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Replaces the real client. Holds the key of each one built."""
+    keys: list[Any] = []
+
+    class StandIn(FakeClaudeClient):
+        def __init__(self, api_key: SecretStr) -> None:
+            super().__init__()
+            keys.append(api_key)
+
+    monkeypatch.setattr(service, "AnthropicClaudeClient", StandIn)
+    return keys
+
+
+def test_has_client(engine: Engine) -> None:
+    assert _service(engine, FakeClaudeClient()).has_client is True
+    assert _service(engine).has_client is False
+
+
+@pytest.mark.parametrize("key", [None, KEY, "sk-ant-invented inner"])
+def test_a_given_client_is_used_whatever_the_key(
+    engine: Engine, built: list[Any], key: str | None
+) -> None:
+    client = FakeClaudeClient()
+    ai = build_ai_service(Settings(anthropic_api_key=key), engine, client)
+    assert ai._client is client
+    assert built == []
+
+
+@pytest.mark.parametrize("key", [None, "", "  "])
+def test_no_key_builds_no_client(
+    engine: Engine, built: list[Any], key: str | None
+) -> None:
+    ai = build_ai_service(Settings(anthropic_api_key=key), engine)
+    assert ai.has_client is False
+    assert built == []
+    with pytest.raises(NoApiKey):
+        ai.call(_request())
+
+
+def test_a_key_builds_the_real_client_once(engine: Engine, built: list[Any]) -> None:
+    settings = Settings(anthropic_api_key=KEY)
+    ai = build_ai_service(settings, engine)
+    assert ai.has_client is True
+    assert built == [settings.anthropic_api_key]
+    assert KEY not in repr(ai) + repr(vars(ai))
+
+
+@pytest.mark.parametrize(
+    "key", ["sk-ant-invented inner", "sk-ant-invented\nline", "sk-ant-invented-é"]
+)
+def test_a_malformed_key_builds_no_client(engine: Engine, key: str) -> None:
+    # The real class refuses these before it reaches the SDK.
+    assert build_ai_service(Settings(anthropic_api_key=key), engine).has_client is False
+
+
+def test_a_failed_build_shows_only_the_class_name(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(api_key: SecretStr) -> None:
+        raise RuntimeError(f"made-up detail {api_key.get_secret_value()}")
+
+    monkeypatch.setattr(service, "AnthropicClaudeClient", fail)
+    with pytest.raises(ClientBuildFailed) as raised:
+        build_ai_service(Settings(anthropic_api_key=KEY), engine)
+    error = raised.value
+    assert str(error) == "the Claude client could not be built (RuntimeError)"
+    assert error.args == ("RuntimeError",)
+    assert error.__cause__ is None
+    assert error.__context__ is None
+    shown = "".join(traceback.format_exception(error))
+    assert KEY not in shown
+    assert "made-up detail" not in shown
 
 
 # The startup sweep
