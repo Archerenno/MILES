@@ -60,6 +60,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 25. [Manual Prompt Assembly Testing (dev/test-only)](#25-manual-prompt-assembly-testing-devtest-only)
 26. [Manual Conversation Storage Testing (dev/test-only)](#26-manual-conversation-storage-testing-devtest-only)
 27. [Manual AI Service Testing (dev/test-only)](#27-manual-ai-service-testing-devtest-only)
+28. [Manual Activity Storage Testing (dev/test-only)](#28-manual-activity-storage-testing-devtest-only)
+29. [Manual AI App Wiring Testing (dev/test-only)](#29-manual-ai-app-wiring-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -168,7 +170,7 @@ Run `npm run setup` first, then run every command in Git Bash from the root of a
 | A check constraint with no name is refused | `uv run python -c $'from sqlalchemy import CheckConstraint\nfrom miles.db import MilesModel\ntry:\n    class Thing(MilesModel, table=True):\n        __table_args__ = (CheckConstraint("size > 0"),)\n        size: int\n    print("accepted")\nexcept Exception as x:\n    print(type(x).__name__, x)'` | Prints `InvalidRequestError Naming convention including %(constraint_name)s token requires that constraint is explicitly named.` Doesn't print `accepted` | cli |
 | A session opened on one thread works on another | `uv run python -c $'import tempfile, pathlib\nfrom concurrent.futures import ThreadPoolExecutor\nfrom sqlalchemy import text\nfrom sqlmodel import Session\nfrom miles.config import Settings\nfrom miles.db import create_db_engine\ne = create_db_engine(Settings(db_path=pathlib.Path(tempfile.mkdtemp()) / "t.db"))\nwith Session(e) as s, ThreadPoolExecutor(1) as pool:\n    print(s.scalar(text("SELECT 1")), pool.submit(s.scalar, text("SELECT 2")).result())\ne.dispose()'` | Prints `1 2` with no error | cli |
 | The shared test fixture releases the database file before its folder is deleted (run on Windows; Linux can't show a failure) | `D="$(cygpath -m "$(mktemp -d)")/bt"; uv run pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed --basetemp="$D" tests/test_db_engine.py tests/test_db_base.py; echo "leftover databases:"; find "$D" -name '*.db'` | pytest reports that all tests passed. `leftover databases:` is the last line, with no file paths after it | cli |
-| The table list holds ML-02's four tables, `ai_call` and the three calendar tables, and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'ledger_entry', 'system', 'system_primitive'] []` | cli |
+| The table list holds ML-02's four tables, `ai_call`, the three calendar tables, the two conversation tables and `activity_entry`, and loads no app or window code | `uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'activity_entry', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'conversation', 'ledger_entry', 'message', 'system', 'system_primitive'] []` | cli |
 | The backend tests pass without creating a real database | `uv run pytest -q; ls private` | pytest reports that all tests passed. `ls` then reports `No such file or directory`, because a fresh worktree has no `private` folder and the tests don't create one | cli |
 | The full check passes on Windows | On Windows 11: `npm run check; echo "exit $?"` | ruff prints `All checks passed!`, pytest and vitest each report that all tests passed, Vite reports a build into `dist/`, and the last line is `exit 0` | cli |
 
@@ -377,7 +379,7 @@ Start the app as described in `Local verification setup`. `browser` rows use pat
 
 Covers the migration runner, the Alembic environment and command line, and the empty baseline revision (PR #77, issue #23). The automated tests cover most of this too. CI runs on Linux only, so the rows also confirm it on Windows.
 
-The expected ids, tables and file lists are those of the latest revision, `fcd812f39f71`, which adds the two conversation tables (issue #97); update them when a revision is added.
+The expected ids, tables and file lists are those of the latest revision, `a9771580536e`, which adds `activity_entry` (issue #223); update them when a revision is added.
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app already running; the health check row starts its own copy on port 8765, which must be free. All databases are made up and live in `$TEMP/miles-pr77`.
 
@@ -462,15 +464,15 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `conversation`, `ledger_entry`, `message`, `system` and `system_primitive` (no others), where `ai_call` starts `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` and has seven `CONSTRAINT ck_ai_call_` checks, one `INSERT` line with the value `fcd812f39f71`, and `DELETE FROM "sqlite_sequence";` | cli |
+| First run creates the missing folders and the database at the current head | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; ls "$W/first"; migrate; show` | `ls` says `No such file or directory`. Then `migrated`, then SQL with `CREATE TABLE` lines for `active_system`, `activity_entry`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `conversation`, `ledger_entry`, `message`, `system` and `system_primitive` (no others), where `ai_call` starts `id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT` and has seven `CONSTRAINT ck_ai_call_` checks, one `INSERT` line with the value `a9771580536e`, and `DELETE FROM "sqlite_sequence";` | cli |
 | Running it again changes nothing | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; cp "$MILES_DB_PATH" "$W/copy.db"; migrate; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `migrated`, then `identical` | cli |
-| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `fcd812f39f71 (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
-| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `fcd812f39f71 (head)` | cli |
-| One step down removes only the two conversation tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | Eleven `CREATE TABLE` lines, two of them for `conversation` and `message`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `ledger_entry`, `system` and `system_primitive` only (no conversation tables), the value `7353c1d58eb8` and `DELETE FROM "sqlite_sequence";`. Then `7353c1d58eb8` | cli |
-| A database at the baseline upgrades through the systems tables to the newest revision | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/owner-like/miles.db"; npm run alembic -- upgrade 0ce10d6767db; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE ai_call"` | `0ce10d6767db`, then `fcd812f39f71 (head)`, then `1` | cli |
-| A database at PR #148's revision upgrades to the newest revision, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `fcd812f39f71 (head)`, then `11` | cli |
+| The developer commands work from the repo root | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; npm run alembic -- upgrade head; echo "exit $?"; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; ls "$W/cli"` | `upgrade head` prints nothing of its own, then `exit 0`. `current` prints `a9771580536e (head)`. `check` prints `No new upgrade operations detected.`, then `exit 0`. `ls` prints `miles.db` | cli |
+| The command line finds the migrations from another folder | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/first/deeper/miles.db"; R="$PWD"; cd "$W"; uv run --project "$R" alembic -c "$R/alembic.ini" current; cd "$R"` | Prints `a9771580536e (head)` | cli |
+| One step down removes only the activity table | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | Twelve `CREATE TABLE` lines, one of them for `activity_entry`. Then SQL with `CREATE TABLE` lines for `active_system`, `ai_call`, `alembic_version`, `calendar`, `calendar_event`, `calendar_source`, `conversation`, `ledger_entry`, `message`, `system` and `system_primitive` only (no `activity_entry`), the value `fcd812f39f71` and `DELETE FROM "sqlite_sequence";`. Then `fcd812f39f71` | cli |
+| A database at the baseline upgrades through the systems tables to the newest revision | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/owner-like/miles.db"; npm run alembic -- upgrade 0ce10d6767db; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE ai_call"` | `0ce10d6767db`, then `a9771580536e (head)`, then `1` | cli |
+| A database at PR #148's revision upgrades to the newest revision, and keeps the systems tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/systems-first/miles.db"; npm run alembic -- upgrade 7029ccf01790; npm run alembic -- current; npm run alembic -- upgrade head; npm run alembic -- current; show \| grep -c "^CREATE TABLE"` | `7029ccf01790`, then `a9771580536e (head)`, then `12` | cli |
 | The database refuses an unknown origin by the check's name | After the row "The developer commands work from the repo root": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/cli/miles.db"; uv run python -c $'import os, sqlite3\nc = sqlite3.connect(os.environ["MILES_DB_PATH"])\ntry:\n    c.execute("INSERT INTO ai_call (created_at, updated_at, request_type, origin, essential, model, outcome, cost_usd_micros, cost_nzd_micros, cost_is_estimate, nzd_per_usd) VALUES (\'2026-01-01 00:00:00\', \'2026-01-01 00:00:00\', \'chat\', \'user\', 1, \'synthetic-model\', \'started\', 0, 0, 1, \'1.80\')")\n    print("accepted")\nexcept sqlite3.IntegrityError as e:\n    print(e)'` | Prints `CHECK constraint failed: ck_ai_call_origin_valid` | cli |
-| The health check reports the new revision | `D="$(cygpath -m "$TEMP")/miles-pr151"; rm -rf "$D"; MILES_DB_PATH="$D/miles.db" MILES_PRIVATE_DIR="$D/private" MILES_PORT=8765 uv run miles serve > "$D.log" 2>&1 & P=$!; for i in $(seq 30); do curl -s http://127.0.0.1:8765/api/health && break; sleep 1; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}` | cli |
+| The health check reports the new revision | `D="$(cygpath -m "$TEMP")/miles-pr151"; rm -rf "$D"; MILES_DB_PATH="$D/miles.db" MILES_PRIVATE_DIR="$D/private" MILES_PORT=8765 uv run miles serve > "$D.log" 2>&1 & P=$!; for i in $(seq 30); do curl -s http://127.0.0.1:8765/api/health && break; sleep 1; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` | cli |
 | An upgrade that fails partway leaves the database exactly as it was | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/start"; show > "$W/before.txt"; migrate "$W/broken"; show > "$W/after.txt"; cmp "$W/before.txt" "$W/after.txt" && echo unchanged; cat "$W/after.txt"` | `migrated`, then an error starting `DatabaseSetupError: Could not set up the MILES database at <temp>\fail\miles.db:` that contains `no such table: missing`, then `unchanged`. The SQL shows `alembic_version` with the value `start`, and `parent` with only the columns `id` and `label` (no `first` or `second`) | cli |
 | After a failed upgrade, a corrected one runs normally | Right after the row "An upgrade that fails partway leaves the database exactly as it was": `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/fail/miles.db"; migrate "$W/fixed"; show` | `migrated`. The SQL shows `alembic_version` with the value `step2`, `parent` with the columns `id`, `label`, `first` and `second`, and the rows `VALUES(1,'one',NULL,NULL)` in `parent` and `VALUES(10,1)` in `child` | cli |
 | Rebuilding a table keeps the records linked to it | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/rebuild-db/miles.db"; migrate "$W/start"; migrate "$W/rebuild"; show` | `migrated` twice. The SQL shows `parent` with the columns `id`, `label` and `extra`, and `child` still has its row, `VALUES(10,1)` | cli |
@@ -479,7 +481,7 @@ EOF
 | Clear error when the path is a folder | `. "$TEMP/miles-pr77/env.sh"; mkdir -p "$W/folder"; export MILES_DB_PATH="$W/folder"; migrate; ls -A "$W/folder"; echo done` | `DatabaseSetupError: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.`, then `done` with nothing listed before it | cli |
 | Clear error when the file isn't a database, and the file is left alone | `. "$TEMP/miles-pr77/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; export MILES_DB_PATH="$W/notes.txt"; migrate; cat "$W/notes.txt"` | A `DatabaseSetupError` that names `<temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.`. The last line is the made-up text, unchanged | cli |
 | Clear error when the database comes from a version this code doesn't know | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/unknown/miles.db"; migrate "$W/start"; migrate; show` | `migrated`, then `DatabaseSetupError: Could not set up the MILES database at <temp>\unknown\miles.db: Can't locate revision identified by 'start'. Check MILES_DB_PATH.`. The SQL still shows `alembic_version` with the value `start`, and both tables with their rows | cli |
-| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py`, `ebd7a3d25ed5_ai_call_table.py`, `7353c1d58eb8_calendar_tables.py`, `fcd812f39f71_conversation_and_message_tables.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `8 files already formatted`. `git status` prints nothing | cli |
+| A new revision is created with one command and is already lint-clean | This uses a copy of the project files, so nothing is added to the repo: `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/new/miles.db"; mkdir -p "$W/project/src/miles"; cp alembic.ini "$W/project/"; cp -r src/miles/migrations "$W/project/src/miles/"; uv run alembic -c "$W/project/alembic.ini" upgrade head; uv run alembic -c "$W/project/alembic.ini" revision --autogenerate -m "probe"; ls "$W/project/src/miles/migrations/versions"; uv run ruff check --config pyproject.toml "$W/project"; uv run ruff format --check --config pyproject.toml "$W/project"; git status --short src` | `Generating ...` ending in `_probe.py ...  done`, then the hooks `ruff_fix` and `ruff_format` each run and end with `done`. `ls` lists `0ce10d6767db_baseline.py`, `7029ccf01790_systems_tables.py`, `ebd7a3d25ed5_ai_call_table.py`, `7353c1d58eb8_calendar_tables.py`, `fcd812f39f71_conversation_and_message_tables.py`, `a9771580536e_activity_entry_table.py` and a file ending `_probe.py` (a `__pycache__` folder may also appear). Then `All checks passed!` and `9 files already formatted`. `git status` prints nothing | cli |
 | Printing a migration as SQL is refused, and no database is created | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/offline/miles.db"; npm run alembic -- upgrade head --sql; echo "exit $?"; ls "$W/offline"` | `FAILED: MILES migrations run online only (no --sql mode).`, then a non-zero exit code. `ls` says `No such file or directory` | cli |
 
 ## 11. Manual Backend Status Testing (dev/test-only)
@@ -635,10 +637,10 @@ Run the rows in order.
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
-| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}` | cli |
+| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` | cli |
 | An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
-| The API documentation pages are off, and health is the only route | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health']`. (Changed by #109, which turned the pages off.) | cli |
-| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `fcd812f39f71`. No orange text | browser |
+| The API documentation pages are off | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health', '/api/ai/budget']`, in either order. (Changed by #109, which turned the pages off, and #93, which added the budget.) | cli |
+| Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `a9771580536e`. No orange text | browser |
 | Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
 | Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
 | Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
@@ -886,7 +888,7 @@ Run the rows in order.
 |---|---|---|---|
 | A wrong command shows how to use it and starts nothing | `. "$TEMP/miles-issue26/env.sh"; uv run miles nope; echo "exit $?"; uv run miles serve --help; echo "exit $?"; ls "$W/data"; port` | A line that starts with `usage: miles` and contains `serve`, then an error line that contains `invalid choice: 'nope'`, then `exit 2`. Then a line that starts with `usage: miles serve`, a help text and `exit 0`. `ls` says `No such file or directory`. Then `port free` | cli |
 | The first start creates the missing folder and database, then serves | `. "$TEMP/miles-issue26/env.sh"; start; ls "$W/data"; cat "$W/server.log"` | `started`, then `miles.db`. The log contains, in this order: `MILES database: <temp>\data\miles.db`, `MILES is starting at http://127.0.0.1:8791 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
-| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}` | cli |
+| The health check answers on the configured port | `. "$TEMP/miles-issue26/env.sh"; curl -s -i http://127.0.0.1:8791/api/health` | `HTTP/1.1 200 OK` and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` | cli |
 | Only this computer can reach it | `. "$TEMP/miles-issue26/env.sh"; listeners` | Exactly one line. Its first address is `127.0.0.1:8791` (not `0.0.0.0:8791` or `[::]:8791`) | cli |
 | A second copy is refused and leaves the first one running | `. "$TEMP/miles-issue26/env.sh"; uv run miles serve; echo "exit $?"; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8791/api/health` | `MILES could not start: port 8791 on 127.0.0.1 is not available.` and advice that mentions `MILES_PORT`. No `Traceback` and no `MILES database:`. Then `exit 1` and `200` | cli |
 | An interrupt stops it cleanly and lets go of the port and the database file | `. "$TEMP/miles-issue26/env.sh"; stop; sleep 1; tail -n 4 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.` and end with `miles serve exited with 0`. No `Traceback`. Then `released` (Windows refuses to move a file that is still open) | cli |
@@ -897,7 +899,7 @@ Run the rows in order.
 | A database path that is a folder gives a short message | `. "$TEMP/miles-issue26/env.sh"; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" uv run miles serve; echo "exit $?"; port; ls -A "$W/folder"; echo done` | `MILES database: <temp>\folder`, then `MILES could not start: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `port free` and `done`, with nothing listed before `done` | cli |
 | A file that isn't a database gives a short message and is left alone | `. "$TEMP/miles-issue26/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; MILES_DB_PATH="$W/notes.txt" uv run miles serve; echo "exit $?"; cat "$W/notes.txt"` | `MILES database: <temp>\notes.txt`, then a message of about three lines that starts with `MILES could not start: Could not set up the MILES database at <temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.` No `Traceback`. Then `exit 1` and the made-up text, unchanged | cli |
 | Ctrl+C stops it cleanly, also when it was started with `uv run` | `. "$TEMP/miles-issue26/env.sh"; uv run python "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe" serve; echo ---; uv run python "$W/ctrl_c.py" uv run miles serve; port` | Two logs with `---` between them. Each contains `Application startup complete.`, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` | cli |
-| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `fcd812f39f71`. No orange text. Afterwards `port free` | browser |
+| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `a9771580536e`. No orange text. Afterwards `port free` | browser |
 | The address it prints opens the built UI | `. "$TEMP/miles-issue26/env.sh"; npm run build; start; curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/; stop` | The build ends with `built in` and a time. Then `started`, `200 text/html; charset=utf-8` and `port free` | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
@@ -1119,7 +1121,7 @@ Run the rows in order.
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | Without a built UI, the window says so | `. "$TEMP/miles-issue27/env.sh"; hide_build; start_miles; win shot "$W/notbuilt.png"; close_miles; show_build; ls frontend/dist`. Then open `notbuilt.png` in `$TEMP/miles-issue27` | `build moved aside`, the `window MILES` line, `picture saved`, a clean close, `build put back`, then `assets` and `index.html`. The picture shows a window with `MILES` in its title bar and a dark page with `The UI isn't built yet` | cli |
-| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `fcd812f39f71`. No white area below the title bar, apart from a thin edge around the window | cli |
+| Bare `miles` opens a window titled MILES with the built UI, backed by the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shot "$W/home.png"; curl -s http://127.0.0.1:8792/api/health; echo; close_miles; head -n 5 "$W/miles.log"`. Then open `home.png` in `$TEMP/miles-issue27` | `window MILES, process python, size 1280x800`, `picture saved`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` and a clean close. The log starts with `MILES database: <temp>\data\miles.db` and `MILES is opening its window at http://127.0.0.1:8792 (close the window to stop)`, and then contains `Application startup complete.` The picture shows `MILES` in the title bar and a dark page with `miles` and a green block, `home` in green, and a card with `Home`, `Connected` in green, `Name` `MILES`, `Version` `0.1.0` and `Database revision` `a9771580536e`. No white area below the title bar, apart from a thin edge around the window | cli |
 | The window can't be made smaller than 800 x 600 | `. "$TEMP/miles-issue27/env.sh"; start_miles; win shrink; close_miles` | The `window MILES` line, `size 800x600`, a clean close | cli |
 | The window's data is in the private folder, and only this computer can reach the server | `. "$TEMP/miles-issue27/env.sh"; start_miles; ls "$W/private/webview"; listeners; close_miles` | The `window MILES` line, then `EBWebView` and nothing else. Then exactly one line, whose first address is `127.0.0.1:8792` (not `0.0.0.0:8792` or `[::]:8792`). Then a clean close | cli |
 | A second copy is refused and leaves the first window open | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES could not start: port 8792 on 127.0.0.1 is not available.` with advice that mentions `MILES_PORT`, and `exit 1`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli |
@@ -1302,14 +1304,14 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `fcd812f39f71 (head)`. Then exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| Upgrading creates the four tables, each with `AUTOINCREMENT`, at the new head | `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; tables` | `current` prints `a9771580536e (head)`. Then exactly thirteen lines: `active_system True`, `activity_entry True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
 | The models and the revision agree | After the first row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- check; echo "exit $?"` | `No new upgrade operations detected.`, then `exit 0` | cli |
-| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `fcd812f39f71 (head)` and the same twelve lines as the first row | cli |
-| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `fcd812f39f71 (head)` and the same twelve lines as the first row | cli |
+| Downgrading removes the tables, and upgrading again restores them | After the second row: `. "$TEMP/miles-pr148/env.sh"; npm run alembic -- downgrade base; tables; npm run alembic -- upgrade head; npm run alembic -- current; tables` | After the downgrade, exactly `alembic_version False` and `sqlite_sequence False`. After the upgrade, `a9771580536e (head)` and the same thirteen lines as the first row | cli |
+| A database already at the baseline (like the owner's) is upgraded by a normal start | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 0ce10d6767db; tables; migrate; npm run alembic -- current; tables` | First only `alembic_version False`. Then `migrated`, `a9771580536e (head)` and the same thirteen lines as the first row | cli |
 | The active-system table holds one row at most | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/one/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import ActiveSystem\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    s.commit()\n    print("first row", s.get(ActiveSystem, 1) is not None)\nwith Session(e) as s:\n    s.add(ActiveSystem())\n    try:\n        s.commit()\n        print("saved")\n    except Exception as x:\n        print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, `first row True`, then `IntegrityError CHECK constraint failed: ck_active_system_single_row`. Doesn't print `saved` | cli |
 | A primitive's definition can't be left empty, and a primitive can't point at a missing system | `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/json/miles.db"; migrate; uv run python -c $'from sqlmodel import Session\nfrom miles.config import load_settings\nfrom miles.db import create_db_engine\nfrom miles.db.systems import System, SystemPrimitive\ne = create_db_engine(load_settings())\nwith Session(e) as s:\n    sy = System(uid="s1", name="Synthetic")\n    s.add(sy)\n    s.commit()\n    sid = sy.id\nfor system_id, definition in ((sid, None), (999, {})):\n    with Session(e) as s:\n        s.add(SystemPrimitive(uid="p1", system_id=system_id, kind="k", schema_version=1, name="n", definition=definition))\n        try:\n            s.commit()\n            print("saved")\n        except Exception as x:\n            print(type(x).__name__, x.orig)\ne.dispose()'` | `migrated`, then `IntegrityError NOT NULL constraint failed: system_primitive.definition`, then `IntegrityError FOREIGN KEY constraint failed`. Doesn't print `saved` | cli |
-| The model registry lists the four tables, `ai_call`, the three calendar tables and the two conversation tables, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'conversation', 'ledger_entry', 'message', 'system', 'system_primitive'] []` | cli |
-| The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}` | cli |
+| The model registry lists the four tables, `ai_call`, the three calendar tables, the two conversation tables and `activity_entry`, and loads no app or window code | `. "$TEMP/miles-pr148/env.sh"; uv run python -c $'import sys\nimport miles.db.models\nfrom miles.db import metadata\nprint(sorted(metadata.tables), [m for m in sys.modules if m.startswith(("miles.api", "miles.desktop", "miles.cli", "webview"))])'` | Prints `['active_system', 'activity_entry', 'ai_call', 'calendar', 'calendar_event', 'calendar_source', 'conversation', 'ledger_entry', 'message', 'system', 'system_primitive'] []` | cli |
+| The health check reports the new revision | In one Git Bash window: `. "$TEMP/miles-pr148/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8765; uv run miles serve`. When it says the app is running, in a second window: `curl -s http://127.0.0.1:8765/api/health; echo`. Then press Ctrl+C in the first window | The body is exactly `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}` | cli |
 
 ## 20. Manual API Foundations Testing (dev/test-only)
 
@@ -1318,7 +1320,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
 | FastAPI's documentation pages are off | `for p in docs redoc docs/oauth2-redirect; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; curl -s http://127.0.0.1:8765/docs \| grep -ci -e swagger -e redoc -e openapi.json` | `docs 503`, `redoc 503`, `docs/oauth2-redirect 503` (the "UI not built" page, since there is no build), then `0` | cli |
-| The API schema is still served and lists only health | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/health']` | cli |
+| The API schema is still served and lists every route | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/openapi.json; curl -s http://127.0.0.1:8765/openapi.json \| uv run python -c "import json,sys; print(sorted(json.load(sys.stdin)['paths']))"` | `200`, then `['/api/ai/budget', '/api/health']` | cli |
 | The health check is unchanged | `curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and a body with exactly `status`, `name`, `version` and `db_revision` (`{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"..."}`) | cli |
 | Unknown API addresses and wrong methods keep FastAPI's body, with no `code` | `curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i -X POST http://127.0.0.1:8765/api/health` | First: `HTTP/1.1 404 Not Found` and body `{"detail":"Not Found"}`. Second: `HTTP/1.1 405 Method Not Allowed` and body `{"detail":"Method Not Allowed"}` | cli |
 
@@ -1535,10 +1537,10 @@ EOF
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Upgrading a new database creates the three calendar tables, and the models and migration agree | `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `fcd812f39f71 (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| Upgrading a new database creates the three calendar tables, and the models and migration agree | `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `a9771580536e (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly thirteen lines: `active_system True`, `activity_entry True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
 | Valid events are saved, and the database refuses bad ones | After the first row: `. "$TEMP/miles-pr213/env.sh"; py "$W/events.py"` | Exactly eight lines: `calendar -> saved`, `timed event -> saved`, `all-day event -> saved`, `both shapes -> CHECK constraint failed: ck_calendar_event_time_shape`, `no times -> CHECK constraint failed: ck_calendar_event_time_shape`, `declined -> CHECK constraint failed: ck_calendar_event_response_valid`, `same key again -> UNIQUE constraint failed: calendar_event.calendar_id, calendar_event.external_key`, `delete calendar -> FOREIGN KEY constraint failed` | cli |
-| Downgrading removes only the calendar tables, even with rows in them, and upgrading restores them | After the second row: `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- downgrade ebd7a3d25ed5; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep calendar` | After the downgrade, exactly seven lines: `active_system True`, `ai_call True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `fcd812f39f71 (head)`, `calendar True`, `calendar_event True`, `calendar_source True` | cli |
-| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr213/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep calendar; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}`, then `calendar True`, `calendar_event True`, `calendar_source True`, then the same first line again | cli |
+| Downgrading removes only the calendar tables, even with rows in them, and upgrading restores them | After the second row: `. "$TEMP/miles-pr213/env.sh"; npm run alembic -- downgrade ebd7a3d25ed5; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep calendar` | After the downgrade, exactly seven lines: `active_system True`, `ai_call True`, `alembic_version False`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `a9771580536e (head)`, `calendar True`, `calendar_event True`, `calendar_source True` | cli |
+| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr213/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade ebd7a3d25ed5; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep calendar; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `calendar True`, `calendar_event True`, `calendar_source True`, then the same first line again | cli |
 
 ## 24. Manual Part Selection Testing (dev/test-only)
 
@@ -1851,20 +1853,20 @@ EOF
 - Each row starts by loading `env.sh`, which points MILES at the temporary folder. Every row that needs a database uses its own, so they can run in any order. To repeat a row, run the block again first.
 - `npm` also prints the command it runs, as lines starting with `>`. Ignore those and blank lines.
 - In the table's source, `\|` stands for a plain `|`.
-- The expected revision and tables are those of the newest revision, `fcd812f39f71`. Update them when a revision is added.
+- The expected revision and tables are those of the newest revision, `a9771580536e`. Update them when a revision is added.
 - When finished: `rm -rf "$TEMP/miles-pr221"`.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Exactly one newest revision, so MILES can start | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- heads` | Exactly one revision line: `fcd812f39f71 (head)` | cli |
-| A new database gets the two chat tables, and the models and migration agree | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `fcd812f39f71 (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| Exactly one newest revision, so MILES can start | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- heads` | Exactly one revision line: `a9771580536e (head)` | cli |
+| A new database gets the two chat tables, and the models and migration agree | `. "$TEMP/miles-pr221/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `a9771580536e (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly thirteen lines: `active_system True`, `activity_entry True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
 | The newest conversation is the current one, and reading back 120 messages gives each exactly once, in order, without the other conversation's | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/paging/miles.db"; py "$W/chat.py" paging` | Exactly four lines: `current: None`, `current: 2`, `page sizes: [50, 50, 20]`, `each message once, in order: True` | cli |
 | Messages that arrive while older pages are being read don't shift those pages | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/growing/miles.db"; py "$W/chat.py" growing` | Exactly two lines: `while messages arrive: [[5, 6], [3, 4], [1, 2]]` and `read again: [[7, 8], [5, 6], [3, 4], [1, 2]]` | cli |
 | The database accepts valid messages and refuses a repeated token and wrong columns for the role | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/rules/miles.db"; py "$W/chat.py" rules` | Exactly ten lines: `answer -> accepted`, `same token again -> UNIQUE constraint failed: message.client_token`, `no token -> accepted`, `no token again -> accepted`, `question with an outcome -> CHECK constraint failed: ck_message_owner_columns`, `answer to nothing -> CHECK constraint failed: ck_message_miles_columns`, `failed without a code -> CHECK constraint failed: ck_message_failure_code_when_failed`, `failed with a code -> accepted`, `unknown role -> CHECK constraint failed: ck_message_role_valid`, `unknown conversation -> FOREIGN KEY constraint failed` | cli |
 | Deleting a conversation removes only its own messages, keeps the Claude call log, and its id isn't reused | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/delete/miles.db"; py "$W/chat.py" delete` | Exactly four lines: `conversations 2 messages 4 calls 1`, `conversations 1 messages 2 calls 1`, `kept messages: 2`, `deleted id: 2 next id: 3` | cli |
 | An unknown conversation and impossible page requests are refused, and the errors show no message text | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/errors/miles.db"; py "$W/chat.py" errors` | Exactly six lines: `read unknown -> ConversationNotFound: no conversation with id 9999`, `delete unknown -> ConversationNotFound: no conversation with id 9999`, `limit 0 -> ValueError: limit must be 1 to 50, not 0`, `limit 51 -> ValueError: limit must be 1 to 50, not 51`, `before 0 -> ValueError: before must be at least 1, not 0`, `messages: 1` | cli |
-| Undoing the revision removes only the two chat tables, even with rows in them, and upgrading restores them | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/chat.py" delete; npm run alembic -- downgrade 7353c1d58eb8; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep -E "^(conversation\|message) "` | The four lines of the delete row (two rows up). After the downgrade, exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `fcd812f39f71 (head)`, `conversation True`, `message True` | cli |
-| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 7353c1d58eb8; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep -E "^(conversation\|message) "; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"fcd812f39f71"}`, then `conversation True`, `message True`, then the same first line again | cli |
+| Undoing the revision removes only the two chat tables and the later `activity_entry`, even with rows in them, and upgrading restores them | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/chat.py" delete; npm run alembic -- downgrade 7353c1d58eb8; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/tables.py" \| grep -E "^(conversation\|message) "` | The four lines of the delete row (two rows up). After the downgrade, exactly ten lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `ledger_entry True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `a9771580536e (head)`, `conversation True`, `message True` | cli |
+| A normal start upgrades a database from the previous version and keeps its rows | `. "$TEMP/miles-pr221/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade 7353c1d58eb8; py "$W/seed.py"; py "$W/kept.py"; . "$W/start.sh"; py "$W/tables.py" \| grep -E "^(conversation\|message) "; py "$W/kept.py"` | `[(1, 's1', 'Synthetic', '2031-01-01 00:00:00')]`, then `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `conversation True`, `message True`, then the same first line again | cli |
 
 ## 27. Manual AI Service Testing (dev/test-only)
 
@@ -1950,3 +1952,296 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. When finished: `rm -rf "$TEMP/
 | A rejected key costs nothing | `uv run python "$TEMP/miles-issue92/probe.py" 0 off auth` | `sent to claude-sonnet-5-5 with output limit 2000`, `AIUnavailable Claude is unavailable (auth: AuthenticationError)`, `row claude-sonnet-5-5 error AuthenticationError 0 0` | cli |
 | A call cut off halfway is marked unknown by the startup sweep and keeps its worst case | `uv run python "$TEMP/miles-issue92/probe.py" 0 off crash` | `sent to claude-sonnet-5-5 with output limit 2000`, `KeyboardInterrupt`, `swept 1`, `row claude-sonnet-5-5 unknown None 38380 1` | cli |
 | With no key set up, the call fails before it reads a database | `uv run python -c "from miles.ai.service import AIService; AIService(None, None).call(None)"` | A traceback whose last line is `miles.ai.service.NoApiKey: no Claude API key is set` | cli |
+
+## 28. Manual Activity Storage Testing (dev/test-only)
+
+Covers the activity history's table, `activity_entry`, and its revision `a9771580536e` (PR #236, issue #223). It extends §4, §10 and §26. The automated tests in `tests/test_db_activity.py` cover most of this too.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running; the last row starts and stops its own copy on port 8836, which must be free. All data is invented and lives in `$TEMP/miles-pr236`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr236"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="\$W/db/miles.db" MILES_PRIVATE_DIR="\$W/private" MILES_PORT=8836
+py() { .venv/Scripts/python "\$@"; }
+EOF
+
+cat > "$W/tables.py" <<'EOF'
+# Every table in the database, and whether its definition says AUTOINCREMENT.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+for name, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name"):
+    print(name, "AUTOINCREMENT" in sql)
+EOF
+
+cat > "$W/entries.py" <<'EOF'
+# Stores invented entries through the app's own engine.
+# Usage: python entries.py store|refuse|ids
+import sys
+from datetime import UTC, date, datetime, timedelta, timezone
+from sqlalchemy import text
+from sqlmodel import Session
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.activity import ActivityEntry
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+NOTE = "Invented private note"
+errors = []
+
+def add(**values):
+    base = {"day": date(2031, 1, 2), "occurred_at": datetime(2031, 1, 2, 3, 4, 5, tzinfo=UTC), "kind": "made_up"}
+    with Session(engine) as session:
+        row = ActivityEntry(**(base | values))
+        session.add(row)
+        session.commit()
+        return row.id
+
+def attempt(label, **values):
+    try:
+        add(**values)
+        print(label, "-> saved")
+    except Exception as error:
+        errors.append(str(error))
+        print(label, "->", getattr(error, "orig", None) or type(error).__name__)
+
+def count():
+    with engine.connect() as connection:
+        return connection.scalar(text("SELECT count(*) FROM activity_entry"))
+
+def store():
+    local = datetime(2031, 1, 2, 9, 0, tzinfo=timezone(timedelta(hours=13)))
+    full = add(occurred_at=local, item_type="made_up_item", item_id="1", gear="Invented gear",
+               reason="made_up_reason", note=NOTE, duration_seconds=0, subsystem_uid="s1")
+    with Session(engine) as session:
+        row = session.get(ActivityEntry, full)
+        print("full:", ", ".join(str(value) for value in (row.day, row.occurred_at, row.kind, row.item_type,
+              row.item_id, row.gear, row.reason, row.note, row.duration_seconds, row.subsystem_uid)))
+    attempt("only day, time and kind")
+    attempt("lapse without a time", kind="lapse", occurred_at=None)
+    attempt("lapse with a time", kind="lapse")
+    attempt("logged for an earlier day", day=date(2030, 12, 30))
+    print("entries:", count())
+
+def refuse():
+    attempt("capital in kind", kind="Section", note=NOTE)
+    attempt("empty kind", kind="", note=NOTE)
+    attempt("hyphen in reason", reason="too-tired", note=NOTE)
+    attempt("digit in item type", item_type="item1", item_id="1", note=NOTE)
+    attempt("item type without id", item_type="made_up_item", note=NOTE)
+    attempt("item id without type", item_id="1", note=NOTE)
+    attempt("negative duration", duration_seconds=-1, note=NOTE)
+    attempt("no time, not a lapse", occurred_at=None, note=NOTE)
+    attempt("no day", day=None, note=NOTE)
+    print("entries:", count(), "refused:", len(errors))
+    print("note in an error:", any(NOTE in error for error in errors))
+
+def ids():
+    add()
+    gone = add()
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM activity_entry WHERE id = :id"), {"id": gone})
+    print("deleted id:", gone, "next id:", add())
+
+{"store": store, "refuse": refuse, "ids": ids}[sys.argv[1]]()
+engine.dispose()
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Puts one invented row in a table that existed before this branch.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+now = "2031-01-01 00:00:00"
+db.execute("INSERT INTO system (created_at, updated_at, uid, name, description, version) VALUES (?, ?, 's1', 'Synthetic', '', 1)", (now, now))
+db.commit()
+EOF
+
+cat > "$W/rows.py" <<'EOF'
+# Prints that row, and how many activity entries there are.
+import os, sqlite3
+db = sqlite3.connect(os.environ["MILES_DB_PATH"])
+print("system:", db.execute("SELECT id, uid, name FROM system").fetchall())
+print("activity entries:", db.execute("SELECT count(*) FROM activity_entry").fetchone()[0])
+EOF
+
+cat > "$W/start.sh" <<'EOF'
+# Starts the app, prints its health check, then stops it.
+.venv/Scripts/miles serve > "$W/serve.log" 2>&1 & P=$!
+for i in $(seq 60); do curl -s "http://127.0.0.1:$MILES_PORT/api/health" && break; sleep 0.5; done; echo
+kill $P; wait $P 2>/dev/null; true
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Every row that needs a database uses its own, so the rows can run in any order. To repeat a row, run the block again first.
+- `npm` also prints the command it runs, as lines starting with `>`. Ignore those and blank lines.
+- The expected revision and tables are those of the newest revision, `a9771580536e`. Update them when a revision is added.
+- When finished: `rm -rf "$TEMP/miles-pr236"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| Exactly one newest revision, so MILES can start | `. "$TEMP/miles-pr236/env.sh"; npm run alembic -- heads` | Exactly one revision line: `a9771580536e (head)` | cli |
+| A new database gets the activity table, and the models and migration agree | `. "$TEMP/miles-pr236/env.sh"; npm run alembic -- upgrade head; npm run alembic -- current; npm run alembic -- check; echo "exit $?"; py "$W/tables.py"` | `a9771580536e (head)`, then `No new upgrade operations detected.` and `exit 0`. Then exactly thirteen lines: `active_system True`, `activity_entry True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True` | cli |
+| Valid entries are saved and read back, including a lapse with no time and an entry logged for an earlier day | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/store/miles.db"; py "$W/entries.py" store` | Exactly six lines. The first is the full entry, with its time converted to UTC: `full: 2031-01-02, 2031-01-01 20:00:00+00:00, made_up, made_up_item, 1, Invented gear, made_up_reason, Invented private note, 0, s1`. Then `only day, time and kind -> saved`, `lapse without a time -> saved`, `lapse with a time -> saved`, `logged for an earlier day -> saved`, `entries: 5` | cli |
+| A deleted entry's id isn't given to a new entry | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/ids/miles.db"; py "$W/entries.py" ids` | Exactly one line: `deleted id: 2 next id: 3` | cli |
+| Malformed entries are refused by the right check, nothing is stored, and no error shows the note | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/refuse/miles.db"; py "$W/entries.py" refuse` | Exactly eleven lines: `capital in kind -> CHECK constraint failed: ck_activity_entry_kind_format`, `empty kind -> CHECK constraint failed: ck_activity_entry_kind_format`, `hyphen in reason -> CHECK constraint failed: ck_activity_entry_reason_format`, `digit in item type -> CHECK constraint failed: ck_activity_entry_item_type_format`, `item type without id -> CHECK constraint failed: ck_activity_entry_item_link_together`, `item id without type -> CHECK constraint failed: ck_activity_entry_item_link_together`, `negative duration -> CHECK constraint failed: ck_activity_entry_duration_not_negative`, `no time, not a lapse -> CHECK constraint failed: ck_activity_entry_occurred_at_unless_lapse`, `no day -> NOT NULL constraint failed: activity_entry.day`, `entries: 0 refused: 9`, `note in an error: False` | cli |
+| Undoing the revision removes only the activity table, even with entries in it, and upgrading brings it back empty | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; py "$W/entries.py" ids; py "$W/seed.py"; npm run alembic -- downgrade fcd812f39f71; py "$W/tables.py"; npm run alembic -- upgrade head; npm run alembic -- current; py "$W/rows.py"` | `deleted id: 2 next id: 3`. After the downgrade, exactly twelve lines: `active_system True`, `ai_call True`, `alembic_version False`, `calendar True`, `calendar_event True`, `calendar_source True`, `conversation True`, `ledger_entry True`, `message True`, `sqlite_sequence False`, `system True`, `system_primitive True`. Then `a9771580536e (head)`, `system: [(1, 's1', 'Synthetic')]`, `activity entries: 0` | cli |
+| A normal start upgrades a database from the previous version, keeps its rows and records nothing | `. "$TEMP/miles-pr236/env.sh"; export MILES_DB_PATH="$W/old/miles.db"; npm run alembic -- upgrade fcd812f39f71; py "$W/seed.py"; . "$W/start.sh"; py "$W/rows.py"` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"}`, then `system: [(1, 's1', 'Synthetic')]` and `activity entries: 0` | cli |
+
+## 29. Manual AI App Wiring Testing (dev/test-only)
+
+Covers the AI service in the running app and `GET /api/ai/budget` (PR #238, issue #93). It extends §22 and §27. The automated tests in `tests/test_api_ai.py` cover most of this too.
+
+Every row runs the real app on a temporary database and a free port. No row needs a real key: the keys are invented. Nothing can reach Anthropic, because the helper sends any outgoing https request to a listener on this computer and counts it as an `outside connection`. (The last row uses an unusable proxy instead.)
+
+Run in Git Bash on Windows from the worktree root, after `npm run setup`. The worktree must have no `.env`. Run this block once; it must end with `ready`:
+
+```bash
+export T="$(cygpath -m "$TEMP")/miles-issue93"
+rm -rf "$T" && mkdir -p "$T"
+
+cat > "$T/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+T="$T"
+export MILES_PORT=$(.venv/Scripts/python.exe -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])" | tr -d '\r')
+EOF
+
+cat >> "$T/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY MILES_AI_NZD_PER_USD
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
+for v in $(env | grep -o '^ANTHROPIC_[A-Z_]*'); do unset "$v"; done
+export MILES_DB_PATH="$T/data/miles.db" MILES_PRIVATE_DIR="$T/private"
+export MILES_AI_MONTHLY_CAP_NZD=30 MILES_AI_HARD_STOP=false
+PY=.venv/Scripts/python.exe
+URL="http://127.0.0.1:$MILES_PORT"
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+db() { "$PY" "$T/db.py" "$@" | tr -d '\r'; }
+fresh() { rm -rf "$T/data" "$T/stop" && db create; }
+start() {
+  rm -f "$T/stop"; "$PY" "$T/run.py" > "$T/server.log" 2>&1 &
+  RUNNER=$!
+  until curl -s -o /dev/null "$URL/api/health"; do
+    kill -0 $RUNNER 2> /dev/null || { echo "did not start"; return; }
+    sleep 0.2
+  done
+  echo started
+}
+stop() { touch "$T/stop"; wait $RUNNER; grep -E "^(miles serve exited|outside connections)" "$T/server.log" | tr -d '\r'; }
+# The lines of the log that say how a start ended.
+why() { grep -E "^(miles.ai.service.ClientBuildFailed|sqlalchemy.exc.IntegrityError|AttributeError|MILES could not start|miles serve exited)" "$T/server.log" | tr -d '\r'; }
+# How many log lines show the made-up key or proxy password.
+leaks() { echo "leaks: $(grep -cE "invented|made-up-pass" "$T/server.log")"; }
+budget() { curl -s "$URL/api/ai/budget"; echo; }
+EOF
+
+cat > "$T/run.py" <<'EOF'
+# Runs the real "miles serve" until a file named "stop" appears, then interrupts
+# it. Every https request MILES could make is pointed at a listener in this
+# script, which answers nothing and counts the attempts.
+import os, signal, socket, subprocess, time
+from pathlib import Path
+
+stop = Path(__file__).with_name("stop")
+listener = socket.create_server(("127.0.0.1", 0))
+listener.setblocking(False)
+os.environ.setdefault("HTTPS_PROXY", f"http://127.0.0.1:{listener.getsockname()[1]}")
+server = subprocess.Popen(
+    [str(Path(".venv/Scripts/miles.exe").resolve()), "serve"],
+    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+)
+attempts = 0
+while server.poll() is None:
+    if stop.exists():
+        server.send_signal(signal.CTRL_BREAK_EVENT)
+        server.wait(30)
+    time.sleep(0.1)
+    try:
+        listener.accept()[0].close()
+        attempts += 1
+    except BlockingIOError:
+        pass
+print(f"miles serve exited with {server.returncode}", flush=True)
+print(f"outside connections: {attempts}", flush=True)
+EOF
+
+cat > "$T/db.py" <<'EOF'
+# create | add COST_NZD_MICROS OUTCOME | show | block  (on the temporary database)
+import sys
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlmodel import Session
+
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.ai_call import AICall
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+assert "miles-issue93" in str(settings.db_path)
+command = sys.argv[1]
+if command == "create":
+    migrate_to_head(settings)
+engine = create_db_engine(settings)
+with Session(engine) as session:
+    if command == "add":
+        session.add(AICall(
+            request_type="made_up", origin="owner", essential=True, model="made-up",
+            outcome=sys.argv[3], cost_usd_micros=0, cost_nzd_micros=int(sys.argv[2]),
+            cost_is_estimate=False, nzd_per_usd=Decimal("1.90"),
+        ))
+    elif command == "block":  # makes the startup sweep's UPDATE fail
+        session.execute(text(
+            "CREATE TRIGGER blocked BEFORE UPDATE ON ai_call "
+            "BEGIN SELECT RAISE(ABORT, 'made-up failure'); END"
+        ))
+    elif command == "show":
+        rows = session.execute(text(
+            "SELECT outcome, cost_nzd_micros FROM ai_call ORDER BY id")).all()
+        print("rows:", "; ".join(f"{o} {c}" for o, c in rows) or "none")
+    session.commit()
+engine.dispose()
+EOF
+
+cat > "$T/client.py" <<'EOF'
+# Starts the app in this process and says whether it holds a Claude client.
+import os
+
+from fastapi.testclient import TestClient
+
+from miles.api import create_app
+from miles.config import load_settings
+
+os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"  # nothing could get out
+app = create_app(load_settings())
+with TestClient(app, base_url="http://127.0.0.1"):
+    print("has a client:", app.state.ai_service.has_client)
+EOF
+
+. "$T/env.sh" && echo ready
+```
+
+Run one row at a time. Each starts from an empty database, so the order doesn't matter. `db add` takes a cost in millionths of a NZ dollar. `<this month>` is the current month, such as `2026-12`. When finished: `rm -rf "$TEMP/miles-issue93"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| With no MILES key, MILES starts without a Claude client, even with an `ANTHROPIC_API_KEY` in the shell, and reports an empty budget | `. "$TEMP/miles-issue93/env.sh"; export ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; start; budget; "$PY" "$T/client.py"; stop; db show` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"30","percent_used":0,"state":"normal","hard_stop":false}`, `has a client: False`, `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| With an invented key, MILES holds a Claude client, but starting it and asking for the budget sends and logs nothing, and the key is never shown | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; start; budget; "$PY" "$T/client.py"; stop; db show; leaks` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"30","percent_used":0,"state":"normal","hard_stop":false}`, `has a client: True`, `miles serve exited with 0`, `outside connections: 0`, `rows: none`, `leaks: 0` | cli |
+| A malformed key (a space inside it) is treated as no key and never shown | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY="sk-ant invented-000"; fresh; start; budget; "$PY" "$T/client.py"; stop; leaks` | `started`, the same budget line as the first row, `has a client: False`, `miles serve exited with 0`, `outside connections: 0`, `leaks: 0` | cli |
+| From 80% of the cap the budget says `warning` | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 24150000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"24.150000","cap_nzd":"30","percent_used":80,"state":"warning","hard_stop":false}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| At the cap, with the hard stop off (the default), it says `degraded` | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 30000000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"30.000000","cap_nzd":"30","percent_used":100,"state":"degraded","hard_stop":false}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Past the cap with the hard stop on, it says `stopped`, and the percentage passes 100 | `. "$TEMP/miles-issue93/env.sh"; export MILES_AI_HARD_STOP=true; fresh; db add 45300000 ok; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"45.300000","cap_nzd":"30","percent_used":151,"state":"stopped","hard_stop":true}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| A cap typed as `1e2` is sent as plain digits | `. "$TEMP/miles-issue93/env.sh"; export MILES_AI_MONTHLY_CAP_NZD=1e2; fresh; start; budget; stop` | `started`, `{"month":"<this month>","spend_nzd":"0.000000","cap_nzd":"100","percent_used":0,"state":"normal","hard_stop":false}` (not `1E+2`), `miles serve exited with 0`, `outside connections: 0` | cli |
+| The budget can only be read, and the health check answers as before | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -X POST -w " %{http_code}\n" "$URL/api/ai/budget"; curl -s -w " %{http_code}\n" "$URL/api/health"; stop; db show` | `started`, `{"detail":"Method Not Allowed"} 405`, `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"a9771580536e"} 200` (the version and revision are those of 2026-12-19), `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| A call cut off before the start is marked `unknown` and keeps its cost; a finished one is untouched | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db add 7600 ok; db show; start; db show; stop` | `rows: started 38380; ok 7600`, `started`, `rows: unknown 38380; ok 7600`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| If marking cut-off calls fails, MILES doesn't start, and it lets go of the database file | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db block; start; why; db show; mv "$T/data/miles.db" "$T/data/moved.db" && echo released` | `did not start`, `sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) made-up failure`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `rows: started 38380`, `released` | cli |
+| With an unusable proxy setting, MILES doesn't start. It names only the kind of error, and shows neither the key nor the proxy password | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 HTTPS_PROXY=ftp://someone:made-up-pass@127.0.0.1:9; fresh; start; why; leaks` | `did not start`, `AttributeError: 'SyncHttpxClientWrapper' object has no attribute '_state'` (the SDK's harmless clean-up message), `miles.ai.service.ClientBuildFailed: the Claude client could not be built (ValueError)`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `leaks: 0` | cli |
