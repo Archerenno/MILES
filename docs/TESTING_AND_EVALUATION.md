@@ -62,6 +62,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 27. [Manual AI Service Testing (dev/test-only)](#27-manual-ai-service-testing-devtest-only)
 28. [Manual Activity Storage Testing (dev/test-only)](#28-manual-activity-storage-testing-devtest-only)
 29. [Manual AI App Wiring Testing (dev/test-only)](#29-manual-ai-app-wiring-testing-devtest-only)
+30. [Manual Choice List Testing (dev/test-only)](#30-manual-choice-list-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2245,3 +2246,82 @@ Run one row at a time. Each starts from an empty database, so the order doesn't 
 | A call cut off before the start is marked `unknown` and keeps its cost; a finished one is untouched | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db add 7600 ok; db show; start; db show; stop` | `rows: started 38380; ok 7600`, `started`, `rows: unknown 38380; ok 7600`, `miles serve exited with 0`, `outside connections: 0` | cli |
 | If marking cut-off calls fails, MILES doesn't start, and it lets go of the database file | `. "$TEMP/miles-issue93/env.sh"; fresh; db add 38380 started; db block; start; why; db show; mv "$T/data/miles.db" "$T/data/moved.db" && echo released` | `did not start`, `sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) made-up failure`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `rows: started 38380`, `released` | cli |
 | With an unusable proxy setting, MILES doesn't start. It names only the kind of error, and shows neither the key nor the proxy password | `. "$TEMP/miles-issue93/env.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 HTTPS_PROXY=ftp://someone:made-up-pass@127.0.0.1:9; fresh; start; why; leaks` | `did not start`, `AttributeError: 'SyncHttpxClientWrapper' object has no attribute '_state'` (the SDK's harmless clean-up message), `miles.ai.service.ClientBuildFailed: the Claude client could not be built (ValueError)`, `MILES could not start: the server failed during startup. The error is above.`, `miles serve exited with 1`, `leaks: 0` | cli |
+
+## 30. Manual Choice List Testing (dev/test-only)
+
+The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. Home's failed `/api/health` request is expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
+
+```js
+const src = await (await fetch('/src/main.tsx')).text();
+const dep = (name) => src.match(new RegExp('"([^"]*/deps/' + name + '\\.js[^"]*)"'))[1];
+const { createRoot } = await import(dep('react-dom_client')).then((m) => m.default ?? m);
+const listSrc = await (await fetch('/src/activity/ChoiceList.tsx')).text();
+const React = await import(listSrc.match(/"([^"]*\/deps\/react\.js[^"]*)"/)[1]).then((m) => m.default ?? m);
+const { ChoiceList } = await import('/src/activity/ChoiceList.tsx');
+const { digitHandler } = await import('/src/activity/keys.ts');
+const h = React.createElement;
+const options = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'A longer synthetic label'].map((label) => ({ value: label, label }));
+window.__mount = async (attach, width = '100%') => {
+  window.__root?.unmount();
+  if (window.__onKey) document.removeEventListener('keydown', window.__onKey);
+  window.__onKey = undefined;
+  document.body.innerHTML = '<div id="probe" style="padding:24px"></div>';
+  function Probe() {
+    const [value, setValue] = React.useState(null);
+    const onKey = digitHandler(options, setValue);
+    React.useEffect(() => {
+      if (attach !== 'document') return;
+      window.__onKey = digitHandler(options, setValue);
+      document.addEventListener('keydown', window.__onKey);
+    }, []);
+    return h('div', { id: 'box', style: { width, display: 'grid', gap: 16 }, onKeyDown: attach === 'element' ? onKey : undefined },
+      h('button', { type: 'button' }, 'Before'),
+      h(ChoiceList, { label: 'Synthetic choice', options, value, onChange: setValue }),
+      h('input', { 'aria-label': 'Note' }),
+      h('input', { 'aria-label': 'Day', type: 'date' }));
+  }
+  window.__root = createRoot(document.getElementById('probe'));
+  window.__root.render(h(Probe));
+  await new Promise((r) => setTimeout(r, 100));
+  return 'ready';
+};
+window.__state = () => {
+  const a = document.activeElement;
+  return JSON.stringify({
+    chosen: document.querySelector('.choice-input:checked')?.value ?? null,
+    status: document.querySelector('[role=status]').textContent,
+    focus: a === document.body ? 'page' : a.getAttribute('aria-label') ?? a.textContent,
+  });
+};
+window.__layout = () => {
+  const faces = [...document.querySelectorAll('.choice-face')].map((f) => f.getBoundingClientRect());
+  const box = document.querySelector('.choice-list-options');
+  return JSON.stringify({
+    options: faces.length,
+    minHeight: Math.min(...faces.map((f) => f.height)),
+    rows: new Set(faces.map((f) => Math.round(f.top))).size,
+    sidewaysScroll: box.scrollWidth > box.clientWidth || document.documentElement.scrollWidth > innerWidth,
+  });
+};
+window.__look = (n) => {
+  const s = getComputedStyle(document.querySelectorAll('.choice-face')[n - 1]);
+  return [s.borderTopWidth, s.borderTopColor, s.color, s.backgroundColor, s.outlineStyle].join(' | ');
+};
+'ready'
+```
+
+"Run" below means run in the page. `__mount` replaces the page with a fresh copy: a `Before` button, the list, a Note field and a Day date field. After each `__mount`, click nothing unless the row says so, and send key presses to the page itself. Run `cli` rows in Git Bash from the repo root.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A named, numbered list with nothing chosen | Run `await __mount('none')` in the page, then `__state()` and `__look(2)` | Under the muted label `Synthetic choice` are six outlined options in lower-case monospace, each led by a muted number: `1 alpha` to `6 a longer synthetic label`. `__state()` returns `{"chosen":null,"status":"","focus":"page"}`. `__look(2)` returns `1px \| rgb(98, 103, 107) \| rgb(236, 236, 232) \| rgba(0, 0, 0, 0) \| none` | browser |
+| Tab, Space and arrow keys work without any digit handler | Run `await __mount('none')`. Press Tab twice, Space, Right arrow, Left arrow, Tab. Run `__state()` after each step from the second Tab on | Focus is `1 Alpha` with nothing chosen; Space chooses `Alpha`; Right chooses and focuses `Bravo`; Left goes back to `Alpha`. The last Tab leaves the whole list: focus is `Note` and `Alpha` stays chosen | browser |
+| Digits do nothing unless a parent attaches the handler | Run `await __mount('none')`. Press `2`, Tab, `2`. Run `__state()` | `{"chosen":null,"status":"","focus":"Before"}` | browser |
+| A digit picks from elsewhere on the parent, without moving focus; `0` and a digit beyond the list do nothing | Run `await __mount('element')`. Press Tab, `2`, run `__state()`. Press `0`, then `7`, run `__state()` again | Both times `{"chosen":"Bravo","status":"Chosen: Bravo","focus":"Before"}` | browser |
+| A digit picks with nothing focused when the parent listens on the page | Run `await __mount('document')`. Without clicking or pressing Tab, press `3`. Run `__state()` | `{"chosen":"Charlie","status":"Chosen: Charlie","focus":"page"}` | browser |
+| Inside the list, focus follows a pick, so arrows continue from it | Run `await __mount('element')`. Press Tab twice, then `5`; run `__state()`. Press Right arrow; run `__state()` | First chosen `Echo` with focus `5 Echo`, then chosen `A longer synthetic label` with focus `6 A longer synthetic label` | browser |
+| Digits typed in a text or date field stay there | Run `await __mount('element')`. Press Tab three times (to the Note field), then `3`. Run `__state()` and `document.querySelector('[aria-label=Note]').value`. Press Tab, then `1`, and run `__state()` | Nothing is chosen either time (`"chosen":null`). The Note field holds `3`. Focus is `Note`, then `Day` | browser |
+| The mouse works too | Run `await __mount('none')`. Click the option `4 delta`. Run `__state()` | `{"chosen":"Delta","status":"Chosen: Delta","focus":"4 Delta"}` | browser |
+| Chosen and focused options are visibly different | Run `await __mount('element')`. Press Tab twice, then `5`. Run `__look(5)` and `__look(1)` | Option 5: `2px \| rgb(140, 196, 160) \| rgb(140, 196, 160) \| rgba(0, 0, 0, 0) \| solid`, with a second green outline around it. Option 1: `1px \| rgb(98, 103, 107) \| rgb(236, 236, 232) \| rgba(0, 0, 0, 0) \| none` | browser |
+| Options are 44px high and wrap instead of scrolling sideways | Run `await __mount('none', '700px')` then `__layout()` (700px is less than the room inside an 800px window). Then `await __mount('none', '300px')` and `__layout()` | `{"options":6,"minHeight":44,"rows":2,"sidewaysScroll":false}`, then the same with `"rows":4` | browser |
+| The automated cases pass, including Ctrl, Alt, Meta, selects, editable text, two lists on one page, and Enter submitting a form | `npm --prefix frontend run test -- src/activity --reporter=verbose` | 2 test files and 44 tests pass; none fail | cli |

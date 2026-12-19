@@ -76,6 +76,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page) | `frontend/src/shell/` |
 | API calls and response types | `frontend/src/api/` |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
