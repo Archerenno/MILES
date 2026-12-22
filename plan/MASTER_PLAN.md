@@ -292,12 +292,12 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-19: My general rules are now part of the active system document, so the chat can use them.
 - 2026-12-19: Helping me reach my goals is a stated objective of MILES. The goals are in `private/goals.txt`, and ML-10 (#12) brings them in.
 - 2026-12-22: MILES has no login for now. It only answers requests made to this computer's own address (#86), which is enough until the phone app.
-- 2026-12-22: Claude spending gets a monthly limit in the Claude Console, as a backstop above the NZ$30 cap. There is still no hard stop inside MILES.
+- 2026-12-22: Claude credit reloads automatically, up to a monthly spend limit in the Claude Console. The limit is a backstop above the NZ$30 cap. There is still no hard stop inside MILES.
 - 2026-12-22: The database copy (#218) lands before MILES stores chats or activity history, and is enough until the encrypted backups (#40).
 - 2026-12-22: In MILES's questions, a typed number always means the choice's position. Choices are shown as `[1] 2 blocks` to make that clear (#107).
 - 2026-12-22: The command palette (#49) isn't brought forward to run alongside the chat. The build order stays as it is.
-- 2026-12-22: Habits skipped in gears 6 and 7 aren't asked about later (#43). The first email check doesn't look back (#84). Push-to-talk won't use Right Ctrl, which my laptop doesn't have (#73).
-- 2026-12-22: The AI model comparison starts with Claude Haiku against Claude Sonnet. Other providers are tried only if Haiku gets my rules wrong.
+- 2026-12-22: Habit check-ins run every evening, at every gear (#43). The first email check doesn't look back (#84). Push-to-talk uses the laptop's Copilot key, if holding it can be detected (#73).
+- 2026-12-22: The AI model comparison is Claude Haiku against models from other companies, open-weight models and local models. (This corrects an earlier note from the same day that limited it to Claude's own models.) The hosted models are reached through one OpenRouter account, for the comparison only.
 
 ## Open questions
 
