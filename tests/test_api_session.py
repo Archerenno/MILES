@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from conftest import BASE_URL
 from miles.api.deps import SessionDep
 from miles.db.systems import System
 
@@ -55,7 +56,9 @@ def _systems(app: FastAPI) -> list[System]:
 def test_request_session_does_not_commit(
     session_app: FastAPI, path: str, status: int
 ) -> None:
-    with TestClient(session_app, raise_server_exceptions=False) as client:
+    with TestClient(
+        session_app, base_url=BASE_URL, raise_server_exceptions=False
+    ) as client:
         response = client.post(f"/api/test-session/{path}")
         assert response.status_code == status
         assert _systems(session_app) == []
@@ -64,7 +67,7 @@ def test_request_session_does_not_commit(
 
 def test_explicit_commit_is_kept(session_app: FastAPI) -> None:
     # Shows the routes really write, so the test above can't pass by accident.
-    with TestClient(session_app) as client:
+    with TestClient(session_app, base_url=BASE_URL) as client:
         response = client.post("/api/test-session/commit")
         assert response.status_code == 200
         assert [s.uid for s in _systems(session_app)] == ["sys-synthetic"]

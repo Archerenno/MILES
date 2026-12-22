@@ -33,7 +33,7 @@ from miles.api import create_app
 from miles.config import Settings
 
 settings = Settings(db_path=Path(sys.argv[1]), private_dir=Path(sys.argv[2]))
-with TestClient(create_app(settings)) as client:
+with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
     assert client.get("/api/health").status_code == 200
 
 loaded = [

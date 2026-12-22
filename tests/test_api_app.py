@@ -1,17 +1,18 @@
-"""Tests for the app factory: startup, shutdown, the session dependency and
-the settings dependency."""
+"""Tests for the app factory: startup, shutdown, the session dependency,
+the settings dependency and the Host check."""
 
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlmodel import Session
 
-from conftest import head_revision, table_names, write_revision
+from conftest import BASE_URL, head_revision, table_names, write_revision
 from miles.api import app as app_module
-from miles.api import create_app
+from miles.api import create_app, host_check
 from miles.api.deps import SessionDep, SettingsDep
 from miles.config import Settings
 from miles.db.migrate import DatabaseSetupError, current_revision
@@ -56,16 +57,16 @@ def test_building_the_app_creates_nothing(
 
 def test_starting_creates_the_database_at_head(nested_settings: Settings) -> None:
     app = create_app(nested_settings)
-    with TestClient(app):
+    with TestClient(app, base_url=BASE_URL):
         assert nested_settings.db_path.is_file()
         assert current_revision(app.state.engine) == head_revision(nested_settings)
 
 
 def test_starting_again_changes_nothing(settings: Settings, engine: Engine) -> None:
-    with TestClient(create_app(settings)):
+    with TestClient(create_app(settings), base_url=BASE_URL):
         pass
     revision, tables = current_revision(engine), table_names(engine)
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), base_url=BASE_URL) as client:
         assert client.get("/api/health").json()["db_revision"] == revision
     assert current_revision(engine) == revision
     assert table_names(engine) == tables
@@ -74,7 +75,7 @@ def test_starting_again_changes_nothing(settings: Settings, engine: Engine) -> N
 def test_migration_finishes_before_the_engine_is_created(
     app: FastAPI, startup_calls: list[str]
 ) -> None:
-    with TestClient(app):
+    with TestClient(app, base_url=BASE_URL):
         assert startup_calls == [
             "migrate_to_head starts",
             "migrate_to_head ends",
@@ -85,7 +86,7 @@ def test_migration_finishes_before_the_engine_is_created(
 
 def _assert_startup_stops(app: FastAPI, error: type[Exception], match: str) -> None:
     with pytest.raises(error, match=match) as caught:
-        with TestClient(app):
+        with TestClient(app, base_url=BASE_URL):
             pytest.fail("the app started")
     assert caught.type is error
 
@@ -107,7 +108,7 @@ def test_startup_stops_on_any_other_migration_error(
     startup_calls: list[str],
 ) -> None:
     baseline = head_revision(settings)
-    with TestClient(create_app(settings)):
+    with TestClient(create_app(settings), base_url=BASE_URL):
         pass
     startup_calls.clear()
     write_revision(migrations_copy, "broken", baseline, 'raise RuntimeError("boom")')
@@ -118,7 +119,7 @@ def test_startup_stops_on_any_other_migration_error(
 
 
 def test_shutdown_disposes_the_engine(app: FastAPI, settings: Settings) -> None:
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         assert client.get("/api/health").status_code == 200
         engine = app.state.engine
         assert engine.pool.checkedin() > 0
@@ -143,7 +144,7 @@ def test_session_dependency(app: FastAPI) -> None:
         }
 
     app.include_router(router)
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         for _ in range(2):
             response = client.get("/api/test-session")
             assert response.status_code == 200
@@ -155,7 +156,7 @@ def test_session_dependency(app: FastAPI) -> None:
 def test_two_apps_have_separate_engines(tmp_path: Path) -> None:
     app_a = create_app(Settings(db_path=tmp_path / "a.db"))
     app_b = create_app(Settings(db_path=tmp_path / "b.db"))
-    with TestClient(app_a), TestClient(app_b):
+    with TestClient(app_a, base_url=BASE_URL), TestClient(app_b, base_url=BASE_URL):
         assert app_a.state.engine is not app_b.state.engine
 
 
@@ -176,7 +177,7 @@ def test_settings_dependency(tmp_path: Path) -> None:
         return {"port": given.port}
 
     app.include_router(router)
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         assert client.get("/api/test-settings").json() == {"port": 8799}
     assert received == [settings]
     assert received[0] is app.state.settings
@@ -188,3 +189,82 @@ def test_two_apps_have_their_own_settings(tmp_path: Path) -> None:
     app_a, app_b = create_app(settings_a), create_app(settings_b)
     assert app_a.state.settings is settings_a
     assert app_b.state.settings is settings_b
+
+
+# The Host check
+
+REFUSED_HOSTS = [
+    "evil.example",
+    "evil.example:8765",
+    "127.0.0.1.evil.example",
+    "localhost.evil.example",
+    "127.0.0.2",
+    "[::1]",
+    "localhost.",
+    "testserver",
+    "",
+    ":8765",
+]
+
+
+def _assert_refused(response: httpx.Response) -> None:
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": "MILES only answers at 127.0.0.1 or localhost.",
+        "code": "host_not_allowed",
+    }
+
+
+def test_the_allowed_hosts_are_fixed() -> None:
+    assert host_check.ALLOWED_HOSTS == ("127.0.0.1", "localhost")
+
+
+def test_the_host_check_is_the_outermost_middleware(app: FastAPI) -> None:
+    assert app.user_middleware[0].cls is host_check.HostCheckMiddleware
+
+
+@pytest.mark.parametrize("host", REFUSED_HOSTS)
+def test_a_foreign_host_is_refused(client: TestClient, host: str) -> None:
+    _assert_refused(client.get("/api/health", headers={"host": host}))
+
+
+@pytest.mark.parametrize("build", ["built", "not built"])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/health"),
+        ("GET", "/api/ai/budget"),
+        ("GET", "/openapi.json"),
+        ("GET", "/"),
+        ("GET", "/some/section"),
+        ("POST", "/api/health"),
+        ("GET", "/api/no-such-route"),
+    ],
+)
+def test_the_host_check_runs_before_routing(
+    settings: Settings, tmp_path: Path, build: str, method: str, path: str
+) -> None:
+    ui_dir = tmp_path / "dist"
+    if build == "built":
+        ui_dir.mkdir()
+        (ui_dir / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    app = create_app(settings, ui_dir=ui_dir)
+    with TestClient(app, base_url=BASE_URL) as client:
+        assert client.request(method, path).status_code != 400
+        _assert_refused(client.request(method, path, headers={"host": "evil.example"}))
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["127.0.0.1", "127.0.0.1:8765", "localhost", "localhost:5173", "LOCALHOST:8765"],
+)
+def test_a_local_host_is_served(client: TestClient, host: str) -> None:
+    response = client.get("/api/health", headers={"host": host})
+    assert response.status_code == 200
+    assert response.json()["name"] == "MILES"
+
+
+def test_a_client_with_the_default_host_starts_but_is_refused(app: FastAPI) -> None:
+    with TestClient(app) as client:
+        assert app.state.engine is not None
+        _assert_refused(client.get("/api/health"))

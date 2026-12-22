@@ -5,17 +5,20 @@ Alembic is the only thing that creates or changes schema. The app calls
 the root ``alembic.ini``. Both run ``miles/migrations/env.py``.
 """
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from alembic.util import CommandError
 from sqlalchemy import URL, Connection, Engine, NullPool, create_engine, event
 from sqlalchemy.exc import DBAPIError
 
 from miles.config import Settings
+from miles.db.upgrade_copy import copy_database, prune_copies
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
@@ -85,14 +88,53 @@ def migrate_to_head(settings: Settings) -> None:
 
     Idempotent, and leaves no connection open. All pending revisions run in one
     transaction: if one fails, the schema, data and stamp stay as they were.
-    Raises :class:`DatabaseSetupError` if the database can't be created, opened
-    or migrated.
+    Before an existing database is upgraded, it is copied beside itself
+    (:mod:`miles.db.upgrade_copy`), and if that fails nothing is upgraded.
+    Raises :class:`DatabaseSetupError` if the database can't be created, opened,
+    copied or migrated.
     """
     ensure_database_dir(settings)
     try:
+        copy = _copy_before_upgrade(settings)
         command.upgrade(alembic_config(settings), "head")
     except (DBAPIError, CommandError) as error:
         raise _setup_error(settings, str(error)) from error
+    if copy is not None:
+        prune_copies(settings.db_path, copy)
+
+
+def _copy_before_upgrade(settings: Settings) -> Path | None:
+    """Copy the database if an upgrade is about to change it, and return the copy.
+
+    No database yet, an empty file or nothing pending: no copy.
+    """
+    path = settings.db_path
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    if not _upgrade_is_pending(settings):
+        return None
+    try:
+        return copy_database(path)
+    except (OSError, sqlite3.Error) as error:
+        raise DatabaseSetupError(
+            f"Could not copy the MILES database at {path} before upgrading it, "
+            f"so it was not upgraded: {error}. Check that its folder is writable "
+            "and has free space, and that no other program is using the database."
+        ) from error
+
+
+def _upgrade_is_pending(settings: Settings) -> bool:
+    # Raises CommandError for a revision this code doesn't know, as the upgrade
+    # would: nothing would change, so there is nothing to copy for.
+    scripts = ScriptDirectory.from_config(alembic_config(settings))
+    engine = create_migration_engine(settings)
+    try:
+        current = current_revision(engine)
+    finally:
+        engine.dispose()
+    if current is not None:
+        scripts.get_revision(current)
+    return current != scripts.get_current_head()
 
 
 def current_revision(engine: Engine) -> str | None:

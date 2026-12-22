@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import SRC
+from conftest import BASE_URL, SRC
 from miles.api import create_app, ui
 from miles.config import Settings
 
@@ -47,7 +47,7 @@ def ui_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def ui_client(settings: Settings, ui_dir: Path) -> Iterator[TestClient]:
     """A started app that serves the fake build."""
-    with TestClient(create_app(settings, ui_dir=ui_dir)) as client:
+    with TestClient(create_app(settings, ui_dir=ui_dir), base_url=BASE_URL) as client:
         yield client
 
 
@@ -165,14 +165,14 @@ def test_an_unusable_ui_dir_counts_as_not_built(
     if kind == "no index":
         (broken / "assets").mkdir()
         (broken / "assets" / "app.js").write_text(SCRIPT, encoding="utf-8")
-    with TestClient(create_app(settings, ui_dir=broken)) as client:
+    with TestClient(create_app(settings, ui_dir=broken), base_url=BASE_URL) as client:
         _assert_not_built(client, "/")
         assert client.get("/api/health").status_code == 200
 
 
 def test_building_needs_no_restart(settings: Settings, tmp_path: Path) -> None:
     dist = tmp_path / "later"
-    with TestClient(create_app(settings, ui_dir=dist)) as client:
+    with TestClient(create_app(settings, ui_dir=dist), base_url=BASE_URL) as client:
         _assert_not_built(client, "/")
         dist.mkdir()
         (dist / "index.html").write_text(INDEX, encoding="utf-8")
@@ -230,7 +230,9 @@ def test_a_path_that_only_starts_like_api_belongs_to_the_ui(
     ui_client: TestClient, settings: Settings, tmp_path: Path
 ) -> None:
     _assert_index(ui_client, "/apiary")
-    with TestClient(create_app(settings, ui_dir=tmp_path / "missing")) as client:
+    with TestClient(
+        create_app(settings, ui_dir=tmp_path / "missing"), base_url=BASE_URL
+    ) as client:
         _assert_not_built(client, "/apiary")
 
 
@@ -361,7 +363,7 @@ def test_the_default_folder_is_used_without_ui_dir(
     settings: Settings, ui_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(ui, "default_ui_dir", lambda: ui_dir)
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), base_url=BASE_URL) as client:
         _assert_index(client, "/")
 
 

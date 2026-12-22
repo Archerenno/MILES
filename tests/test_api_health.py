@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from conftest import head_revision, write_revision
+from conftest import BASE_URL, head_revision, write_revision
 from miles.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +35,7 @@ def test_db_revision_follows_the_database(
 ) -> None:
     create_table = 'op.create_table("test_table", sa.Column("id", sa.Integer))'
     write_revision(migrations_copy, "made_up", head_revision(settings), create_table)
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         assert client.get("/api/health").json()["db_revision"] == "made_up"
 
 
