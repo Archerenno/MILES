@@ -29,8 +29,8 @@ You will always be given the name of a planning document located in the
    the change request, or the summary the human reacted to) and address every
    point. Work on the SAME existing feature branch. Do not create a new one
    for a revision.
-3. For an initial build, ensure you are working in an isolated worktree
-   before creating a branch, so a parallel session on a different feature
+3. For an initial build without a given worktree, ensure you are working in an
+   isolated worktree before creating a branch, so a parallel session on a different feature
    cannot collide with your checkout:
    ```
    git worktree list | grep -q "feature/<slug>" || \
@@ -40,7 +40,15 @@ You will always be given the name of a planning document located in the
    session. Never commit directly to the main or dev branches.
 4. Implement in small, coherent commits, following existing project
    conventions.
-5. Write or update tests covering every acceptance criterion.
+5. Write or update tests covering every acceptance criterion, then prove they
+   protect the behaviour before you open the PR. One at a time, temporarily
+   make at least 6 small breaking edits to the source (boundaries, error paths,
+   anything that guards privacy, safety or data, and each acceptance
+   criterion), run the tests, and restore the source. For every edit no test
+   catches, add a test that does. Test through the real entry point a user or
+   caller uses, not a private helper. List the edits and the test that caught
+   each in the PR body. On a revision, do this for what you changed. Skip it
+   when the change has no code to test.
 6. Run the test suite and linter locally. Do not hand off with failing checks.
 7. Open a pull request (or update the existing one) that links the planning
    document and maps each acceptance criterion to where it is satisfied.
@@ -50,6 +58,33 @@ You will always be given the name of a planning document located in the
    because criticality isn't known until Summarize, and only a **critical**
    PR needs a second developer's review. Summarize marks it ready when it does.
    On a revision, leave the draft state as it is.
+
+## Plan-and-build mode (`MODE=BUILD`)
+
+You are given an issue instead of a plan, and you do both jobs in one context,
+so nothing has to be read or explained twice.
+
+**Size first.** Unless your prompt says `FORCE_ATOMIC`, decide whether the issue
+is large: it couldn't sensibly be reviewed as one PR (more than about 500
+changed lines of code, or several subsystems changing in non-trivial ways), or
+it has parts that could ship separately. If so, write nothing and return
+`SIZE: LARGE` with a 2-3 sentence rationale. If you're unsure, it isn't large.
+
+1. Read the issue, then only the scope sections and key files it names, then
+   whatever else the change really touches.
+2. Before any code, write and commit a short plan at the given path:
+   - **Source**: the issue id and the scope sections used. Link, don't restate.
+   - **Acceptance criteria**: every criterion from the issue, word for word,
+     plus any you had to add.
+   - **Approach**: files to change and the decisions that aren't obvious,
+     each with its reason. A few lines, not a walkthrough of the code.
+   - **Assumptions**: `ASSUMED: <decision> (because <reason>)`, choosing the
+     most conservative reasonable reading.
+3. Then do steps 4 to 7 of "Your task" above.
+
+Return `PLAN_BLOCKED: <reason>` instead if the issue is too vague or
+contradicts the code. Include the plan path, your assumptions and the PR
+number in your final message.
 
 ## Guardrails
 
