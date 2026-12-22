@@ -2764,9 +2764,63 @@ EOF
 
 ## 33. Manual Chat Routes Testing (dev/test-only)
 
-Covers the chat routes in the running app with no Claude key (issue #99). Nothing is sent or billed, and the text is invented. Rows that need a reply come with T18. The automated tests are in `tests/test_api_chat.py`.
+Covers the chat routes in the running app (issue #99). Nothing is sent or billed, and the text is invented. Two rows set an invented Claude key and the others need none. Rows that need a reply come with T18. The automated tests are in `tests/test_api_chat.py`.
 
-First run the setup block of §29 once in Git Bash from the worktree root; it must end with `ready`. Run one row at a time. Each starts from an empty database. When finished: `rm -rf "$TEMP/miles-issue93"`.
+First run the setup block of §29 once in Git Bash from the worktree root; it must end with `ready`. In the same shell, run this block once; it must end with `chat ready`:
+
+```bash
+. "$TEMP/miles-issue93/env.sh"
+printf '{"text":"ZQ words","client_token":"t1"}' > "$T/good.json"
+printf '{"text":"ZQ\xff","client_token":"t1"}' > "$T/bad.json"
+
+cat > "$T/chat.sh" <<'EOF'
+# seed: one answered question, and one cut off by a crash.
+seed() { "$PY" "$T/seed.py"; }
+# look [PATH]: one line for the page, then one for each message.
+look() { curl -s "$URL/api/chat/conversations/${1:-current}" > "$T/page.json"; "$PY" "$T/look.py" "$T/page.json" | tr -d '\r'; }
+EOF
+
+cat > "$T/seed.py" <<'EOF'
+from sqlmodel import Session
+
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.conversation import Conversation, Message
+
+settings = load_settings()
+assert "miles-issue93" in str(settings.db_path)
+engine = create_db_engine(settings)
+with Session(engine) as session:
+    for row in (
+        Conversation(),
+        Message(conversation_id=1, role="owner", text="ZQ question",
+                reply_status="answered"),
+        Message(conversation_id=1, role="miles", text="ZQ reply", reply_to_id=1,
+                advisory=True, outcome="ok", context_headings=[]),
+        Message(conversation_id=1, role="owner", text="ZQ cut off",
+                reply_status="pending"),
+    ):
+        session.add(row)
+        session.flush()
+    session.commit()
+engine.dispose()
+EOF
+
+cat > "$T/look.py" <<'EOF'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    page = json.load(file)
+print("conversation", page["conversation_id"], "older", page["older_before"])
+for m in page["messages"]:
+    print(m["id"], m["role"], m["reply_status"], m["failure_code"], m["text"])
+EOF
+
+echo chat ready
+```
+
+Run one row at a time. Each starts from an empty database. When finished: `rm -rf "$TEMP/miles-issue93"`.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
@@ -2774,3 +2828,9 @@ First run the setup block of §29 once in Git Bash from the worktree root; it mu
 | With no key, a message is refused and nothing is stored or sent | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -w " %{http_code}\n" --json '{"text":"ZQ words","client_token":"t1"}' "$URL/api/chat/messages"; curl -s "$URL/api/chat/conversations/current"; echo; stop; db show; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"No Claude API key is set.","code":"no_api_key"} 409`, `{"conversation_id":null,"messages":[],"older_before":null}`, `miles serve exited with 0`, `outside connections: 0`, `rows: none`, `in the log: 0` | cli |
 | A bad message is refused, and neither the answer nor the log repeats it | `. "$TEMP/miles-issue93/env.sh"; fresh; start; for body in '{"text":"ZQ\ud83d","client_token":"t1"}' '{"text":"ZQ","client_token":"t1","extra":"ZQ"}' '{"text":" ","client_token":"ZQ"}' '{"text":"ZQ'; do curl -s -w " %{http_code}\n" --json "$body" "$URL/api/chat/messages"; done; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, then four lines ending in `422`, each with `"code":"validation_failed"` and no `ZQ`. Their types are `lone_surrogate`, `extra_forbidden`, `message_empty` and `json_invalid`. Then `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |
 | Ids out of range are refused, and unknown ones are not found | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -o /dev/null -w "%{http_code}\n" "$URL/api/chat/conversations/9223372036854775808/messages"; curl -s -w " %{http_code}\n" "$URL/api/chat/conversations/1/messages"; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; stop` | `started`, `422`, then `{"detail":"No conversation has this id.","code":"not_found"} 404` twice, `miles serve exited with 0`, `outside connections: 0` | cli |
+| With a key and the hard stop on at the cap, a message is refused before any call | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 MILES_AI_HARD_STOP=true; fresh; db add 30000000 ok; start; curl -s "$URL/api/chat/status"; echo; curl -s -w " %{http_code}\n" --json @"$T/good.json" "$URL/api/chat/messages"; look; stop; db show; leaks` | `started`, a line with `"ai":"ready"` and `"state":"stopped"`, `{"detail":"This month's Claude budget is used up.","code":"budget_hard_stop"} 409`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0`, `rows: ok 30000000`, `leaks: 0` | cli |
+| A message cut off by a crash is shown as failed at the next start, and earlier messages are still there | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; look; stop` | `started`, `conversation 1 older None`, `1 owner answered None ZQ question`, `2 miles None None ZQ reply`, `3 owner failed interrupted ZQ cut off`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Older messages come one page at a time | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; look "1/messages?limit=1"; look "1/messages?limit=2&before=3"; stop` | `started`, `conversation 1 older 3`, `3 owner failed interrupted ZQ cut off`, `conversation 1 older None`, `1 owner answered None ZQ question`, `2 miles None None ZQ reply`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Deleting the conversation removes its messages | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; look; stop` | `started`, `{"deleted":true} 200`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Retrying an answered message makes no second call; an unknown message is not found; a retry with content is refused | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; seed; start; curl -s -o /dev/null -w "%{http_code}\n" --json "{}" "$URL/api/chat/messages/1/retry"; curl -s -w " %{http_code}\n" --json "{}" "$URL/api/chat/messages/99/retry"; curl -s -o /dev/null -w "%{http_code}\n" --json @"$T/good.json" "$URL/api/chat/messages/1/retry"; stop; db show` | `started`, `200`, `{"detail":"No message has this id.","code":"not_found"} 404`, `422`, `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| A body that isn't UTF-8 is refused without a code, and nothing of it is repeated | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; start; curl -s -w " %{http_code}\n" --json @"$T/bad.json" "$URL/api/chat/messages"; look; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"There was an error parsing the body"} 400`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |

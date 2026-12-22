@@ -137,6 +137,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm how the chat routes answer:** 409 when a message is refused (no key, hard stop, still answering), a delete refused while a reply is pending, and 422 for an id that is out of range. (From #99.)
 - **Chat requests have no size limit.** A very large body is read and parsed before it's refused. Only programs on this computer can send one. (From #99.)
 - **A chat body that isn't UTF-8 gets FastAPI's own 400 body,** without a `code`. It repeats nothing that was sent. (From #99.)
+- **A 422 repeats the name of an unknown field** to its sender, never its value. (From #99.)
 - **Never turn on SQLAlchemy's `DEBUG` logging or `echo="debug"`.** It logs every row read, message text included, although `hide_parameters` is on. Nothing in MILES does. Pin the level when MILES sets up its own logging. (From #99.)
 - **When PR #126 (#86) merges:** `tests/test_api_chat.py` already gives each `TestClient` it builds a `base_url` of `http://127.0.0.1`. Check that the shared `client` fixture, which it also uses, gets one. (From #99.)
 - **Owner to confirm the outline limits** (6,000 characters, 2,000 past the cap) and that dropping the deepest heading levels first suits the real document. Cutting from the end instead would hide the end of the document. This is easiest to judge once chat works. (From #98.)
