@@ -109,6 +109,8 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the final Notes catch-up (#51), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
 | ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | Issued |
+| ML-43 | Orbit tickets in the chat | **Early value.** MILES reads my Orbit tickets (read-only), works out my ARRO order in code, and answers "what's next at ARRO?" in the chat. The small, early version of ML-19. | #260 | ML-16 | Issued |
+| ML-44 | Learning mode | I pick a topic and ask layers of follow-up questions. MILES saves my spot and my open questions, and asks me about old topics days and weeks later. | #261 | ML-16, 42 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -118,8 +120,8 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
-| **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40, 41 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 43, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40, 41, 44 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
@@ -145,6 +147,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 1b. **Also after ML-01:** ML-21 Backups (#40). It must land before ML-04 Migration.
 1c. **Also after ML-01:** ML-28 Command palette & shortcuts (#49). It must land before ML-34 Tasks extras (#72).
 1g. **Straight after ML-16 (2026-12-19):** ML-42 Design a system in chat (#220), ahead of everything else not yet finished. ← first time MILES can create a system for me
+1h. **Straight after ML-42 (2026-12-23):** ML-43 Orbit tickets in the chat (#260), then ML-44 Learning mode (#261).
 1e. **Brought forward (2026-12-19), after ML-42:** ML-30 Activity history (#68), then ML-28 Command palette (#49), then ML-38 Focus timer (#121), because productive hours that weren't recorded can't be recovered. They keep their milestones. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
 1f. **After ML-16 and ML-30:** ML-40 System changes by request (#146), so it's ready before the final Notes catch-up (#51).
 1d. **After ML-05:** ML-20 Phone capture bridge (#39) and ML-06 Workspaces (#8), in parallel.
@@ -172,6 +175,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - **Health-app integrations:** e.g. body weight and exercise data feeding goals and the training rotation.
 - **Financial analysis and advice:** MILES commenting on investing progress and options.
 - **Goal-driven scheduling:** the daily plan and day scheduler allocating time towards goals automatically.
+- **Energy score and readiness:** a 1 to 5 rating each morning, then later a readiness score from heart data, building on Anchor, a model from an old project of mine. The score helps find my rest balance and never reorders my work. Wanted long term (2026-12-23). The rating waits for the focus timer's data (#121). The heart data needs a watch that records it overnight.
 - **Orbit write-back:** self-assign and status changes from MILES (ML-19 is read-only).
 - **OS-level enforcement:** blocking apps or sites, focus locks, etc. Added case by case.
 - **Always-listening wake word** for MILES voice.
@@ -302,6 +306,12 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-23: Merge conflicts that are only in docs never block a build, and all manual tests go in one folder, `docs/manual-tests/`, one file per feature. The change is made in Conductor first.
 - 2026-12-23: The first chat screen (#104) merges as a proposal, and I adjust the look after using it.
 - 2026-12-23: The systems framework (#3) stays in M1.
+- 2026-12-23: MILES reads Orbit with its own code and a read-only token, not through the AI. Claude only sees a few short lines, and only when a question needs them. A small version comes straight after #220 (ML-43, #260), and #38 builds on it.
+- 2026-12-23: No MILES-only settings are added to Orbit, because it's a shared team tool.
+- 2026-12-23: The chat gets a learning mode with layered follow-ups and spaced review (ML-44, #261).
+- 2026-12-23: MILES splits a big task into smaller ones only when I ask (#72).
+- 2026-12-23: A 1 to 5 morning energy score is wanted long term, and so is a readiness score from heart data. Neither is in an epic yet. This softens the 2026-12-17 note on Garmin data, which still holds for now.
+- 2026-12-23: A Claude key that looks wrong gets its own message, MILES keeps 3 copies of its database from before upgrades, and it only replies in the chat, apart from its own questions, until voice is built (#73).
 
 ## Open questions
 
