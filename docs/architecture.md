@@ -65,7 +65,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A setting | a field on `Settings` in `src/miles/config.py`, plus a line in `.env.example` |
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
-| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
@@ -115,6 +115,15 @@ Alembic is the only thing that creates or changes schema. Never call `create_all
 4. Go back to the version of the code from before the upgrade. Otherwise the next start upgrades the database again, after making a new copy.
 
 Anything saved after the copy was made is only in the database you moved away. If `MILES_DB_PATH` is set, use that file's name and folder instead. `npm run alembic -- upgrade` makes no copy.
+
+How the copies behave (`src/miles/db/upgrade_copy.py`):
+
+- Old copies are deleted only after an upgrade succeeds, so there can briefly be more than 3. Only files with exactly that name pattern are deleted, so rename a copy to keep it for good.
+- A wrong upgrade must be noticed before 3 more upgrades have run, or the last copy from before it is gone.
+- A new copy replaces an earlier one with exactly the same bytes, so starts that keep failing don't use up the 3 places.
+- An empty (0-byte) database file counts as no database and isn't copied.
+- If another program keeps the database locked, the copy gives up after about 13 seconds and MILES doesn't start.
+- If MILES is killed while copying, a `.partial.db` file can stay behind. It's never used as a copy and is gitignored, so delete it by hand.
 
 The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
 
