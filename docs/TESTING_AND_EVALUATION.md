@@ -15,7 +15,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8765. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Sections that need a backend say how to start it.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8765. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. That is expected. Sections that need a backend say how to start it.
 
 To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
 
@@ -24,6 +24,8 @@ MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verif
 ```
 
 It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout. Bare `miles` also opens a window.
+
+**Never open the UI dev server while the owner's own MILES is running on port 8765.** The dev server passes requests to that port, so opening a section would be recorded in the owner's real history, and no route removes it.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
@@ -158,7 +160,7 @@ Run these from the repo root after `npm run setup`. Some rows create and delete 
 | Full check runs every step (Windows) | After setup, run `npm run check` in `cmd.exe` | In order: ruff prints `All checks passed!`, the format check reports everything already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, vitest exits by itself, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Production build has the MILES title | Run `npm run build`, then open `frontend\dist\index.html` in a text editor | The file exists and contains `<title>MILES</title>` and a `<script type="module" ... src="/assets/index-<hash>.js">` tag | cli |
 | Build clears stale output | Create `frontend\dist\stale.txt`, run `npm run build`, then list `frontend\dist` | `stale.txt` is gone | cli |
-| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console error is the 502 for `/api/health` (a first visit may also log a 404 for `/favicon.ico`) | browser |
+| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console errors are the 502s for `/api/health` and `/api/activity/section-opens` (a first visit may also log a 404 for `/favicon.ico`) | browser |
 | Dev proxy targets the default port | With no `MILES_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8765 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
 | Dev proxy follows `MILES_PORT` from `.env` | Create a repo-root `.env` with `MILES_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
 | Process env overrides `.env` | Keep `.env` with `MILES_PORT=9001`, run `set MILES_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
@@ -381,7 +383,7 @@ Start the app as described in `Local verification setup`. `browser` rows use pat
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502 for `/api/health` and, on a first visit, a 404 for `/favicon.ico` | browser |
+| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502s for `/api/health` and `/api/activity/section-opens` and, on a first visit, a 404 for `/favicon.ico` | browser |
 | The page has the right structure and loads nothing from the internet | Open `/`, then run in the page: `[document.querySelectorAll('header').length, document.querySelectorAll('main').length, document.querySelectorAll('h1').length, document.querySelectorAll('nav ul > li > a[href]').length, document.querySelectorAll('img,svg').length, document.querySelector('.wordmark').textContent, [...new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).host))].join()].join(' ; ')` | Returns `1 ; 1 ; 1 ; 1 ; 0 ; MILES ; localhost:5173` | browser |
 | Text and links have enough contrast | Stub off. Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p, main dt, main dd')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Home 12.99 ; Can't reach the backend 6.18 ; The request to /api/health failed with status 502. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
 | An unknown address shows a not-found page inside the frame, and survives a reload | Open `/no-such-page`, then reload the page | Both times, the card shows the heading `Page not found` and the text `There is nothing at this address.` The header is still there, and `home` is grey with no underline. The address is still `/no-such-page` | browser |
@@ -552,7 +554,7 @@ Run the rows in order. Where a row says the stub is off, nothing may listen on p
 **Expected in the console and network list:**
 
 - With the stub off, each time Home opens, the console logs one `Failed to load resource` error with status 502 for `/api/health`. This is not a failure.
-- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request.
+- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request. Opening a section also sends one `POST /api/activity/section-opens`. The stub doesn't support it, so it fails with status 501, or 502 with the stub off, and the console logs one `Failed to load resource` error for it. This is not a failure.
 - A browser that hasn't visited the app before may also log a 404 for `/favicon.ico`. This is harmless.
 - The Chrome extension doesn't list `Failed to load resource` entries. Check those parts of a row in DevTools or a separate headless Chrome.
 
@@ -2296,7 +2298,7 @@ Run one row at a time. Each starts from an empty database, so the order doesn't 
 
 ## 30. Manual Choice List Testing (dev/test-only)
 
-The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. Home's failed `/api/health` request is expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
+The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. The failed `/api/health` and `/api/activity/section-opens` requests are expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
 
 ```js
 const src = await (await fetch('/src/main.tsx')).text();
@@ -3990,7 +3992,7 @@ EOF
 
 ## 44. Manual Section-Open Recording Testing (dev/test-only)
 
-Covers the shell recording which section is opened (issue #230). Extends section 43 and replaces none of its rows.
+Covers the shell recording which section is opened (PR #259, issue #230). Extends section 43 and replaces none of its rows.
 
 Run everything in one Git Bash terminal on Windows from the worktree root, after `npm run setup` and `npm run build`, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`: that records into the owner's real history, which can't be removed. All data is invented and lives in `$TEMP/miles-issue230`. Run this block once; it must end with `ready`. If it doesn't, don't run any row.
 

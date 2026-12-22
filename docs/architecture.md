@@ -84,7 +84,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The shell (navigation, not-found page) | `frontend/src/shell/` |
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
-| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), and the recording of section opens (`sectionOpens.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
