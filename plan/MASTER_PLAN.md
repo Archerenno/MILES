@@ -297,7 +297,11 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-22: In MILES's questions, a typed number always means the choice's position. Choices are shown as `[1] 2 blocks` to make that clear (#107).
 - 2026-12-22: The command palette (#49) isn't brought forward to run alongside the chat. The build order stays as it is.
 - 2026-12-22: Habit check-ins run every evening, at every gear (#43). The first email check doesn't look back (#84). Push-to-talk uses the laptop's Copilot key, if holding it can be detected (#73).
+- 2026-12-22: Only the systems and learning lists come out of OneNote for now. Whether to replace OneNote is decided later.
 - 2026-12-22: The AI model comparison is Claude Haiku against models from other companies, open-weight models and local models. (This corrects an earlier note from the same day that limited it to Claude's own models.) The hosted models are reached through one OpenRouter account, for the comparison only.
+- 2026-12-23: Merge conflicts that are only in docs never block a build, and all manual tests go in one folder, `docs/manual-tests/`, one file per feature. The change is made in Conductor first.
+- 2026-12-23: The first chat screen (#104) merges as a proposal, and I adjust the look after using it.
+- 2026-12-23: The systems framework (#3) stays in M1.
 
 ## Open questions
 
