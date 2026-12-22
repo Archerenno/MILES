@@ -57,9 +57,13 @@ Run in Git Bash from the worktree root, after `npm run setup`. The app doesn't n
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli | pending |
-| 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli | pending |
-| 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli | pending |
+| 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli | ✅ auto: `5 passed, 1 warning` |
+| 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli | ✅ auto: printed `('section_opened', 'lapse')` |
+| 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli | ✅ auto: four matching lines, in the expected order |
+
+### Verification run
+- Commit: 1030756 · Date: 2026-12-22 · Result: PASS
+- ✅ 3 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Recommendation
 Ready to merge once Verify has run the table. No further changes suggested.
