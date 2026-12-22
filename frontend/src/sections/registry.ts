@@ -9,7 +9,11 @@ export interface SectionRoute {
 }
 
 export interface Section {
-  /** Stable, unique key. */
+  /**
+   * Unique key. It's stored in the activity history, so never rename it or reuse it for another
+   * section. Lowercase letters, digits and hyphens, at most 40 characters: the backend refuses
+   * anything else, and the open goes unrecorded.
+   */
   id: string;
   /** Text shown in the navigation. */
   label: string;

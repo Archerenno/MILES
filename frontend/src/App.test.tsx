@@ -70,7 +70,8 @@ describe("App", () => {
 
   it("shows the backend's version from the API in the main area", async () => {
     const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
-    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(health), { status: 200 }));
+    // A new Response for each request: a body can be read only once.
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(health)));
     renderApp("/");
     expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });
