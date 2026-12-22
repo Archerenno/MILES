@@ -75,7 +75,10 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
-43. [Manual Events Query Testing (dev/test-only)](#43-manual-events-query-testing-devtest-only)
+43. [Manual Section-Open Route Testing (dev/test-only)](#43-manual-section-open-route-testing-devtest-only)
+44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
+45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
+46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2636,9 +2639,9 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 
 ## 32. Manual Activity Service Testing (dev/test-only)
 
-Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). Nothing in the app calls them yet, so a script does.
+Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). A script calls them directly; section 43 covers the first route that uses `add_entry`.
 
-Nothing in the app uses the package yet, so a small script calls it. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
+A small script calls the package directly. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
 
 ```bash
 W="$(cygpath -m "$TEMP")/miles-pr240"
@@ -3869,11 +3872,228 @@ echo ready
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
 | 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
 
-## 43. Manual Events Query Testing (dev/test-only)
+## 43. Manual Section-Open Route Testing (dev/test-only)
 
-Reading the stored events of a range of local days, `src/miles/calendar/events.py`, from #160 (PR #256). No route or screen uses it yet, so these rows call the real code from a script against a temporary database. No backend or network is needed.
+Covers `POST /api/activity/section-opens` (PR #246, issue #229). Extends section 35 and replaces none of its rows.
 
-Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `ready`. Run the rows from the worktree root too. All data is invented and lives in `$TEMP/miles-pr256`, never in a real database.
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row that needs the app starts the real one on a free port with its own new temporary database, and stops it again. All data is invented and lives in `$TEMP/miles-pr246`, never in the owner's real database. Run this block once; it must end with `ready`. If it doesn't, don't run any row.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr246"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# serve: runs the app on the current database until stop.
+serve() {
+  .venv/Scripts/miles serve >> "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "$BASE_URL/api/health" && return; sleep 0.5; done
+  echo "did not start"
+}
+# start NAME: a new empty database, and the app on it.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  BASE_URL="http://127.0.0.1:$MILES_PORT"; LOG="$W/$1.log"
+  rm -rf "$W/$1" "$LOG"; serve
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# open ID: posts one section open and prints the answer and its status.
+open() { curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d "{\"section\": \"$1\"}" "$BASE_URL/api/activity/section-opens"; }
+# list: every stored section open, last stored first.
+list() { curl -s "$BASE_URL/api/activity?kind=section_opened" | py "$W/list.py"; }
+EOF
+
+cat > "$W/list.py" <<'EOF'
+import json, sys
+entries = json.load(sys.stdin)["entries"]
+print("stored:", *[f"{e['id']}={e['item']['id']}" for e in entries])
+EOF
+
+cat > "$W/entry.py" <<'EOF'
+# Checks the newest entry against this computer's clock.
+import json, sys
+from datetime import UTC, datetime
+entry = json.load(sys.stdin)["entries"][0]
+at = datetime.fromisoformat(entry["occurred_at"])
+print(entry["kind"], entry["item"])
+print("time is now:", abs((datetime.now(UTC) - at).total_seconds()) < 60)
+print("day is the local day:", entry["day"] == at.astimezone().date().isoformat())
+print("null:", *sorted(name for name, value in entry.items() if value is None))
+EOF
+
+cat > "$W/bad.py" <<'EOF'
+# Sends wrong bodies and prints each answer's status, code, place and message.
+import json, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+MARKER = "zqmarker"
+leaked = False
+cases = [("empty", {"section": ""}), ("41 characters", {"section": MARKER.ljust(41, "a")}),
+         ("capital", {"section": MARKER + "A"}), ("space", {"section": MARKER + " a"}),
+         ("underscore", {"section": MARKER + "_a"}), ("slash", {"section": MARKER + "/a"}),
+         ("newline", {"section": MARKER + "\n"}), ("accent", {"section": MARKER + "\u00e9"}),
+         ("null", {"section": None}), ("number", {"section": 918273645}),
+         ("list", {"section": [MARKER]}), ("missing", {})]
+for name, sent in cases:
+    request = Request(f"{sys.argv[1]}/api/activity/section-opens", json.dumps(sent).encode(),
+                      {"Content-Type": "application/json"})
+    try:
+        answer = urlopen(request)
+        status, text = answer.status, answer.read().decode()
+    except HTTPError as error:
+        status, text = error.code, error.read().decode()
+    leaked = leaked or MARKER in text or "918273645" in text
+    body = json.loads(text)
+    print(f"{name} -> {status} {body.get('code')} {[(e['loc'], e['msg']) for e in body.get('errors', [])]}")
+print("repeated a sent value:", leaked)
+EOF
+
+cat > "$W/locked.py" <<'EOF'
+# Holds the temporary database's write lock while it posts one section open.
+import os, sqlite3, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+db = sqlite3.connect(os.environ["MILES_DB_PATH"], isolation_level=None)
+db.execute("BEGIN IMMEDIATE")
+request = Request(f"{sys.argv[1]}/api/activity/section-opens", b'{"section": "zqlocked"}',
+                  {"Content-Type": "application/json"})
+try:
+    print("while locked:", urlopen(request, timeout=60).status)
+except HTTPError as error:
+    print("while locked:", error.code)
+db.execute("ROLLBACK")
+EOF
+
+( . "$W/env.sh" ) && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- When finished: `rm -rf "$TEMP/miles-pr246"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Opening a section stores it, and it reads back | `. "$TEMP/miles-pr246/env.sh"; start one; open home; list; stop` | `{"id":1} 201`, then `stored: 1=home` | cli |
+| 2 | The entry has the current time, the local day and nothing it wasn't given | `. "$TEMP/miles-pr246/env.sh"; start entry; open home; curl -s "$BASE_URL/api/activity?kind=section_opened" \| py "$W/entry.py"; stop` | Five lines: `{"id":1} 201`; `section_opened {'type': 'section', 'id': 'home'}`; `time is now: True`; `day is the local day: True`; `null: duration_seconds gear note reason subsystem_uid` | cli |
+| 3 | Opening the same section twice stores two entries, and they survive a restart | `. "$TEMP/miles-pr246/env.sh"; start twice; open home; open home; stop; serve; list; stop` | `{"id":1} 201`, `{"id":2} 201`, then `stored: 2=home 1=home` | cli |
+| 4 | Any well-formed id is stored as sent: one character, 40 characters, an unknown section, and only a hyphen | `. "$TEMP/miles-pr246/env.sh"; start forms; for s in a "$(printf 'b%.0s' $(seq 40))" made-up-2 -; do open "$s"; done; list; stop` | Four answers, `{"id":1} 201` to `{"id":4} 201`. Then `stored: 4=- 3=made-up-2 2=` followed by 40 `b`s, then ` 1=a` | cli |
+| 5 | A badly formed or missing id is refused, stores nothing, and the answer never repeats what was sent | `. "$TEMP/miles-pr246/env.sh"; start bad; py "$W/bad.py" "$BASE_URL"; list; stop` | 14 lines. The first 12 each contain `-> 422 validation_failed` and `['section']`. The first eight of them, `empty` to `accent`, say `This must be 1 to 40 lowercase letters, digits or hyphens.` Then `repeated a sent value: False`, then `stored:` with nothing after it | cli |
+| 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli |
+| 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli |
+| 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli |
+| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing (remove this row when #230 merges) | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli |
+| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
+
+## 44. Manual Calendar Source Check Testing (dev/test-only)
+
+Whether Google and iCloud are set up, `src/miles/calendar/sources.py`, from #161 (PR #254). Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed. The script writes made-up files to its own temporary folder and never opens the real `private/` or `.env`.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr254"
+cat > "$TEMP/miles-pr254/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from miles.calendar.sources import (
+    READONLY_SCOPE, check_sources, client_file_path, has_usable_token, token_file_path,
+)
+from miles.config import Settings, find_repo_root
+
+GOOD = {
+    "client_id": "made-up-id",
+    "client_secret": "made-up-secret",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+}
+CLIENTS = {
+    "desktop": {"installed": GOOD},
+    "web": {"web": GOOD},
+    "both": {"installed": GOOD, "web": GOOD},
+    "sign-in-elsewhere": {"installed": GOOD | {"auth_uri": "https://accounts.google.com.example.invalid/"}},
+    "token-elsewhere": {"installed": GOOD | {"token_uri": "https://example.invalid/token"}},
+    "not-json": "made-up-secret, not JSON",
+}
+TOKENS = {
+    "read-only": [READONLY_SCOPE],
+    "full-access": ["https://www.googleapis.com/auth/calendar"],
+    "both-scopes": [READONLY_SCOPE, "https://www.googleapis.com/auth/calendar"],
+}
+
+
+def settings(private, username=None, password=None):
+    return Settings(private_dir=private, icloud_username=username, icloud_app_password=password)
+
+
+def save(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+
+
+def show(label, result):
+    print(f"{label}: {result.configured} {list(result.missing)} {result.reason}")
+
+
+what, *args = sys.argv[1:]
+with tempfile.TemporaryDirectory() as folder:
+    private = Path(folder)
+    if what == "none":
+        for source, result in check_sources(settings(private)).items():
+            show(source, result)
+        print("token:", has_usable_token(settings(private)))
+        names = {name.split(".")[0] for name in sys.modules}
+        print("libraries:", [n for n in names if n.startswith(("google", "caldav", "icalendar"))])
+    elif what == "icloud":
+        user, password = "made-up@example.invalid", "made-up-password"
+        for label, pair in (("both", (user, password)), ("no password", (user, None)), ("no username", (None, password))):
+            show(label, check_sources(settings(private, *pair))["icloud"])
+    elif what == "google":
+        for name in args:
+            save(client_file_path(private), CLIENTS[name])
+            show(name, check_sources(settings(private))["google"])
+    elif what == "unsafe":
+        inside = settings(find_repo_root() / "docs" / "made-up-folder")
+        show("google", check_sources(inside)["google"])
+        print("token:", has_usable_token(inside))
+    elif what == "token":
+        for name in args:
+            save(token_file_path(private), {"token": "made-up", "scopes": TOKENS[name]})
+            print(f"{name}: {has_usable_token(settings(private))}")
+EOF
+cat > "$TEMP/miles-pr254/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr254/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr254` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With nothing set up, neither source is configured, each says what is missing, and no calendar library is loaded | `. "$TEMP/miles-pr254/env.sh"; check none` | Four lines: `google: False ['google_oauth_client.json'] missing`, `icloud: False ['MILES_ICLOUD_USERNAME', 'MILES_ICLOUD_APP_PASSWORD'] missing`, `token: False`, `libraries: []` | cli |
+| 2 | iCloud is configured only when both settings are set, and otherwise names the unset one | `. "$TEMP/miles-pr254/env.sh"; check icloud` | Three lines: `both: True [] None`, `no password: False ['MILES_ICLOUD_APP_PASSWORD'] missing`, `no username: False ['MILES_ICLOUD_USERNAME'] missing`. `made-up` appears nowhere | cli |
+| 3 | Google is configured by a Desktop client file that names Google's own addresses | `. "$TEMP/miles-pr254/env.sh"; check google desktop` | `desktop: True [] None` | cli |
+| 4 | Any other client file is refused: a Web client, one holding both kinds, a foreign sign-in or token address, or one that isn't JSON | `. "$TEMP/miles-pr254/env.sh"; check google web both sign-in-elsewhere token-elsewhere not-json` | Five lines, one per name in that order, each ending `False ['google_oauth_client.json'] invalid`. No traceback, and `made-up-secret` appears nowhere | cli |
+| 5 | A private folder inside the repo but outside `private/` is refused (this names a folder that doesn't exist, and creates nothing) | `. "$TEMP/miles-pr254/env.sh"; check unsafe; git status --short docs` | `google: False ['google_oauth_client.json'] unsafe_private_dir`, then `token: False`. Without the folder check the reason would be `missing`. `docs/made-up-folder` isn't listed | cli |
+| 6 | A saved token counts only when it is for exactly read-only calendar access | `. "$TEMP/miles-pr254/env.sh"; check token read-only full-access both-scopes` | Three lines: `read-only: True`, `full-access: False`, `both-scopes: False` | cli |
+| 7 | The cases that are hard to set up by hand hold: links into the repo, a failing folder check, an unreadable file, and no secret in any result, log or console output | `uv run --frozen pytest -q tests/test_calendar_sources.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+
+## 45. Manual Calendar Pull Testing (dev/test-only)
+
+Covers `pull_source` in `miles.calendar.store` (PR #255, issue #159): one pull of one calendar source, written to the calendar tables. Nothing in the app calls it yet, so a small script does, with the fake provider in place of Google or iCloud. No network or backend is needed, and all events are made up. Each run uses a new temporary database and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
 ```bash
 mkdir -p "$TEMP/miles-pr255"
@@ -3969,6 +4189,120 @@ with tempfile.TemporaryDirectory() as folder:
 EOF
 cat > "$TEMP/miles-pr255/env.sh" <<'EOF'
 check() { uv run --frozen python "$TEMP/miles-pr255/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `result:` is what each pull returned. `calendars:`, `events:` and `status:` are what the database holds at the end. Pulls start an hour apart: 08:00, 09:00, 10:00.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr255` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A second pull updates a changed event in place, adds a new one, removes one that left, and renames the calendar | `. "$TEMP/miles-pr255/env.sh"; check second` | Two `result: ok None` lines, `calendars: [('home', 'Renamed', 'work')]`, `events: [(1, 'kept', 'moved'), (3, 'new', 'new')]` (`kept` still has id 1, `left` is gone), then `status: ok tried 09:00 succeeded 09:00 covers from 2031-03-01` | cli |
+| 2 | A complete answer with no events removes only events inside the window | `. "$TEMP/miles-pr255/env.sh"; check empty` | The calendar stays, and `events: [(1, 'before', 'before'), (3, 'after', 'after')]`: `inside` is gone, while the events before and after the window remain | cli |
+| 3 | A calendar that has left the account is deleted with all its events, old ones included. The other source is untouched, and each source has its own workspace | `. "$TEMP/miles-pr255/env.sh"; check gone` | `calendars: [('a', 'a', 'work'), ('p', 'p', 'personal')]` and `events: [(1, 'a1', 'a1'), (4, 'p1', 'p1')]`: nothing of calendar `b` is left. Two `status: ok` lines | cli |
+| 4 | A failed sign-in removes nothing and moves only the attempt time and outcome | `. "$TEMP/miles-pr255/env.sh"; check error needs_sign_in` | Second result `needs_sign_in SomeError`. `kept` is still in `events:`. Last line `status: needs_sign_in tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 5 | An unreachable provider does the same | `. "$TEMP/miles-pr255/env.sh"; check error unreachable` | As row 4, with `unreachable` in place of `needs_sign_in` in the result and status lines | cli |
+| 6 | A calendar that couldn't be read in full is left alone while the others are updated, and the pull counts as partial | `. "$TEMP/miles-pr255/env.sh"; check partial` | Second result `partial None`. `events: [(2, 'b1', 'b1'), (3, 'g2', 'g2')]`: `bad` keeps `b1`, and `good` swaps `g1` for `g2`. Last line `status: partial tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 7 | The same invite in two calendars is stored twice | `. "$TEMP/miles-pr255/env.sh"; check uid` | `events: [(1, 'same', 'same'), (2, 'same', 'same')]` | cli |
+| 8 | A locked database gives a storage failure, changes nothing and shows no event text. Takes about 10 seconds | `. "$TEMP/miles-pr255/env.sh"; check locked` | `log: storing the google pull failed: OperationalError`, `log: recording the google failure failed: OperationalError`, then `result: storage_failed OperationalError`. Only `kept` is stored. The status line still says `ok tried 08:00`, because the lock blocked that write too. `made-up-secret` appears nowhere | cli |
+| 9 | A write the database refuses is undone whole and recorded. The cause here is a broken emoji half in one title, a known gap (see `docs/TODO.md`) | `. "$TEMP/miles-pr255/env.sh"; check refused` | `log: storing the google pull failed: UnicodeEncodeError`, then `result: storage_failed UnicodeEncodeError`. Only `kept` is stored, without `new`. Last line `status: storage_failed tried 09:00 succeeded 08:00 covers from 2031-03-01`. `made-up-secret` appears nowhere | cli |
+| 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (51 at the time of writing) and the last line is `exit 0` | cli |
+
+## 46. Manual Events Query Testing (dev/test-only)
+
+Reading the stored events of a range of local days, `src/miles/calendar/events.py`, from #160 (PR #256). No route or screen uses it yet, so these rows call the real code from a script against a temporary database. No backend or network is needed.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `ready`. Run the rows from the worktree root too. All data is invented and lives in `$TEMP/miles-pr256`, never in a real database.
+
+```bash
+mkdir -p "$TEMP/miles-pr256"
+cat > "$TEMP/miles-pr256/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from dataclasses import asdict
+from datetime import UTC, date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import event
+from sqlmodel import Session
+
+from miles.calendar.events import list_events, local_today
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.calendar import Calendar, CalendarEvent
+from miles.db.migrate import migrate_to_head
+
+ZONE = ZoneInfo("Pacific/Auckland")
+TIMED = [
+    ("Night shift", "2031-04-02T22:00+13:00", "2031-04-03T06:00+13:00"),
+    ("Review", "2031-04-02T09:00+13:00", "2031-04-02T10:00+13:00"),
+    ("Call", "2031-04-02T09:00+13:00", "2031-04-02T09:30+13:00"),
+    ("Marker", "2031-04-02T00:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Ends at midnight", "2031-04-01T23:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Starts at midnight", "2031-04-03T00:00+13:00", "2031-04-03T01:00+13:00"),
+    ("Before change", "2031-04-05T09:00+13:00", "2031-04-05T10:00+13:00"),
+    ("After change", "2031-04-06T09:00+12:00", "2031-04-06T10:00+12:00"),
+]
+ALL_DAY = [("Trip", date(2031, 4, 9), date(2031, 4, 12)), ("Holiday", date(2031, 4, 2), date(2031, 4, 3))]
+
+
+def seed(session):
+    work = Calendar(source="google", workspace="work", external_id="w", name="Example team")
+    home = Calendar(source="icloud", workspace="personal", external_id="h", name="Home")
+    session.add_all([work, home])
+    session.commit()
+    for title, start, end in TIMED:
+        extra = {"shows_as": "busy", "response": "none"}
+        if title == "Review":
+            extra = {"location": "Room 1", "description": "Bring notes", "shows_as": "free", "response": "tentative"}
+        session.add(CalendarEvent(calendar_id=work.id, external_key=title, title=title, all_day=False,
+                                  starts_at=datetime.fromisoformat(start), ends_at=datetime.fromisoformat(end), **extra))
+    for title, start, end in ALL_DAY:
+        session.add(CalendarEvent(calendar_id=home.id, external_key=title, title=title, all_day=True,
+                                  start_date=start, end_date=end, shows_as="busy", response="none"))
+    session.commit()
+
+
+def run(session, engine, what, args):
+    first, last = date(2031, 4, 2), date(2031, 4, 3)
+    if what == "list":
+        found = list_events(session, date.fromisoformat(args[1]), date.fromisoformat(args[2]), zone=ZoneInfo(args[0]))
+        print(found.start, found.end, len(found.events))
+        for e in found.events:
+            print(e.title, e.start.isoformat(), e.end.isoformat())
+    elif what == "shape":
+        for e in list_events(session, first, last, zone=ZONE).events:
+            if e.title in ("Holiday", "Review"):
+                print(json.dumps(asdict(e), default=lambda value: value.isoformat()))
+    elif what == "repeat":
+        print(len({list_events(session, date(2031, 4, 1), date(2031, 4, 30), zone=ZONE).events for _ in range(20)}))
+    elif what == "today":
+        for name in ("Pacific/Kiritimati", "Etc/GMT+12"):
+            print(local_today(zone=ZoneInfo(name)) == datetime.now(UTC).astimezone(ZoneInfo(name)).date())
+    elif what == "plan":
+        seen = []
+        event.listen(engine, "before_cursor_execute", lambda c, cur, sql, params, ctx, many: seen.append((sql, params)))
+        list_events(session, first, last, zone=ZONE)
+        for sql, params in [s for s in seen if "FROM calendar_event" in s[0]]:
+            for row in session.connection().exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params):
+                print(row[3])
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private")
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+    with Session(engine) as session:
+        seed(session)
+        run(session, engine, sys.argv[1], sys.argv[2:])
+    engine.dispose()
+EOF
+cat > "$TEMP/miles-pr256/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr256/check.py" "$@"; }
 EOF
 echo ready
 ```

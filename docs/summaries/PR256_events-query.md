@@ -46,106 +46,99 @@ Nothing needs a decision. The issue asks for the tests to pass on Linux as well 
 - `README.md`: the calendar service convention now says how to read events.
 - `docs/architecture.md`: a new row in the "where code goes" table.
 - `docs/TODO.md`: the range checks T11 must add.
-- `docs/TESTING_AND_EVALUATION.md`: new section 43 and its Contents line.
+- `docs/TESTING_AND_EVALUATION.md`: new section 46 and its Contents line.
 
 ## 7. Manual testing for this branch
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `ready`. Run the rows from the worktree root too. All data is invented and lives in `$TEMP/miles-pr256`, never in a real database.
 
 ```bash
-mkdir -p "$TEMP/miles-pr255"
-cat > "$TEMP/miles-pr255/check.py" <<'EOF'
-import logging
-import sqlite3
+mkdir -p "$TEMP/miles-pr256"
+cat > "$TEMP/miles-pr256/check.py" <<'EOF'
+import json
 import sys
 import tempfile
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import asdict
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, "tests")
-from fake_calendar import FakeCalendarProvider
-from miles.calendar.model import ProviderError, PulledCalendar, PulledEvent, Window
-from miles.calendar.store import pull_source
+from sqlalchemy import event
+from sqlmodel import Session
+
+from miles.calendar.events import list_events, local_today
 from miles.config import Settings
-from miles.db import base, create_db_engine
+from miles.db import create_db_engine
+from miles.db.calendar import Calendar, CalendarEvent
 from miles.db.migrate import migrate_to_head
 
 ZONE = ZoneInfo("Pacific/Auckland")
-SECRET = "made-up-" + "secret"
-logging.basicConfig(stream=sys.stdout, format="log: %(message)s")
-now = [datetime(2031, 4, 1, 8, tzinfo=UTC)]
-base.utc_now = lambda: now[0]
+TIMED = [
+    ("Night shift", "2031-04-02T22:00+13:00", "2031-04-03T06:00+13:00"),
+    ("Review", "2031-04-02T09:00+13:00", "2031-04-02T10:00+13:00"),
+    ("Call", "2031-04-02T09:00+13:00", "2031-04-02T09:30+13:00"),
+    ("Marker", "2031-04-02T00:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Ends at midnight", "2031-04-01T23:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Starts at midnight", "2031-04-03T00:00+13:00", "2031-04-03T01:00+13:00"),
+    ("Before change", "2031-04-05T09:00+13:00", "2031-04-05T10:00+13:00"),
+    ("After change", "2031-04-06T09:00+12:00", "2031-04-06T10:00+12:00"),
+]
+ALL_DAY = [("Trip", date(2031, 4, 9), date(2031, 4, 12)), ("Holiday", date(2031, 4, 2), date(2031, 4, 3))]
 
 
-def ev(key, month=4, day=10, title=None, uid=None):
-    start = datetime(2031, month, day, 9, tzinfo=ZONE)
-    return PulledEvent(external_key=key, title=title or key, all_day=False, starts_at=start,
-                       ends_at=start + timedelta(hours=1), shows_as="busy", response="none", ical_uid=uid)
+def seed(session):
+    work = Calendar(source="google", workspace="work", external_id="w", name="Example team")
+    home = Calendar(source="icloud", workspace="personal", external_id="h", name="Home")
+    session.add_all([work, home])
+    session.commit()
+    for title, start, end in TIMED:
+        extra = {"shows_as": "busy", "response": "none"}
+        if title == "Review":
+            extra = {"location": "Room 1", "description": "Bring notes", "shows_as": "free", "response": "tentative"}
+        session.add(CalendarEvent(calendar_id=work.id, external_key=title, title=title, all_day=False,
+                                  starts_at=datetime.fromisoformat(start), ends_at=datetime.fromisoformat(end), **extra))
+    for title, start, end in ALL_DAY:
+        session.add(CalendarEvent(calendar_id=home.id, external_key=title, title=title, all_day=True,
+                                  start_date=start, end_date=end, shows_as="busy", response="none"))
+    session.commit()
 
 
-def cal(key, *events, name=None, complete=True):
-    return PulledCalendar(external_id=key, name=name or key, complete=complete, events=events)
+def run(session, engine, what, args):
+    first, last = date(2031, 4, 2), date(2031, 4, 3)
+    if what == "list":
+        found = list_events(session, date.fromisoformat(args[1]), date.fromisoformat(args[2]), zone=ZoneInfo(args[0]))
+        print(found.start, found.end, len(found.events))
+        for e in found.events:
+            print(e.title, e.start.isoformat(), e.end.isoformat())
+    elif what == "shape":
+        for e in list_events(session, first, last, zone=ZONE).events:
+            if e.title in ("Holiday", "Review"):
+                print(json.dumps(asdict(e), default=lambda value: value.isoformat()))
+    elif what == "repeat":
+        print(len({list_events(session, date(2031, 4, 1), date(2031, 4, 30), zone=ZONE).events for _ in range(20)}))
+    elif what == "today":
+        for name in ("Pacific/Kiritimati", "Etc/GMT+12"):
+            print(local_today(zone=ZoneInfo(name)) == datetime.now(UTC).astimezone(ZoneInfo(name)).date())
+    elif what == "plan":
+        seen = []
+        event.listen(engine, "before_cursor_execute", lambda c, cur, sql, params, ctx, many: seen.append((sql, params)))
+        list_events(session, first, last, zone=ZONE)
+        for sql, params in [s for s in seen if "FROM calendar_event" in s[0]]:
+            for row in session.connection().exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params):
+                print(row[3])
 
 
 with tempfile.TemporaryDirectory() as folder:
-    path = Path(folder) / "miles.db"
-    settings = Settings(_env_file=None, db_path=path, private_dir=Path(folder) / "private")
+    settings = Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private")
     migrate_to_head(settings)
     engine = create_db_engine(settings)
-
-    def rows(sql):
-        db = sqlite3.connect(path)
-        found = db.execute(sql).fetchall()
-        db.close()
-        return found
-
-    def pull(*answer, source="google", start=date(2031, 3, 1)):
-        answers = [answer[0] if isinstance(answer[0], ProviderError) else list(answer)]
-        result = pull_source(engine, FakeCalendarProvider(source, answers), Window(start, date(2031, 10, 1)), ZONE)
-        print("result:", result.outcome, result.error_class)
-        now[0] += timedelta(hours=1)
-
-    def show():
-        print("calendars:", rows("SELECT external_id, name, workspace FROM calendar ORDER BY id"))
-        print("events:", rows("SELECT id, external_key, title FROM calendar_event ORDER BY id"))
-        for last, success, outcome, start in rows(
-            "SELECT last_attempt_at, last_success_at, last_outcome, covered_start FROM calendar_source ORDER BY id"):
-            print("status:", outcome, "tried", last[11:16], "succeeded", success and success[11:16], "covers from", start)
-
-    what = sys.argv[1]
-    if what == "second":
-        pull(cal("home", ev("kept"), ev("left")))
-        pull(cal("home", ev("kept", title="moved", day=12), ev("new"), name="Renamed"))
-    elif what == "empty":
-        pull(cal("home", ev("before", month=2), ev("inside"), ev("after", month=11)))
-        pull(cal("home"))
-    elif what == "gone":
-        pull(cal("a", ev("a1")), cal("b", ev("b1"), ev("b-old", month=1)))
-        pull(cal("p", ev("p1")), source="icloud")
-        pull(cal("a", ev("a1")))
-    elif what == "error":
-        pull(cal("home", ev("kept")))
-        pull(ProviderError(sys.argv[2], "SomeError"), start=date(2031, 3, 2))
-    elif what == "partial":
-        pull(cal("good", ev("g1")), cal("bad", ev("b1")))
-        pull(cal("good", ev("g2")), cal("bad", complete=False), start=date(2031, 3, 2))
-    elif what == "uid":
-        pull(cal("a", ev("same", uid="uid-1")), cal("b", ev("same", uid="uid-1")))
-    elif what == "locked":
-        pull(cal("home", ev("kept")))
-        lock = sqlite3.connect(path)
-        lock.execute("BEGIN IMMEDIATE")
-        pull(cal("home", ev("new", title=SECRET)))
-        lock.close()
-    elif what == "refused":
-        pull(cal("home", ev("kept")))
-        pull(cal("home", ev("new", title=SECRET), ev("odd", title=SECRET + "\ud83d")))
-    show()
+    with Session(engine) as session:
+        seed(session)
+        run(session, engine, sys.argv[1], sys.argv[2:])
     engine.dispose()
 EOF
-cat > "$TEMP/miles-pr255/env.sh" <<'EOF'
-check() { uv run --frozen python "$TEMP/miles-pr255/check.py" "$@"; }
+cat > "$TEMP/miles-pr256/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr256/check.py" "$@"; }
 EOF
 echo ready
 ```
