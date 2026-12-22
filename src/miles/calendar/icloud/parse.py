@@ -121,6 +121,12 @@ def _align_times(component: Component, series_start: date, zone: tzinfo | None) 
                     item.dt = (align(item.dt[0]), align(item.dt[1]))
                 else:
                     item.dt = align(item.dt)
+    if series_zone is None:
+        # The library would compare a UTC UNTIL's digits with the wall clock.
+        rules = component.get("RRULE", [])
+        for rule in rules if isinstance(rules, list) else [rules]:
+            if "UNTIL" in rule:
+                rule["UNTIL"] = [align(until) for until in rule["UNTIL"]]
 
 
 def _is_broken(component: Component, name: str) -> bool:

@@ -176,6 +176,31 @@ def test_zoned_exception_times_in_a_floating_series(zone) -> None:
     ]
 
 
+def test_a_utc_until_in_an_unknown_zone_keeps_the_last_occurrence() -> None:
+    events = parse(
+        vevent(
+            "DTSTART;TZID=Invented Standard Time:20310401T090000",
+            "RRULE:FREQ=WEEKLY;UNTIL=20310414T210000Z",  # 09:00 on 15 April
+        )
+    )
+    assert starts(events) == [utc(3, 31, 20), utc(4, 7, 21), utc(4, 14, 21)]
+
+
+@pytest.mark.parametrize("zone", [ZONE, None])
+def test_a_utc_until_in_a_floating_series_keeps_the_last_occurrence(zone) -> None:
+    last = datetime(2031, 4, 15, 9).astimezone(zone).astimezone(UTC)
+    events = parse(
+        vevent(
+            "DTSTART:20310401T090000",
+            f"RRULE:FREQ=WEEKLY;UNTIL={last:%Y%m%dT%H%M%SZ}",
+        ),
+        zone=zone,
+    )
+    assert starts(events) == [
+        datetime(2031, 4, day, 9).astimezone(zone).astimezone(UTC) for day in (1, 8, 15)
+    ]
+
+
 def test_an_endless_repeat_stays_inside_the_window() -> None:
     events = parse(vevent("DTSTART:20200101T090000", "RRULE:FREQ=DAILY"))
     assert len(events) == (WINDOW.end - WINDOW.start).days
