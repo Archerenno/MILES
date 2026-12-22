@@ -9,6 +9,7 @@ Nothing here logs or raises a database error's text, which can hold event text.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, tzinfo
 
@@ -29,7 +30,7 @@ from miles.db.calendar import Calendar, CalendarEvent, CalendarSource
 
 _LOG = logging.getLogger(__name__)
 
-_WORKSPACES: dict[Source, str] = {"google": "work", "icloud": "personal"}
+WORKSPACE_BY_SOURCE: dict[Source, str] = {"google": "work", "icloud": "personal"}
 
 
 @dataclass(frozen=True)
@@ -45,12 +46,17 @@ def pull_source(
     provider: CalendarProvider,
     window: Window,
     zone: tzinfo | None,
-) -> PullResult:
+    *,
+    stopped: Callable[[], bool] = lambda: False,
+) -> PullResult | None:
     """Pull ``provider`` for ``window`` and store the answer.
 
     ``zone`` is the owner's zone, in which the window's dates are read
     (``None`` means the computer's). A provider's failure and a failed write
     are both returned, not raised.
+
+    ``stopped`` is asked once the provider has answered. If it says yes,
+    nothing is written and the result is ``None``.
     """
     source = provider.source
     started = base.utc_now()
@@ -59,6 +65,8 @@ def pull_source(
     except ProviderError as error:
         answer = None
         result = PullResult(error.category, error.error_class)
+    if stopped():
+        return None
     try:
         with Session(engine) as session:
             status = _status(session, source, started)
@@ -77,7 +85,7 @@ def pull_source(
         # The class name only: the message can hold the values being written.
         result = PullResult("storage_failed", type(error).__name__)
         _LOG.warning("storing the %s pull failed: %s", source, result.error_class)
-        _record_storage_failure(engine, source, started)
+        record_failure(engine, source, started, "storage_failed")
     return result
 
 
@@ -90,12 +98,13 @@ def _status(session: Session, source: Source, attempted: datetime) -> CalendarSo
     return status
 
 
-def _record_storage_failure(
-    engine: Engine, source: Source, attempted: datetime
+def record_failure(
+    engine: Engine, source: Source, attempted: datetime, outcome: str
 ) -> None:
+    """Record a failed attempt and nothing else. It never raises."""
     try:
         with Session(engine) as session:
-            _status(session, source, attempted).last_outcome = "storage_failed"
+            _status(session, source, attempted).last_outcome = outcome
             session.commit()
     except Exception as error:
         _LOG.warning(
@@ -125,7 +134,7 @@ def _reconcile(
         if row is None:
             row = Calendar(
                 source=source,
-                workspace=_WORKSPACES[source],
+                workspace=WORKSPACE_BY_SOURCE[source],
                 external_id=pulled.external_id,
                 name=pulled.name,
             )
