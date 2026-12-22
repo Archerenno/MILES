@@ -81,3 +81,18 @@ def test_no_zone_means_the_computers_zone() -> None:
     assert _Recorded.zones == [None]
     local = datetime(2031, 7, 1, 9)
     assert to_instant(local, zone=None) == local.astimezone(UTC)
+
+
+@pytest.mark.parametrize(
+    ("name", "local"),
+    [
+        # Two zones far apart, so the computer's zone can't pass for both.
+        ("Pacific/Auckland", datetime(2031, 4, 1, 9)),
+        ("America/Halifax", datetime(2031, 3, 31, 17)),
+    ],
+)
+def test_the_given_zone_is_used_not_the_computers(name: str, local: datetime) -> None:
+    zone = ZoneInfo(name)
+    instant = datetime(2031, 3, 31, 20, tzinfo=UTC)
+    assert to_local(instant, zone=zone).replace(tzinfo=None) == local
+    assert to_instant(local, zone=zone) == instant
