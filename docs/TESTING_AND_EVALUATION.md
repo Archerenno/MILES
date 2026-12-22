@@ -75,6 +75,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
+43. [Manual Calendar Source Check Testing (dev/test-only)](#43-manual-calendar-source-check-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3867,3 +3868,101 @@ echo ready
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
 | 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
+
+## 43. Manual Calendar Source Check Testing (dev/test-only)
+
+Whether Google and iCloud are set up, `src/miles/calendar/sources.py`, from #161 (PR #254). Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed. The script writes made-up files to its own temporary folder and never opens the real `private/` or `.env`.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr254"
+cat > "$TEMP/miles-pr254/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from miles.calendar.sources import (
+    READONLY_SCOPE, check_sources, client_file_path, has_usable_token, token_file_path,
+)
+from miles.config import Settings, find_repo_root
+
+GOOD = {
+    "client_id": "made-up-id",
+    "client_secret": "made-up-secret",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+}
+CLIENTS = {
+    "desktop": {"installed": GOOD},
+    "web": {"web": GOOD},
+    "both": {"installed": GOOD, "web": GOOD},
+    "sign-in-elsewhere": {"installed": GOOD | {"auth_uri": "https://accounts.google.com.example.invalid/"}},
+    "token-elsewhere": {"installed": GOOD | {"token_uri": "https://example.invalid/token"}},
+    "not-json": "made-up-secret, not JSON",
+}
+TOKENS = {
+    "read-only": [READONLY_SCOPE],
+    "full-access": ["https://www.googleapis.com/auth/calendar"],
+    "both-scopes": [READONLY_SCOPE, "https://www.googleapis.com/auth/calendar"],
+}
+
+
+def settings(private, username=None, password=None):
+    return Settings(private_dir=private, icloud_username=username, icloud_app_password=password)
+
+
+def save(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+
+
+def show(label, result):
+    print(f"{label}: {result.configured} {list(result.missing)} {result.reason}")
+
+
+what, *args = sys.argv[1:]
+with tempfile.TemporaryDirectory() as folder:
+    private = Path(folder)
+    if what == "none":
+        for source, result in check_sources(settings(private)).items():
+            show(source, result)
+        print("token:", has_usable_token(settings(private)))
+        names = {name.split(".")[0] for name in sys.modules}
+        print("libraries:", [n for n in names if n.startswith(("google", "caldav", "icalendar"))])
+    elif what == "icloud":
+        user, password = "made-up@example.invalid", "made-up-password"
+        for label, pair in (("both", (user, password)), ("no password", (user, None)), ("no username", (None, password))):
+            show(label, check_sources(settings(private, *pair))["icloud"])
+    elif what == "google":
+        for name in args:
+            save(client_file_path(private), CLIENTS[name])
+            show(name, check_sources(settings(private))["google"])
+    elif what == "unsafe":
+        inside = settings(find_repo_root() / "docs" / "made-up-folder")
+        show("google", check_sources(inside)["google"])
+        print("token:", has_usable_token(inside))
+    elif what == "token":
+        for name in args:
+            save(token_file_path(private), {"token": "made-up", "scopes": TOKENS[name]})
+            print(f"{name}: {has_usable_token(settings(private))}")
+EOF
+cat > "$TEMP/miles-pr254/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr254/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr254` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With nothing set up, neither source is configured, each says what is missing, and no calendar library is loaded | `. "$TEMP/miles-pr254/env.sh"; check none` | Four lines: `google: False ['google_oauth_client.json'] missing`, `icloud: False ['MILES_ICLOUD_USERNAME', 'MILES_ICLOUD_APP_PASSWORD'] missing`, `token: False`, `libraries: []` | cli |
+| 2 | iCloud is configured only when both settings are set, and otherwise names the unset one | `. "$TEMP/miles-pr254/env.sh"; check icloud` | Three lines: `both: True [] None`, `no password: False ['MILES_ICLOUD_APP_PASSWORD'] missing`, `no username: False ['MILES_ICLOUD_USERNAME'] missing`. `made-up` appears nowhere | cli |
+| 3 | Google is configured by a Desktop client file that names Google's own addresses | `. "$TEMP/miles-pr254/env.sh"; check google desktop` | `desktop: True [] None` | cli |
+| 4 | Any other client file is refused: a Web client, one holding both kinds, a foreign sign-in or token address, or one that isn't JSON | `. "$TEMP/miles-pr254/env.sh"; check google web both sign-in-elsewhere token-elsewhere not-json` | Five lines, one per name in that order, each ending `False ['google_oauth_client.json'] invalid`. No traceback, and `made-up-secret` appears nowhere | cli |
+| 5 | A private folder inside the repo but outside `private/` is refused (this names a folder that doesn't exist, and creates nothing) | `. "$TEMP/miles-pr254/env.sh"; check unsafe; git status --short docs` | `google: False ['google_oauth_client.json'] unsafe_private_dir`, then `token: False`. Without the folder check the reason would be `missing`. `docs/made-up-folder` isn't listed | cli |
+| 6 | A saved token counts only when it is for exactly read-only calendar access | `. "$TEMP/miles-pr254/env.sh"; check token read-only full-access both-scopes` | Three lines: `read-only: True`, `full-access: False`, `both-scopes: False` | cli |
+| 7 | The cases that are hard to set up by hand hold: links into the repo, a failing folder check, an unreadable file, and no secret in any result, log or console output | `uv run --frozen pytest -q tests/test_calendar_sources.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
