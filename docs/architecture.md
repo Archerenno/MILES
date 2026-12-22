@@ -75,6 +75,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Calendar status, and starting a pull (ML-07) | `CalendarService` in `miles.calendar.service`, one per app at `app.state.calendar`; routes take it with `CalendarDep`. `refresh` returns at once and answers whether a pull started. Pulls run only on the coordinator's thread, one source after another, never in a request or on the event loop. A status holds codes and fixed names only |
 | Building a real calendar provider (ML-07) | `build_providers` in `miles.calendar.providers`, which returns none yet. Build one only for a configured source, and import its module only then |
 | Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
+| Google Calendar JSON to MILES's types (ML-07) | `map_event` and `map_calendar` in `miles.calendar.google.mapping`: pure functions that import no Google library. Nothing calls them yet (#167) |
 | Reading calendar events (ML-07) | `list_events` and `local_today` in `miles.calendar.events`. The order is fixed: by start, all-day before timed on the same day, then title, then `id` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
