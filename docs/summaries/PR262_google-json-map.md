@@ -54,12 +54,12 @@ None that change how MILES works today. These planner assumptions fill in detail
 
 - `README.md`: the calendar service convention now covers the Google mapping and `UnreadableItem`.
 - `docs/architecture.md`: a row saying where the Google mapping lives.
-- `docs/TESTING_AND_EVALUATION.md`: new §47, and updated test counts in §42 and §45.
+- `docs/TESTING_AND_EVALUATION.md`: new §48, and updated test counts in §42 and §45.
 - `docs/TODO.md`: notes for #167 and the scope wording added; the provider and broken-emoji items updated.
 
 ## 7. Manual testing for this branch
 
-Run the setup block in `docs/TESTING_AND_EVALUATION.md` §47 first, then each row in Git Bash from the worktree root.
+Run the setup block in `docs/TESTING_AND_EVALUATION.md` §48 first, then each row in Git Bash from the worktree root.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|

@@ -79,7 +79,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
 45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
 46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
-47. [Manual Google Event Mapping Testing (dev/test-only)](#47-manual-google-event-mapping-testing-devtest-only)
+47. [Manual Calendar Service Testing (dev/test-only)](#47-manual-calendar-service-testing-devtest-only)
+48. [Manual Google Event Mapping Testing (dev/test-only)](#48-manual-google-event-mapping-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4092,7 +4093,7 @@ echo ready
 
 ## 45. Manual Calendar Pull Testing (dev/test-only)
 
-Covers `pull_source` in `miles.calendar.store` (PR #255, issue #159): one pull of one calendar source, written to the calendar tables. Nothing in the app calls it yet, so a small script does, with the fake provider in place of Google or iCloud. No network or backend is needed, and all events are made up. Each run uses a new temporary database and deletes it afterwards.
+Covers `pull_source` in `miles.calendar.store` (PR #255, issue #159): one pull of one calendar source, written to the calendar tables. In the app, the calendar service's pull thread calls it (section 47). Here a small script calls it directly, with the fake provider in place of Google or iCloud. No network or backend is needed, and all events are made up. Each run uses a new temporary database and deletes it afterwards.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4325,7 +4326,161 @@ echo ready
 | 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
 | 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
 
-## 47. Manual Google Event Mapping Testing (dev/test-only)
+## 47. Manual Calendar Service Testing (dev/test-only)
+
+Covers the calendar service in the running app, `miles.calendar.service` and `miles.calendar.coordinator`, from #162 (PR #263): starting a pull, how each source stands, and stopping. No route or screen uses it yet, so a script starts the real app in-process with fake providers. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr263"
+cat > "$TEMP/miles-pr263/check.py" <<'EOF'
+import json
+import logging
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.api import create_app
+from miles.calendar.model import ProviderError, PulledCalendar
+from miles.calendar.sources import READONLY_SCOPE, client_file_path, token_file_path
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.calendar import CalendarSource
+
+logging.basicConfig(format="log: %(message)s")
+
+
+class Broken(FakeCalendarProvider):
+    def pull(self, window):
+        raise KeyError("made-up-secret")
+
+
+def show(app):
+    with Session(app.state.engine) as session:
+        status = app.state.calendar.status(session, zone=None)
+    states = " ".join(f"{s.source}={s.state}" for s in status.sources)
+    print(f"{states} pulling={status.pulling}")
+    return status
+
+
+def pull(app):
+    print("refresh:", app.state.calendar.refresh())
+    app.state.calendar.wait(5)
+
+
+def start(app):
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content), encoding="utf-8")
+
+
+def main(what, settings):
+    google, icloud = FakeCalendarProvider("google"), FakeCalendarProvider("icloud")
+    fakes = create_app(settings, calendar_providers=[google, icloud])
+    if what == "plain":
+        app = create_app(settings)
+        with start(app) as client:
+            print("health:", client.get("/api/health").status_code)
+            pull(app)
+            for source in show(app).sources:
+                print(source.source, source.reason, ", ".join(source.missing))
+    elif what == "twice":
+        google.hold()
+        with start(fakes):
+            print("refresh:", fakes.state.calendar.refresh())
+            google.entered.wait(5)
+            print("refresh:", fakes.state.calendar.refresh())
+            show(fakes)
+            print("icloud asked:", len(icloud.windows))
+            google.release()
+            fakes.state.calendar.wait(5)
+            show(fakes)
+            print("asked:", len(google.windows), len(icloud.windows))
+    elif what == "outcomes":
+        google.queue(
+            *(ProviderError(c, "SomeError") for c in ("needs_sign_in", "auth_failed", "unreachable", "rejected")),
+            [PulledCalendar(external_id="a", name="Invented", complete=False)],
+        )
+        with start(fakes):
+            show(fakes)
+            for _ in range(6):
+                fakes.state.calendar.refresh()
+                fakes.state.calendar.wait(5)
+                show(fakes)
+    elif what == "broken":
+        app = create_app(settings, calendar_providers=[Broken("google"), icloud])
+        with start(app) as client:
+            pull(app)
+            source = show(app).sources[0]
+            print("attempt stored:", source.last_attempt_at is not None, "success:", source.last_success_at)
+            print("health:", client.get("/api/health").status_code)
+    elif what == "token":
+        web = {"auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}
+        write(client_file_path(settings.private_dir), {"installed": web})
+        app = create_app(settings)
+        with start(app):
+            show(app)
+            write(token_file_path(settings.private_dir), {"scopes": [READONLY_SCOPE]})
+            show(app)
+            pull(app)
+    elif what == "restart":
+        with start(fakes):
+            pull(fakes)
+        again = create_app(settings, calendar_providers=[google, icloud])
+        with start(again):
+            show(again)
+    elif what == "stop":
+        google.hold()
+        with start(fakes):
+            fakes.state.calendar.refresh()
+            google.entered.wait(5)
+            began = time.monotonic()
+        print("stopped within 2 seconds:", time.monotonic() - began < 2)
+        google.release()
+        print("thread ended:", fakes.state.calendar.wait(5))
+        engine = create_db_engine(settings)
+        with Session(engine) as session:
+            print("rows written:", len(session.exec(select(CalendarSource)).all()))
+        engine.dispose()
+        print("icloud asked:", len(icloud.windows))
+        print("refresh:", fakes.state.calendar.refresh())
+
+
+with tempfile.TemporaryDirectory() as folder:
+    main(sys.argv[1], Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private"))
+EOF
+cat > "$TEMP/miles-pr263/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr263/check.py" "$@" 2>&1; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `source=state` pairs are what the status reports; `pulling` says whether a pull is running. `refresh:` is whether a pull was started. `log:` lines may appear before or after the others.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr263` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With nothing set up, MILES starts normally, starts no pull and names what is missing | `. "$TEMP/miles-pr263/env.sh"; check plain` | `health: 200`, `refresh: False`, `google=not_configured icloud=not_configured pulling=False`, `google missing google_oauth_client.json`, `icloud missing MILES_ICLOUD_USERNAME, MILES_ICLOUD_APP_PASSWORD` | cli |
+| 2 | A second refresh during a pull starts nothing, and iCloud waits for Google | `. "$TEMP/miles-pr263/env.sh"; check twice` | `refresh: True`, `refresh: False`, `google=never_pulled icloud=never_pulled pulling=True`, `icloud asked: 0`, `google=ok icloud=ok pulling=False`, `asked: 1 1` | cli |
+| 3 | Each result of a pull shows as the source's state, and a Google failure doesn't stop iCloud | `. "$TEMP/miles-pr263/env.sh"; check outcomes` | Seven lines. The first is `google=never_pulled icloud=never_pulled pulling=False`. In the next six, Google is `needs_sign_in`, `auth_failed`, `unreachable`, `rejected`, `partial` and `ok`, in that order, with `icloud=ok` each time | cli |
+| 4 | An unexpected error in a provider shows as `rejected`, is logged by class name only, and MILES and the other source carry on | `. "$TEMP/miles-pr263/env.sh"; check broken` | `log: the google pull failed: KeyError`, `refresh: True`, `google=rejected icloud=ok pulling=False`, `attempt stored: True success: None`, `health: 200`. `made-up-secret` appears nowhere | cli |
+| 5 | Google that is set up but not signed in says so, and a token is noticed without a restart. No real provider exists yet, so no pull starts | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: False` | cli |
+| 6 | The last result survives a restart | `. "$TEMP/miles-pr263/env.sh"; check restart` | `refresh: True`, then, from the restarted app, `google=ok icloud=ok pulling=False` | cli |
+| 7 | Stopping during a stuck pull is quick, stores nothing, doesn't go on to iCloud and allows no new pull | `. "$TEMP/miles-pr263/env.sh"; check stop` | `stopped within 2 seconds: True`, `thread ended: True`, `rows written: 0`, `icloud asked: 0`, `refresh: False` | cli |
+| 8 | The automated tests pass, including `storage_failed` and the import rules | `uv run --frozen pytest -q tests/test_calendar_service.py tests/test_calendar_store.py tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (94 at the time of writing) and the last line is `exit 0` | cli |
+
+## 48. Manual Google Event Mapping Testing (dev/test-only)
 
 Turning Google's calendar and event JSON into MILES's own types, `src/miles/calendar/google/mapping.py`, from #166 (PR #262). Nothing in the app uses it yet, so these rows call the real code from a script. No Google account, credentials, backend, database or network is needed, and all data is invented.
 

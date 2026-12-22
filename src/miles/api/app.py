@@ -1,6 +1,6 @@
 """The app factory."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +14,8 @@ from miles.api import ui
 from miles.api.errors import install_error_handlers
 from miles.api.host_check import HostCheckMiddleware
 from miles.api.router import api_router
+from miles.calendar.model import CalendarProvider
+from miles.calendar.service import build_calendar_service
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
@@ -24,6 +26,7 @@ def create_app(
     *,
     ui_dir: Path | None = None,
     claude_client: ClaudeClient | None = None,
+    calendar_providers: Sequence[CalendarProvider] | None = None,
 ) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
@@ -33,6 +36,11 @@ def create_app(
     ``claude_client`` is for tests only, which pass a fake. Leave it out and the
     real client is built at start if a usable key is set. With no key there is
     none, and the app runs without it.
+
+    ``calendar_providers`` is for tests only, which pass fakes. Leave it out and
+    the providers of the configured calendar sources are built at start. When
+    the app stops, a calendar pull gets a moment to end before the engine is
+    disposed.
 
     A request for any host but this computer is refused before any route runs
     (:mod:`miles.api.host_check`).
@@ -54,7 +62,12 @@ def create_app(
             sweep_started_calls(engine)
             sweep_pending_messages(engine)
             app.state.ai_service = build_ai_service(settings, engine, claude_client)
-            yield
+            calendar = build_calendar_service(settings, engine, calendar_providers)
+            app.state.calendar = calendar
+            try:
+                yield
+            finally:
+                calendar.stop()
         finally:
             engine.dispose()
 
