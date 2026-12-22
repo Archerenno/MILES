@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
+from conftest import BASE_URL
 from miles.api import errors
 
 MARKER = "synthetic-input-that-must-not-echo"
@@ -99,7 +100,7 @@ def api(app: FastAPI) -> FastAPI:
 
 @pytest.fixture
 def api_client(api: FastAPI) -> Iterator[TestClient]:
-    with TestClient(api) as client:
+    with TestClient(api, base_url=BASE_URL) as client:
         yield client
 
 

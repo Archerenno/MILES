@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 from pydantic_core import PydanticCustomError
+from sqlmodel import Session
 
 from miles.activity.entries import KINDS
 from miles.activity.errors import InvalidEntry
@@ -142,6 +143,26 @@ class LapseBody(BaseModel):
     time: str | None = None
 
 
+def _commit(session: Session) -> None:
+    """Commit, and leave nothing behind if it fails.
+
+    A commit can fail because another connection is reading. SQLAlchemy then
+    rolls nothing back, so the pool's next user would commit the row.
+    """
+    session.flush()  # A failed flush is rolled back by SQLAlchemy itself.
+    # The session holds its connection until it closes, also after a failed commit.
+    connection = session.connection()
+    driver = connection.connection.driver_connection
+    try:
+        session.commit()
+    except BaseException:
+        try:
+            driver.rollback()
+        except Exception:
+            connection.invalidate()
+        raise
+
+
 @router.post("/lapses", status_code=201, response_model=EntryResponse)
 def post_lapse(
     body: LapseBody, session: SessionDep, zone: ZoneDep
@@ -159,5 +180,5 @@ def post_lapse(
         # Its text is fixed and never holds a sent value.
         item = ErrorItem(loc=[], msg=str(error), type="invalid_entry")
         return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
-    session.commit()
+    _commit(session)
     return entry_response(entry)

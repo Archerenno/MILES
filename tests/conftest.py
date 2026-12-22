@@ -35,6 +35,8 @@ from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
 
 SRC = Path(__file__).resolve().parent.parent / "src"
+# Every TestClient uses this: the Host check refuses the default "testserver".
+BASE_URL = "http://127.0.0.1"
 
 
 @pytest.fixture(autouse=True)
@@ -91,9 +93,10 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     """A started app: migrated on entry, engine disposed on exit.
 
     Without ``with``, the test client never starts the app, so there is no
-    engine and every database route fails.
+    engine and every database route fails. Without the ``127.0.0.1`` base
+    address, the Host check refuses every request with 400.
     """
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         yield client
 
 

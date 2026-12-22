@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sqlite3
 import traceback
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
@@ -9,12 +10,13 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from conftest import table_names
 from miles.api.activity import local_zone
+from miles.config import Settings
 from miles.db import base
 from miles.db.activity import ActivityEntry
 
@@ -250,3 +252,29 @@ def test_the_exception_of_a_failed_write_shows_no_note(
         client.post(LAPSES, json={"cause": "tired", "note": MARKER})
     # What uvicorn would print.
     assert MARKER not in "".join(traceback.format_exception(caught.value))
+
+
+def _wait_briefly(connection: Any, _record: Any, _proxy: Any) -> None:
+    connection.execute("PRAGMA busy_timeout = 50")
+
+
+def test_a_lapse_that_answers_500_is_never_stored(
+    app: FastAPI, engine: Engine, settings: Settings
+) -> None:
+    with TestClient(
+        app, base_url="http://127.0.0.1", raise_server_exceptions=False
+    ) as client:
+        event.listen(app.state.engine, "checkout", _wait_briefly)
+        reader = sqlite3.connect(settings.db_path, isolation_level=None)
+        try:
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM activity_entry").fetchall()
+            body = {"cause": "tired", "note": "First"}
+            assert client.post(LAPSES, json=body).status_code == 500
+            listed = client.get(ACTIVITY)
+            assert listed.status_code == 200
+            assert listed.json()["entries"] == []
+        finally:
+            reader.close()
+        _log(client, note="Second")
+    assert [row.note for row in _rows(engine)] == ["Second"]
