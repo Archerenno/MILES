@@ -323,6 +323,16 @@ def test_a_link_out_of_the_temporary_folder_is_refused(
         script.fake_settings(data / "miles.db", data / "private", port=8765)
 
 
+def test_a_private_folder_outside_temp_is_refused_even_if_its_document_is_inside(
+    temporary: Path, tmp_path: Path
+) -> None:
+    private_dir = tmp_path / "private"
+    private_dir.mkdir()
+    _link(private_dir / "systems", temporary)
+    with pytest.raises(script.UnsafeFolder):
+        script.fake_settings(temporary / "miles.db", private_dir, port=8765)
+
+
 def test_a_taken_port_is_reported_before_anything_is_written(
     temporary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
