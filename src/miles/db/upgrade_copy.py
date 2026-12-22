@@ -17,7 +17,7 @@ KEPT_COPIES = 3
 """How many copies stay after an upgrade, counting the newest."""
 
 MAX_BUSY_STEPS = 20
-"""How often the backup may find the database locked (0.25 s apart) before it fails."""
+"""How often the backup may find the database locked before it fails (about 13 s)."""
 
 
 def copy_database(db_path: Path) -> Path:
