@@ -56,13 +56,12 @@ The planner also assumed that the two conditions under "Before merging", both no
 
 1. **Nothing to decide on merge order.** #126 and #218 are both merged.
 2. **Expect conflicts with the sibling PRs** for #227 (lapse route) and #228 (reason route) in `src/miles/api/activity.py`, `docs/architecture.md` and `README.md`. Keep all sides. In `docs/architecture.md`, reword the sentences saying which routes call `add_entry` and which write routes are "to come", so that they match what has merged.
-3. **Update this branch from `main` and rerun CI**, because `docs/architecture.md` conflicts.
 
 ## 6. Proposed doc changes
 
 Not applied here.
 
-1. **`docs/TESTING_AND_EVALUATION.md`:** add §7 as a new section, "Manual Section-Open Route Testing (dev/test-only)", with its entry in Contents. The next free number is 40 today. It extends section 35 and replaces none of its rows.
+1. **`docs/TESTING_AND_EVALUATION.md`:** add §7 as a new section, "Manual Section-Open Route Testing (dev/test-only)", with its entry in Contents. The next free number is 42 today. It extends section 35 and replaces none of its rows.
 2. Nothing to do: `main` has already removed the two merge-order entries.
 3. **`docs/TODO.md`, "A commit that fails because another connection is reading...":** add that `POST /api/activity/section-opens` is exposed to it, and that no automated test covers a storage failure on that route.
 4. **`docs/architecture.md` and `README.md`:** nothing more for this PR.

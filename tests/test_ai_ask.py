@@ -9,7 +9,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
+from sqlalchemy.exc import NoResultFound, OperationalError
 from sqlmodel import Session
 
 from miles.ai import ask
@@ -727,6 +728,23 @@ def test_questions_since_needs_a_time_zone(db: Engine) -> None:
         questions_since(db, START.replace(tzinfo=None))
 
 
+def test_questions_since_with_a_limit_keeps_the_newest(db: Engine) -> None:
+    ids = [_ask(db) for _ in range(4)]
+
+    def found(**limit: Any) -> list[int | None]:
+        return [question.id for question in questions_since(db, START, **limit)]
+
+    assert found() == found(limit=None) == found(limit=4) == found(limit=9) == ids
+    assert found(limit=3) == ids[1:]
+    assert found(limit=1) == ids[3:]
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.0, "1", True])
+def test_questions_since_refuses_a_bad_limit(db: Engine, limit: Any) -> None:
+    with pytest.raises(ValueError, match="limit must be"):
+        questions_since(db, START, limit=limit)
+
+
 @pytest.mark.parametrize("question_id", [99, 0, -1, 2**63 - 1, 2**63, "1", None])
 def test_an_unknown_id_is_not_found(db: Engine, question_id: Any) -> None:
     _ask(db)
@@ -751,6 +769,71 @@ def test_returned_questions_need_no_session(db: Engine) -> None:
     for question in results:
         for name in Question.model_fields:
             getattr(question, name)
+
+
+# A locked database
+
+
+def _give_up_soon(engine: Engine) -> None:
+    """Make the engine's connections wait 50 ms for a lock, not 5 seconds."""
+
+    def shorten(connection: Any, _record: Any) -> None:
+        connection.execute("PRAGMA busy_timeout = 50")
+
+    event.listen(engine, "connect", shorten)
+    engine.dispose()  # So that no connection from before is used again.
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda db, question_id: _ask(db),
+        lambda db, question_id: read_question(db, question_id),
+        lambda db, question_id: pending_questions(db),
+        lambda db, question_id: questions_since(db, START),
+        lambda db, question_id: answer_question(db, question_id, "2"),
+    ],
+    ids=["raise", "read", "pending", "since", "answer"],
+)
+def test_a_locked_database_fails_and_changes_nothing(
+    db: Engine, other: Engine, clock: Clock, act: Callable[[Engine, int], object]
+) -> None:
+    overdue, question_id = _ask_timed(db), _ask(db)
+    clock.now = START + HOUR
+    before = [_row(db, overdue), _row(db, question_id)]
+    _give_up_soon(db)
+    with other.connect() as holder:
+        holder.exec_driver_sql("BEGIN IMMEDIATE")
+        with pytest.raises(OperationalError):
+            act(db, question_id)
+        holder.rollback()
+    assert [_row(db, overdue), _row(db, question_id)] == before
+    with pytest.raises(NoResultFound):
+        _row(db, question_id + 1)
+    act(db, question_id)
+
+
+def test_an_answer_whose_commit_fails_is_never_stored_later(
+    db: Engine, other: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    question_id = _ask(db)
+    before = _row(db, question_id)
+    _give_up_soon(db)
+    with other.connect() as reader:
+
+        def read() -> None:
+            reader.exec_driver_sql("BEGIN")
+            reader.exec_driver_sql("SELECT * FROM question").all()
+
+        # An open reader lets the answer's UPDATE through but not its commit.
+        _before_storing(monkeypatch, read)
+        with pytest.raises(OperationalError):
+            answer_question(db, question_id, "2")
+        reader.rollback()
+    # The next commit on the same connection must not store the answer after all.
+    assert read_question(db, question_id).status == "pending"
+    assert _row(other, question_id) == before
+    assert answer_question(db, question_id, "1").answer_value == "2h"
 
 
 # Privacy

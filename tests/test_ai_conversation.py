@@ -10,6 +10,7 @@ from typing import Any, get_args
 
 import pytest
 from sqlalchemy import Engine, event, text
+from sqlalchemy import delete as delete_rows
 from sqlmodel import Session, col, select
 
 from fake_claude import FakeClaudeClient, SentRequest, make_reply
@@ -893,6 +894,41 @@ def test_every_document_state_still_gets_a_reply(
 # During the call
 
 
+def test_a_pending_conversation_is_not_deleted(chat: Chat) -> None:
+    seen: list[str] = []
+
+    def delete() -> None:
+        current = current_conversation_id(chat.engine)
+        assert current is not None
+        seen.append(_code(lambda: delete_conversation(chat.engine, current)))
+        with pytest.raises(ConversationNotFound):
+            delete_conversation(chat.engine, UNKNOWN_ID)
+
+    assert chat.send(HookClient(delete)).reply is not None
+    assert seen == ["reply_in_progress"]
+    assert chat.statuses() == [("owner", "answered", None), ("miles", None, None)]
+
+
+def test_a_delete_between_the_reads_of_a_result_is_not_found(chat: Chat) -> None:
+    sent = chat.send(FakeClaudeClient()).owner_message
+    deleted = False
+
+    def delete_first(conn: Any, cursor: Any, sql: str, *rest: Any) -> None:
+        nonlocal deleted
+        if "message.reply_to_id = " in sql and not deleted:
+            deleted = True
+            delete_conversation(chat.engine, sent.conversation_id)
+
+    event.listen(chat.engine, "before_cursor_execute", delete_first)
+    try:
+        with pytest.raises(MessageNotFound) as caught:
+            chat.retry(FakeClaudeClient(), sent.id)
+    finally:
+        event.remove(chat.engine, "before_cursor_execute", delete_first)
+    assert deleted
+    assert caught.value.message_id == sent.id
+
+
 def test_nothing_is_open_or_locked_during_the_call(chat: Chat) -> None:
     seen: list[Any] = []
 
@@ -962,9 +998,11 @@ def test_deleting_the_conversation_during_the_call(
     chat: Chat, outcome: Reply | AIUnavailable
 ) -> None:
     def delete() -> None:
-        current = current_conversation_id(chat.engine)
-        assert current is not None
-        delete_conversation(chat.engine, current)
+        # Not delete_conversation, which refuses while a reply is pending. Another
+        # MILES process can still do this.
+        with Session(chat.engine) as session:
+            session.exec(delete_rows(Conversation))
+            session.commit()
 
     with pytest.raises(MessageNotFound) as caught:
         chat.send(HookClient(delete, [outcome]))

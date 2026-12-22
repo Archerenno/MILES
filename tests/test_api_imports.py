@@ -33,7 +33,7 @@ from miles.api import create_app
 from miles.config import Settings
 
 settings = Settings(db_path=Path(sys.argv[1]), private_dir=Path(sys.argv[2]))
-with TestClient(create_app(settings)) as client:
+with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
     assert client.get("/api/health").status_code == 200
 
 loaded = [
@@ -57,6 +57,7 @@ def _is_allowed(name: str) -> bool:
             "miles.db",
             "miles.activity",
             "miles.ai",
+            "miles.calendar",
             "miles.api",
         )
     )
@@ -101,6 +102,8 @@ import miles.api.router
         ("miles.activity.entries.add_entry", True),
         ("miles.ai", True),
         ("miles.ai.pricing.cost", True),
+        ("miles.calendar", True),
+        ("miles.calendar.model.ProviderError", True),
         ("miles.config.Settings", True),
         ("miles.db.session", True),
         ("miles.__version__", True),
@@ -110,6 +113,7 @@ import miles.api.router
         ("miles.extract", False),
         ("miles.aim", False),
         ("miles.activityx", False),
+        ("miles.calendarx", False),
     ],
 )
 def test_api_import_rule(name: str, allowed: bool) -> None:

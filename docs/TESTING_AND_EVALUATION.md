@@ -68,6 +68,13 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 33. [Manual Activity Recorder Testing (dev/test-only)](#33-manual-activity-recorder-testing-devtest-only)
 34. [Manual Ask Service Testing (dev/test-only)](#34-manual-ask-service-testing-devtest-only)
 35. [Manual Activity Reading Testing (dev/test-only)](#35-manual-activity-reading-testing-devtest-only)
+36. [Manual Host Check Testing (dev/test-only)](#36-manual-host-check-testing-devtest-only)
+37. [Manual Upgrade Copy Testing (dev/test-only)](#37-manual-upgrade-copy-testing-devtest-only)
+38. [Manual Question Routes Testing (dev/test-only)](#38-manual-question-routes-testing-devtest-only)
+39. [Manual Recording Contract Testing (dev/test-only)](#39-manual-recording-contract-testing-devtest-only)
+40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
+41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
+42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -133,6 +140,9 @@ It prints three lines: the private folder, the database path, and whether the pr
 | Private folder: the repo root's `.env` is read, and a shell variable beats it | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; SHOW; MILES_PRIVATE_DIR=data/from-shell SHOW; rm .env` | The first run's first line is `<repo root>\data\from-dotenv`. The second run's first line is `<repo root>\data\from-shell` | cli |
 | Private folder: `.env.example` gives the defaults | `cp .env.example .env; SHOW; rm .env` | Same three lines as the "Private folder: default" row | cli |
 | Private folder: tests ignore the developer's `.env` and shell | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; MILES_PRIVATE_DIR=data/from-shell uv run --frozen pytest -q; rm .env; ls -d data private` | pytest reports that all tests passed. `ls` reports that neither `data` nor `private` exists | cli |
+| Tests don't see the developer's calendar variables | `CALDAV_URL=http://example.invalid CALDAV_PASSWORD=invented PYTHON_CALDAV_COMMDUMP=1 OAUTHLIB_INSECURE_TRANSPORT=1 GOOGLE_CLOUD_PROJECT=invented uv run --frozen pytest -q tests/test_isolation.py tests/test_calendar_packages.py; echo "exit=$?"` | pytest reports that all tests passed (a deprecation warning is fine), and the last line is `exit=0` | cli |
+| A test that contacts another computer fails with the guard's error | `printf 'import socket\n\n\ndef test_probe():\n    socket.create_connection(("192.0.2.1", 443), timeout=1)\n' > tests/test_tmp_probe.py; uv run --frozen pytest -q tests/test_tmp_probe.py; rm tests/test_tmp_probe.py` | `1 failed`, and the output contains `OutsideConnectionRefused: tests may only connect to this computer; refused 192.0.2.1:443` | cli |
+| Setup keeps the real `urllib3` beside `urllib3-future` | `npm run setup; echo "exit=$?"; uv run --frozen python -c "import urllib3, importlib.metadata as m; print(urllib3.__version__ == m.version('urllib3'), m.version('urllib3-future'))"; ls .venv/Lib/site-packages/*.pth; git status --short uv.lock` | `exit=0`. Then `True` and the version of `urllib3-future`. The only `.pth` file is `miles.pth`. Nothing is printed for `uv.lock` | cli |
 
 ## 3. Manual Frontend Scaffold Testing (dev/test-only)
 
@@ -2363,7 +2373,7 @@ window.__look = (n) => {
 
 ## 31. Manual Conversation Service Testing (dev/test-only)
 
-Covers `send_message`, `retry_message` and `sweep_pending_messages` (PR #239, issue #98). Nothing in the app calls them yet, so a script does. All text is invented, each run uses its own temporary database, and the tests' stand-in for Claude answers, so nothing is sent or billed and no key is needed.
+Covers `send_message`, `retry_message` and `sweep_pending_messages` (PR #239, issue #98). A script calls them directly. All text is invented, each run uses its own temporary database, and the tests' stand-in for Claude answers, so nothing is sent or billed and no key is needed.
 
 Run in Git Bash from the worktree root, after `npm run setup`. Create the script once:
 
@@ -2545,7 +2555,7 @@ def run(settings, engine):
         rows()
         attempt("retry", lambda: retry(1))
     elif mode == "delete":
-        hooked = Hooked(lambda: chat.delete_conversation(engine, 1))
+        hooked = Hooked(lambda: attempt("delete", lambda: chat.delete_conversation(engine, 1)))
         attempt("send", lambda: send(client=hooked))
         rows()
     elif mode == "lost":
@@ -2617,7 +2627,7 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 | Past the cap, the request shrinks, and MILES is told when the outline was cut | `uv run --frozen python "$TEMP/miles-issue98/probe.py" limits` | `earlier turns 12 outline True parts 51 output 2000 told of the cut: True`, then `earlier turns 4 outline True parts 17 output 1000 told of the cut: True`. `outline True` means it is within 6,000 characters, or 2,000 past the cap | cli |
 | With no system document there is still a reply | `uv run --frozen python "$TEMP/miles-issue98/probe.py" nodocument` | `send -> answered None`, `told why: True`, `sections sent: 0` | cli |
 | A message cut off by a crash blocks sending until the sweep, and can then be retried | `uv run --frozen python "$TEMP/miles-issue98/probe.py" crash` | `row 1 owner pending None None None None`, `calls logged: 1`, `next send before the sweep -> SendRefused reply_in_progress`, `swept 1`, `row 1 owner failed interrupted None None None`, `calls logged: 1`, `retry -> answered None` | cli |
-| Deleting the conversation during a call drops the reply and keeps the cost | `uv run --frozen python "$TEMP/miles-issue98/probe.py" delete` | `send -> MessageNotFound`, no `row` line, `calls logged: 1` | cli |
+| Deleting the conversation during a call is refused, and the reply is kept | `uv run --frozen python "$TEMP/miles-issue98/probe.py" delete` | `delete -> SendRefused reply_in_progress`, `send -> answered None`, one `owner` row, one `miles` row and `calls logged: 1` | cli |
 | Known limit: if storing the reply fails, it is lost and a retry pays again | `uv run --frozen python "$TEMP/miles-issue98/probe.py" lost` | `send -> RuntimeError`, `row 1 owner failed internal_error None None None`, `calls logged: 1`, `retry -> answered None`, one `owner` row and one `miles` row, `calls logged: 2` | cli |
 | A contraction no longer picks a part, and a possessive does match | `uv run --frozen python "$TEMP/miles-issue98/probe.py" words` | `["Example area > Gears", "Example area > Rotation"]` (nothing matched "I don't know", so document order), then `["Example area > Gears"]` | cli |
 | A retry that overtakes a failed send keeps its claim, so there is no extra call | `uv run --frozen python "$TEMP/miles-issue98/probe.py" overtaken` | `send -> SendRefused reply_in_progress`, `swept 0`, `retry -> answered None`, `requests: 2` (the failed send and its one retry), one `owner` row, one `miles` row, `calls logged: 2` | cli |
@@ -2962,7 +2972,7 @@ EOF
 
 ## 34. Manual Ask Service Testing (dev/test-only)
 
-Covers `miles.ai.ask` and the `question` table (issue #100). Nothing in the app calls the service yet, so a script does. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
+Covers `miles.ai.ask` and the `question` table (issue #100). A script calls the service directly; section 38 covers its HTTP routes. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
 
 Run in Git Bash from the worktree root, after `npm run setup` and `unset VIRTUAL_ENV`. Create the two scripts once:
 
@@ -3248,3 +3258,612 @@ EOF
 | 7 | A wrong kind, day or `before` is refused, and the answer never repeats what was sent | `. "$TEMP/miles-pr242/env.sh"; start bad few; py "$W/bad.py" "$BASE_URL"; stop` | 12 lines. The first 11 each contain `-> 422 validation_failed` and name the parameter that was wrong. The two `kind` lines say `This isn't a known kind of entry.`, and the five `from` and `to` lines say `This must be a real day, as YYYY-MM-DD.` The last line is `repeated a sent value: False` | cli |
 | 8 | Reading changes nothing stored, and the app's log shows no private text | `. "$TEMP/miles-pr242/env.sh"; start log few; py "$W/rows.py"; list kind=lapse; curl -s "$BASE_URL/api/activity" \| grep -c "Invented private note"; py "$W/rows.py"; stop; grep -c "GET /api/activity" "$LOG"; grep -c "Invented" "$LOG"` | Six lines: `4 entries` and a 12-character code; `ids: 4 2 \| next_before: None`; `1` (the note was in the answer); the same `4 entries` line with the same code; `2` (both reads are in the log); `0` (no private text is) | cli |
 | 9 | The automated cases pass, including the import rules | `. "$TEMP/miles-pr242/env.sh"; uv run pytest -q tests/test_activity_reads.py tests/test_api_activity.py tests/test_activity_imports.py tests/test_api_imports.py` | `95 passed`; none fail. One warning is normal | cli |
+
+## 36. Manual Host Check Testing (dev/test-only)
+
+Covers the Host check on every request (PR #126, issue #86). The rows are new and replace none.
+
+Run everything in Git Bash from the worktree root, after `npm run setup`. Nothing else may be running this worktree's dev server, because Vite refuses to start a second one. Run the setup block below once. It uses synthetic data, a temporary database in `$TEMP/miles-pr126` and two free ports, and it must print `ready` twice. It also builds the UI, which row 12 needs.
+
+Every `cli` row loads `env.sh` first. That sets `$A` (the backend, `http://127.0.0.1:<free port>`) and `$D` (the dev server). "The MILES refusal" means exactly this body:
+
+```json
+{"detail":"MILES only answers at 127.0.0.1 or localhost.","code":"host_not_allowed"}
+```
+
+When done, run `. "$TEMP/miles-pr126/env.sh"; stop_all; cd /; rm -rf "$W"`. It stops only the two servers that the block started.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr126"
+rm -rf "$W" && mkdir -p "$W"
+read -r API UI <<< "$(uv run python -c 'import socket as s; a, b = s.socket(), s.socket(); a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])' | tr -d '\r')"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=$API
+A=http://127.0.0.1:$API
+D=http://localhost:$UI
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+wait_for() { for _ in $(seq 60); do curl -s -o /dev/null "$1" && { echo "ready $1"; return; }; sleep 0.5; done; echo "NOT ready $1"; return 1; }
+start_api() { uv run python "$W/run.py" > "$W/api.log" 2>&1 & wait_for "$A/api/health"; }
+start_ui() { (cd frontend && exec node node_modules/vite/bin/vite.js --port "${D##*:}" --strictPort) > "$W/ui.log" 2>&1 & wait_for "$D/" && cat "/proc/$!/winpid" > "$W/ui.pid"; }
+stop_all() { for f in api ui; do [ -f "$W/$f.pid" ] && taskkill //F //PID "$(cat "$W/$f.pid")"; rm -f "$W/$f.pid"; done; }
+EOF
+
+cat > "$W/run.py" <<'EOF'
+import os
+import sys
+from pathlib import Path
+
+from miles.cli import main
+
+Path(__file__).with_name("api.pid").write_text(str(os.getpid()))
+sys.exit(main(["serve"]))
+EOF
+
+cat > "$W/probe.py" <<'EOF'
+"""In-process checks that need a throwaway route, so the real app can't show them."""
+import tempfile
+from pathlib import Path
+
+from fastapi import HTTPException, WebSocket
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
+
+from miles.api import create_app
+from miles.config import Settings
+
+tmp = Path(tempfile.mkdtemp())
+app = create_app(
+    Settings(db_path=tmp / "t.db", private_dir=tmp / "p"), ui_dir=tmp / "no-build"
+)
+
+
+@app.get("/api/own-400")
+def own_400() -> None:
+    raise HTTPException(400, "synthetic reason")
+
+
+@app.websocket("/api/ws")
+async def ws(socket: WebSocket) -> None:
+    await socket.accept()
+    await socket.send_text("open")
+    await socket.close()
+
+
+# The UI's catch-all route was added first, so move the two test routes ahead of it.
+app.router.routes[:] = app.router.routes[-2:] + app.router.routes[:-2]
+
+print("outermost", app.user_middleware[0].cls.__name__)
+with TestClient(app, base_url="http://127.0.0.1") as client:
+    own = client.get("/api/own-400")
+    print("own 400", own.status_code, own.text)
+    with client.websocket_connect("ws://127.0.0.1/api/ws") as socket:
+        print("ws local", socket.receive_text())
+    try:
+        with client.websocket_connect("ws://evil.example/api/ws"):
+            print("ws foreign OPENED")
+    except WebSocketDenialResponse as refused:
+        print("ws foreign", refused.status_code, refused.json()["code"])
+EOF
+cat > "$W/raw.py" <<'EOF'
+"""Send Host headers that curl can't: none at all, and two of them."""
+import os
+import socket
+
+for name, hosts in {
+    "missing": "",
+    "repeated": "Host: 127.0.0.1\r\nHost: evil.example\r\n",
+}.items():
+    with socket.create_connection(("127.0.0.1", int(os.environ["MILES_PORT"]))) as s:
+        s.sendall(f"GET /api/health HTTP/1.1\r\n{hosts}Connection: close\r\n\r\n".encode())
+        answer = b"".join(iter(lambda: s.recv(4096), b"")).decode()
+    print(name, answer.split("\r\n")[0], "|", answer.split("\r\n\r\n")[1])
+EOF
+echo "setup done: API $API, UI $UI"
+. "$W/env.sh"
+npm run build > "$W/build.log" 2>&1 || cat "$W/build.log"
+start_api; start_ui
+```
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A foreign host is refused with the MILES error body | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $A/api/health` | `HTTP/1.1 400 Bad Request`, `content-type: application/json` and the MILES refusal. `evil.example` appears nowhere | cli |
+| 2 | The check runs before routing: API, schema, UI, unknown address, wrong method | `. "$TEMP/miles-pr126/env.sh"; for p in /api/health /openapi.json / /some/section /api/no-such-route; do curl -s -w " $p %{http_code}\n" -H "Host: evil.example" $A$p; done; curl -s -w " POST %{http_code}\n" -X POST -H "Host: evil.example" $A/api/health` | Six lines. Each is the MILES refusal, then the path (or `POST`) and `400`. Never 200, 404 or 405 | cli |
+| 3 | Lookalike and other local-looking names are refused | `. "$TEMP/miles-pr126/env.sh"; for h in evil.example:8765 127.0.0.1.evil.example localhost.evil.example 127.0.0.2 "[::1]" localhost. testserver :8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Eight lines. Each is the MILES refusal, then the host and `400` | cli |
+| 4 | The two local names are served, with any port and in any case | `. "$TEMP/miles-pr126/env.sh"; for h in 127.0.0.1 127.0.0.1:1 localhost localhost:5173 LOCALHOST:8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Five lines. Each has `"status":"ok","name":"MILES"`, then the host and `200` | cli |
+| 5 | A missing or repeated `Host` is refused by uvicorn, without the MILES body | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/raw.py"` | `missing HTTP/1.1 400 Bad Request \| Invalid HTTP request received.`, then `repeated HTTP/1.1 400 Bad Request \| Invalid HTTP request received.` | cli |
+| 6 | An empty `Host` is refused with the MILES body | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "Host;" $A/api/health` (the `;` makes curl send the header empty) | The MILES refusal, then `400` | cli |
+| 7 | Forwarded headers are ignored, both ways | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "X-Forwarded-Host: evil.example" -H "Forwarded: host=evil.example" $A/api/health; curl -s -w " %{http_code}\n" -H "Host: evil.example" -H "X-Forwarded-Host: 127.0.0.1" -H "Forwarded: host=127.0.0.1" $A/api/health` | First line: `"name":"MILES"` and `200`. Second line: the MILES refusal and `400` | cli |
+| 8 | A websocket request for a foreign host is refused by the real server | `. "$TEMP/miles-pr126/env.sh"; curl -s -i --max-time 5 -H "Host: evil.example" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: c3ludGhldGljLWtleS0xMg==" $A/api/health` | `HTTP/1.1 400 Bad Request` and the MILES refusal. Never `101 Switching Protocols` | cli |
+| 9 | The check is outermost, a route's own 400 is unchanged, and a websocket route is guarded | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/probe.py"` (adds two throwaway routes to an app in memory) | `outermost HostCheckMiddleware`, `own 400 400 {"detail":"synthetic reason"}`, `ws local open`, `ws foreign 400 host_not_allowed`. A deprecation warning about `httpx` is fine | cli |
+| 10 | The dev server still reaches the backend | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" $D/api/health` | `"name":"MILES"` and `200` | cli |
+| 11 | The dev server refuses foreign hosts itself | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $D/api/health` | `HTTP/1.1 403 Forbidden` and `Blocked request. This host ("evil.example") is not allowed.` It's Vite's answer, not the MILES refusal | cli |
+| 12 | The app opens at `127.0.0.1` and Home connects | Print the address with `. "$TEMP/miles-pr126/env.sh"; echo $A/` and open it in the browser (the backend's own address, not the dev server's) | The heading `Home`, then `Connected`, `Name` `MILES`, and a `Version` and `Database revision`. No `Can't reach the backend`, and no JSON in place of the page | browser |
+
+## 37. Manual Upgrade Copy Testing (dev/test-only)
+
+Covers the copy that MILES makes of its database before an upgrade changes it (PR #250, issue #218).
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Run this block once; it must print `ready`. It makes a new temporary folder with made-up databases, so no row can touch a real one. To repeat a row, run the block again first. Each start uses a free port.
+
+```bash
+W="$(cygpath -m "$(mktemp -d "$TEMP/miles-pr250-XXXXXX")")"
+
+cat > "$TEMP/miles-pr250.env" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_PRIVATE_DIR="$W/private"
+EOF
+
+cat >> "$TEMP/miles-pr250.env" <<'EOF'
+use() { D="$W/$1"; mkdir -p "$D"; export MILES_DB_PATH="$D/miles.db"; }
+old() { use "$1"; npm run --silent alembic -- upgrade a9771580536e; note alpha; note beta; }
+note() { uv run python "$W/tool.py" note "$1"; }
+show() { uv run python "$W/tool.py" show; }
+start() { uv run python "$W/tool.py" start; }
+locked_start() { uv run python "$W/tool.py" locked; }
+EOF
+
+cat > "$W/tool.py" <<'EOF'
+# note TEXT: adds a made-up row.  show: describes the database and every copy beside it.
+# start: runs the real "miles serve" until it answers or gives up, then stops it.
+# locked: the same, while another connection holds the database's write lock.
+import os, socket, sqlite3, subprocess, sys, time, urllib.request
+from contextlib import closing
+from pathlib import Path
+
+db = Path(os.environ["MILES_DB_PATH"])
+
+def describe(path):
+    with closing(sqlite3.connect(path)) as c:
+        ok = c.execute("PRAGMA integrity_check").fetchone()[0]
+        revision = c.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        has = c.execute("SELECT 1 FROM sqlite_master WHERE name = 'note'").fetchone()
+        rows = [r[0] for r in c.execute("SELECT body FROM note ORDER BY rowid")] if has else []
+        return f"{ok} {revision} {','.join(rows) or '-'}"
+
+def start():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = subprocess.Popen([sys.executable, "-c", "from miles.cli import main; raise SystemExit(main(['serve']))"],
+                              env={**os.environ, "MILES_PORT": str(port)}, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+    for _ in range(120):
+        if server.poll() is not None:
+            print(server.stdout.read().strip())
+            print("exit", server.returncode)
+            return
+        try:
+            print("started", urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health").read().decode())
+            break
+        except OSError:
+            time.sleep(0.5)
+    else:
+        print("no answer after 60 seconds")
+    server.terminate()
+    server.wait()
+
+match sys.argv[1]:
+    case "note":
+        with closing(sqlite3.connect(db)) as c, c:
+            c.execute("CREATE TABLE IF NOT EXISTS note (body TEXT)")
+            c.execute("INSERT INTO note VALUES (?)", (sys.argv[2],))
+    case "show":
+        print("database:", describe(db))
+        copies = sorted(db.parent.glob("miles.db.before-upgrade-2*Z.db"))
+        for copy in copies:
+            print("copy:", describe(copy))
+        print("copies:", len(copies))
+    case "start":
+        start()
+    case "locked":
+        with closing(sqlite3.connect(db, isolation_level=None)) as c:
+            c.execute("BEGIN IMMEDIATE")
+            start()
+EOF
+echo ready
+```
+
+- **Every row loads `miles-pr250.env`.** `old NAME` makes a database one revision behind, holding the made-up rows `alpha` and `beta`. `start` runs the real `miles serve` until it answers or gives up, then stops it.
+- **`show`** prints, for the database and each copy: SQLite's integrity check, the revision and the made-up rows.
+- `e21617475b99` is the newest revision and `a9771580536e` the one before it. Update both when a revision is added.
+- **When finished,** delete the `miles-pr250*` items in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A start with an upgrade pending copies the database first, with the same rows | `. "$TEMP/miles-pr250.env"; old pending; show; start; show; ls "$D"` | `database: ok a9771580536e alpha,beta` and `copies: 0`. Then `started` with `"db_revision":"e21617475b99"`. Then `database: ok e21617475b99 alpha,beta`, `copy: ok a9771580536e alpha,beta` and `copies: 1`. `ls` lists `miles.db` and one `miles.db.before-upgrade-<UTC time>.db` beside it, and no `.partial.db` | cli |
+| 2 | A start with nothing pending makes no copy | After row 1: `. "$TEMP/miles-pr250.env"; use pending; start; show` | `started` with `"db_revision":"e21617475b99"`, then the same `database:` and `copy:` lines as at the end of row 1, and still `copies: 1` | cli |
+| 3 | A first start makes no copy, with no file or with an empty one | `. "$TEMP/miles-pr250.env"; use first; start; show; use empty; touch "$MILES_DB_PATH"; start; show` | Twice: `started` with `"db_revision":"e21617475b99"`, `database: ok e21617475b99 -`, `copies: 0` | cli |
+| 4 | The last 3 copies are kept, and files MILES didn't make are never deleted | `. "$TEMP/miles-pr250.env"; old prune; echo mine > "$D/miles.db.before-upgrade-mine.db"; echo mine > "$D/old-miles.db.before-upgrade-20000101T000000000000Z.db"; for n in 1 2 3 4 5; do start; npm run --silent alembic -- downgrade -1; note n$n; done; start; show; cat "$D"/*-mine.db "$D"/old-*.db` | `started` six times. Then `database: ok e21617475b99 alpha,beta,n1,n2,n3,n4,n5`, three `copy: ok a9771580536e` lines ending in `n3`, `n4` and `n5` in that order, and `copies: 3`. Then `mine` twice | cli |
+| 5 | If the copy fails, the upgrade doesn't run and MILES says why. Once fixed, the next start works | `. "$TEMP/miles-pr250.env"; old denied; MSYS_NO_PATHCONV=1 icacls "$D" /deny "*S-1-1-0:(WD)"; start; show; MSYS_NO_PATHCONV=1 icacls "$D" /remove:d "*S-1-1-0"; start; show` (stops new files being made in that temporary folder, then allows them again) | `MILES could not start: Could not copy the MILES database at <path> before upgrading it, so it was not upgraded: unable to open database file. Check that its folder is writable and has free space, and that no other program is using the database.` and `exit 1`. Then `database: ok a9771580536e alpha,beta` and `copies: 0`. After access is restored: `started` with `"db_revision":"e21617475b99"` and `copies: 1`. `icacls` prints its own lines too | cli |
+| 6 | Starts that keep failing to upgrade don't pile up copies | `. "$TEMP/miles-pr250.env"; old locked; locked_start; locked_start; show; start; show` (the first two starts run while another connection holds the write lock) | Twice: `MILES could not start: Could not set up the MILES database` with `database is locked`, then `exit 1`. Then `database: ok a9771580536e alpha,beta` and `copies: 1`. Then `started` with `"db_revision":"e21617475b99"`, `database: ok e21617475b99 alpha,beta` and `copies: 1` | cli |
+| 7 | The documented steps for going back to a copy work | Follows steps 1 to 3 of "Going back to a copy" in `docs/architecture.md`, then starts MILES without step 4: `. "$TEMP/miles-pr250.env"; old restore; start; note later; mkdir "$W/aside"; for f in "$D"/miles.db "$D"/miles.db-journal "$D"/miles.db-wal "$D"/miles.db-shm; do [ -e "$f" ] && mv "$f" "$W/aside/"; done; cp "$D"/miles.db.before-upgrade-*.db "$MILES_DB_PATH"; show; start; show`. Also read those steps and check that they match | `started` with `"db_revision":"e21617475b99"`. Then the restored `database: ok a9771580536e alpha,beta` (no `later`), its `copy:` line and `copies: 1`. As step 4 warns, the next start upgrades it again: `started` with `"db_revision":"e21617475b99"`, `database: ok e21617475b99 alpha,beta` and `copies: 1` | cli |
+| 8 | The developer's upgrade command makes no copy | `. "$TEMP/miles-pr250.env"; old dev; npm run --silent alembic -- upgrade head; show` | `database: ok e21617475b99 alpha,beta` and `copies: 0` | cli |
+
+## 38. Manual Question Routes Testing (dev/test-only)
+
+Covers the four routes under `/api/questions` (issue #101). Extends section 34 and replaces none of its rows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own temporary database and no key, and stops it again. All text is invented and lives in `$TEMP/miles-issue101`, never in a real database. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue101"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# start NAME: a new database with three invented questions, and the app on it.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  URL="http://127.0.0.1:$MILES_PORT/api/questions"; LOG="$W/$1.log"
+  rm -rf "$W/$1"; py "$W/seed.py"
+  .venv/Scripts/miles serve > "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$MILES_PORT/api/health" && return; sleep 0.5; done
+  echo "did not start"
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# get PATH, send ID JSON and answer ID TEXT: the status and the main parts of the answer.
+get() { curl -s -w "\n%{http_code}" "$URL$1" | py "$W/brief.py"; }
+send() { curl -s -w "\n%{http_code}" -H "Content-Type: application/json" -d "$2" "$URL/$1/answer" | py "$W/brief.py"; }
+answer() { send "$1" "{\"text\": \"$2\"}"; }
+EOF
+
+cat > "$W/seed.py" <<'EOF'
+# Raises three invented questions: a choice, free text, and a choice that times out at once.
+from datetime import timedelta
+from miles.ai.ask import Choice, raise_question
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.migrate import migrate_to_head
+
+settings = load_settings()
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+choices = [Choice("long", "Two hours"), Choice("short", "One hour"), Choice("none", "No break")]
+ask = {"source": "made_up", "prompt": "An invented question?"}
+raise_question(engine, **ask, choices=choices)
+raise_question(engine, **ask)
+raise_question(engine, **ask, choices=choices, timeout=timedelta(milliseconds=1), default="none")
+engine.dispose()
+EOF
+
+cat > "$W/brief.py" <<'EOF'
+import json, sys
+text, status = sys.stdin.read().rsplit("\n", 1)
+body = json.loads(text)
+def line(q):
+    match = q["matched_choice"]
+    return (f"#{q['id']} {q['status']}, value {q['answer_value']}, typed [{q['answer_text']}], "
+            f"by {q['answered_by']}, matched {match and match['label']}")
+if "code" in body:
+    print(status, body["code"], body["detail"])
+    if "choices" in body:
+        print("  choices:", *[f"{c['number']}={c['label']}" for c in body["choices"]])
+    for e in body.get("errors", []):
+        print(" ", e["loc"], e["type"])
+elif "questions" in body:
+    print(status, "truncated:", body["truncated"])
+    for q in body["questions"]:
+        print(" ", line(q))
+else:
+    print(status, line(body))
+EOF
+
+cat > "$W/lock.py" <<'EOF'
+# Sends all four requests at once while another connection holds the write lock, then again without it.
+import os, sqlite3, sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+def send(path, data=None):
+    request = Request(sys.argv[1] + path, data, {"Content-Type": "application/json"})
+    try:
+        with urlopen(request) as answer:
+            answer.read()
+            return answer.status
+    except HTTPError as error:
+        return f"{error.code} {'database_busy' in error.read().decode()}"
+
+def all_four():
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(lambda args: send(*args), [
+            ("?status=pending",), ("?since=2020-01-01T00:00:00Z",), ("/1",), ("/1/answer", b'{"text": "2"}')]))
+
+lock = sqlite3.connect(os.environ["MILES_DB_PATH"], isolation_level=None)
+def status():
+    return lock.execute("SELECT status FROM question WHERE id = 1").fetchone()[0]
+lock.execute("BEGIN IMMEDIATE")
+print("locked:", all_four(), status())
+lock.execute("ROLLBACK")
+print("free:", all_four(), status())
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- When finished: `rm -rf "$TEMP/miles-issue101"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Waiting questions are listed oldest first, without the one that timed out | `. "$TEMP/miles-issue101/env.sh"; start list; get "?status=pending"; stop` | `200 truncated: False`, then `#1 pending, value None, typed [None], by None, matched None` and the same for `#2` | cli |
+| 2 | A choice is answered by its number, and the answer shows which choice was matched | `. "$TEMP/miles-issue101/env.sh"; start number; answer 1 2; get /1; get "?status=pending"; stop` | `200 #1 answered, value short, typed [2], by owner, matched One hour` twice, then `200 truncated: False` and only `#2 pending, ...` | cli |
+| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
+| 4 | A second answer is refused and the first one stays | `. "$TEMP/miles-issue101/env.sh"; start twice; answer 2 "  Invented answer"; answer 2 other; get /2; stop` | `200 #2 answered, value Invented answer, typed [  Invented answer], by owner, matched None`, `409 already_resolved This question already has an outcome.`, then the first line again | cli |
+| 5 | After its timeout a question has its default, and a late answer is refused | `. "$TEMP/miles-issue101/env.sh"; start timeout; get "?since=2020-01-01T00:00:00Z"; answer 3 1; stop` | `200 truncated: False`, `#1 pending, ...`, `#2 pending, ...`, `#3 timed_out, value none, typed [None], by default, matched No break`, then `409 already_resolved This question already has an outcome.` | cli |
+| 6 | An unknown id is not found, and an impossible one is refused | `. "$TEMP/miles-issue101/env.sh"; start ids; get /99; answer 99 1; get /0; get /invented; stop` | `404 not_found No question has this id.` twice, then `422 validation_failed The request isn't valid.` twice, each with `['path', 'question_id']`: first `greater_than_equal`, then `int_parsing` | cli |
+| 7 | A wrong body is refused and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start bodies; answer 2 "$(printf "z%.0s" $(seq 4001))"; answer 2 "   "; send 2 '{"text": "a", "more": 1}'; send 2 "{"; get /2; stop` | Four times `422 validation_failed The request isn't valid.`, with `['text'] string_too_long`, `['text'] answer_empty`, `['more'] extra_forbidden` and `[] json_invalid`. Then `200 #2 pending, ...` | cli |
+| 8 | A list needs exactly one filter, and a time needs a time zone | `. "$TEMP/miles-issue101/env.sh"; start filters; get ""; get "?status=pending&since=2030-01-01T00:00:00Z"; get "?status=answered"; get "?since=2030-01-01T00:00:00"; get "?since=2030-01-01T00:00:00%2B13:00"; stop` | Four times `422 validation_failed The request isn't valid.`, with `['query'] filter_required` twice, `['query', 'status'] literal_error` and `['query', 'since'] time_format`. Then `200 truncated: False` and no question | cli |
+| 9 | A locked database gives 503 on every route after about 5 seconds, stores nothing, and works again afterwards | `. "$TEMP/miles-issue101/env.sh"; start locked; py "$W/lock.py" "$URL"; grep -c "OperationalError" "$LOG"; grep -c "sqlite3.OperationalError" "$LOG"; stop` | `locked: ['503 True', '503 True', '503 True', '503 True'] pending`, `free: [200, 200, 200, 200] answered`, `4`, `0` | cli |
+| 10 | The log shows the requests but no question or answer text | `. "$TEMP/miles-issue101/env.sh"; start log; answer 2 "Invented answer"; answer 2 "Invented again"; stop; grep -c "POST /api/questions/2/answer" "$LOG"; grep -ci "invented" "$LOG"` | `200 #2 answered, value Invented answer, ...`, `409 already_resolved ...`, `2`, `0` | cli |
+| 11 | The automated cases pass, including the import rules | `. "$TEMP/miles-issue101/env.sh"; uv run pytest -q tests/test_api_questions.py tests/test_ai_ask.py tests/test_api_imports.py` | The last line contains `passed` and no `failed` or `error` | cli |
+
+## 39. Manual Recording Contract Testing (dev/test-only)
+
+Covers the synthetic feature that shows how later features record activity, and the guide in `docs/architecture.md` (PR #251, issue #234). Run everything in Git Bash from the worktree root, after `npm run setup`. The app doesn't need to be running. Sections 33 and 35 cover `record` and the read route themselves.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
+| 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli |
+| 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
+
+## 40. Manual Calendar Client and Date Testing (dev/test-only)
+
+The calendar API client (`frontend/src/api/calendar.ts`) and the date helpers (`frontend/src/calendar/dates.ts`) from #172. No screen uses them yet, so these rows call the real code from Node. No MILES backend or dev server is needed: for the API rows the script starts its own stand-in server, which prints each request and answers 202. All data is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr252"
+cat > "$TEMP/miles-pr252/check.mjs" <<'EOF'
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+const root = pathToFileURL(process.cwd() + "/frontend/");
+const { runnerImport } = await import(new URL("node_modules/vite/dist/node/index.js", root));
+const load = async (path) => (await runnerImport(new URL(path, root).href, { configFile: false, logLevel: "error" })).module;
+const [what, ...args] = process.argv.slice(2);
+if (process.env.ZONE) process.env.TZ = process.env.ZONE; // Git Bash doesn't pass every TZ on to Node
+
+if (what === "api") {
+  // A stand-in backend that prints each request and answers 202 with JSON.
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    console.log(req.method, req.url, req.headers["content-type"] ?? "-", body || "-");
+    res.writeHead(202, { "Content-Type": "application/json" }).end('{"made_up":true}');
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const realFetch = fetch;
+  globalThis.fetch = (path, init) => realFetch(`http://127.0.0.1:${server.address().port}${path}`, init);
+  const api = await load("src/api/calendar.ts");
+  console.log("answer", JSON.stringify(await api[args[0]](...args.slice(1))));
+  server.close();
+} else {
+  const d = await load("src/calendar/dates.ts");
+  const date = (text) => d.parseDate(text);
+  const text = (value) => (value ? d.formatDate(value) : "null");
+  if (what === "parse") console.log(args.map((a) => text(date(a))).join(" "));
+  if (what === "add") console.log(text(d.addDays(date(args[0]), Number(args[1]))));
+  if (what === "week") console.log(d.weekOf(date(args[0])).map(text).join(" "));
+  if (what === "headings") console.log(`${d.weekHeading(date(args[0]))} / ${d.dayHeading(date(args[0]))}`);
+  if (what === "step") console.log(text(d.previousDate(args[0], date(args[1]))), text(d.nextDate(args[0], date(args[1]))));
+  if (what === "query") {
+    const read = d.readQuery(args[0], date("2031-04-01"));
+    console.log(read.view, text(read.date));
+  }
+  if (what === "split") {
+    // The week of 1 April 2031: date[start time,until time] for each day the event is on.
+    const event = { all_day: args[0] === "all-day", start: args[1], end: args[2] };
+    const on = d.splitByDay([event], d.weekOf(date("2031-04-01"))).filter((x) => x.entries.length > 0);
+    console.log(on.map((x) => `${text(x.date)}[${x.entries[0].time ?? "-"},${x.entries[0].until ?? "-"}]`).join(" ") || "none");
+  }
+}
+EOF
+cat > "$TEMP/miles-pr252/env.sh" <<'EOF'
+check() { node "$TEMP/miles-pr252/check.mjs" "$@"; }
+EOF
+echo ready
+```
+
+- **`split`** prints each day of the week of 1 April 2031 that the event is on, as `date[start time,until time]`, with `-` for none.
+- **When finished,** delete the `miles-pr252` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Only real dates written as `YYYY-MM-DD` are accepted, leap years included | `. "$TEMP/miles-pr252/env.sh"; check parse 2032-02-29 2000-02-29 2031-02-29 2100-02-29 2031-04-31 2031-4-1` | `2032-02-29 2000-02-29 null null null null` | cli |
+| 2 | Adding days crosses month ends, year ends and leap days | `. "$TEMP/miles-pr252/env.sh"; check add 2031-12-31 1; check add 2032-02-28 1; check add 2031-03-01 -1` | `2032-01-01`, `2032-02-29`, `2031-02-28`, one per line | cli |
+| 3 | A week runs Monday to Sunday, also across a year boundary | `. "$TEMP/miles-pr252/env.sh"; check week 2032-01-01` | `2031-12-29 2031-12-30 2031-12-31 2032-01-01 2032-01-02 2032-01-03 2032-01-04` | cli |
+| 4 | Headings name the month and year only where needed | `. "$TEMP/miles-pr252/env.sh"; check headings 2031-04-01; check headings 2031-04-09; check headings 2032-01-01` | `31 March to 6 April 2031 / Tuesday 1 April 2031`, then `7 to 13 April 2031 / Wednesday 9 April 2031`, then `29 December 2031 to 4 January 2032 / Thursday 1 January 2032` | cli |
+| 5 | Previous and next move by one day or one week | `. "$TEMP/miles-pr252/env.sh"; check step day 2031-04-01; check step week 2031-04-01` | `2031-03-31 2031-04-02`, then `2031-03-25 2031-04-08` | cli |
+| 6 | The view and date are read from the address; anything unknown falls back to the week holding today (2031-04-01 here) | `. "$TEMP/miles-pr252/env.sh"; check query "view=day&date=2031-04-09"; check query "view=month&date=2031-02-30"; check query ""` | `day 2031-04-09`, then `week 2031-04-01` twice | cli |
+| 7 | An all-day event is on every day it covers, not on its end date | `. "$TEMP/miles-pr252/env.sh"; check split all-day 2031-04-01 2031-04-03` | `2031-04-01[-,-] 2031-04-02[-,-]` | cli |
+| 8 | A timed event over several days shows its start time on the first day and its end time on every later day | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-03T01:30:00+13:00` | `2031-04-01[22:00,-] 2031-04-02[-,01:30] 2031-04-03[-,01:30]` | cli |
+| 9 | A timed event ending at midnight isn't on the day that begins then | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-02T00:00:00+13:00` | `2031-04-01[22:00,-]` | cli |
+| 10 | A timed event whose times can't be read is left out | `. "$TEMP/miles-pr252/env.sh"; check split timed soon later` | `none` | cli |
+| 11 | The computer's time zone changes nothing | `. "$TEMP/miles-pr252/env.sh"; for z in UTC Pacific/Auckland America/Los_Angeles; do ZONE=$z check headings 2031-04-06; ZONE=$z check split timed 2031-04-05T23:30:00+13:00 2031-04-06T04:00:00+12:00; done` | Three times, the same two lines: `31 March to 6 April 2031 / Sunday 6 April 2031` and `2031-04-05[23:30,-] 2031-04-06[-,04:00]` | cli |
+| 12 | Refresh and Google sign-in send `{}` as JSON and accept a 202 JSON answer | `. "$TEMP/miles-pr252/env.sh"; check api refresh; check api signInToGoogle` | `POST /api/calendar/refresh application/json {}` and `answer {"made_up":true}`, then `POST /api/calendar/google/sign-in application/json {}` and `answer {"made_up":true}` | cli |
+| 13 | Events and status are fetched from the right addresses | `. "$TEMP/miles-pr252/env.sh"; check api getStatus; check api getEvents 2031-03-31 2031-04-07` | `GET /api/calendar/status - -` and `answer {"made_up":true}`, then `GET /api/calendar/events?start=2031-03-31&end=2031-04-07 - -` and `answer {"made_up":true}` | cli |
+
+## 41. Manual Chat Routes Testing (dev/test-only)
+
+Covers the chat routes in the running app (issue #99). Nothing is sent or billed, and the text is invented. Two rows set an invented Claude key and the others need none. Rows that need a reply come with T18. The automated tests are in `tests/test_api_chat.py`.
+
+First run the setup block of §29 once in Git Bash from the worktree root; it must end with `ready`. In the same shell, run this block once; it must end with `chat ready`:
+
+```bash
+. "$TEMP/miles-issue93/env.sh"
+printf '{"text":"ZQ words","client_token":"t1"}' > "$T/good.json"
+printf '{"text":"ZQ\xff","client_token":"t1"}' > "$T/bad.json"
+
+cat > "$T/chat.sh" <<'EOF'
+# seed: one answered question, and one cut off by a crash.
+seed() { "$PY" "$T/seed.py"; }
+# look [PATH]: one line for the page, then one for each message.
+look() { curl -s "$URL/api/chat/conversations/${1:-current}" > "$T/page.json"; "$PY" "$T/look.py" "$T/page.json" | tr -d '\r'; }
+EOF
+
+cat > "$T/seed.py" <<'EOF'
+from sqlmodel import Session
+
+from miles.config import load_settings
+from miles.db import create_db_engine
+from miles.db.conversation import Conversation, Message
+
+settings = load_settings()
+assert "miles-issue93" in str(settings.db_path)
+engine = create_db_engine(settings)
+with Session(engine) as session:
+    for row in (
+        Conversation(),
+        Message(conversation_id=1, role="owner", text="ZQ question",
+                reply_status="answered"),
+        Message(conversation_id=1, role="miles", text="ZQ reply", reply_to_id=1,
+                advisory=True, outcome="ok", context_headings=[]),
+        Message(conversation_id=1, role="owner", text="ZQ cut off",
+                reply_status="pending"),
+    ):
+        session.add(row)
+        session.flush()
+    session.commit()
+engine.dispose()
+EOF
+
+cat > "$T/look.py" <<'EOF'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    page = json.load(file)
+print("conversation", page["conversation_id"], "older", page["older_before"])
+for m in page["messages"]:
+    print(m["id"], m["role"], m["reply_status"], m["failure_code"], m["text"])
+EOF
+
+echo chat ready
+```
+
+Run one row at a time. Each starts from an empty database. When finished: `rm -rf "$TEMP/miles-issue93"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| With no key, the status says so and reading works | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s "$URL/api/chat/status"; echo; curl -s "$URL/api/chat/conversations/current"; echo; stop` | `started`, a line with `"ai":"no_key"`, `"document":"missing"` and a `budget` object, `{"conversation_id":null,"messages":[],"older_before":null}`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| With no key, a message is refused and nothing is stored or sent | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -w " %{http_code}\n" --json '{"text":"ZQ words","client_token":"t1"}' "$URL/api/chat/messages"; curl -s "$URL/api/chat/conversations/current"; echo; stop; db show; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"No Claude API key is set.","code":"no_api_key"} 409`, `{"conversation_id":null,"messages":[],"older_before":null}`, `miles serve exited with 0`, `outside connections: 0`, `rows: none`, `in the log: 0` | cli |
+| A bad message is refused, and neither the answer nor the log repeats it | `. "$TEMP/miles-issue93/env.sh"; fresh; start; for body in '{"text":"ZQ\ud83d","client_token":"t1"}' '{"text":"ZQ","client_token":"t1","extra":"ZQ"}' '{"text":" ","client_token":"ZQ"}' '{"text":"ZQ'; do curl -s -w " %{http_code}\n" --json "$body" "$URL/api/chat/messages"; done; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, then four lines ending in `422`, each with `"code":"validation_failed"` and no `ZQ`. Their types are `lone_surrogate`, `extra_forbidden`, `message_empty` and `json_invalid`. Then `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |
+| Ids out of range are refused, and unknown ones are not found | `. "$TEMP/miles-issue93/env.sh"; fresh; start; curl -s -o /dev/null -w "%{http_code}\n" "$URL/api/chat/conversations/9223372036854775808/messages"; curl -s -w " %{http_code}\n" "$URL/api/chat/conversations/1/messages"; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; stop` | `started`, `422`, then `{"detail":"No conversation has this id.","code":"not_found"} 404` twice, `miles serve exited with 0`, `outside connections: 0` | cli |
+| With a key and the hard stop on at the cap, a message is refused before any call | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000 MILES_AI_HARD_STOP=true; fresh; db add 30000000 ok; start; curl -s "$URL/api/chat/status"; echo; curl -s -w " %{http_code}\n" --json @"$T/good.json" "$URL/api/chat/messages"; look; stop; db show; leaks` | `started`, a line with `"ai":"ready"` and `"state":"stopped"`, `{"detail":"This month's Claude budget is used up.","code":"budget_hard_stop"} 409`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0`, `rows: ok 30000000`, `leaks: 0` | cli |
+| A message cut off by a crash is shown as failed at the next start, and earlier messages are still there | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; look; stop` | `started`, `conversation 1 older None`, `1 owner answered None ZQ question`, `2 miles None None ZQ reply`, `3 owner failed interrupted ZQ cut off`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Older messages come one page at a time | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; look "1/messages?limit=1"; look "1/messages?limit=2&before=3"; stop` | `started`, `conversation 1 older 3`, `3 owner failed interrupted ZQ cut off`, `conversation 1 older None`, `1 owner answered None ZQ question`, `2 miles None None ZQ reply`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Deleting the conversation removes its messages | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; look; stop` | `started`, `{"deleted":true} 200`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0` | cli |
+| Retrying an answered message makes no second call; an unknown message is not found; a retry with content is refused | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; seed; start; curl -s -o /dev/null -w "%{http_code}\n" --json "{}" "$URL/api/chat/messages/1/retry"; curl -s -w " %{http_code}\n" --json "{}" "$URL/api/chat/messages/99/retry"; curl -s -o /dev/null -w "%{http_code}\n" --json @"$T/good.json" "$URL/api/chat/messages/1/retry"; stop; db show` | `started`, `200`, `{"detail":"No message has this id.","code":"not_found"} 404`, `422`, `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
+| A body that isn't UTF-8 is refused without a code, and nothing of it is repeated | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; start; curl -s -w " %{http_code}\n" --json @"$T/bad.json" "$URL/api/chat/messages"; look; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"There was an error parsing the body"} 400`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |
+
+## 42. Manual Calendar Package Testing (dev/test-only)
+
+The foundation of the calendar service, `src/miles/calendar/`, from #158 (PR #253): the provider contract, local time, the pull window, the text repair and the fake provider. Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed, and all data is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr253"
+cat > "$TEMP/miles-pr253/check.py" <<'EOF'
+import logging
+import sys
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.calendar import text
+from miles.calendar.localtime import to_instant, to_local
+from miles.calendar.model import ProviderError, PulledCalendar, Window, pull_window
+
+what, *args = sys.argv[1:]
+if what == "window":
+    for day in args:
+        window = pull_window(date.fromisoformat(day))
+        print(window.start, window.end)
+elif what == "local":
+    for value in args[1:]:
+        print(to_local(datetime.fromisoformat(value), zone=ZoneInfo(args[0])).isoformat())
+elif what == "instant":
+    for value in args[1:]:
+        print(to_instant(datetime.fromisoformat(value), zone=ZoneInfo(args[0])).isoformat())
+elif what == "computer":
+    moment = datetime(2031, 4, 1, 9, tzinfo=UTC)
+    print(to_local(moment, zone=None).isoformat() == moment.astimezone().isoformat())
+elif what == "wrong-kind":
+    for call, value in ((to_local, datetime(2031, 4, 1)), (to_instant, datetime(2031, 4, 1, tzinfo=UTC))):
+        try:
+            call(value, zone=UTC)
+        except ValueError as error:
+            print(error)
+elif what == "leak":
+    secret = "made-up-" + "password"
+    logging.basicConfig(stream=sys.stdout, format="%(message)s")
+    try:
+        try:
+            raise OSError(secret)
+        except OSError as error:
+            raise ProviderError("unreachable", "OSError") from error
+    except ProviderError as error:
+        print(error.__cause__, error.__context__)
+        logging.exception("pull failed")
+elif what == "refuse":
+    for category, name in (("made-up", "OSError"), ("rejected", "401 for made-up-password")):
+        try:
+            ProviderError(category, name)
+        except ValueError as error:
+            print(error)
+elif what == "text":
+    print(ascii(text.repair_title("a\x00\x1b\x7f\x85b\r\n\tc")))
+    for repair in (text.repair_title, text.repair_location, text.repair_description):
+        print(len(repair("\x00" * 5 + "x" * 5000)))
+elif what == "fake":
+    home = PulledCalendar(external_id="home", name="Home", complete=True)
+    fake = FakeCalendarProvider(answers=[[home], ProviderError("auth_failed", "OSError")])
+    for month in (3, 4, 5):
+        try:
+            print([c.name for c in fake.pull(Window(date(2031, month, 1), date(2031, 10, 1)))])
+        except ProviderError as error:
+            print(error)
+    print(*(w.start for w in fake.windows))
+EOF
+cat > "$TEMP/miles-pr253/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr253/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr253` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The pull window runs from one month back to six months ahead, clamped at a shorter month's end and correct across a year boundary | `. "$TEMP/miles-pr253/env.sh"; check window 2031-04-15 2031-03-31 2032-03-30 2031-08-31 2031-01-15` | Five lines: `2031-03-15 2031-10-15`, `2031-02-28 2031-09-30`, `2032-02-29 2032-09-30`, `2031-07-31 2032-02-29`, `2030-12-15 2031-07-15` | cli |
+| 2 | Moments become the right local time on both sides of each daylight-saving change | `. "$TEMP/miles-pr253/env.sh"; check local Pacific/Auckland 2031-04-05T13:30+00:00 2031-04-05T14:30+00:00 2031-09-27T13:59+00:00 2031-09-27T14:00+00:00` | Four lines: `2031-04-06T02:30:00+13:00`, `2031-04-06T02:30:00+12:00`, `2031-09-28T01:59:00+12:00`, `2031-09-28T03:00:00+13:00` | cli |
+| 3 | Local times become the right moment. A repeated time means its first occurrence, and a skipped one uses the offset from before the change | `. "$TEMP/miles-pr253/env.sh"; check instant Pacific/Auckland 2031-04-06T02:30 2031-09-28T02:30 2031-04-05T09:00 2031-04-06T09:00` | Four lines: `2031-04-05T13:30:00+00:00`, `2031-09-27T14:30:00+00:00`, `2031-04-04T20:00:00+00:00`, `2031-04-05T21:00:00+00:00` | cli |
+| 4 | The named zone is used, whatever the computer's is | `. "$TEMP/miles-pr253/env.sh"; check local America/Halifax 2031-03-31T20:00+00:00; check local Pacific/Auckland 2031-03-31T20:00+00:00` | `2031-03-31T17:00:00-03:00`, then `2031-04-01T09:00:00+13:00` | cli |
+| 5 | With no zone, the computer's own zone is used | `. "$TEMP/miles-pr253/env.sh"; check computer` | `True` | cli |
+| 6 | A time of the wrong kind is refused | `. "$TEMP/miles-pr253/env.sh"; check wrong-kind` | `instant must have a time zone`, then `local must have no time zone` | cli |
+| 7 | A provider failure never shows the library's error, even in a logged traceback | `. "$TEMP/miles-pr253/env.sh"; check leak` | First line `None None`, then `pull failed` and one traceback ending `ProviderError: calendar provider failed (unreachable: OSError)`. `made-up-password` appears nowhere | cli |
+| 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
+| 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
+| 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
+| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
