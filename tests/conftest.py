@@ -35,12 +35,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from fake_claude import FakeClaudeClient
 from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
 
 SRC = Path(__file__).resolve().parent.parent / "src"
+# Every TestClient uses this: the Host check refuses the default "testserver".
+BASE_URL = "http://127.0.0.1"
 
 _CLEARED_PREFIXES = (
     "MILES_",
@@ -189,9 +192,10 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     """A started app: migrated on entry, engine disposed on exit.
 
     Without ``with``, the test client never starts the app, so there is no
-    engine and every database route fails.
+    engine and every database route fails. Without the ``127.0.0.1`` base
+    address, the Host check refuses every request with 400.
     """
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE_URL) as client:
         yield client
 
 
@@ -289,3 +293,22 @@ def imported_names(path: Path, root: Path = SRC) -> list[str]:
             module = ".".join([*parts, *([node.module] if node.module else [])])
             names += [f"{module}.{alias.name}" for alias in node.names]
     return names
+
+
+@pytest.fixture
+def fake_claude() -> FakeClaudeClient:
+    """The fake Claude client inside ``ai_app`` and ``ai_client``."""
+    return FakeClaudeClient()
+
+
+@pytest.fixture
+def ai_app(settings: Settings, fake_claude: FakeClaudeClient) -> FastAPI:
+    """The MILES app with the fake Claude client. Not started."""
+    return create_app(settings, claude_client=fake_claude)
+
+
+@pytest.fixture
+def ai_client(ai_app: FastAPI) -> Iterator[TestClient]:
+    """A started ``ai_app``."""
+    with TestClient(ai_app, base_url="http://127.0.0.1") as client:
+        yield client

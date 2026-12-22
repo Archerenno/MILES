@@ -22,6 +22,8 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest
+        env:
+          TZ: Pacific/Auckland # not UTC, so tests of local time mean something
 
   frontend:
     runs-on: ubuntu-latest
