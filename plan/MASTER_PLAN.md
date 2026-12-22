@@ -312,6 +312,10 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-23: MILES splits a big task into smaller ones only when I ask (#72).
 - 2026-12-23: A 1 to 5 morning energy score is wanted long term, and so is a readiness score from heart data. Neither is in an epic yet. This softens the 2026-12-17 note on Garmin data, which still holds for now.
 - 2026-12-23: A Claude key that looks wrong gets its own message, MILES keeps 3 copies of its database from before upgrades, and it only replies in the chat, apart from its own questions, until voice is built (#73).
+- 2026-12-23: Every deadline moves the gear, soft ones and Orbit due dates included. An overdue soft deadline counts as more urgent than an upcoming one (#7).
+- 2026-12-23: Anchor is rebuilt from scratch when its time comes, on a stronger, longer-term base, instead of reusing the old project's code.
+- 2026-12-23: When a deadline passes, MILES asks once in the evening review: finish it, re-date it or drop it (#43).
+- 2026-12-23: MILES doesn't show what would get me to a lower gear. I like being surprised when I drop one.
 
 ## Open questions
 
