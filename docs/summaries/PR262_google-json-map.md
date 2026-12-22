@@ -63,18 +63,22 @@ Run the setup block in `docs/TESTING_AND_EVALUATION.md` §47 first, then each ro
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A timed event is converted to UTC and every kept field is filled in | `. "$TEMP/miles-pr262/env.sh"; check timed` | `2031-03-31 20:00:00+00:00 \| 2031-03-31 21:00:00+00:00`, then `evt-1 \| series-1 \| uid-1 \| Kite club \| Shed 4 \| Bring string` | cli | pending |
-| 2 | An all-day event keeps Google's exclusive end, and an end that is missing or not after the start gives one day | `. "$TEMP/miles-pr262/env.sh"; check allday` | Three lines starting `True 2031-04-01` and ending `None`. The end dates are `2031-04-03`, `2031-04-02`, `2031-04-02` | cli | pending |
-| 3 | A timed event with no end, or an end before its start, ends when it starts | `. "$TEMP/miles-pr262/env.sh"; check ends` | `True` twice | cli | pending |
-| 4 | Cancelled events, working locations and invites the owner declined are dropped | `. "$TEMP/miles-pr262/env.sh"; check dropped` | `None None None` | cli | pending |
-| 5 | Birthdays, focus time and out-of-office are kept, busy or free as Google marks them | `. "$TEMP/miles-pr262/env.sh"; check special` | `birthday busy free`, `focusTime busy free`, `outOfOffice busy free` | cli | pending |
-| 6 | Only the owner's own entry gives the answer, even when the owner is also the organiser | `. "$TEMP/miles-pr262/env.sh"; check response` | `none none`, then `accepted`, `tentative`, `needs_action`, `accepted` | cli | pending |
-| 7 | An offset beats the named zone; without an offset the named zone is used, or the owner's zone if the name is unknown or missing | `. "$TEMP/miles-pr262/env.sh"; check zones` | `2031-04-01 07:00:00+00:00`, `2031-04-01 00:00:00+00:00`, then `2031-03-31 20:00:00+00:00` twice | cli | pending |
-| 8 | Overlong text is cut, control characters are removed, line breaks stay, and a missing title is empty | `. "$TEMP/miles-pr262/env.sh"; check text` | `300 300 4000 False True`, then `''` | cli | pending |
-| 9 | An item that can't be read is reported, not guessed at, and the error shows nothing from it | `. "$TEMP/miles-pr262/env.sh"; check unreadable` | Six lines, each ending `-> a Google Calendar item can't be read \| leaked: False`. None contains `READ:` | cli | pending |
-| 10 | A calendar takes the name the owner gave it, else its own name, else an empty one | `. "$TEMP/miles-pr262/env.sh"; check calendar` | Three lines with `external_id='cal-1'` and the names `'Kites'`, `'My kites'` and `''` | cli | pending |
-| 11 | The mapping loads no calendar library | `. "$TEMP/miles-pr262/env.sh"; check libraries` | `[]` | cli | pending |
-| 12 | The automated tests for the mapping and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_mapping.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (112 at the time of writing) and the last line is `exit 0` | cli | pending |
+| 1 | A timed event is converted to UTC and every kept field is filled in | `. "$TEMP/miles-pr262/env.sh"; check timed` | `2031-03-31 20:00:00+00:00 \| 2031-03-31 21:00:00+00:00`, then `evt-1 \| series-1 \| uid-1 \| Kite club \| Shed 4 \| Bring string` | cli | ✅ auto: printed both UTC times and all six fields as expected |
+| 2 | An all-day event keeps Google's exclusive end, and an end that is missing or not after the start gives one day | `. "$TEMP/miles-pr262/env.sh"; check allday` | Three lines starting `True 2031-04-01` and ending `None`. The end dates are `2031-04-03`, `2031-04-02`, `2031-04-02` | cli | ✅ auto: three lines, end dates 2031-04-03, 2031-04-02, 2031-04-02, all ending None |
+| 3 | A timed event with no end, or an end before its start, ends when it starts | `. "$TEMP/miles-pr262/env.sh"; check ends` | `True` twice | cli | ✅ auto: True, True |
+| 4 | Cancelled events, working locations and invites the owner declined are dropped | `. "$TEMP/miles-pr262/env.sh"; check dropped` | `None None None` | cli | ✅ auto: None None None |
+| 5 | Birthdays, focus time and out-of-office are kept, busy or free as Google marks them | `. "$TEMP/miles-pr262/env.sh"; check special` | `birthday busy free`, `focusTime busy free`, `outOfOffice busy free` | cli | ✅ auto: birthday, focusTime, outOfOffice each busy free |
+| 6 | Only the owner's own entry gives the answer, even when the owner is also the organiser | `. "$TEMP/miles-pr262/env.sh"; check response` | `none none`, then `accepted`, `tentative`, `needs_action`, `accepted` | cli | ✅ auto: none none, accepted, tentative, needs_action, accepted |
+| 7 | An offset beats the named zone; without an offset the named zone is used, or the owner's zone if the name is unknown or missing | `. "$TEMP/miles-pr262/env.sh"; check zones` | `2031-04-01 07:00:00+00:00`, `2031-04-01 00:00:00+00:00`, then `2031-03-31 20:00:00+00:00` twice | cli | ✅ auto: 07:00, 00:00 on 2031-04-01, then 2031-03-31 20:00 twice (UTC) |
+| 8 | Overlong text is cut, control characters are removed, line breaks stay, and a missing title is empty | `. "$TEMP/miles-pr262/env.sh"; check text` | `300 300 4000 False True`, then `''` | cli | ✅ auto: 300 300 4000 False True, then '' |
+| 9 | An item that can't be read is reported, not guessed at, and the error shows nothing from it | `. "$TEMP/miles-pr262/env.sh"; check unreadable` | Six lines, each ending `-> a Google Calendar item can't be read \| leaked: False`. None contains `READ:` | cli | ✅ auto: six lines with the fixed message and leaked: False, no READ: |
+| 10 | A calendar takes the name the owner gave it, else its own name, else an empty one | `. "$TEMP/miles-pr262/env.sh"; check calendar` | Three lines with `external_id='cal-1'` and the names `'Kites'`, `'My kites'` and `''` | cli | ✅ auto: three cal-1 entries named 'Kites', 'My kites', '' |
+| 11 | The mapping loads no calendar library | `. "$TEMP/miles-pr262/env.sh"; check libraries` | `[]` | cli | ✅ auto: [] |
+| 12 | The automated tests for the mapping and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_mapping.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (112 at the time of writing) and the last line is `exit 0` | cli | ✅ auto: 112 passed, exit 0 |
+
+### Verification run
+- Commit: b81602c · Date: 2026-12-23 · Result: PASS
+- ✅ 12 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge?
 
