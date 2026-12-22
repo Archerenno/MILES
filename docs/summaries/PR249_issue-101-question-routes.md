@@ -80,8 +80,8 @@ Text travels only in JSON bodies, because the access log prints URLs. Every exce
 
 ## 5. Check before merging
 
-1. **Conflicts with `main`.** `README.md` and `docs/TESTING_AND_EVALUATION.md` conflict, and both sides of the testing doc add a section 36. `main`'s section 36 is the Host check. The merge step resolves both.
-2. **Host check.** `main` now refuses requests that don't name `127.0.0.1` or `localhost` (PR #126). The new route tests use `127.0.0.1`, so they should pass, but CI last ran without that change. Run `npm run check` after merging `main` in.
+1. **Conflicts with `main`.** Resolved in 052c983. The question routes section of the testing doc is now section 38, after `main`'s 36 (Host check) and 37 (Upgrade copy).
+2. **Host check.** `main` now refuses requests that don't name `127.0.0.1` or `localhost` (PR #126). The new route tests use `127.0.0.1`, and CI passes with `main` merged in (052c983).
 3. **Outdated wording.** The PR description still opens with "MERGE GATE". A comment in `test_a_bare_number_is_the_position_and_the_answer_shows_the_match` (`tests/test_api_questions.py`) says the owner hasn't decided and points at the TODO entry that §6 removes. Neither affects behaviour.
 4. **Plan criterion replaced.** The plan required the TODO entry on number labels to stay unchanged. That applied only while the decision was open.
 
@@ -91,7 +91,7 @@ The branch already updates the permanent docs for the routes. These are the revi
 
 1. `docs/TODO.md`: remove the whole bullet starting "**Owner to decide before #101 and #107: how to stop a number in a label being confused with the choice's position.**" Replacement: nothing.
 2. `docs/architecture.md`, "Ask service". Replace the sentence "Nothing guards against this yet, so don't start a label with a number that is another choice's position. The fix is an open owner question in [`TODO.md`](TODO.md), due before #101 and #107." with: "This is the owner's decision (2026-12-22): labels may contain numbers and there is no confirm step. The UI makes the position clear by showing it in brackets, such as `[1] 2 blocks` (#107)."
-3. `docs/TESTING_AND_EVALUATION.md`: renumber the question routes section 36 to 37 (contents entry, heading, anchor) and change "section 36 covers its HTTP routes" to "section 37 covers its HTTP routes". This section number may clash with `main` after the merge; the merge step will resolve it.
+3. `docs/TESTING_AND_EVALUATION.md`: no renumbering needed. The merge with `main` (052c983) already made the question routes section 38.
 
 From this summary: add rows 12 to 15 of §7 to that same question routes section. Rows 1 to 11 are already there.
 
