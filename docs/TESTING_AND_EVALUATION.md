@@ -79,6 +79,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
 45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
 46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
+47. [Manual iCloud Parsing Testing (dev/test-only)](#47-manual-icloud-parsing-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3870,7 +3871,7 @@ echo ready
 | 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
-| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The import rules hold: what the calendar service may import, which module may import each calendar library, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 43. Manual Section-Open Route Testing (dev/test-only)
 
@@ -4323,3 +4324,117 @@ echo ready
 | 9 | Today is the current date in the zone passed in, checked in two zones 26 hours apart | `. "$TEMP/miles-pr256/env.sh"; check today` | `True` twice | cli |
 | 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
 | 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
+
+## 47. Manual iCloud Parsing Testing (dev/test-only)
+
+Turning the text of an iCloud calendar event into the events MILES stores (`parse_events` in `src/miles/calendar/icloud/parse.py`), from #168 (PR #264). Nothing in the app calls it yet, so these rows call the real code from a script. No backend, network or Apple account is needed, and all calendar text is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr264"
+cat > "$TEMP/miles-pr264/check.py" <<'EOF'
+import sys
+import traceback
+from datetime import date
+from zoneinfo import ZoneInfo
+
+from miles.calendar.icloud.parse import UnreadableCalendarText, parse_events
+from miles.calendar.model import Window
+
+WINDOW = Window(start=date(2031, 3, 1), end=date(2031, 6, 1))
+A = ";TZID=Pacific/Auckland:"
+WEEKLY = [f"DTSTART{A}20310327T090000", f"DTEND{A}20310327T100000", "RRULE:FREQ=WEEKLY;COUNT=4"]
+AT_NINE = "DTSTART:20310401T090000"
+
+
+def event(*lines, uid="u1"):
+    return ["BEGIN:VEVENT", f"UID:{uid}", *lines, "END:VEVENT"]
+
+
+def zone_definition(offset):
+    return ["BEGIN:VTIMEZONE", "TZID:Custom Zone", "BEGIN:STANDARD", "DTSTART:19700101T000000",
+            f"TZOFFSETFROM:{offset}", f"TZOFFSETTO:{offset}", "END:STANDARD", "END:VTIMEZONE"]
+
+
+def read(*blocks):
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//invented//EN", *sum(blocks, []), "END:VCALENDAR"]
+    found = parse_events("\r\n".join(lines) + "\r\n", window=WINDOW, apple_id="owner@example.com",
+                         zone=ZoneInfo("Pacific/Auckland"))
+    return sorted(found, key=lambda e: str(e.starts_at or e.start_date))
+
+
+def show(*blocks):
+    found = read(*blocks)
+    for e in found:
+        print(e.external_key, e.series_key, e.starts_at or e.start_date, e.ends_at or e.end_date,
+              e.shows_as, e.response, e.title)
+    if not found:
+        print("no events")
+
+
+what = sys.argv[1]
+if what == "weekly":
+    show(event(*WEEKLY))
+elif what == "moved":
+    show(event(*WEEKLY, f"EXDATE{A}20310403T090000"),
+         event(f"RECURRENCE-ID{A}20310410T090000", f"DTSTART{A}20310411T140000",
+               f"DTEND{A}20310411T150000", "SUMMARY:Moved"))
+elif what == "endless":
+    found = read(event("DTSTART:20200101T090000", "RRULE:FREQ=DAILY"))
+    print(len(found), found[0].starts_at, found[-1].starts_at)
+elif what == "until":
+    show(event(AT_NINE, "RRULE:FREQ=WEEKLY;UNTIL=20310414T210000Z"))
+elif what == "zones":
+    lines = event("DTSTART;TZID=Custom Zone:20310401T090000")
+    show(event(AT_NINE))
+    show(zone_definition("+0300"), lines)
+    show(lines)
+elif what == "all-day":
+    show(event("DTSTART;VALUE=DATE:20310401", "DTEND;VALUE=DATE:20310403"))
+    show(event("DTSTART;VALUE=DATE:20310401", "RRULE:FREQ=DAILY;COUNT=2"))
+elif what == "ends":
+    show(event("DTSTART;VALUE=DATE:20310401"))
+    show(event(AT_NINE))
+    show(event(AT_NINE, "DTEND:20310401T080000"))
+    show(event(AT_NINE, "DURATION:PT90M"))
+elif what == "answers":
+    for status in ("ACCEPTED", "TENTATIVE", "NEEDS-ACTION", "DECLINED"):
+        show(event(AT_NINE, f"ATTENDEE;PARTSTAT={status}:MAILTO:Owner@Example.COM"))
+    show(event(AT_NINE, "ATTENDEE;PARTSTAT=DECLINED:mailto:other@example.com"))
+elif what == "drops":
+    show(event(AT_NINE, "TRANSP:TRANSPARENT"))
+    show(event(AT_NINE, "STATUS:CANCELLED"))
+    show(["BEGIN:VTODO", "UID:t1", AT_NINE, "END:VTODO"])
+elif what == "unreadable":
+    good = event(AT_NINE, "SUMMARY:Secret title", uid="ok")
+    for bad in (event("DTSTART:nonsense"), event("SUMMARY:no start"), event(AT_NINE, "RRULE:FREQ=NOPE")):
+        try:
+            show(good, bad)
+        except UnreadableCalendarText:
+            traceback.print_exc(file=sys.stdout)
+EOF
+cat > "$TEMP/miles-pr264/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr264/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **Output columns:** external key, series key, start, end, `busy` or `free`, the owner's answer, title. Times are in UTC. The owner's zone is Pacific/Auckland.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr264` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A weekly 09:00 event keeps its local time when the clocks go back on 6 April, and each occurrence has its own key but the same series key | `. "$TEMP/miles-pr264/env.sh"; check weekly` | Four lines starting `u1/20310326T200000Z u1`, `u1/20310402T200000Z u1`, `u1/20310409T210000Z u1` and `u1/20310416T210000Z u1`. The start on each line is the time in its key (20:00 UTC, then 21:00 after the change), and the end is one hour later | cli |
+| 2 | In a series, a removed occurrence is gone, and a moved one has its new time but keeps the key of its original time | `. "$TEMP/miles-pr264/env.sh"; check moved` | Three lines. `u1/20310402T200000Z` doesn't appear. The second line is `u1/20310409T210000Z u1 2031-04-11 02:00:00+00:00 2031-04-11 03:00:00+00:00 busy none Moved` | cli |
+| 3 | A daily event with no end, begun in 2020, gives only the occurrences in the window (1 March to 31 May 2031) | `. "$TEMP/miles-pr264/env.sh"; check endless` | `92 2031-02-28 20:00:00+00:00 2031-05-30 21:00:00+00:00` | cli |
+| 4 | A series with no time zone, whose last date is given in UTC, keeps its last occurrence | `. "$TEMP/miles-pr264/env.sh"; check until` | Three lines, starting `u1/20310331T200000Z`, `u1/20310407T210000Z` and `u1/20310414T210000Z` | cli |
+| 5 | A time with no zone is read in the owner's zone. An unknown zone uses the file's own definition, and one with no definition uses the owner's zone, even straight after a file that defined it | `. "$TEMP/miles-pr264/env.sh"; check zones` | Three lines, whose start times are, in order, `2031-03-31 20:00:00+00:00`, `2031-04-01 06:00:00+00:00` and `2031-03-31 20:00:00+00:00` | cli |
+| 6 | An all-day event keeps plain dates with an exclusive end, and a repeating one has dates in its keys | `. "$TEMP/miles-pr264/env.sh"; check all-day` | Three lines: `u1 None 2031-04-01 2031-04-03 busy none`, `u1/20310401 u1 2031-04-01 2031-04-02 busy none`, `u1/20310402 u1 2031-04-02 2031-04-03 busy none` | cli |
+| 7 | With no end, an all-day event lasts one day and a timed one ends when it starts. An end before the start counts as missing, and a duration gives the end | `. "$TEMP/miles-pr264/env.sh"; check ends` | Four lines. The first runs from `2031-04-01` to `2031-04-02`. The other three start at `2031-03-31 20:00:00+00:00`; the second and third end at that same time, and the fourth at `2031-03-31 21:30:00+00:00` | cli |
+| 8 | The owner's answer to an invite is read whatever the case of the address, a declined invite is dropped, and someone else's answer is ignored | `. "$TEMP/miles-pr264/env.sh"; check answers` | Five lines: three ending `busy accepted`, `busy tentative` and `busy needs_action`, then `no events`, then one ending `busy none` | cli |
+| 9 | An event marked as not blocking time is `free`. Cancelled events and tasks are dropped | `. "$TEMP/miles-pr264/env.sh"; check drops` | Three lines: one ending `free none`, then `no events` twice | cli |
+| 10 | A file with one unreadable event is refused as a whole, with an error that shows none of its text | `. "$TEMP/miles-pr264/env.sh"; check unreadable` | Three tracebacks, each ending `UnreadableCalendarText: calendar text can't be read`. `Secret title` and `During handling` appear nowhere, and no event line is printed | cli |
+| 11 | The automated tests for the parser pass | `uv run --frozen pytest -q tests/test_calendar_icloud_parse.py; echo "exit $?"` | Every test passes (66 at the time of writing) and the last line is `exit 0` | cli |
+| 12 | Only the parser module imports the two calendar parsing libraries | `uv run --frozen pytest -q tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
