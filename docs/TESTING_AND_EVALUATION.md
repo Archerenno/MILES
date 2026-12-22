@@ -76,6 +76,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
 43. [Manual Section-Open Route Testing (dev/test-only)](#43-manual-section-open-route-testing-devtest-only)
+44. [Manual Section-Open Recording Testing (dev/test-only)](#44-manual-section-open-recording-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3985,5 +3986,58 @@ EOF
 | 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli |
 | 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli |
 | 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli |
-| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing (remove this row when #230 merges) | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli |
-| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
+| 9 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
+
+## 44. Manual Section-Open Recording Testing (dev/test-only)
+
+Covers the shell recording which section is opened (issue #230). Extends section 43 and replaces none of its rows.
+
+Run everything in one Git Bash terminal on Windows from the worktree root, after `npm run setup` and `npm run build`, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`: that records into the owner's real history, which can't be removed. All data is invented and lives in `$TEMP/miles-issue230`. Run this block once; it must end with `ready`. If it doesn't, don't run any row.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue230"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; return 1; }
+# start NAME: a new empty database, and the app on it until stop.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(.venv/Scripts/python -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])" | tr -d '\r')"
+  BASE_URL="http://127.0.0.1:$MILES_PORT"
+  rm -rf "$W/$1"
+  .venv/Scripts/miles serve > "$W/$1.log" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "$BASE_URL/api/health" && { echo "$BASE_URL"; return; }; sleep 0.5; done
+  echo "did not start"
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# list: every stored section open, last stored first.
+list() { curl -s "$BASE_URL/api/activity?kind=section_opened" | .venv/Scripts/python "$W/list.py" | tr -d '\r'; }
+EOF
+
+cat > "$W/list.py" <<'EOF'
+import json, sys
+entries = json.load(sys.stdin)["entries"]
+print("stored:", *[f"{e['id']}={e['item']['id']}" for e in entries])
+EOF
+
+( . "$W/env.sh" ) && echo ready
+```
+
+- `start` prints the address to open in the browser. Home is the only section so far, so moves between sections rest on the automated tests.
+- When finished: `rm -rf "$TEMP/miles-issue230"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Showing the first section records it once, and the screen looks as before | `. "$TEMP/miles-issue230/env.sh"; start first; list`. Open the printed address, wait for `Connected`, then run `list; stop` | The first `list` prints `stored:` with nothing after it. Home shows as usual, with no new text or control. The second prints `stored: 1=home` | browser |
+| 2 | A reload records it again, and following the current section's link doesn't | `. "$TEMP/miles-issue230/env.sh"; start reload`. Open the address, click `Home` in the navigation twice, run `list`. Reload the page, run `list; stop` | First `stored: 1=home`, then `stored: 2=home 1=home` | browser |
+| 3 | The not-found page records nothing, and leaving it for a section records that section | `. "$TEMP/miles-issue230/env.sh"; start lost`. Open the address followed by `/zqnowhere`, run `list`. Click `Home`, run `list; stop` | `Page not found`, then `stored:` with nothing after it. After the click, `stored: 1=home` | browser |
+| 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser |
+| 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser |
+| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home` | Every test passes and none fail | cli |
