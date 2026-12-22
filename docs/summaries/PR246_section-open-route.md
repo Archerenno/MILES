@@ -57,14 +57,11 @@ The planner also assumed that the two conditions under "Before merging", both no
 1. **Nothing to decide on merge order.** #126 and #218 are both merged.
 2. **Expect conflicts with the sibling PRs** for #227 (lapse route) and #228 (reason route) in `src/miles/api/activity.py`, `docs/architecture.md` and `README.md`. Keep all sides. In `docs/architecture.md`, reword the sentences saying which routes call `add_entry` and which write routes are "to come", so that they match what has merged.
 
-## 6. Proposed doc changes
+## 6. Docs updated
 
-Not applied here.
-
-1. **`docs/TESTING_AND_EVALUATION.md`:** add §7 as a new section, "Manual Section-Open Route Testing (dev/test-only)", with its entry in Contents. The next free number is 42 today. It extends section 35 and replaces none of its rows.
-2. Nothing to do: `main` has already removed the two merge-order entries.
-3. **`docs/TODO.md`, "A commit that fails because another connection is reading...":** add that `POST /api/activity/section-opens` is exposed to it, and that no automated test covers a storage failure on that route.
-4. **`docs/architecture.md` and `README.md`:** nothing more for this PR.
+1. **`docs/architecture.md` and `README.md`:** describe the new route and the id rule (done with the build).
+2. **`docs/TESTING_AND_EVALUATION.md`:** new section 43 holds the table in §7. Section 32 no longer says that nothing in the app calls `add_entry`.
+3. **`docs/TODO.md`:** the locked-database entry now names this route, and new entries record the missing storage-failure test and what T8 (#230) must settle before it records real use.
 
 ## 7. Manual testing for this branch
 
@@ -172,24 +169,21 @@ EOF
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Opening a section stores it, and it reads back | `. "$TEMP/miles-pr246/env.sh"; start one; open home; list; stop` | `{"id":1} 201`, then `stored: 1=home` | cli | ✅ auto: `{"id":1} 201`, `stored: 1=home` |
-| 2 | The entry has the current time, the local day and nothing it wasn't given | `. "$TEMP/miles-pr246/env.sh"; start entry; open home; curl -s "$BASE_URL/api/activity?kind=section_opened" \| py "$W/entry.py"; stop` | Five lines: `{"id":1} 201`; `section_opened {'type': 'section', 'id': 'home'}`; `time is now: True`; `day is the local day: True`; `null: duration_seconds gear note reason subsystem_uid` | cli | ✅ auto: all five lines as expected |
-| 3 | Opening the same section twice stores two entries, and they survive a restart | `. "$TEMP/miles-pr246/env.sh"; start twice; open home; open home; stop; serve; list; stop` | `{"id":1} 201`, `{"id":2} 201`, then `stored: 2=home 1=home` | cli | ✅ auto: ids 1 and 2 returned 201; `stored: 2=home 1=home` after restart |
-| 4 | Any well-formed id is stored as sent: one character, 40 characters, an unknown section, and only a hyphen | `. "$TEMP/miles-pr246/env.sh"; start forms; for s in a "$(printf 'b%.0s' $(seq 40))" made-up-2 -; do open "$s"; done; list; stop` | Four answers, `{"id":1} 201` to `{"id":4} 201`. Then `stored: 4=- 3=made-up-2 2=` followed by 40 `b`s, then ` 1=a` | cli | ✅ auto: ids 1 to 4 returned 201; all four listed as sent |
-| 5 | A badly formed or missing id is refused, stores nothing, and the answer never repeats what was sent | `. "$TEMP/miles-pr246/env.sh"; start bad; py "$W/bad.py" "$BASE_URL"; list; stop` | 14 lines. The first 12 each contain `-> 422 validation_failed` and `['section']`. The first eight of them, `empty` to `accent`, say `This must be 1 to 40 lowercase letters, digits or hyphens.` Then `repeated a sent value: False`, then `stored:` with nothing after it | cli | ✅ auto: 12 refusals with 422 and `['section']`, first eight with the stated message; nothing repeated or stored |
-| 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli | ✅ auto: `while locked: 500` (about 6 s including script start), then 201, `stored: 1=home`, log count `0` |
-| 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli | ✅ auto: `422`, `1`, `0`, empty `stored:` |
-| 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli | ✅ auto: `201`, `1`, `0` |
-| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli | ✅ auto: only `done` |
-| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli | ✅ auto: 56 passed, 1 warning |
+| 1 | Opening a section stores it, and it reads back | `. "$TEMP/miles-pr246/env.sh"; start one; open home; list; stop` | `{"id":1} 201`, then `stored: 1=home` | cli | pending |
+| 2 | The entry has the current time, the local day and nothing it wasn't given | `. "$TEMP/miles-pr246/env.sh"; start entry; open home; curl -s "$BASE_URL/api/activity?kind=section_opened" \| py "$W/entry.py"; stop` | Five lines: `{"id":1} 201`; `section_opened {'type': 'section', 'id': 'home'}`; `time is now: True`; `day is the local day: True`; `null: duration_seconds gear note reason subsystem_uid` | cli | pending |
+| 3 | Opening the same section twice stores two entries, and they survive a restart | `. "$TEMP/miles-pr246/env.sh"; start twice; open home; open home; stop; serve; list; stop` | `{"id":1} 201`, `{"id":2} 201`, then `stored: 2=home 1=home` | cli | pending |
+| 4 | Any well-formed id is stored as sent: one character, 40 characters, an unknown section, and only a hyphen | `. "$TEMP/miles-pr246/env.sh"; start forms; for s in a "$(printf 'b%.0s' $(seq 40))" made-up-2 -; do open "$s"; done; list; stop` | Four answers, `{"id":1} 201` to `{"id":4} 201`. Then `stored: 4=- 3=made-up-2 2=` followed by 40 `b`s, then ` 1=a` | cli | pending |
+| 5 | A badly formed or missing id is refused, stores nothing, and the answer never repeats what was sent | `. "$TEMP/miles-pr246/env.sh"; start bad; py "$W/bad.py" "$BASE_URL"; list; stop` | 14 lines. The first 12 each contain `-> 422 validation_failed` and `['section']`. The first eight of them, `empty` to `accent`, say `This must be 1 to 40 lowercase letters, digits or hyphens.` Then `repeated a sent value: False`, then `stored:` with nothing after it | cli | pending |
+| 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli | pending |
+| 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli | pending |
+| 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli | pending |
+| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli | pending |
+| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli | pending |
 
-### Verification run
-- Commit: 4f25240 · Date: 2026-12-22 · Result: PASS
-- ✅ 10 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge?
 
-**The code is ready.** Both earlier merge conditions are met; the branch needs updating from `main` and a green CI run first. CI was green on the branch before that update, and the reviewer approved it with no blocking findings.
+**The code is ready.** Both earlier merge conditions are met, the branch has been updated from `main`, and CI is green on the updated branch. The reviewer approved it with no blocking findings.
 
 Suggested further changes, neither needed for this PR:
 
