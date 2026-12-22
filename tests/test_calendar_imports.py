@@ -92,6 +92,7 @@ def test_importing_calendar_loads_no_window_library_or_higher_layer() -> None:
     code = (
         "import sys, miles.calendar, miles.calendar.localtime\n"
         "import miles.calendar.model, miles.calendar.text\n"
+        "import miles.calendar.sources\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview', 'google',\n"
         "          'google_auth_oauthlib', 'caldav', 'icalendar',\n"
