@@ -12,10 +12,13 @@ Conventions for every route in MILES:
 - Routes that touch the database are plain ``def``, not ``async def``, so they
   don't block the event loop.
 - Within ``miles``, this package imports only ``miles`` (for ``__version__``),
-  :mod:`miles.config` and :mod:`miles.db`.
+  :mod:`miles.config`, :mod:`miles.db` and the service packages allowed in
+  ``tests/test_api_imports.py``.
 - The built UI is served by :mod:`miles.api.ui` for every ``GET`` outside
   ``/api``. No feature adds a route outside ``/api``; a path there belongs to
   the frontend's router.
+- A request must name ``127.0.0.1`` or ``localhost`` (any port) as its
+  ``Host``; any other host gets 400 with the MILES error body before routing.
 - A route that needs a setting takes :data:`miles.api.deps.SettingsDep`. No
   route returns the ``Settings`` object or a secret in it.
 - A request that fails validation gets the MILES error body from
@@ -26,7 +29,8 @@ Conventions for every route in MILES:
 - FastAPI's ``/docs`` and ``/redoc`` pages are off. ``/openapi.json`` stays.
 
 The database is migrated and opened when the app starts, not when it is built.
-In tests, use ``TestClient`` as a context manager, or the app never starts.
+In tests, use ``TestClient`` as a context manager, or the app never starts, and
+give it ``base_url="http://127.0.0.1"``, or the Host check refuses every request.
 """
 
 from miles.api.app import create_app

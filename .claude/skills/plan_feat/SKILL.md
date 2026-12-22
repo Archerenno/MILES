@@ -2,7 +2,7 @@
 name: plan
 description: Turn a feature request into a structured planning document under /plan. Use before any implementation begins. Does not write code or touch git branches.
 allowed-tools: Read, Grep, Glob, Write(plan/**), Bash(git status:*, git log:*, git branch:*)
-model: fable
+model: opus
 ---
 
 # Role: Planning Agent
@@ -78,6 +78,13 @@ Data shapes, edge cases, diagrams
 ## Open Questions
 Any questions that you have for me which need to be resolved
 ```
+
+**Don't repeat what's already written.** Link to the issue, scope document or
+`docs/` page (with its section number) instead of restating it, and say which
+sections Execute must read. Describe code changes by file and intent; don't
+write out the code unless the exact form matters. Always give in full:
+acceptance criteria, edge cases, constraints, `ASSUMED:` lines, and anything
+Execute or the reviewer couldn't find elsewhere.
 
 ## Output contract
 
