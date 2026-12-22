@@ -1,7 +1,7 @@
 # PR #252: calendar API client and date helpers (#172)
 
 ## 1. Criticality
-Criticality: LOW
+Criticality: MED
 
 - Technical risk: low. All the code is new, no screen uses it yet, and it stores nothing and adds no dependency. If a helper were wrong, a later calendar screen would show an event on the wrong day or a wrong heading. Reverting the PR would put that right. The review took one round, and automated tests cover every acceptance criterion.
 - Design decisions: low. Nothing changes for the user yet. The choices in §3 are display details that first appear with the calendar views (T19, T20).
@@ -83,3 +83,5 @@ First run the setup script in section 38 of `docs/TESTING_AND_EVALUATION.md`. Ru
 ## 8. Recommendation
 
 Ready to merge once Verify passes. No further changes suggested on this branch.
+
+Raised to MED by /autoship Step 6: the planner assumptions about how dates and "until" times show are user-visible once a screen uses them.
