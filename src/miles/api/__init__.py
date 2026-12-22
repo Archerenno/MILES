@@ -13,7 +13,7 @@ Conventions for every route in MILES:
   don't block the event loop.
 - Within ``miles``, this package imports only ``miles`` (for ``__version__``),
   :mod:`miles.config`, :mod:`miles.db` and the service packages allowed in
-  ``tests/test_api_imports.py`` (:mod:`miles.ai` so far).
+  ``tests/test_api_imports.py``.
 - The built UI is served by :mod:`miles.api.ui` for every ``GET`` outside
   ``/api``. No feature adds a route outside ``/api``; a path there belongs to
   the frontend's router.

@@ -68,6 +68,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 33. [Manual Activity Recorder Testing (dev/test-only)](#33-manual-activity-recorder-testing-devtest-only)
 34. [Manual Ask Service Testing (dev/test-only)](#34-manual-ask-service-testing-devtest-only)
 35. [Manual Activity Reading Testing (dev/test-only)](#35-manual-activity-reading-testing-devtest-only)
+36. [Manual Host Check Testing (dev/test-only)](#36-manual-host-check-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3248,3 +3249,129 @@ EOF
 | 7 | A wrong kind, day or `before` is refused, and the answer never repeats what was sent | `. "$TEMP/miles-pr242/env.sh"; start bad few; py "$W/bad.py" "$BASE_URL"; stop` | 12 lines. The first 11 each contain `-> 422 validation_failed` and name the parameter that was wrong. The two `kind` lines say `This isn't a known kind of entry.`, and the five `from` and `to` lines say `This must be a real day, as YYYY-MM-DD.` The last line is `repeated a sent value: False` | cli |
 | 8 | Reading changes nothing stored, and the app's log shows no private text | `. "$TEMP/miles-pr242/env.sh"; start log few; py "$W/rows.py"; list kind=lapse; curl -s "$BASE_URL/api/activity" \| grep -c "Invented private note"; py "$W/rows.py"; stop; grep -c "GET /api/activity" "$LOG"; grep -c "Invented" "$LOG"` | Six lines: `4 entries` and a 12-character code; `ids: 4 2 \| next_before: None`; `1` (the note was in the answer); the same `4 entries` line with the same code; `2` (both reads are in the log); `0` (no private text is) | cli |
 | 9 | The automated cases pass, including the import rules | `. "$TEMP/miles-pr242/env.sh"; uv run pytest -q tests/test_activity_reads.py tests/test_api_activity.py tests/test_activity_imports.py tests/test_api_imports.py` | `95 passed`; none fail. One warning is normal | cli |
+
+## 36. Manual Host Check Testing (dev/test-only)
+
+Covers the Host check on every request (PR #126, issue #86). The rows are new and replace none.
+
+Run everything in Git Bash from the worktree root, after `npm run setup`. Nothing else may be running this worktree's dev server, because Vite refuses to start a second one. Run the setup block below once. It uses synthetic data, a temporary database in `$TEMP/miles-pr126` and two free ports, and it must print `ready` twice. It also builds the UI, which row 12 needs.
+
+Every `cli` row loads `env.sh` first. That sets `$A` (the backend, `http://127.0.0.1:<free port>`) and `$D` (the dev server). "The MILES refusal" means exactly this body:
+
+```json
+{"detail":"MILES only answers at 127.0.0.1 or localhost.","code":"host_not_allowed"}
+```
+
+When done, run `. "$TEMP/miles-pr126/env.sh"; stop_all; cd /; rm -rf "$W"`. It stops only the two servers that the block started.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr126"
+rm -rf "$W" && mkdir -p "$W"
+read -r API UI <<< "$(uv run python -c 'import socket as s; a, b = s.socket(), s.socket(); a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])' | tr -d '\r')"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+unset VIRTUAL_ENV
+export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=$API
+A=http://127.0.0.1:$API
+D=http://localhost:$UI
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+wait_for() { for _ in $(seq 60); do curl -s -o /dev/null "$1" && { echo "ready $1"; return; }; sleep 0.5; done; echo "NOT ready $1"; return 1; }
+start_api() { uv run python "$W/run.py" > "$W/api.log" 2>&1 & wait_for "$A/api/health"; }
+start_ui() { (cd frontend && exec node node_modules/vite/bin/vite.js --port "${D##*:}" --strictPort) > "$W/ui.log" 2>&1 & wait_for "$D/" && cat "/proc/$!/winpid" > "$W/ui.pid"; }
+stop_all() { for f in api ui; do [ -f "$W/$f.pid" ] && taskkill //F //PID "$(cat "$W/$f.pid")"; rm -f "$W/$f.pid"; done; }
+EOF
+
+cat > "$W/run.py" <<'EOF'
+import os
+import sys
+from pathlib import Path
+
+from miles.cli import main
+
+Path(__file__).with_name("api.pid").write_text(str(os.getpid()))
+sys.exit(main(["serve"]))
+EOF
+
+cat > "$W/probe.py" <<'EOF'
+"""In-process checks that need a throwaway route, so the real app can't show them."""
+import tempfile
+from pathlib import Path
+
+from fastapi import HTTPException, WebSocket
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
+
+from miles.api import create_app
+from miles.config import Settings
+
+tmp = Path(tempfile.mkdtemp())
+app = create_app(
+    Settings(db_path=tmp / "t.db", private_dir=tmp / "p"), ui_dir=tmp / "no-build"
+)
+
+
+@app.get("/api/own-400")
+def own_400() -> None:
+    raise HTTPException(400, "synthetic reason")
+
+
+@app.websocket("/api/ws")
+async def ws(socket: WebSocket) -> None:
+    await socket.accept()
+    await socket.send_text("open")
+    await socket.close()
+
+
+# The UI's catch-all route was added first, so move the two test routes ahead of it.
+app.router.routes[:] = app.router.routes[-2:] + app.router.routes[:-2]
+
+print("outermost", app.user_middleware[0].cls.__name__)
+with TestClient(app, base_url="http://127.0.0.1") as client:
+    own = client.get("/api/own-400")
+    print("own 400", own.status_code, own.text)
+    with client.websocket_connect("ws://127.0.0.1/api/ws") as socket:
+        print("ws local", socket.receive_text())
+    try:
+        with client.websocket_connect("ws://evil.example/api/ws"):
+            print("ws foreign OPENED")
+    except WebSocketDenialResponse as refused:
+        print("ws foreign", refused.status_code, refused.json()["code"])
+EOF
+cat > "$W/raw.py" <<'EOF'
+"""Send Host headers that curl can't: none at all, and two of them."""
+import os
+import socket
+
+for name, hosts in {
+    "missing": "",
+    "repeated": "Host: 127.0.0.1\r\nHost: evil.example\r\n",
+}.items():
+    with socket.create_connection(("127.0.0.1", int(os.environ["MILES_PORT"]))) as s:
+        s.sendall(f"GET /api/health HTTP/1.1\r\n{hosts}Connection: close\r\n\r\n".encode())
+        answer = b"".join(iter(lambda: s.recv(4096), b"")).decode()
+    print(name, answer.split("\r\n")[0], "|", answer.split("\r\n\r\n")[1])
+EOF
+echo "setup done: API $API, UI $UI"
+. "$W/env.sh"
+npm run build > "$W/build.log" 2>&1 || cat "$W/build.log"
+start_api; start_ui
+```
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A foreign host is refused with the MILES error body | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $A/api/health` | `HTTP/1.1 400 Bad Request`, `content-type: application/json` and the MILES refusal. `evil.example` appears nowhere | cli |
+| 2 | The check runs before routing: API, schema, UI, unknown address, wrong method | `. "$TEMP/miles-pr126/env.sh"; for p in /api/health /openapi.json / /some/section /api/no-such-route; do curl -s -w " $p %{http_code}\n" -H "Host: evil.example" $A$p; done; curl -s -w " POST %{http_code}\n" -X POST -H "Host: evil.example" $A/api/health` | Six lines. Each is the MILES refusal, then the path (or `POST`) and `400`. Never 200, 404 or 405 | cli |
+| 3 | Lookalike and other local-looking names are refused | `. "$TEMP/miles-pr126/env.sh"; for h in evil.example:8765 127.0.0.1.evil.example localhost.evil.example 127.0.0.2 "[::1]" localhost. testserver :8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Eight lines. Each is the MILES refusal, then the host and `400` | cli |
+| 4 | The two local names are served, with any port and in any case | `. "$TEMP/miles-pr126/env.sh"; for h in 127.0.0.1 127.0.0.1:1 localhost localhost:5173 LOCALHOST:8765; do curl -s -w " $h %{http_code}\n" -H "Host: $h" $A/api/health; done` | Five lines. Each has `"status":"ok","name":"MILES"`, then the host and `200` | cli |
+| 5 | A missing or repeated `Host` is refused by uvicorn, without the MILES body | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/raw.py"` | `missing HTTP/1.1 400 Bad Request \| Invalid HTTP request received.`, then `repeated HTTP/1.1 400 Bad Request \| Invalid HTTP request received.` | cli |
+| 6 | An empty `Host` is refused with the MILES body | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "Host;" $A/api/health` (the `;` makes curl send the header empty) | The MILES refusal, then `400` | cli |
+| 7 | Forwarded headers are ignored, both ways | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" -H "X-Forwarded-Host: evil.example" -H "Forwarded: host=evil.example" $A/api/health; curl -s -w " %{http_code}\n" -H "Host: evil.example" -H "X-Forwarded-Host: 127.0.0.1" -H "Forwarded: host=127.0.0.1" $A/api/health` | First line: `"name":"MILES"` and `200`. Second line: the MILES refusal and `400` | cli |
+| 8 | A websocket request for a foreign host is refused by the real server | `. "$TEMP/miles-pr126/env.sh"; curl -s -i --max-time 5 -H "Host: evil.example" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: c3ludGhldGljLWtleS0xMg==" $A/api/health` | `HTTP/1.1 400 Bad Request` and the MILES refusal. Never `101 Switching Protocols` | cli |
+| 9 | The check is outermost, a route's own 400 is unchanged, and a websocket route is guarded | `. "$TEMP/miles-pr126/env.sh"; uv run python "$W/probe.py"` (adds two throwaway routes to an app in memory) | `outermost HostCheckMiddleware`, `own 400 400 {"detail":"synthetic reason"}`, `ws local open`, `ws foreign 400 host_not_allowed`. A deprecation warning about `httpx` is fine | cli |
+| 10 | The dev server still reaches the backend | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" $D/api/health` | `"name":"MILES"` and `200` | cli |
+| 11 | The dev server refuses foreign hosts itself | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $D/api/health` | `HTTP/1.1 403 Forbidden` and `Blocked request. This host ("evil.example") is not allowed.` It's Vite's answer, not the MILES refusal | cli |
+| 12 | The app opens at `127.0.0.1` and Home connects | Print the address with `. "$TEMP/miles-pr126/env.sh"; echo $A/` and open it in the browser (the backend's own address, not the dev server's) | The heading `Home`, then `Connected`, `Name` `MILES`, and a `Version` and `Database revision`. No `Can't reach the backend`, and no JSON in place of the page | browser |
