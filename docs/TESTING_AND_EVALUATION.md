@@ -2638,7 +2638,7 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 
 Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). A script calls them directly; section 43 covers the first route that uses `add_entry`.
 
-Nothing in the app uses the package yet, so a small script calls it. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
+A small script calls the package directly. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
 
 ```bash
 W="$(cygpath -m "$TEMP")/miles-pr240"
