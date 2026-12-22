@@ -66,11 +66,11 @@ Nothing needs a decision.
 - `README.md`: the "Calendar service" rule now covers it.
 - `docs/setup/calendar-credentials.md`: which Google client files are refused.
 - `docs/TODO.md`: the follow-ups from §4.1 and §4.2.
-- `docs/TESTING_AND_EVALUATION.md`: new section 43, with the setup script and the rows below.
+- `docs/TESTING_AND_EVALUATION.md`: new section 44, with the setup script and the rows below.
 
 ## 7. Manual testing for this branch
 
-Run the setup script in section 43 of `docs/TESTING_AND_EVALUATION.md` first.
+Run the setup script in section 44 of `docs/TESTING_AND_EVALUATION.md` first.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|

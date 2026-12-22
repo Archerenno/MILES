@@ -75,7 +75,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
-43. [Manual Calendar Source Check Testing (dev/test-only)](#43-manual-calendar-source-check-testing-devtest-only)
+43. [Manual Section-Open Route Testing (dev/test-only)](#43-manual-section-open-route-testing-devtest-only)
+44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2636,9 +2637,9 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. In a `row` line, the values ar
 
 ## 32. Manual Activity Service Testing (dev/test-only)
 
-Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). Nothing in the app calls them yet, so a script does.
+Covers `add_entry` and the local-day helper in `miles.activity` (PR #240, issue #224). A script calls them directly; section 43 covers the first route that uses `add_entry`.
 
-Nothing in the app uses the package yet, so a small script calls it. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
+A small script calls the package directly. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. Row 8 starts and stops its own copy on port 8840, which must be free. All data is invented and lives in `$TEMP/miles-pr240`, never in a real database. Run this block once; it must end with `ready`.
 
 ```bash
 W="$(cygpath -m "$TEMP")/miles-pr240"
@@ -3869,7 +3870,126 @@ echo ready
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
 | 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
 
-## 43. Manual Calendar Source Check Testing (dev/test-only)
+## 43. Manual Section-Open Route Testing (dev/test-only)
+
+Covers `POST /api/activity/section-opens` (PR #246, issue #229). Extends section 35 and replaces none of its rows.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row that needs the app starts the real one on a free port with its own new temporary database, and stops it again. All data is invented and lives in `$TEMP/miles-pr246`, never in the owner's real database. Run this block once; it must end with `ready`. If it doesn't, don't run any row.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr246"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# serve: runs the app on the current database until stop.
+serve() {
+  .venv/Scripts/miles serve >> "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "$BASE_URL/api/health" && return; sleep 0.5; done
+  echo "did not start"
+}
+# start NAME: a new empty database, and the app on it.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  BASE_URL="http://127.0.0.1:$MILES_PORT"; LOG="$W/$1.log"
+  rm -rf "$W/$1" "$LOG"; serve
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# open ID: posts one section open and prints the answer and its status.
+open() { curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d "{\"section\": \"$1\"}" "$BASE_URL/api/activity/section-opens"; }
+# list: every stored section open, last stored first.
+list() { curl -s "$BASE_URL/api/activity?kind=section_opened" | py "$W/list.py"; }
+EOF
+
+cat > "$W/list.py" <<'EOF'
+import json, sys
+entries = json.load(sys.stdin)["entries"]
+print("stored:", *[f"{e['id']}={e['item']['id']}" for e in entries])
+EOF
+
+cat > "$W/entry.py" <<'EOF'
+# Checks the newest entry against this computer's clock.
+import json, sys
+from datetime import UTC, datetime
+entry = json.load(sys.stdin)["entries"][0]
+at = datetime.fromisoformat(entry["occurred_at"])
+print(entry["kind"], entry["item"])
+print("time is now:", abs((datetime.now(UTC) - at).total_seconds()) < 60)
+print("day is the local day:", entry["day"] == at.astimezone().date().isoformat())
+print("null:", *sorted(name for name, value in entry.items() if value is None))
+EOF
+
+cat > "$W/bad.py" <<'EOF'
+# Sends wrong bodies and prints each answer's status, code, place and message.
+import json, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+MARKER = "zqmarker"
+leaked = False
+cases = [("empty", {"section": ""}), ("41 characters", {"section": MARKER.ljust(41, "a")}),
+         ("capital", {"section": MARKER + "A"}), ("space", {"section": MARKER + " a"}),
+         ("underscore", {"section": MARKER + "_a"}), ("slash", {"section": MARKER + "/a"}),
+         ("newline", {"section": MARKER + "\n"}), ("accent", {"section": MARKER + "\u00e9"}),
+         ("null", {"section": None}), ("number", {"section": 918273645}),
+         ("list", {"section": [MARKER]}), ("missing", {})]
+for name, sent in cases:
+    request = Request(f"{sys.argv[1]}/api/activity/section-opens", json.dumps(sent).encode(),
+                      {"Content-Type": "application/json"})
+    try:
+        answer = urlopen(request)
+        status, text = answer.status, answer.read().decode()
+    except HTTPError as error:
+        status, text = error.code, error.read().decode()
+    leaked = leaked or MARKER in text or "918273645" in text
+    body = json.loads(text)
+    print(f"{name} -> {status} {body.get('code')} {[(e['loc'], e['msg']) for e in body.get('errors', [])]}")
+print("repeated a sent value:", leaked)
+EOF
+
+cat > "$W/locked.py" <<'EOF'
+# Holds the temporary database's write lock while it posts one section open.
+import os, sqlite3, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+db = sqlite3.connect(os.environ["MILES_DB_PATH"], isolation_level=None)
+db.execute("BEGIN IMMEDIATE")
+request = Request(f"{sys.argv[1]}/api/activity/section-opens", b'{"section": "zqlocked"}',
+                  {"Content-Type": "application/json"})
+try:
+    print("while locked:", urlopen(request, timeout=60).status)
+except HTTPError as error:
+    print("while locked:", error.code)
+db.execute("ROLLBACK")
+EOF
+
+( . "$W/env.sh" ) && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- When finished: `rm -rf "$TEMP/miles-pr246"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Opening a section stores it, and it reads back | `. "$TEMP/miles-pr246/env.sh"; start one; open home; list; stop` | `{"id":1} 201`, then `stored: 1=home` | cli |
+| 2 | The entry has the current time, the local day and nothing it wasn't given | `. "$TEMP/miles-pr246/env.sh"; start entry; open home; curl -s "$BASE_URL/api/activity?kind=section_opened" \| py "$W/entry.py"; stop` | Five lines: `{"id":1} 201`; `section_opened {'type': 'section', 'id': 'home'}`; `time is now: True`; `day is the local day: True`; `null: duration_seconds gear note reason subsystem_uid` | cli |
+| 3 | Opening the same section twice stores two entries, and they survive a restart | `. "$TEMP/miles-pr246/env.sh"; start twice; open home; open home; stop; serve; list; stop` | `{"id":1} 201`, `{"id":2} 201`, then `stored: 2=home 1=home` | cli |
+| 4 | Any well-formed id is stored as sent: one character, 40 characters, an unknown section, and only a hyphen | `. "$TEMP/miles-pr246/env.sh"; start forms; for s in a "$(printf 'b%.0s' $(seq 40))" made-up-2 -; do open "$s"; done; list; stop` | Four answers, `{"id":1} 201` to `{"id":4} 201`. Then `stored: 4=- 3=made-up-2 2=` followed by 40 `b`s, then ` 1=a` | cli |
+| 5 | A badly formed or missing id is refused, stores nothing, and the answer never repeats what was sent | `. "$TEMP/miles-pr246/env.sh"; start bad; py "$W/bad.py" "$BASE_URL"; list; stop` | 14 lines. The first 12 each contain `-> 422 validation_failed` and `['section']`. The first eight of them, `empty` to `accent`, say `This must be 1 to 40 lowercase letters, digits or hyphens.` Then `repeated a sent value: False`, then `stored:` with nothing after it | cli |
+| 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli |
+| 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli |
+| 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli |
+| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing (remove this row when #230 merges) | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli |
+| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
+
+## 44. Manual Calendar Source Check Testing (dev/test-only)
 
 Whether Google and iCloud are set up, `src/miles/calendar/sources.py`, from #161 (PR #254). Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed. The script writes made-up files to its own temporary folder and never opens the real `private/` or `.env`.
 
