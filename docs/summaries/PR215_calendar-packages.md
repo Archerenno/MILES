@@ -1,11 +1,11 @@
 # PR #215: calendar packages and a network guard for the tests (issue #156)
 
-Plan: `plan/issue-156-calendar-packages.md`. Epic: #5 (ML-07, calendar), task T2. Review: approved in the first round, nothing declined.
+Plan: `plan/issue-156-calendar-packages.md`. Epic: #5 (ML-07, calendar), task T2. Review: approved in both rounds (the second after `main` was merged in), nothing declined.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. It adds new third-party dependencies (6 direct, 26 in all), a build setting that `npm run setup` relies on, and a change to the shared test setup. Some acceptance criteria also have no automated test. If it were wrong, the likely damage is a failed setup or failing tests. MILES itself doesn't use the packages yet, so reverting the PR and running `npm run setup` again would put everything right.
+- Technical risk: med. It adds new third-party dependencies (6 direct, 26 in all), a build setting that `npm run setup` relies on, and a change to the shared test setup. Some acceptance criteria also have no automated test, and there were two review rounds. If it were wrong, the likely damage is a failed setup or failing tests. MILES itself doesn't use the packages yet, so reverting the PR and running `npm run setup` again would put everything right.
 - Design decisions: low. The owner sees no change in MILES (§3).
 - Considered higher: high, because these packages will later carry calendar sign-ins. It doesn't apply: no credential, personal data or outside connection is involved yet, and a revert leaves no damage.
 - Criteria resting only on testing-table rows: 5, 6, 7, 8
@@ -79,7 +79,7 @@ Fakes therefore remain the rule, and the guard is a backstop. The reviewer remov
 
 ## 5. Check before merging
 
-1. **The branch conflicts with `main` and must be updated first.** The only conflict is in `docs/architecture.md`, "Test isolation"; the other files merge without conflicts. §6.1 has the exact resolution. `main` is well over 200 commits ahead, so run `npm run check` and CI again on the result: the guard has never run against the tests added since.
+1. **`main` has been merged in** (177bdae). The only conflict was in `docs/architecture.md`, "Test isolation" (§6.1). CI passes on the result, and so does the full backend suite on Windows.
 2. **Proxy variables (owner, optional, doesn't block):** should tests also hide `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NETRC`? The issue named only four prefixes, so this wasn't done.
 3. **After merging, run `npm run setup` once** in each checkout. Until then the new package tests fail there.
 
@@ -93,9 +93,9 @@ The licence and `urllib3-future` questions are answered (§4.1, §4.2).
 - `docs/TESTING_AND_EVALUATION.md`, section 2: three rows, from rows 1 to 3 of §7. Rows 4 to 8 check this PR only.
 - `docs/TODO.md`, "Core platform": the `gethostbyname` gap and the proxy question.
 
-### 6.1 Still to apply when `main` is merged in
+### 6.1 Applied when `main` was merged in
 
-Both edits are to `docs/architecture.md`. They change lines that `main` has rewritten, so they belong in the merge itself.
+Both edits are to `docs/architecture.md`. They change lines that `main` had rewritten, so they were made in the merge itself.
 
 1. "Test isolation" (the conflict): keep `main`'s whole paragraph, but replace "clears `MILES_*` and `ANTHROPIC_*` variables" with "clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables". Keep the branch's "As a backstop, ..." paragraph too.
 2. "Claude client", "One request per call": replace "`tests/conftest.py` clears only `MILES_*` and `ANTHROPIC_*`: the SDK documents no `CLAUDE_*` variable" with "`tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` but no `CLAUDE_*` variable: the SDK documents none".
@@ -139,4 +139,4 @@ EOF
 
 ## 8. Ready to merge?
 
-Not yet. First merge `main` in with the two edits in §6.1, then get a passing `npm run check`, CI and Verify run on the result. No code change is suggested: the review approved the code, the build matches the plan and the owner has approved the packages. The `gethostbyname` gap can be a follow-up.
+Once Verify passes. `main` is merged in with the two edits in §6.1, and CI passes on the result. No code change is suggested: the review approved the code, the build matches the plan and the owner has approved the packages. The `gethostbyname` gap can be a follow-up.
