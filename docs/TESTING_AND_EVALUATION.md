@@ -75,6 +75,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
+44. [Manual Calendar Pull Testing (dev/test-only)](#44-manual-calendar-pull-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3867,3 +3868,124 @@ echo ready
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
 | 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
+
+## 44. Manual Calendar Pull Testing (dev/test-only)
+
+Covers `pull_source` in `miles.calendar.store` (PR #255, issue #159): one pull of one calendar source, written to the calendar tables. Nothing in the app calls it yet, so a small script does, with the fake provider in place of Google or iCloud. No network or backend is needed, and all events are made up. Each run uses a new temporary database and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr255"
+cat > "$TEMP/miles-pr255/check.py" <<'EOF'
+import logging
+import sqlite3
+import sys
+import tempfile
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.calendar.model import ProviderError, PulledCalendar, PulledEvent, Window
+from miles.calendar.store import pull_source
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.migrate import migrate_to_head
+
+ZONE = ZoneInfo("Pacific/Auckland")
+SECRET = "made-up-" + "secret"
+logging.basicConfig(stream=sys.stdout, format="log: %(message)s")
+now = [datetime(2031, 4, 1, 8, tzinfo=UTC)]
+base.utc_now = lambda: now[0]
+
+
+def ev(key, month=4, day=10, title=None, uid=None):
+    start = datetime(2031, month, day, 9, tzinfo=ZONE)
+    return PulledEvent(external_key=key, title=title or key, all_day=False, starts_at=start,
+                       ends_at=start + timedelta(hours=1), shows_as="busy", response="none", ical_uid=uid)
+
+
+def cal(key, *events, name=None, complete=True):
+    return PulledCalendar(external_id=key, name=name or key, complete=complete, events=events)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "miles.db"
+    settings = Settings(_env_file=None, db_path=path, private_dir=Path(folder) / "private")
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+
+    def rows(sql):
+        db = sqlite3.connect(path)
+        found = db.execute(sql).fetchall()
+        db.close()
+        return found
+
+    def pull(*answer, source="google", start=date(2031, 3, 1)):
+        answers = [answer[0] if isinstance(answer[0], ProviderError) else list(answer)]
+        result = pull_source(engine, FakeCalendarProvider(source, answers), Window(start, date(2031, 10, 1)), ZONE)
+        print("result:", result.outcome, result.error_class)
+        now[0] += timedelta(hours=1)
+
+    def show():
+        print("calendars:", rows("SELECT external_id, name, workspace FROM calendar ORDER BY id"))
+        print("events:", rows("SELECT id, external_key, title FROM calendar_event ORDER BY id"))
+        for last, success, outcome, start in rows(
+            "SELECT last_attempt_at, last_success_at, last_outcome, covered_start FROM calendar_source ORDER BY id"):
+            print("status:", outcome, "tried", last[11:16], "succeeded", success and success[11:16], "covers from", start)
+
+    what = sys.argv[1]
+    if what == "second":
+        pull(cal("home", ev("kept"), ev("left")))
+        pull(cal("home", ev("kept", title="moved", day=12), ev("new"), name="Renamed"))
+    elif what == "empty":
+        pull(cal("home", ev("before", month=2), ev("inside"), ev("after", month=11)))
+        pull(cal("home"))
+    elif what == "gone":
+        pull(cal("a", ev("a1")), cal("b", ev("b1"), ev("b-old", month=1)))
+        pull(cal("p", ev("p1")), source="icloud")
+        pull(cal("a", ev("a1")))
+    elif what == "error":
+        pull(cal("home", ev("kept")))
+        pull(ProviderError(sys.argv[2], "SomeError"), start=date(2031, 3, 2))
+    elif what == "partial":
+        pull(cal("good", ev("g1")), cal("bad", ev("b1")))
+        pull(cal("good", ev("g2")), cal("bad", complete=False), start=date(2031, 3, 2))
+    elif what == "uid":
+        pull(cal("a", ev("same", uid="uid-1")), cal("b", ev("same", uid="uid-1")))
+    elif what == "locked":
+        pull(cal("home", ev("kept")))
+        lock = sqlite3.connect(path)
+        lock.execute("BEGIN IMMEDIATE")
+        pull(cal("home", ev("new", title=SECRET)))
+        lock.close()
+    elif what == "refused":
+        pull(cal("home", ev("kept")))
+        pull(cal("home", ev("new", title=SECRET), ev("odd", title=SECRET + "\ud83d")))
+    show()
+    engine.dispose()
+EOF
+cat > "$TEMP/miles-pr255/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr255/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `result:` is what each pull returned. `calendars:`, `events:` and `status:` are what the database holds at the end. Pulls start an hour apart: 08:00, 09:00, 10:00.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr255` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A second pull updates a changed event in place, adds a new one, removes one that left, and renames the calendar | `. "$TEMP/miles-pr255/env.sh"; check second` | Two `result: ok None` lines, `calendars: [('home', 'Renamed', 'work')]`, `events: [(1, 'kept', 'moved'), (3, 'new', 'new')]` (`kept` still has id 1, `left` is gone), then `status: ok tried 09:00 succeeded 09:00 covers from 2031-03-01` | cli |
+| 2 | A complete answer with no events removes only events inside the window | `. "$TEMP/miles-pr255/env.sh"; check empty` | The calendar stays, and `events: [(1, 'before', 'before'), (3, 'after', 'after')]`: `inside` is gone, while the events before and after the window remain | cli |
+| 3 | A calendar that has left the account is deleted with all its events, old ones included. The other source is untouched, and each source has its own workspace | `. "$TEMP/miles-pr255/env.sh"; check gone` | `calendars: [('a', 'a', 'work'), ('p', 'p', 'personal')]` and `events: [(1, 'a1', 'a1'), (4, 'p1', 'p1')]`: nothing of calendar `b` is left. Two `status: ok` lines | cli |
+| 4 | A failed sign-in removes nothing and moves only the attempt time and outcome | `. "$TEMP/miles-pr255/env.sh"; check error needs_sign_in` | Second result `needs_sign_in SomeError`. `kept` is still in `events:`. Last line `status: needs_sign_in tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 5 | An unreachable provider does the same | `. "$TEMP/miles-pr255/env.sh"; check error unreachable` | As row 4, with `unreachable` in place of `needs_sign_in` in the result and status lines | cli |
+| 6 | A calendar that couldn't be read in full is left alone while the others are updated, and the pull counts as partial | `. "$TEMP/miles-pr255/env.sh"; check partial` | Second result `partial None`. `events: [(2, 'b1', 'b1'), (3, 'g2', 'g2')]`: `bad` keeps `b1`, and `good` swaps `g1` for `g2`. Last line `status: partial tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 7 | The same invite in two calendars is stored twice | `. "$TEMP/miles-pr255/env.sh"; check uid` | `events: [(1, 'same', 'same'), (2, 'same', 'same')]` | cli |
+| 8 | A locked database gives a storage failure, changes nothing and shows no event text. Takes about 10 seconds | `. "$TEMP/miles-pr255/env.sh"; check locked` | `log: storing the google pull failed: OperationalError`, `log: recording the google failure failed: OperationalError`, then `result: storage_failed OperationalError`. Only `kept` is stored. The status line still says `ok tried 08:00`, because the lock blocked that write too. `made-up-secret` appears nowhere | cli |
+| 9 | A write the database refuses is undone whole and recorded. The cause here is a broken emoji half in one title, a known gap (see `docs/TODO.md`) | `. "$TEMP/miles-pr255/env.sh"; check refused` | `log: storing the google pull failed: UnicodeEncodeError`, then `result: storage_failed UnicodeEncodeError`. Only `kept` is stored, without `new`. Last line `status: storage_failed tried 09:00 succeeded 08:00 covers from 2031-03-01`. `made-up-secret` appears nowhere | cli |
+| 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (51 at the time of writing) and the last line is `exit 0` | cli |
