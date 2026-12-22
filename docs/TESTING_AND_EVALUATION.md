@@ -4014,6 +4014,8 @@ npm run fake-claude -- --questions --spend 80
 
 A message holding `please fail` fails, and its retry succeeds. Every other such call fails, starting with the first.
 
+The script prints its folder when it starts and leaves it there when it stops, so you can look at the database. Without `--folder` that is a new `miles-fake-...` folder in the temporary folder each time; delete them when you like. A used folder is refused because its old spend and questions would add to the state the options name.
+
 For the rows below, run this block once in Git Bash from the worktree root; it must end with `ready`:
 
 ```bash
