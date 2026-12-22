@@ -78,6 +78,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 43. [Manual Section-Open Route Testing (dev/test-only)](#43-manual-section-open-route-testing-devtest-only)
 44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
 45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
+46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4208,3 +4209,117 @@ echo ready
 | 8 | A locked database gives a storage failure, changes nothing and shows no event text. Takes about 10 seconds | `. "$TEMP/miles-pr255/env.sh"; check locked` | `log: storing the google pull failed: OperationalError`, `log: recording the google failure failed: OperationalError`, then `result: storage_failed OperationalError`. Only `kept` is stored. The status line still says `ok tried 08:00`, because the lock blocked that write too. `made-up-secret` appears nowhere | cli |
 | 9 | A write the database refuses is undone whole and recorded. The cause here is a broken emoji half in one title, a known gap (see `docs/TODO.md`) | `. "$TEMP/miles-pr255/env.sh"; check refused` | `log: storing the google pull failed: UnicodeEncodeError`, then `result: storage_failed UnicodeEncodeError`. Only `kept` is stored, without `new`. Last line `status: storage_failed tried 09:00 succeeded 08:00 covers from 2031-03-01`. `made-up-secret` appears nowhere | cli |
 | 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (51 at the time of writing) and the last line is `exit 0` | cli |
+
+## 46. Manual Events Query Testing (dev/test-only)
+
+Reading the stored events of a range of local days, `src/miles/calendar/events.py`, from #160 (PR #256). No route or screen uses it yet, so these rows call the real code from a script against a temporary database. No backend or network is needed.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `ready`. Run the rows from the worktree root too. All data is invented and lives in `$TEMP/miles-pr256`, never in a real database.
+
+```bash
+mkdir -p "$TEMP/miles-pr256"
+cat > "$TEMP/miles-pr256/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from dataclasses import asdict
+from datetime import UTC, date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import event
+from sqlmodel import Session
+
+from miles.calendar.events import list_events, local_today
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.calendar import Calendar, CalendarEvent
+from miles.db.migrate import migrate_to_head
+
+ZONE = ZoneInfo("Pacific/Auckland")
+TIMED = [
+    ("Night shift", "2031-04-02T22:00+13:00", "2031-04-03T06:00+13:00"),
+    ("Review", "2031-04-02T09:00+13:00", "2031-04-02T10:00+13:00"),
+    ("Call", "2031-04-02T09:00+13:00", "2031-04-02T09:30+13:00"),
+    ("Marker", "2031-04-02T00:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Ends at midnight", "2031-04-01T23:00+13:00", "2031-04-02T00:00+13:00"),
+    ("Starts at midnight", "2031-04-03T00:00+13:00", "2031-04-03T01:00+13:00"),
+    ("Before change", "2031-04-05T09:00+13:00", "2031-04-05T10:00+13:00"),
+    ("After change", "2031-04-06T09:00+12:00", "2031-04-06T10:00+12:00"),
+]
+ALL_DAY = [("Trip", date(2031, 4, 9), date(2031, 4, 12)), ("Holiday", date(2031, 4, 2), date(2031, 4, 3))]
+
+
+def seed(session):
+    work = Calendar(source="google", workspace="work", external_id="w", name="Example team")
+    home = Calendar(source="icloud", workspace="personal", external_id="h", name="Home")
+    session.add_all([work, home])
+    session.commit()
+    for title, start, end in TIMED:
+        extra = {"shows_as": "busy", "response": "none"}
+        if title == "Review":
+            extra = {"location": "Room 1", "description": "Bring notes", "shows_as": "free", "response": "tentative"}
+        session.add(CalendarEvent(calendar_id=work.id, external_key=title, title=title, all_day=False,
+                                  starts_at=datetime.fromisoformat(start), ends_at=datetime.fromisoformat(end), **extra))
+    for title, start, end in ALL_DAY:
+        session.add(CalendarEvent(calendar_id=home.id, external_key=title, title=title, all_day=True,
+                                  start_date=start, end_date=end, shows_as="busy", response="none"))
+    session.commit()
+
+
+def run(session, engine, what, args):
+    first, last = date(2031, 4, 2), date(2031, 4, 3)
+    if what == "list":
+        found = list_events(session, date.fromisoformat(args[1]), date.fromisoformat(args[2]), zone=ZoneInfo(args[0]))
+        print(found.start, found.end, len(found.events))
+        for e in found.events:
+            print(e.title, e.start.isoformat(), e.end.isoformat())
+    elif what == "shape":
+        for e in list_events(session, first, last, zone=ZONE).events:
+            if e.title in ("Holiday", "Review"):
+                print(json.dumps(asdict(e), default=lambda value: value.isoformat()))
+    elif what == "repeat":
+        print(len({list_events(session, date(2031, 4, 1), date(2031, 4, 30), zone=ZONE).events for _ in range(20)}))
+    elif what == "today":
+        for name in ("Pacific/Kiritimati", "Etc/GMT+12"):
+            print(local_today(zone=ZoneInfo(name)) == datetime.now(UTC).astimezone(ZoneInfo(name)).date())
+    elif what == "plan":
+        seen = []
+        event.listen(engine, "before_cursor_execute", lambda c, cur, sql, params, ctx, many: seen.append((sql, params)))
+        list_events(session, first, last, zone=ZONE)
+        for sql, params in [s for s in seen if "FROM calendar_event" in s[0]]:
+            for row in session.connection().exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params):
+                print(row[3])
+
+
+with tempfile.TemporaryDirectory() as folder:
+    settings = Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private")
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+    with Session(engine) as session:
+        seed(session)
+        run(session, engine, sys.argv[1], sys.argv[2:])
+    engine.dispose()
+EOF
+cat > "$TEMP/miles-pr256/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr256/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr256` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | One day's events come back in the fixed order: all-day first, then by start, then by title. An event ending as the day starts, or starting as it ends, is left out, and one with no length at the day's first instant is in | `. "$TEMP/miles-pr256/env.sh"; check list Pacific/Auckland 2031-04-02 2031-04-03` | `2031-04-02 2031-04-03 5`, then five lines whose titles are, in order, `Holiday`, `Marker`, `Call`, `Review`, `Night shift`. `Ends at midnight` and `Starts at midnight` don't appear | cli |
+| 2 | An event that crosses midnight is in the next day's range too, with its full times | `. "$TEMP/miles-pr256/env.sh"; check list Pacific/Auckland 2031-04-03 2031-04-04` | Three lines: `2031-04-03 2031-04-04 2`; Night shift from `2031-04-02T22:00:00+13:00` to `2031-04-03T06:00:00+13:00`; Starts at midnight from `2031-04-03T00:00:00+13:00` to `2031-04-03T01:00:00+13:00`. `Marker` and `Holiday` don't appear | cli |
+| 3 | A three-day all-day event is on its first and last days, and not on the day before or on its exclusive end date | `. "$TEMP/miles-pr256/env.sh"; for d in 08 09 11 12; do check list Pacific/Auckland 2031-04-$d 2031-04-$(printf %02d $((10#$d + 1))); done` | The first lines end in `0`, `1`, `1` and `0`, in that order. The two `1` ranges (9 and 11 April) each list Trip from `2031-04-09` to `2031-04-12` | cli |
+| 4 | A range holding a daylight-saving change gives the right offset on each side | `. "$TEMP/miles-pr256/env.sh"; check list Pacific/Auckland 2031-04-05 2031-04-07` | Three lines: `2031-04-05 2031-04-07 2`; Before change from `2031-04-05T09:00:00+13:00` to `2031-04-05T10:00:00+13:00`; After change from `2031-04-06T09:00:00+12:00` to `2031-04-06T10:00:00+12:00` | cli |
+| 5 | The zone passed in decides the days and times, whatever the computer's zone is | `. "$TEMP/miles-pr256/env.sh"; check list America/Halifax 2031-04-01 2031-04-02` | `2031-04-01 2031-04-02 4`, then `Ends at midnight`, `Marker`, `Call`, `Review` in that order, with every time ending `-03:00`. `Ends at midnight` starts at `2031-04-01T07:00:00-03:00` | cli |
+| 6 | A range with no days gives no events and no error | `. "$TEMP/miles-pr256/env.sh"; check list Pacific/Auckland 2031-04-03 2031-04-03; check list Pacific/Auckland 2031-04-04 2031-04-02` | Two lines: `2031-04-03 2031-04-03 0` and `2031-04-04 2031-04-02 0` | cli |
+| 7 | Each event has all twelve fields, with plain dates when all-day and local times with an offset when timed | `. "$TEMP/miles-pr256/env.sh"; check shape` | Two JSON lines, each with exactly the keys `id`, `source`, `workspace`, `calendar_name`, `title`, `location`, `description`, `all_day`, `start`, `end`, `shows_as`, `response`. Holiday: `icloud`, `personal`, `Home`, `all_day` true, `2031-04-02` to `2031-04-03`, `busy`, `none`. Review: `google`, `work`, `Example team`, `Room 1`, `Bring notes`, `all_day` false, `2031-04-02T09:00:00+13:00` to `2031-04-02T10:00:00+13:00`, `free`, `tentative` | cli |
+| 8 | Repeated calls give the same events in the same order | `. "$TEMP/miles-pr256/env.sh"; check repeat` | `1` (20 calls gave one distinct answer) | cli |
+| 9 | Today is the current date in the zone passed in, checked in two zones 26 hours apart | `. "$TEMP/miles-pr256/env.sh"; check today` | `True` twice | cli |
+| 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
+| 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
