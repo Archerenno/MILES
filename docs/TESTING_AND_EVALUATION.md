@@ -72,7 +72,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 37. [Manual Upgrade Copy Testing (dev/test-only)](#37-manual-upgrade-copy-testing-devtest-only)
 38. [Manual Question Routes Testing (dev/test-only)](#38-manual-question-routes-testing-devtest-only)
 39. [Manual Recording Contract Testing (dev/test-only)](#39-manual-recording-contract-testing-devtest-only)
-40. [Manual Chat Routes Testing (dev/test-only)](#40-manual-chat-routes-testing-devtest-only)
+40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
+41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3622,7 +3623,84 @@ Covers the synthetic feature that shows how later features record activity, and 
 | 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli |
 | 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
 
-## 40. Manual Chat Routes Testing (dev/test-only)
+## 40. Manual Calendar Client and Date Testing (dev/test-only)
+
+The calendar API client (`frontend/src/api/calendar.ts`) and the date helpers (`frontend/src/calendar/dates.ts`) from #172. No screen uses them yet, so these rows call the real code from Node. No MILES backend or dev server is needed: for the API rows the script starts its own stand-in server, which prints each request and answers 202. All data is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr252"
+cat > "$TEMP/miles-pr252/check.mjs" <<'EOF'
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+const root = pathToFileURL(process.cwd() + "/frontend/");
+const { runnerImport } = await import(new URL("node_modules/vite/dist/node/index.js", root));
+const load = async (path) => (await runnerImport(new URL(path, root).href, { configFile: false, logLevel: "error" })).module;
+const [what, ...args] = process.argv.slice(2);
+if (process.env.ZONE) process.env.TZ = process.env.ZONE; // Git Bash doesn't pass every TZ on to Node
+
+if (what === "api") {
+  // A stand-in backend that prints each request and answers 202 with JSON.
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    console.log(req.method, req.url, req.headers["content-type"] ?? "-", body || "-");
+    res.writeHead(202, { "Content-Type": "application/json" }).end('{"made_up":true}');
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const realFetch = fetch;
+  globalThis.fetch = (path, init) => realFetch(`http://127.0.0.1:${server.address().port}${path}`, init);
+  const api = await load("src/api/calendar.ts");
+  console.log("answer", JSON.stringify(await api[args[0]](...args.slice(1))));
+  server.close();
+} else {
+  const d = await load("src/calendar/dates.ts");
+  const date = (text) => d.parseDate(text);
+  const text = (value) => (value ? d.formatDate(value) : "null");
+  if (what === "parse") console.log(args.map((a) => text(date(a))).join(" "));
+  if (what === "add") console.log(text(d.addDays(date(args[0]), Number(args[1]))));
+  if (what === "week") console.log(d.weekOf(date(args[0])).map(text).join(" "));
+  if (what === "headings") console.log(`${d.weekHeading(date(args[0]))} / ${d.dayHeading(date(args[0]))}`);
+  if (what === "step") console.log(text(d.previousDate(args[0], date(args[1]))), text(d.nextDate(args[0], date(args[1]))));
+  if (what === "query") {
+    const read = d.readQuery(args[0], date("2031-04-01"));
+    console.log(read.view, text(read.date));
+  }
+  if (what === "split") {
+    // The week of 1 April 2031: date[start time,until time] for each day the event is on.
+    const event = { all_day: args[0] === "all-day", start: args[1], end: args[2] };
+    const on = d.splitByDay([event], d.weekOf(date("2031-04-01"))).filter((x) => x.entries.length > 0);
+    console.log(on.map((x) => `${text(x.date)}[${x.entries[0].time ?? "-"},${x.entries[0].until ?? "-"}]`).join(" ") || "none");
+  }
+}
+EOF
+cat > "$TEMP/miles-pr252/env.sh" <<'EOF'
+check() { node "$TEMP/miles-pr252/check.mjs" "$@"; }
+EOF
+echo ready
+```
+
+- **`split`** prints each day of the week of 1 April 2031 that the event is on, as `date[start time,until time]`, with `-` for none.
+- **When finished,** delete the `miles-pr252` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Only real dates written as `YYYY-MM-DD` are accepted, leap years included | `. "$TEMP/miles-pr252/env.sh"; check parse 2032-02-29 2000-02-29 2031-02-29 2100-02-29 2031-04-31 2031-4-1` | `2032-02-29 2000-02-29 null null null null` | cli |
+| 2 | Adding days crosses month ends, year ends and leap days | `. "$TEMP/miles-pr252/env.sh"; check add 2031-12-31 1; check add 2032-02-28 1; check add 2031-03-01 -1` | `2032-01-01`, `2032-02-29`, `2031-02-28`, one per line | cli |
+| 3 | A week runs Monday to Sunday, also across a year boundary | `. "$TEMP/miles-pr252/env.sh"; check week 2032-01-01` | `2031-12-29 2031-12-30 2031-12-31 2032-01-01 2032-01-02 2032-01-03 2032-01-04` | cli |
+| 4 | Headings name the month and year only where needed | `. "$TEMP/miles-pr252/env.sh"; check headings 2031-04-01; check headings 2031-04-09; check headings 2032-01-01` | `31 March to 6 April 2031 / Tuesday 1 April 2031`, then `7 to 13 April 2031 / Wednesday 9 April 2031`, then `29 December 2031 to 4 January 2032 / Thursday 1 January 2032` | cli |
+| 5 | Previous and next move by one day or one week | `. "$TEMP/miles-pr252/env.sh"; check step day 2031-04-01; check step week 2031-04-01` | `2031-03-31 2031-04-02`, then `2031-03-25 2031-04-08` | cli |
+| 6 | The view and date are read from the address; anything unknown falls back to the week holding today (2031-04-01 here) | `. "$TEMP/miles-pr252/env.sh"; check query "view=day&date=2031-04-09"; check query "view=month&date=2031-02-30"; check query ""` | `day 2031-04-09`, then `week 2031-04-01` twice | cli |
+| 7 | An all-day event is on every day it covers, not on its end date | `. "$TEMP/miles-pr252/env.sh"; check split all-day 2031-04-01 2031-04-03` | `2031-04-01[-,-] 2031-04-02[-,-]` | cli |
+| 8 | A timed event over several days shows its start time on the first day and its end time on every later day | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-03T01:30:00+13:00` | `2031-04-01[22:00,-] 2031-04-02[-,01:30] 2031-04-03[-,01:30]` | cli |
+| 9 | A timed event ending at midnight isn't on the day that begins then | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-02T00:00:00+13:00` | `2031-04-01[22:00,-]` | cli |
+| 10 | A timed event whose times can't be read is left out | `. "$TEMP/miles-pr252/env.sh"; check split timed soon later` | `none` | cli |
+| 11 | The computer's time zone changes nothing | `. "$TEMP/miles-pr252/env.sh"; for z in UTC Pacific/Auckland America/Los_Angeles; do ZONE=$z check headings 2031-04-06; ZONE=$z check split timed 2031-04-05T23:30:00+13:00 2031-04-06T04:00:00+12:00; done` | Three times, the same two lines: `31 March to 6 April 2031 / Sunday 6 April 2031` and `2031-04-05[23:30,-] 2031-04-06[-,04:00]` | cli |
+| 12 | Refresh and Google sign-in send `{}` as JSON and accept a 202 JSON answer | `. "$TEMP/miles-pr252/env.sh"; check api refresh; check api signInToGoogle` | `POST /api/calendar/refresh application/json {}` and `answer {"made_up":true}`, then `POST /api/calendar/google/sign-in application/json {}` and `answer {"made_up":true}` | cli |
+| 13 | Events and status are fetched from the right addresses | `. "$TEMP/miles-pr252/env.sh"; check api getStatus; check api getEvents 2031-03-31 2031-04-07` | `GET /api/calendar/status - -` and `answer {"made_up":true}`, then `GET /api/calendar/events?start=2031-03-31&end=2031-04-07 - -` and `answer {"made_up":true}` | cli |
+
+## 41. Manual Chat Routes Testing (dev/test-only)
 
 Covers the chat routes in the running app (issue #99). Nothing is sent or billed, and the text is invented. Two rows set an invented Claude key and the others need none. Rows that need a reply come with T18. The automated tests are in `tests/test_api_chat.py`.
 
