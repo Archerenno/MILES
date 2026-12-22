@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from miles.ai.budget import budget_status
+from miles.ai.budget import BudgetStatus, budget_status
 from miles.api.deps import EngineDep, SettingsDep
 
 router = APIRouter(prefix="/ai")
@@ -32,15 +32,19 @@ class BudgetResponse(BaseModel):
     hard_stop: bool
 
 
-@router.get("/budget")
-def get_budget(settings: SettingsDep, engine: EngineDep) -> BudgetResponse:
-    status = budget_status(settings, engine)
+def budget_response(status: BudgetStatus) -> BudgetResponse:
+    """The budget, as every route that reports it sends it."""
     return BudgetResponse(
         month=status.month,
-        # Not str(), which writes Decimal("0e-6") as "0E-6".
+        # Not str(), which writes a cap set as 1e2 as "1E+2".
         spend_nzd=format(status.spend_nzd, "f"),
         cap_nzd=format(status.cap_nzd, "f"),
         percent_used=status.percent_used,
         state=status.state,
         hard_stop=status.hard_stop,
     )
+
+
+@router.get("/budget")
+def get_budget(settings: SettingsDep, engine: EngineDep) -> BudgetResponse:
+    return budget_response(budget_status(settings, engine))
