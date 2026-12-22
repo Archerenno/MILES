@@ -12,9 +12,9 @@ from fastapi import APIRouter, Query
 from pydantic import AfterValidator, BaseModel, BeforeValidator
 from pydantic_core import PydanticCustomError
 
-from miles.activity.entries import KINDS
+from miles.activity.entries import KINDS, add_entry
 from miles.activity.reads import MAX_ID, read_entries
-from miles.api.deps import EngineDep
+from miles.api.deps import EngineDep, SessionDep
 from miles.db.activity import ActivityEntry
 
 router = APIRouter(prefix="/activity")
@@ -111,3 +111,34 @@ def get_entries(
         entries=[entry_response(entry) for entry in page.entries],
         next_before=page.next_before,
     )
+
+
+# a-z and 0-9, not \w, which also matches letters and digits of other scripts.
+_SECTION = re.compile(r"[a-z0-9-]{1,40}")
+
+
+def _section_id(value: str) -> str:
+    if not _SECTION.fullmatch(value):
+        raise PydanticCustomError(
+            "section_format",
+            "This must be 1 to 40 lowercase letters, digits or hyphens.",
+        )
+    return value
+
+
+class SectionOpenRequest(BaseModel):
+    section: Annotated[str, AfterValidator(_section_id)]
+    """The section's id in the frontend's registry. Only its form is checked."""
+
+
+class SectionOpenResponse(BaseModel):
+    id: int
+
+
+@router.post("/section-opens", status_code=201)
+def post_section_open(
+    body: SectionOpenRequest, session: SessionDep
+) -> SectionOpenResponse:
+    entry = add_entry(session, "section_opened", item=("section", body.section))
+    session.commit()
+    return SectionOpenResponse(id=entry.id)
