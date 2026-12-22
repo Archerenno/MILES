@@ -10,7 +10,7 @@ Criticality: MED
 
 ## 2. What was built
 
-It matches the plan, with no divergence. No screen, style or navigation entry was added.
+It matches the plan, with one small exception (§4.1). No screen, style or navigation entry was added.
 
 ### 2.1 Talking to the calendar part of the backend
 
@@ -54,11 +54,11 @@ Nothing needs a decision before merging. The choices in §3.1 are easier to judg
 
 - `docs/architecture.md`: where the date helpers live, and the rule against using JavaScript's `Date` for event times.
 - `docs/TODO.md`: the follow-ups from §3.1, §4.1 and §4.2.
-- `docs/TESTING_AND_EVALUATION.md`: new section 38 with the setup script and the rows below.
+- `docs/TESTING_AND_EVALUATION.md`: new section 40 with the setup script and the rows below.
 
 ## 7. Manual testing for this branch
 
-First run the setup script in section 38 of `docs/TESTING_AND_EVALUATION.md`. Run every row in Git Bash from the worktree root. No backend or dev server is needed.
+First run the setup script in section 40 of `docs/TESTING_AND_EVALUATION.md`. Run every row in Git Bash from the worktree root. No backend or dev server is needed.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -72,7 +72,7 @@ First run the setup script in section 38 of `docs/TESTING_AND_EVALUATION.md`. Ru
 | 8 | A timed event over several days shows its start time on the first day and its end time on every later day | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-03T01:30:00+13:00` | `2031-04-01[22:00,-] 2031-04-02[-,01:30] 2031-04-03[-,01:30]` | cli | ✅ auto: `[22:00,-]`, then `[-,01:30]` on both later days |
 | 9 | A timed event ending at midnight isn't on the day that begins then | `. "$TEMP/miles-pr252/env.sh"; check split timed 2031-04-01T22:00:00+13:00 2031-04-02T00:00:00+13:00` | `2031-04-01[22:00,-]` | cli | ✅ auto: `2031-04-01[22:00,-]` only |
 | 10 | A timed event whose times can't be read is left out | `. "$TEMP/miles-pr252/env.sh"; check split timed soon later` | `none` | cli | ✅ auto: `none` |
-| 11 | The computer's time zone changes nothing | `. "$TEMP/miles-pr252/env.sh"; for z in UTC Pacific/Auckland America/Los_Angeles; do TZ=$z check headings 2031-04-06; TZ=$z check split timed 2031-04-05T23:30:00+13:00 2031-04-06T04:00:00+12:00; done` | Three times, the same two lines: `31 March to 6 April 2031 / Sunday 6 April 2031` and `2031-04-05[23:30,-] 2031-04-06[-,04:00]` | cli | ✅ auto: same two lines three times. Git Bash dropped the non-UTC `TZ` values before Node, so also rerun with the zone set inside Node (offsets 0, -720, +420 confirmed): same output |
+| 11 | The computer's time zone changes nothing | `. "$TEMP/miles-pr252/env.sh"; for z in UTC Pacific/Auckland America/Los_Angeles; do ZONE=$z check headings 2031-04-06; ZONE=$z check split timed 2031-04-05T23:30:00+13:00 2031-04-06T04:00:00+12:00; done` | Three times, the same two lines: `31 March to 6 April 2031 / Sunday 6 April 2031` and `2031-04-05[23:30,-] 2031-04-06[-,04:00]` | cli | ✅ auto: same two lines three times. Git Bash dropped the non-UTC `TZ` values before Node, so also rerun with the zone set inside Node (offsets 0, -720, +420 confirmed): same output |
 | 12 | Refresh and Google sign-in send `{}` as JSON and accept a 202 JSON answer | `. "$TEMP/miles-pr252/env.sh"; check api refresh; check api signInToGoogle` | `POST /api/calendar/refresh application/json {}` and `answer {"made_up":true}`, then `POST /api/calendar/google/sign-in application/json {}` and `answer {"made_up":true}` | cli | ✅ auto: both POSTs sent `application/json {}`, both answers parsed |
 | 13 | Events and status are fetched from the right addresses | `. "$TEMP/miles-pr252/env.sh"; check api getStatus; check api getEvents 2031-03-31 2031-04-07` | `GET /api/calendar/status - -` and `answer {"made_up":true}`, then `GET /api/calendar/events?start=2031-03-31&end=2031-04-07 - -` and `answer {"made_up":true}` | cli | ✅ auto: both GET addresses and answers match |
 

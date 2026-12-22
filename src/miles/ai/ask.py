@@ -14,7 +14,8 @@ them, put them in an error, or format a ``Question``.
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -159,22 +160,28 @@ def pending_questions(engine: Engine) -> list[Question]:
         )
 
 
-def questions_since(engine: Engine, since: datetime) -> list[Question]:
+def questions_since(
+    engine: Engine, since: datetime, *, limit: int | None = None
+) -> list[Question]:
     """Every question raised at or after ``since``, whatever its status.
 
-    Oldest first. Raises ``ValueError`` for a ``since`` with no time zone.
+    Oldest first. With ``limit``, only the newest ``limit`` of them. Raises
+    ``ValueError`` for a ``since`` with no time zone, and for a ``limit`` that
+    isn't a whole number of 1 or more.
     """
     if since.utcoffset() is None:
         raise ValueError("since must be a timezone-aware datetime")
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ValueError("limit must be a whole number of 1 or more")
     _resolve_overdue(engine, base.utc_now())
+    newest_first = (
+        select(Question)
+        .where(col(Question.created_at) >= since)
+        .order_by(col(Question.id).desc())
+        .limit(limit)
+    )
     with Session(engine) as session:
-        return list(
-            session.exec(
-                select(Question)
-                .where(col(Question.created_at) >= since)
-                .order_by(col(Question.id))
-            )
-        )
+        return list(session.exec(newest_first))[::-1]
 
 
 def answer_question(engine: Engine, question_id: int, text: str) -> Question:
@@ -203,13 +210,35 @@ def answer_question(engine: Engine, question_id: int, text: str) -> Question:
     return _load(engine, question_id)
 
 
+@contextmanager
+def _writing(engine: Engine) -> Iterator[Session]:
+    """A session that commits at the end, and leaves nothing behind if it can't.
+
+    A commit can fail because another connection is reading. SQLAlchemy then
+    counts the transaction as over and rolls nothing back, so the pool's next
+    user would commit an outcome that was reported as not stored.
+    """
+    with engine.connect() as connection:
+        driver = connection.connection.driver_connection
+        try:
+            with Session(connection) as session:
+                yield session
+                session.commit()
+        except BaseException:
+            try:
+                driver.rollback()
+            except Exception:
+                connection.invalidate()
+            raise
+
+
 def _resolve_overdue(engine: Engine, now: datetime) -> None:
     """Give every overdue question its default. The only place this is written.
 
     The time test is the exact opposite of the one in :func:`_store_answer`, so
     for one clock reading only one of the two can apply to a question.
     """
-    with Session(engine) as session:
+    with _writing(engine) as session:
         session.exec(
             update(Question)
             .where(
@@ -226,14 +255,13 @@ def _resolve_overdue(engine: Engine, now: datetime) -> None:
                 updated_at=now,
             )
         )
-        session.commit()
 
 
 def _store_answer(
     engine: Engine, question_id: int, value: str, text: str, now: datetime
 ) -> bool:
     """Store the owner's answer if the question is still open at ``now``."""
-    with Session(engine) as session:
+    with _writing(engine) as session:
         result = session.exec(
             update(Question)
             .where(
@@ -253,8 +281,8 @@ def _store_answer(
                 updated_at=now,
             )
         )
-        session.commit()
-        return result.rowcount == 1
+        stored = result.rowcount == 1
+    return stored
 
 
 def _load(engine: Engine, question_id: int) -> Question:
