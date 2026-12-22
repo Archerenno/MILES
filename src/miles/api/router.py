@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from miles.api import activity, ai, health, questions
+from miles.api import activity, ai, chat, health, questions
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
 api_router.include_router(ai.router)
+api_router.include_router(chat.router)
 api_router.include_router(activity.router)
 api_router.include_router(questions.router)

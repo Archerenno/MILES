@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from miles import __version__
 from miles.ai.client import ClaudeClient
+from miles.ai.conversation import sweep_pending_messages
 from miles.ai.service import build_ai_service, sweep_started_calls
 from miles.api import ui
 from miles.api.errors import install_error_handlers
@@ -51,6 +52,7 @@ def create_app(
         app.state.engine = engine
         try:
             sweep_started_calls(engine)
+            sweep_pending_messages(engine)
             app.state.ai_service = build_ai_service(settings, engine, claude_client)
             yield
         finally:
