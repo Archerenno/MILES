@@ -74,6 +74,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 39. [Manual Recording Contract Testing (dev/test-only)](#39-manual-recording-contract-testing-devtest-only)
 40. [Manual Calendar Client and Date Testing (dev/test-only)](#40-manual-calendar-client-and-date-testing-devtest-only)
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
+42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3772,3 +3773,97 @@ Run one row at a time. Each starts from an empty database. When finished: `rm -r
 | Deleting the conversation removes its messages | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; seed; start; curl -s -w " %{http_code}\n" -X DELETE "$URL/api/chat/conversations/1"; look; stop` | `started`, `{"deleted":true} 200`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0` | cli |
 | Retrying an answered message makes no second call; an unknown message is not found; a retry with content is refused | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; export MILES_ANTHROPIC_API_KEY=sk-ant-invented-000; fresh; seed; start; curl -s -o /dev/null -w "%{http_code}\n" --json "{}" "$URL/api/chat/messages/1/retry"; curl -s -w " %{http_code}\n" --json "{}" "$URL/api/chat/messages/99/retry"; curl -s -o /dev/null -w "%{http_code}\n" --json @"$T/good.json" "$URL/api/chat/messages/1/retry"; stop; db show` | `started`, `200`, `{"detail":"No message has this id.","code":"not_found"} 404`, `422`, `miles serve exited with 0`, `outside connections: 0`, `rows: none` | cli |
 | A body that isn't UTF-8 is refused without a code, and nothing of it is repeated | `. "$TEMP/miles-issue93/env.sh"; . "$T/chat.sh"; fresh; start; curl -s -w " %{http_code}\n" --json @"$T/bad.json" "$URL/api/chat/messages"; look; stop; echo "in the log: $(grep -c ZQ "$T/server.log")"` | `started`, `{"detail":"There was an error parsing the body"} 400`, `conversation None older None`, `miles serve exited with 0`, `outside connections: 0`, `in the log: 0` | cli |
+
+## 42. Manual Calendar Package Testing (dev/test-only)
+
+The foundation of the calendar service, `src/miles/calendar/`, from #158 (PR #253): the provider contract, local time, the pull window, the text repair and the fake provider. Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed, and all data is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr253"
+cat > "$TEMP/miles-pr253/check.py" <<'EOF'
+import logging
+import sys
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.calendar import text
+from miles.calendar.localtime import to_instant, to_local
+from miles.calendar.model import ProviderError, PulledCalendar, Window, pull_window
+
+what, *args = sys.argv[1:]
+if what == "window":
+    for day in args:
+        window = pull_window(date.fromisoformat(day))
+        print(window.start, window.end)
+elif what == "local":
+    for value in args[1:]:
+        print(to_local(datetime.fromisoformat(value), zone=ZoneInfo(args[0])).isoformat())
+elif what == "instant":
+    for value in args[1:]:
+        print(to_instant(datetime.fromisoformat(value), zone=ZoneInfo(args[0])).isoformat())
+elif what == "computer":
+    moment = datetime(2031, 4, 1, 9, tzinfo=UTC)
+    print(to_local(moment, zone=None).isoformat() == moment.astimezone().isoformat())
+elif what == "wrong-kind":
+    for call, value in ((to_local, datetime(2031, 4, 1)), (to_instant, datetime(2031, 4, 1, tzinfo=UTC))):
+        try:
+            call(value, zone=UTC)
+        except ValueError as error:
+            print(error)
+elif what == "leak":
+    secret = "made-up-" + "password"
+    logging.basicConfig(stream=sys.stdout, format="%(message)s")
+    try:
+        try:
+            raise OSError(secret)
+        except OSError as error:
+            raise ProviderError("unreachable", "OSError") from error
+    except ProviderError as error:
+        print(error.__cause__, error.__context__)
+        logging.exception("pull failed")
+elif what == "refuse":
+    for category, name in (("made-up", "OSError"), ("rejected", "401 for made-up-password")):
+        try:
+            ProviderError(category, name)
+        except ValueError as error:
+            print(error)
+elif what == "text":
+    print(ascii(text.repair_title("a\x00\x1b\x7f\x85b\r\n\tc")))
+    for repair in (text.repair_title, text.repair_location, text.repair_description):
+        print(len(repair("\x00" * 5 + "x" * 5000)))
+elif what == "fake":
+    home = PulledCalendar(external_id="home", name="Home", complete=True)
+    fake = FakeCalendarProvider(answers=[[home], ProviderError("auth_failed", "OSError")])
+    for month in (3, 4, 5):
+        try:
+            print([c.name for c in fake.pull(Window(date(2031, month, 1), date(2031, 10, 1)))])
+        except ProviderError as error:
+            print(error)
+    print(*(w.start for w in fake.windows))
+EOF
+cat > "$TEMP/miles-pr253/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr253/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr253` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The pull window runs from one month back to six months ahead, clamped at a shorter month's end and correct across a year boundary | `. "$TEMP/miles-pr253/env.sh"; check window 2031-04-15 2031-03-31 2032-03-30 2031-08-31 2031-01-15` | Five lines: `2031-03-15 2031-10-15`, `2031-02-28 2031-09-30`, `2032-02-29 2032-09-30`, `2031-07-31 2032-02-29`, `2030-12-15 2031-07-15` | cli |
+| 2 | Moments become the right local time on both sides of each daylight-saving change | `. "$TEMP/miles-pr253/env.sh"; check local Pacific/Auckland 2031-04-05T13:30+00:00 2031-04-05T14:30+00:00 2031-09-27T13:59+00:00 2031-09-27T14:00+00:00` | Four lines: `2031-04-06T02:30:00+13:00`, `2031-04-06T02:30:00+12:00`, `2031-09-28T01:59:00+12:00`, `2031-09-28T03:00:00+13:00` | cli |
+| 3 | Local times become the right moment. A repeated time means its first occurrence, and a skipped one uses the offset from before the change | `. "$TEMP/miles-pr253/env.sh"; check instant Pacific/Auckland 2031-04-06T02:30 2031-09-28T02:30 2031-04-05T09:00 2031-04-06T09:00` | Four lines: `2031-04-05T13:30:00+00:00`, `2031-09-27T14:30:00+00:00`, `2031-04-04T20:00:00+00:00`, `2031-04-05T21:00:00+00:00` | cli |
+| 4 | The named zone is used, whatever the computer's is | `. "$TEMP/miles-pr253/env.sh"; check local America/Halifax 2031-03-31T20:00+00:00; check local Pacific/Auckland 2031-03-31T20:00+00:00` | `2031-03-31T17:00:00-03:00`, then `2031-04-01T09:00:00+13:00` | cli |
+| 5 | With no zone, the computer's own zone is used | `. "$TEMP/miles-pr253/env.sh"; check computer` | `True` | cli |
+| 6 | A time of the wrong kind is refused | `. "$TEMP/miles-pr253/env.sh"; check wrong-kind` | `instant must have a time zone`, then `local must have no time zone` | cli |
+| 7 | A provider failure never shows the library's error, even in a logged traceback | `. "$TEMP/miles-pr253/env.sh"; check leak` | First line `None None`, then `pull failed` and one traceback ending `ProviderError: calendar provider failed (unreachable: OSError)`. `made-up-password` appears nowhere | cli |
+| 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
+| 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
+| 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
+| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
