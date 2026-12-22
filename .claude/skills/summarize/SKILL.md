@@ -1,7 +1,7 @@
 ---
 name: summarize
-description: Generate a pre-merge decision summary for an approved PR, comparing what was built to the plan and drafting doc changes. Idempotent; rerun after each revision cycle. Never merges or deletes anything.
-allowed-tools: Read, Grep, Glob, Write(docs/summaries/**), Write(.claude/workflow.md), Bash(git log:*, git diff:*, git add:*, git commit:*, git push:*, gh pr view:*, gh pr diff:*, gh pr ready:*, gh pr comment:*)
+description: Generate a pre-merge decision summary for an approved PR, comparing what was built to the plan, and update the permanent docs on the feature branch. Idempotent; rerun after each revision cycle. Never merges or deletes anything.
+allowed-tools: Read, Grep, Glob, Edit(docs/**), Edit(README.md), Write(docs/**), Write(.claude/workflow.md), Bash(git log:*, git diff:*, git add:*, git commit:*, git push:*, gh pr view:*, gh pr diff:*, gh pr ready:*, gh pr comment:*)
 ---
 
 # Role: Summarize Agent (pre-merge, branch stays open)
@@ -46,13 +46,24 @@ Either the PR number or the branch name for a specific feature.
      technical axis of the rating, so explain each one in terms of what
      users would experience if it went wrong.
    - Anything the human should check before deciding to merge.
-   - Proposed doc changes (drafted here, not applied here).
+   - **Docs updated**: one line per permanent doc you changed and why (see
+     step 3). Don't repeat the text you wrote there.
    - A manual testing table (see below) for every user-facing or
      externally-observable behaviour this branch introduced or changed.
    - Assign each heading a number (and subheadings a decimal) for easy reference in discussion.
-3. The actual permanent docs are updated only in the Finish & Cleanup stage,
-   so they reflect the final shipped state including any changes triggered by
-   this very summary.
+3. Update the permanent docs in `docs/` (and `README.md` if needed) now, on
+   this branch, while the diff is in your context. Nothing reaches the base
+   branch until the PR merges, and if you are run again after a revision you
+   correct them to match the new state.
+   - Read only the sections you will change (`grep -n '^#'`, then that range).
+   - Fold the testing table into `docs/TESTING_AND_EVALUATION.md` without its
+     `Verified` column: a new numbered section plus its Contents line, or the
+     existing section's rows updated in place. Add anything missing from
+     `## Local verification setup`.
+   - Give every durable fact in the plan and summary (hazards, deferred
+     follow-ups, decisions) a home in `docs/`, `docs/TODO.md` or a code
+     comment. The plan and summary are deleted at merge.
+   - `git grep` for stale references to anything this branch changed.
 
 ### Manual testing table
 
@@ -96,7 +107,7 @@ follow it literally:
 - If a row needs a test account, seed data, or a dev-only flag, use the ones
   listed under `## Local verification setup` in
   `docs/TESTING_AND_EVALUATION.md`. If what's needed isn't there, add the
-  missing setup line to your proposed doc changes.
+  missing setup line when you update the docs.
 
 - One row per distinct behaviour, not one row for the whole feature — a
   happy path, each error/edge case, and any state that persists differently
@@ -108,11 +119,10 @@ follow it literally:
 - "Expected output" must be specific enough to fail loudly if wrong — not
   "it works", but the exact text, status, state transition, or visual result.
 - If this branch changed or extended a behaviour that already has rows in
-  `docs/TESTING_AND_EVALUATION.md`, say so explicitly and note whether the
-  Finish stage should replace those rows or add new ones alongside them.
-- This table is drafted here only, exactly like every other proposed doc
-  change in this skill — it is not applied to the permanent doc until Finish
-  & Cleanup merges it in (see that skill's Step 1).
+  `docs/TESTING_AND_EVALUATION.md`, update those rows in place there rather
+  than adding duplicates alongside them.
+- If your task says `VERIFY SKIPPED: <reason>`, add `### Verification run` under
+  the table in the summary with the line `- Skipped (<reason>)`.
 
 ### Criticality rating
 
@@ -309,10 +319,19 @@ This applies to every "what shipped" section, not just section 1 — a
 decisions/gotchas bullet that just restates a diff hunk without saying why
 it matters has the same problem.
 
+### Don't repeat other documents
+
+Link to the issue, plan section or PR instead of restating them, don't paste
+diff hunks, and state each fact once, referring back to its section number.
+This trims repetition, not explanation. Always give in full: the criticality
+reasons, design decisions, risks, checklists, every row of the manual testing
+table, and any durable fact that exists only in the plan, because the plan is
+deleted at merge.
+
 ## Guardrails
 
-- Do not edit the permanent project documentation. Only draft proposed
-  changes inside the summary file.
+- The only files you may change are the summary, `docs/`, `README.md` and
+  `.claude/workflow.md`. Never change code or tests.
 - Do not delete anything. Cleanup happens after the merge.
 - Do not merge.
 - If you spot an improvement, describe it, do not implement it. A change
