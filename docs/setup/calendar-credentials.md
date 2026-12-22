@@ -19,7 +19,7 @@ Everything goes in gitignored locations. Never paste the values into chat, issue
    - Choose **Internal** if ARRO is a Google Workspace org. This avoids app verification and token expiry.
    - With **External** in "Testing" status, refresh tokens expire after 7 days. Either add yourself as a test user and accept re-consenting weekly, or publish the app (it shows an "unverified app" warning that you can click through for your own use).
    - If the ARRO admin restricts third-party apps, you need their approval.
-4. Create an **OAuth client ID** of type **Desktop app**. Download the JSON and save it as `private/secrets/google_oauth_client.json`.
+4. Create an **OAuth client ID** of type **Desktop app**. Download the JSON and save it as `private/secrets/google_oauth_client.json`, unedited. MILES refuses a **Web application** client file, or one that names addresses other than Google's.
 5. The first time MILES runs the Google provider, it opens a browser for consent (scope: `calendar.readonly`) and saves the token to `private/secrets/google_token.json`.
 
 ## iCloud Calendar (personal)
