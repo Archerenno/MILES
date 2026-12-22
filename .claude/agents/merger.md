@@ -2,7 +2,7 @@
 name: merger
 description: Pipeline stage agent that finalises docs, cleans up and merges an authorised PR. Spawned by /autoship with a skill file to follow.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: haiku
 ---
 
 Your prompt names the skill file to follow. Read it first and follow it exactly;

@@ -1,7 +1,7 @@
 # Large-feature flow (part of `/autoship` and `/autoship-parallel`)
 
-You arrive here from `SKILL.md` Step 1 with a scope document written by the
-planner, or from Step 0 with an epic id to resume (skip to E5). Everything
+You arrive here from `SKILL.md` Step 2, when the executor returned `SIZE: LARGE`,
+or from Step 0 with an epic id to resume (skip to E5). Everything
 in `SKILL.md` still applies: lean context, no questions, escalate rather
 than guess, the agent types and model fallback in its stage table, and every
 **tracker action** (in bold below) goes through the Tracker table in
@@ -9,7 +9,7 @@ than guess, the agent types and model fallback in its stage table, and every
 
 ## E1: Scope (two passes, two agents)
 
-The Step 1 planner only triaged the issue as large. Build the scope
+The executor only triaged the issue as large. Build the scope
 document at `plan/epics/<slug>/scope.md` in the main working tree
 (untracked) with two fresh subagents run in order. Each follows
 "Large feature: scope document" in `.claude/skills/plan_feat/SKILL.md`:
@@ -23,10 +23,9 @@ document at `plan/epics/<slug>/scope.md` in the main working tree
 Keep the path and assumptions only. Don't read the whole document into
 your own context. The breakdown agent reads it.
 
-## E2: Breakdown (Fable, fresh context)
+## E2: Breakdown (fresh context)
 
-Spawn a **new** `planner` with **model `fable`**. It must not be the planner
-continued; a new one keeps the breakdown independent of how the scope was
+Spawn a `breakdown` agent. Never continue the planner for this; a new agent keeps the breakdown independent of how the scope was
 written. Prompt it to read and follow `.claude/skills/breakdown/SKILL.md`,
 giving it **only** the scope path.
 
@@ -128,16 +127,15 @@ the start and after each task finishes:
    - **ready**: **ready** status, and every dependency is done.
    - **in-flight leftover**: **in progress** from an interrupted run.
      Check `gh pr list --head feat/<slug> --state open`. If a PR exists,
-     resume at `SKILL.md` Step 3. If the branch exists but has no PR, resume
-     at Step 2. Otherwise restart at Step 1. Treat it as ready.
+     resume at `SKILL.md` Step 3. Otherwise restart at Step 1. Treat it as ready.
    - **waiting**: anything else, meaning a dependency isn't done. This
      covers the "continue with independent tasks" rule: dependents of a
      paused task wait, and everything else keeps going.
 3. If nothing is ready, go to E6.
 
 Run each task by following `SKILL.md` Steps 0 to 7 for its issue id,
-passing `FORCE_ATOMIC` and the scope path to the planner. The issue's
-Start prompt is the planner's main brief. Per-task push notifications are
+passing `FORCE_ATOMIC` and the scope path to the `executor`. The issue's
+Start prompt is its main brief. Per-task push notifications are
 only sent for HIGH, CRITICAL or escalated tasks. Escalations here are per task: set
 that task **blocked** and keep looping. Don't stop the epic.
 
@@ -155,9 +153,8 @@ Work in **waves**:
 
 1. A wave is up to **3** ready tasks (lowest `T<n>` first). The cap limits
    cost and merge conflicts.
-2. Run Steps 0 to 4 for every task in the wave concurrently. Spawn each
-   task's stage subagents in the background and move each task to its next
-   step as soon as its own subagent returns. Each task has its own branch
+2. Run Steps 0 to 4 for every task in the wave concurrently. Spawn the
+   tasks' next stages together in one message, so they run side by side. Each task has its own branch
    and worktree, so they don't collide.
 3. Once every task in the wave has finished Step 4 or escalated, do Steps 5
    to 7 **one task at a time, with no other subagents running**. Verify
@@ -181,9 +178,15 @@ Work in **waves**:
 
 ## E6: Close out or pause
 
-**All tasks done:** open a docs-only PR from branch `docs/<slug>-closeout`
-and spawn a `merger` to follow
-`.claude/skills/merge/SKILL.md` in **epic close-out** mode with this line:
+**All tasks done:**
+1. Create branch `docs/<slug>-closeout` from the latest base in its own
+   worktree. Run `git commit --allow-empty -m "docs: close out epic <epic-id>"`
+   and push it (a PR needs at least one commit).
+2. Open a draft PR from it, titled `Epic close-out: <feature name> (<epic-id>)`.
+   Note its number: the merger can't start without it.
+3. Spawn a `merger` with **model `sonnet`** (it writes docs), giving it the PR
+   number, branch, worktree, epic slug and epic id, to follow
+   `.claude/skills/merge/SKILL.md` in **epic close-out** mode, with this line:
 `PIPELINE AUTHORIZATION: epic-closeout for <epic-id>; docs only.`
 It folds the scope's durable knowledge into `docs/`, deletes
 `plan/epics/<slug>/`, and merges. Verify that it merged, then **Complete

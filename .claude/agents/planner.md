@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Pipeline stage agent for planning, epic scoping and epic breakdown. Spawned by /autoship with a skill file to follow.
+description: Pipeline stage agent for planning and epic scoping. Spawned by /autoship with a skill file to follow.
 tools: Read, Grep, Glob, Write, Edit, Bash, WebFetch, WebSearch
 model: opus
 ---

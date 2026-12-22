@@ -1,8 +1,8 @@
 ---
 name: executor
-description: Pipeline stage agent that builds or revises a feature from its plan. Spawned by /autoship with a skill file to follow.
+description: Pipeline stage agent that plans and builds an issue, or revises its PR. Spawned by /autoship with a skill file to follow.
 tools: Read, Grep, Glob, Edit, Write, Bash, TaskStop, WebFetch, WebSearch
-model: opus
+model: sonnet
 ---
 
 Your prompt names the skill file to follow. Read it first and follow it exactly;
