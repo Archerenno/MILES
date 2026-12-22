@@ -65,7 +65,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A setting | a field on `Settings` in `src/miles/config.py`, plus a line in `.env.example` |
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
-| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
@@ -106,7 +106,25 @@ Import the module that defines a table in `miles.db.models`, or Alembic's autoge
 
 Alembic is the only thing that creates or changes schema. Never call `create_all` outside tests. For a new revision, run `npm run alembic -- revision --autogenerate -m "..."`, then read the result before committing it. `npm run alembic -- check` doesn't compare CHECK constraints, so cover each one with a plain SQL insert in a test, as in `tests/test_db_question.py`. Migrations are online only: `--sql` isn't supported.
 
-> **Warning: migrations run automatically on the configured database at every start (`miles` and `miles serve`), with no backup.** In the main checkout that is the real `private/miles.db`. A failed run changes nothing, because all pending revisions share one transaction. A wrong migration that succeeds can't be undone.
+> **Warning: migrations run automatically on the configured database at every start (`miles` and `miles serve`). An existing database is copied first when an upgrade is pending; if the copy fails, the upgrade doesn't run.** In the main checkout that is the real `private/miles.db`. A failed run changes nothing, because all pending revisions share one transaction. A wrong migration that succeeds can only be undone by going back to a copy, as described below.
+
+**Going back to a copy.** Before an upgrade changes an existing database, MILES copies it beside the original as `<database file name>.before-upgrade-<UTC time>.db` and keeps the last 3. To go back to one:
+
+1. Close MILES.
+2. Move `miles.db`, together with any `miles.db-journal`, `miles.db-wal` and `miles.db-shm`, into another folder under `private/`. Keep their names, and keep them together: SQLite may need those files to read that database, and would wrongly apply them to the restored one.
+3. Copy (don't move) the chosen `miles.db.before-upgrade-<UTC time>.db` to `miles.db`.
+4. Go back to the version of the code from before the upgrade. Otherwise the next start upgrades the database again, after making a new copy.
+
+Anything saved after the copy was made is only in the database you moved away. If `MILES_DB_PATH` is set, use that file's name and folder instead. `npm run alembic -- upgrade` makes no copy.
+
+How the copies behave (`src/miles/db/upgrade_copy.py`):
+
+- Old copies are deleted only after an upgrade succeeds, so there can briefly be more than 3. Only files with exactly that name pattern are deleted, so rename a copy to keep it for good.
+- A wrong upgrade must be noticed before 3 more upgrades have run, or the last copy from before it is gone.
+- A new copy replaces an earlier one with exactly the same bytes, so starts that keep failing don't use up the 3 places.
+- An empty (0-byte) database file counts as no database and isn't copied.
+- If another program keeps the database locked, the copy gives up after about 13 seconds and MILES doesn't start.
+- If MILES is killed while copying, a `.partial.db` file can stay behind. It's never used as a copy and is gitignored, so delete it by hand.
 
 The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
 
@@ -304,7 +322,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 - **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
 - **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
-- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type). The app builds a live client at start when a key is set, which sends nothing, and only the [conversation service](#conversation-service) calls the service, which no route or startup step reaches until #99.
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. Requests whose `Host` isn't `127.0.0.1` or `localhost` are refused before any route runs (`src/miles/api/host_check.py`), so a website can't point its own name at this computer and use the API (DNS rebinding). The check stops websites, not other programs on the computer. The owner approved it as the API's only protection for now, with no login or token (2026-12-22, PR #126). `[::1]` and `localhost.` are refused too, because the server listens on IPv4 only, and UI addresses get the same JSON refusal as the API. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type). The app builds a live client at start when a key is set, which sends nothing, and only the [conversation service](#conversation-service) calls the service, which no route or startup step reaches until #99.
 - **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
 - **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
 - **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
@@ -320,7 +338,7 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.
 - `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
 - **A key in `.env` makes every caller of `AIService.call` spend real money.** The app builds the live client at start, so nothing else has to be switched on. With `MILES_AI_HARD_STOP` off, the default, the cap makes answers cheaper and shorter but stops no owner or essential call. The only hard limits are that setting and a spend limit set in the Claude Console.
-- Migrations run at every start, with no backup. See [Migrations](#migrations).
+- Migrations run at every start. The copy made before an upgrade is on the same disk and unencrypted, so it is not a full backup (#40). See [Migrations](#migrations).
 - `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.
