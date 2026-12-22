@@ -166,7 +166,24 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### Activity history
 
-`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. Nothing calls either yet. The database checks little, so these rules are the service's:
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. Nothing calls either yet.
+
+**How to record** from a feature. `tests/test_activity_contract.py` shows it with a synthetic route:
+
+1. Do your action and **commit it**.
+2. **Then** call `record(engine, kind, ...)`. A route gets the engine from `EngineDep`. If you call it while your write is sent but not committed, the entry is lost after a short wait and only the log line shows it. If you call it before the write is sent, the entry is stored even if your action then fails.
+3. Add your kind to `KINDS`, and **add a test that asserts your entries were stored**. An unlisted kind is dropped in production without an error.
+4. Link the item as `item=(type, id)`. Pass `gear`, `duration_seconds` (whole seconds) and `subsystem_uid` (the sub-system's `uid`) when you know them.
+5. Put free text **only in `note`**. Never put it in the kind, item, gear or sub-system.
+6. If the UI should offer the reason prompt, return the entry id in your route's answer. The prompt and the route that stores its answer aren't built yet (#68). `None` means nothing was stored, so there is nothing to prompt for. Otherwise you needn't check the result.
+
+**When to record:**
+
+- One entry for each thing the owner did or decided, not one for each internal step.
+- Offer the reason prompt only after a skip or an override.
+- **Never open the lapse log for the owner.** Only the owner starts it.
+
+The database checks little, so these rules are the service's:
 
 - **Other features call `record`, after their own commit.** It writes one entry through `add_entry` on its own connection, commits, and returns the id, or `None` when nothing was stored. It never raises an `Exception`. Called while the caller's own write is still open, it loses the entry and leaves that write alone. It takes no `day`.
 - **A lock delays `record` only briefly.** SQLite may wait 250 ms (`LOCK_WAIT_MS`) over the whole call, so the real delay is about 0.35 s, or up to about 0.8 s under an exclusive lock. The connection gets its normal wait back, with no open transaction, before it returns to the pool. Waiting for a free connection when the pool is used up isn't bounded.
