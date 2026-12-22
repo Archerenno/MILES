@@ -69,6 +69,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 34. [Manual Ask Service Testing (dev/test-only)](#34-manual-ask-service-testing-devtest-only)
 35. [Manual Activity Reading Testing (dev/test-only)](#35-manual-activity-reading-testing-devtest-only)
 36. [Manual Host Check Testing (dev/test-only)](#36-manual-host-check-testing-devtest-only)
+37. [Manual Recording Contract Testing (dev/test-only)](#37-manual-recording-contract-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3375,3 +3376,13 @@ start_api; start_ui
 | 10 | The dev server still reaches the backend | `. "$TEMP/miles-pr126/env.sh"; curl -s -w " %{http_code}\n" $D/api/health` | `"name":"MILES"` and `200` | cli |
 | 11 | The dev server refuses foreign hosts itself | `. "$TEMP/miles-pr126/env.sh"; curl -s -i -H "Host: evil.example" $D/api/health` | `HTTP/1.1 403 Forbidden` and `Blocked request. This host ("evil.example") is not allowed.` It's Vite's answer, not the MILES refusal | cli |
 | 12 | The app opens at `127.0.0.1` and Home connects | Print the address with `. "$TEMP/miles-pr126/env.sh"; echo $A/` and open it in the browser (the backend's own address, not the dev server's) | The heading `Home`, then `Connected`, `Name` `MILES`, and a `Version` and `Database revision`. No `Can't reach the backend`, and no JSON in place of the page | browser |
+
+## 37. Manual Recording Contract Testing (dev/test-only)
+
+Covers the synthetic feature that shows how later features record activity, and the guide in `docs/architecture.md` (PR #251, issue #234). Run everything in Git Bash from the worktree root, after `npm run setup`. The app doesn't need to be running. Sections 33 and 35 cover `record` and the read route themselves.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
+| 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli |
+| 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |

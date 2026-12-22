@@ -171,3 +171,4 @@ Open follow-ups that were deferred rather than fixed.
 - **Add `miles.activity` to the import guards of `miles.tasks` (#214) and the calendar service (#215).** Whichever merges after #240 does it. (From PR #240.)
 - **For #227: `add_entry` takes `item` as a tuple, so convert a JSON list first. It refuses dates too far away to convert (such as 1500 or 3500) when a time is given, but not for a lapse with only a day.** (From PR #240.)
 - **For #227: `add_entry` doesn't refuse future times. That rule is left to the route.** Exceptions from the activity table can carry the note in `params`, so never log them. (From PR #240.)
+- **For #228 and #232: update the recording guide.** Step 6 of "How to record" in `docs/architecture.md` says the reason prompt and the route that stores its answer aren't built yet. Each PR corrects its half when it merges. (From PR #251.)
