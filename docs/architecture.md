@@ -70,6 +70,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`: the only code that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
+| Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The app doesn't call it yet (#162) |
 | Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
@@ -142,6 +143,7 @@ The routes so far:
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - The six under `/api/chat`. Sending and retrying a message can each make one paid call.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
+- `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
 
 ### Settings
@@ -174,7 +176,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### Activity history
 
-`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. Nothing calls either yet.
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. `POST /api/activity/section-opens` calls `add_entry`; nothing calls `record` yet.
 
 **How to record** from a feature. `tests/test_activity_contract.py` shows it with a synthetic route:
 
@@ -202,7 +204,8 @@ The database checks little, so these rules are the service's:
 - **A new kind** goes in `KINDS` in the PR that uses it, with a test that its entries are stored. It needs no migration.
 - **Privacy.** The package logs only one fixed line, when `record` stores nothing, and it names just the exception's class. No value, SQL or traceback is logged, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
 - **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
-- **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 to #229).
+- **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 and #228).
+- **Section opens.** `POST /api/activity/section-opens` takes `{section}`, stores one `section_opened` entry for now with the item `section` / the id, and answers 201 with `{id}`. The id is 1 to 40 characters, each `a-z`, `0-9` or `-`. The backend checks only that form, because the list of sections lives in the frontend's registry, so an unknown id is stored. Every call stores an entry; nothing is de-duplicated here. Nothing in the frontend calls it yet.
 
 ### AI costs
 
