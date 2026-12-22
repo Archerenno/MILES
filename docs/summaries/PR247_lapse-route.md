@@ -1,13 +1,13 @@
 # PR #247: the lapse route
 
-Issue #227 (T5 of epic #68). Plan: `plan/issue-227-lapse-route.md`. Reviewed in one round and approved. CI is green on `28babd2`.
+Issue #227 (T5 of epic #68). Plan: `plan/issue-227-lapse-route.md`. Approved in review after a fix for failed commits. CI is green on `20bf259`.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first route that writes the owner's own history, and an entry can't be corrected or deleted from the app. A lapse stored on the wrong day would stay wrong after a revert. The change adds one service function and one route, has no migration, and automated tests cover every rule. Reverting puts things right today, because no screen calls the route yet, so no real lapses exist. Two merge conditions are still open (§5.1).
+- Technical risk: med. This is the first route that writes the owner's own history, and an entry can't be corrected or deleted from the app. A lapse stored on the wrong day would stay wrong after a revert. The change adds one service function and one route, has no migration, and automated tests cover every rule. It took two review rounds. Reverting puts things right today, because no screen calls the route yet, so no real lapses exist. Both merge conditions are met (§5.1).
 - Design decisions: low. The owner can't see or reach any of this until the dialog (T11) exists. The choices in §3 are details of the request.
-- Considered higher: high, for storing real data for the first time and for privacy. The first doesn't apply because the table's format was settled in #223 and holds no real entries until T11. The second doesn't apply because the notes can already be read through `GET /api/activity`, and the remaining exposure is what #126 closes. That reasoning depends on §5.1 being met or waived, so this PR shouldn't merge automatically before then.
+- Considered higher: high, for storing real data for the first time and for privacy. The first doesn't apply because the table's format was settled in #223 and holds no real entries until T11. The second doesn't apply because the notes can already be read through `GET /api/activity`, and #126, now merged, closes the remaining exposure.
 - Criteria resting only on testing-table rows: none
 
 ## 2. What was built
@@ -29,7 +29,7 @@ A future day or time is refused. "Today" is the computer's local day. The clock 
 
 **When something is wrong.** A refused request stores nothing, and the answer says what rule was broken without repeating what was sent. If the database itself fails, the answer is a plain 500, so the dialog can tell the owner the lapse wasn't saved. The note doesn't appear in the answer or the log in either case.
 
-**Compared with the plan.** No divergence. `docs/architecture.md` is updated, and both #227 notes are gone from `docs/TODO.md`.
+**Compared with the plan.** One addition: if a commit fails, the route rolls back on the driver's connection, so a lapse that answered 500 can't be stored by a later request. `docs/architecture.md` is updated, and both #227 notes are gone from `docs/TODO.md`.
 
 ## 3. Design decisions
 
@@ -59,17 +59,14 @@ Errors about the cause, note, time format or a future date carry the rule that w
 
 ### 4.2 Risks and limits
 - **Duplicates.** Sending the same request twice stores two lapses. Nobody asked for a duplicate check. T11 should stop a double press of Enter from sending twice, or the owner would see a lapse they can't remove.
-- **A locked database.** If saving fails because something else is reading the database at that moment, later saves can fail too (already in `docs/TODO.md`, from #225). The owner would see saves wait 5 seconds and then fail. This route is exposed to it, and the fix belongs in the engine.
+- **A locked database.** If saving fails because something else is reading the database at that moment, the owner waits about 5 seconds and gets a 500. The route then rolls back, so that lapse is never stored and later saves work. Other ordinary sessions still have the general problem (in `docs/TODO.md`, from #225).
 - **Test gap, from the review.** The test time zone (UTC+13) matches this computer's. If the zone override were lost, the tests would still pass here and fail only where the zone differs, as in CI.
 - **A body that isn't valid UTF-8** gets FastAPI's own 400, not the MILES error body. It still stores nothing.
 
 ## 5. Before merging
 
-### 5.1 Merge conditions, both unmet
-`docs/TODO.md` on `main` sets both. Only the owner may waive either.
-
-- [ ] **#126 (the Host check) is merged.** Without it, a website using DNS rebinding could reach MILES through the owner's browser, read their notes and, with this route, add false lapses. PR #126 is open and its issue #86 is marked as needing review. Its earlier conflicts are resolved and its CI is green (checked 2026-12-19). It waits for the owner's formal review.
-- [ ] **#218 (copy the database before an upgrade) is merged.** This is the first route that writes `activity_entry`, which MILES can't rebuild. If a later upgrade went wrong, the history would be lost. #218 hasn't been started. Because only T11 will produce real lapses, waiving it here would be reasonable if it then becomes a condition of T11.
+### 5.1 Merge conditions, both met
+#126 (the Host check) is merged, and #218 (copy the database before an upgrade) is closed as completed.
 
 ### 5.2 Conflicts with PRs #246 and #248
 Expect them in `src/miles/api/activity.py`, `docs/architecture.md` and `docs/TODO.md`. Keep every block. Once this PR and #248 are on one branch, run #248's `tests/test_activity_append_only.py` again, because it will then also cover `lapses.py`.
@@ -77,16 +74,12 @@ Expect them in `src/miles/api/activity.py`, `docs/architecture.md` and `docs/TOD
 ### 5.3 Anything else the human should check
 Nothing beyond §5.1.
 
-## 6. Proposed doc changes
+## 6. Docs updated
 
-- `README.md`, "Activity route" bullet: add "`POST /api/activity/lapses` logs a lapse from `{cause, note?, day?, time?}`; `cause` alone means now. Leave out an unset day or time, or send null: an empty string is a 422. In tests, set the time zone with `app.dependency_overrides[local_zone]`."
-- `docs/architecture.md`: nothing more; updated in this PR.
-- `docs/TODO.md`:
-  - Remove #227 from "Merge #126 before #227 and #229" once this merges.
-  - If the owner waives #218 here, change its note to say it must merge before T11.
-  - Add for T11: "Send no `day` or `time`, or null, when the field is empty, and don't send twice on a double Enter. A lapse can't be removed, and the route has no duplicate check. (From PR #247.)"
-  - Add: "**Test gap.** The zone in `tests/test_api_activity_lapses.py` (UTC+13) matches the owner's computer, so a lost zone override is caught only in CI. (From PR #247.)"
-- `docs/TESTING_AND_EVALUATION.md`: add §7 as a new section, "Manual Lapse Route Testing (dev/test-only)", with its line in the contents. It extends sections 32 and 35 and replaces none of their rows. Take the next free number, because PRs #246 and #248 add sections too.
+- `docs/architecture.md`, "Activity history": the route, and what happens when a commit fails.
+- `README.md`, "Activity route": how to call the route and set the test time zone.
+- `docs/TODO.md`: the two #227 notes are gone, the failed-commit entry names what already rolls back, and there are new entries for T11 and the time zone test gap.
+- `docs/TESTING_AND_EVALUATION.md`: new section 40, from §7. PRs #246 and #248 add sections too, so whichever merges later renumbers its own.
 
 ## 7. Manual testing for this branch
 
@@ -293,8 +286,9 @@ EOF
 | 7 | The app's log shows the requests but no note | `. "$TEMP/miles-pr247/env.sh"; start log; py "$W/notes.py" > /dev/null; stop; grep -c "POST /api/activity/lapses" "$LOG"; grep -c "Invented" "$LOG"` | `4`, then `0`. The exit code 1 comes from the last `grep` finding nothing, which is right | cli | pending |
 | 8 | When saving fails, the sender is told, and the note reaches neither the answer nor the log | `. "$TEMP/miles-pr247/env.sh"; start fail; py "$W/fail.py"; stop; grep -c "no such table: activity_entry" "$LOG"; grep -c "zq_marker" "$LOG"` | `500 note in the answer: False`, then a number above 0 (the failure is in the log), then `0`. Exit code 1 is right here too | cli | pending |
 | 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli | pending |
-| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `120 passed`; none fail. One warning is normal | cli | pending |
+| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `121 passed`; none fail. One warning is normal | cli | pending |
+| 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli | pending |
 
 ## 8. Ready to merge?
 
-**The code is ready; the merge isn't.** Wait until both conditions in §5.1 are met or the owner waives them. No further changes to this branch are suggested.
+**Yes.** Both conditions in §5.1 are met. No further changes to this branch are suggested.

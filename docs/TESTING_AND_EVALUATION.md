@@ -72,6 +72,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 37. [Manual Upgrade Copy Testing (dev/test-only)](#37-manual-upgrade-copy-testing-devtest-only)
 38. [Manual Question Routes Testing (dev/test-only)](#38-manual-question-routes-testing-devtest-only)
 39. [Manual Recording Contract Testing (dev/test-only)](#39-manual-recording-contract-testing-devtest-only)
+40. [Manual Lapse Route Testing (dev/test-only)](#40-manual-lapse-route-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3617,3 +3618,213 @@ Covers the synthetic feature that shows how later features record activity, and 
 | 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
 | 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli |
 | 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
+
+## 40. Manual Lapse Route Testing (dev/test-only)
+
+Covers `POST /api/activity/lapses` (PR #247, issue #227). Sections 32 and 35 cover `add_entry` and the read route themselves.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own new database in `$TEMP/miles-pr247`, and stops it again. All data is invented. The scripts stop with `STOP:` if the database isn't inside that folder, so they can't reach a real one. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr247"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+# Until start runs, the database path is one that can't be opened.
+export MILES_DB_PATH="$W/no-such-folder/none.db" MILES_PRIVATE_DIR="$W/private"
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# start NAME: a new empty database, and the real app on it at a free port.
+start() {
+  export MILES_DB_PATH="${W:?}/${1:?}/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  export BASE_URL="http://127.0.0.1:$MILES_PORT"; LOG="$W/$1.log"
+  rm -rf "$W/$1"; mkdir -p "$W/$1"
+  .venv/Scripts/miles serve > "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do
+    kill -0 $P 2>/dev/null || break
+    curl -s -o /dev/null "$BASE_URL/api/health" && return
+    sleep 0.5
+  done
+  echo "did not start"; exit 1
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+EOF
+
+cat > "$W/common.py" <<'EOF'
+# Shared by the scripts. Stops unless the database is inside this test's folder.
+import json, os, sqlite3, sys
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+DB = Path(os.environ["MILES_DB_PATH"]).resolve()
+if HERE not in DB.parents or not DB.is_file():
+    sys.exit("STOP: MILES_DB_PATH isn't a database in this test's folder")
+BASE_URL = os.environ["BASE_URL"]
+
+def call(path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    request = Request(BASE_URL + path, data, {"Content-Type": "application/json"})
+    try:
+        with urlopen(request) as answer:
+            return answer.status, answer.read().decode()
+    except HTTPError as error:
+        return error.code, error.read().decode()
+
+def log(**body):
+    status, text = call("/api/activity/lapses", {"cause": "tired"} | body)
+    return status, json.loads(text)
+
+def query(sql):
+    db = sqlite3.connect(f"{DB.as_uri()}?mode=rw", uri=True)
+    try:
+        with db:
+            return db.execute(sql).fetchall()
+    finally:
+        db.close()
+
+def count():
+    return query("SELECT count(*) FROM activity_entry")[0][0]
+EOF
+
+cat > "$W/cases.py" <<'EOF'
+# Logs a lapse in each day and time form, and checks the answer and the read-back.
+from datetime import UTC, datetime, timedelta
+from common import call, json, log
+
+now = datetime.now().astimezone()
+today, earlier = now.date(), now.date() - timedelta(days=3)
+
+def at(day, hour, minute):
+    return datetime(day.year, day.month, day.day, hour, minute).astimezone(UTC)
+
+cases = [
+    ("cause alone", {}, today, "now"),
+    ("day and time null", {"day": None, "time": None}, today, "now"),
+    ("time only", {"time": "00:00"}, today, at(today, 0, 0)),
+    ("today and time", {"day": str(today), "time": "00:00"}, today, at(today, 0, 0)),
+    ("earlier day and time", {"day": str(earlier), "time": "21:05"}, earlier, at(earlier, 21, 5)),
+    ("earlier day only", {"day": str(earlier)}, earlier, None),
+    ("today only", {"day": str(today)}, today, "now"),
+]
+for name, body, day, expected in cases:
+    status, entry = log(**body)
+    got = entry["occurred_at"] and datetime.fromisoformat(entry["occurred_at"])
+    if expected == "now":
+        right = got is not None and abs(datetime.now(UTC) - got) < timedelta(seconds=10)
+    else:
+        right = got == expected
+    def listed(on):
+        return json.loads(call(f"/api/activity?kind=lapse&from={on}&to={on}")[1])["entries"]
+    reads = entry in listed(day) and (day == today or entry not in listed(today))
+    print(f"{name}: {status}, day right: {entry['day'] == str(day)}, "
+          f"time right: {right}, reads back on that day only: {reads}")
+EOF
+
+cat > "$W/notes.py" <<'EOF'
+# Sends notes and prints what was stored.
+from common import log
+for name, note in [("spaces around", "  Invented note \n"), ("empty", ""), ("blank", " \t "),
+                   ("500 and spaces", "  " + "n" * 500 + "  ")]:
+    status, entry = log(note=note)
+    stored = entry["note"]
+    print(f"{name}: {status}", repr(stored) if stored is None or len(stored) < 30 else f"{len(stored)} characters")
+EOF
+
+cat > "$W/bad.py" <<'EOF'
+# Sends refused requests, each with a marked note.
+from datetime import date, timedelta
+from common import call, count, json
+MARK = "zq_marker"
+tomorrow = str(date.today() + timedelta(days=1))
+cases = [
+    ("no cause", {"cause": ...}), ("unknown cause", {"cause": MARK}),
+    ("a skip reason as cause", {"cause": "no_time"}),
+    ("future day", {"day": tomorrow}), ("future day and time", {"day": tomorrow, "time": "00:00"}),
+    ("malformed day", {"day": MARK}), ("impossible day", {"day": "2026-02-30"}), ("empty day", {"day": ""}),
+    ("malformed time", {"time": MARK}), ("time 24:00", {"time": "24:00"}), ("empty time", {"time": ""}),
+    ("note of 501", {"note": MARK.ljust(501, "n")}), ("note with NUL", {"note": MARK + "\x00"}),
+    ("misspelt day", {"dya": "2026-01-01"}),
+]
+leaked = False
+for name, change in cases:
+    body = {"cause": "tired", "note": MARK} | change
+    body = {key: value for key, value in body.items() if value is not ...}
+    status, text = call("/api/activity/lapses", body)
+    answer = json.loads(text)
+    sent = [v for v in change.values() if isinstance(v, str) and len(v) > 3] + [MARK]
+    leaked = leaked or any(value in text for value in sent)
+    print(f"{name}: {status} {answer['code']} {[(e['loc'], e['msg']) for e in answer['errors']]}")
+print("repeated a sent value:", leaked)
+print("entries stored:", count())
+EOF
+
+cat > "$W/future.py" <<'EOF'
+# Sends the next whole minute today, which hasn't come yet.
+from datetime import datetime, timedelta
+import time
+from common import count, log
+now = datetime.now()
+if now.second > 50:
+    time.sleep(61 - now.second)
+    now = datetime.now()
+soon = now + timedelta(minutes=1)
+if soon.date() != now.date():
+    raise SystemExit("It's 23:59. Run this again after midnight.")
+status, answer = log(time=f"{soon:%H:%M}")
+print("next minute:", status, answer["errors"][0]["msg"] if status == 422 else answer)
+print("entries stored:", count())
+status, answer = log(time=f"{now:%H:%M}")
+print("this minute:", status)
+print("entries stored:", count())
+EOF
+
+cat > "$W/only.py" <<'EOF'
+# Logs the same lapse twice and compares every other table.
+from common import count, log, query
+def others():
+    names = [n for [n] in query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+    return {n: query(f'SELECT * FROM "{n}"') for n in names if n not in ("activity_entry", "sqlite_sequence")}
+before = others()
+print("other tables:", len(before))
+for _ in range(2):
+    print(log(note="Invented note")[0], "entries stored:", count())
+print("other tables unchanged:", others() == before)
+EOF
+
+cat > "$W/fail.py" <<'EOF'
+# Breaks this test's own database, then tries to log a lapse.
+from common import call, query
+query("DROP TABLE activity_entry")
+status, text = call("/api/activity/lapses", {"cause": "tired", "note": "zq_marker"})
+print(status, "note in the answer:", "zq_marker" in text)
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- Don't run rows 2, 4 and 5 within a minute of midnight.
+- When finished: `rm -rf "$TEMP/miles-pr247"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A cause alone logs a lapse for now | `. "$TEMP/miles-pr247/env.sh"; start plain; curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired"}' "$BASE_URL/api/activity/lapses"; date -u; stop` | One entry, then `201`: `id` 1, `kind` `lapse`, `reason` `tired`, `day` is the computer's date today, `occurred_at` and `logged_at` are within a few seconds of the UTC time printed below it, and the other five fields (`item`, `gear`, `note`, `duration_seconds`, `subsystem_uid`) are null | cli |
+| 2 | Every form of day and time is stored as meant, and reads back on the day meant and not on the day it was logged | `. "$TEMP/miles-pr247/env.sh"; start cases; py "$W/cases.py"; stop` | Exactly seven lines: `cause alone`, `day and time null`, `time only`, `today and time`, `earlier day and time`, `earlier day only`, `today only`. Each continues `: 201, day right: True, time right: True, reads back on that day only: True` | cli |
+| 3 | A note is trimmed, an empty one is stored as none, and 500 characters fit | `. "$TEMP/miles-pr247/env.sh"; start notes; py "$W/notes.py"; stop` | Exactly four lines: `spaces around: 201 'Invented note'`, `empty: 201 None`, `blank: 201 None`, `500 and spaces: 201 500 characters` | cli |
+| 4 | Wrong requests are refused, store nothing and never repeat what was sent | `. "$TEMP/miles-pr247/env.sh"; start bad; py "$W/bad.py"; stop` | 16 lines. The first 14 each contain `: 422 validation_failed` and one message. `future day` and `future day and time` say `A lapse can't be on a future day.`; `misspelt day` names `dya`. The last two are `repeated a sent value: False` and `entries stored: 0` | cli |
+| 5 | A time later today is refused, and the current minute is accepted | `. "$TEMP/miles-pr247/env.sh"; start future; py "$W/future.py"; stop` | Exactly four lines: `next minute: 422 A lapse can't be at a future time.`, `entries stored: 0`, `this minute: 201`, `entries stored: 1`. It may wait up to 11 seconds first | cli |
+| 6 | Each request stores one entry and changes nothing else; repeating it stores a second | `. "$TEMP/miles-pr247/env.sh"; start only; py "$W/only.py"; stop` | `other tables:` and a number above 0, then `201 entries stored: 1`, `201 entries stored: 2`, `other tables unchanged: True` | cli |
+| 7 | The app's log shows the requests but no note | `. "$TEMP/miles-pr247/env.sh"; start log; py "$W/notes.py" > /dev/null; stop; grep -c "POST /api/activity/lapses" "$LOG"; grep -c "Invented" "$LOG"` | `4`, then `0`. The exit code 1 comes from the last `grep` finding nothing, which is right | cli |
+| 8 | When saving fails, the sender is told, and the note reaches neither the answer nor the log | `. "$TEMP/miles-pr247/env.sh"; start fail; py "$W/fail.py"; stop; grep -c "no such table: activity_entry" "$LOG"; grep -c "zq_marker" "$LOG"` | `500 note in the answer: False`, then a number above 0 (the failure is in the log), then `0`. Exit code 1 is right here too | cli |
+| 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli |
+| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `121 passed`; none fail. One warning is normal | cli |
+| 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli |

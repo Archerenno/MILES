@@ -71,7 +71,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm two choices in `miles serve`, if wanted:** Ctrl+C ends with exit code 0, and every start prints the database path. (From PR #81.)
 - **Owner to confirm the "UI not built" page**, if not already done: its look and wording. The choices behind it are easy to change too: it has status 503, it appears at every address outside `/api`, and a missing file under `/assets/` is a "Not Found" instead of the UI. (From PR #80.)
 - **Decide what Verify should test, now that `miles serve` exists.** "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` starts the Vite dev server. The UI built and served by the backend is closer to what the owner uses. (From PR #80.)
-- **A commit that fails because another connection is reading can leave the database locked.** SQLAlchemy counts the transaction as over and rolls nothing back, so the connection returns to the pool still holding SQLite's write lock, and later writes wait 5 seconds and fail. `record` in `src/miles/activity/recorder.py` rolls back on the driver's connection itself; ordinary sessions elsewhere in MILES don't. A general fix belongs in the engine. (From #225.)
+- **A commit that fails because another connection is reading can leave the database locked.** SQLAlchemy counts the transaction as over and rolls nothing back, so the connection returns to the pool still holding SQLite's write lock, and later writes wait 5 seconds and fail. `record` in `src/miles/activity/recorder.py`, `miles.ai.ask` and the lapse route (`_commit` in `src/miles/api/activity.py`) roll back on the driver's connection themselves; other ordinary sessions in MILES don't. A general fix belongs in the engine. (From #225.)
 
 ## Data extraction (ML-03)
 
@@ -170,4 +170,6 @@ Open follow-ups that were deferred rather than fixed.
 - **Narrow the calendar migration test when a second calendar migration is added.** `test_revision_downgrades_and_upgrades` in `tests/test_db_calendar.py` finds its revision by "calendar" in the message and expects exactly one. (From PR #213.)
 - **Small test gap.** `test_source_round_trip` in `tests/test_db_calendar.py` writes `last_outcome` but doesn't check it on reading back. (From PR #213.)
 - **Add `miles.activity` to the import guards of `miles.tasks` (#214) and the calendar service (#215).** Whichever merges after #240 does it. (From PR #240.)
+- **For the lapse dialog (T11 of #68).** Send no `day` or `time`, or null, when the field is empty; an empty string is a 422. Don't send twice on a double Enter: a lapse can't be removed, and the route has no duplicate check. The route accepts any past day, so a mistyped year such as 0206 would be stored. (From PR #247.)
+- **Test gap: the lapse route's time zone.** The zone in `tests/test_api_activity_lapses.py` (UTC+13) matches the owner's computer, so a lost zone override is caught only in CI. (From PR #247.)
 - **For #228 and #232: update the recording guide.** Step 6 of "How to record" in `docs/architecture.md` says the reason prompt and the route that stores its answer aren't built yet. Each PR corrects its half when it merges. (From PR #251.)
