@@ -337,3 +337,25 @@ def test_a_range_with_no_days_has_no_events(
     _all_day(session, calendar_id, "Trip", date(2031, 3, 30), _day(5))
 
     assert _titles(session, _day(2), _day(end)) == []
+
+
+def test_days_and_times_are_those_of_the_zone_passed_in(
+    session: Session, calendar_id: int
+) -> None:
+    # A second zone, so ignoring the parameter fails on a machine set to ZONE.
+    for title, start, end in [
+        ("day before", "2031-04-01T23:00-04:00", "2031-04-02T00:00-04:00"),
+        ("first minute", "2031-04-02T00:00-04:00", "2031-04-02T00:01-04:00"),
+        ("last minute", "2031-04-02T23:59-04:00", "2031-04-03T00:00-04:00"),
+        ("day after", "2031-04-03T00:00-04:00", "2031-04-03T01:00-04:00"),
+    ]:
+        _timed(session, calendar_id, title, start, end)
+
+    events = list_events(
+        session, _day(2), _day(3), zone=ZoneInfo("America/New_York")
+    ).events
+
+    assert [(e.title, e.start.isoformat(), e.end.isoformat()) for e in events] == [
+        ("first minute", "2031-04-02T00:00:00-04:00", "2031-04-02T00:01:00-04:00"),
+        ("last minute", "2031-04-02T23:59:00-04:00", "2031-04-03T00:00:00-04:00"),
+    ]
