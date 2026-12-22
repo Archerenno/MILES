@@ -1,14 +1,14 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-19.
+> Last updated: 2026-12-22.
 
-## ▶ Resume here (as of 2026-12-19, end of session 9)
+## ▶ Resume here (as of 2026-12-22, session 10)
 
-1. **Start with the handoff:** `private/planning/2026-12-19-session-9-handoff.md`. It holds 13 questions that Archie hasn't answered yet. `/miles-planning` starts the session.
-2. **Waiting on Archie:** merging PR #74, and the formal approval of PR #126 once the chat session has cut it down to the Host check. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
+1. **Session 9's questions are answered or dropped.** The newest handoff in `private/planning/` is still session 9's; session 10's answers are in the log below and in the master plan's decisions log.
+2. **Waiting on Archie:** formal approval of PR #126 (the Host check is agreed, but the comment must be on the PR), then `/autoship 218`, which the chat routes (#99) and two activity routes (#227, #229) now wait for. Also: merging PR #74, the Claude API key in `.env`, and a spend limit in the Claude Console. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Build order (2026-12-19):** chat (#17), then designing a system in chat (#220), activity history (#68), the command palette (#49), the focus timer (#121), calendar (#5), then the rest, with tasks (#6) later. M1 is due 2027-01-31 and is still at risk.
-4. **Next agenda items:** item 13 (AI models) once #98 is done, then 9 (pipeline fixes) and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
+4. **Next agenda items:** item 13 (AI models) once the chat works with a real key, then 9 (pipeline fixes) and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
 
 ## How to resume a planning session
 
@@ -79,6 +79,7 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - Which notebooks or sections hold systems content, and which of those are worth bringing in. The rest stays in OneNote.
 - What integration means for the parts that matter: a one-off import like the other sources (the default under principle 4), or something else.
 - How to get the content out, and where the work goes: added to #4/#10, or its own issue. Best settled before migration (#10) is finished, so it can share that import.
+- What Archie already knows about a topic they want to learn is kept in OneNote (2026-12-22), so "design a system" (#220) can't use it until this item is done.
 - How this fits the parked **knowledge base with a graph view** idea (master plan, 2026-12-14). That covers all of the OneNote content, not just systems, and Archie would leave OneNote for a good enough replacement. So "the rest stays in OneNote" may only be temporary, and one export could serve both.
 
 ### 11. 🗣🤖 Work out what the #1 goal needs (do this first)
@@ -97,10 +98,17 @@ Original item: Archie asked for this on 2026-12-17: grocery shopping isn't impor
 
 ### 13. 🤖🗣 Compare AI models before committing (added 2026-12-18)
 Archie doesn't want to default to Claude without looking at other providers, open-source and local models. Claude stays in use meanwhile: only `src/miles/ai/client.py` talks to it, plus the price table and model names.
-- **When:** once the chat answers questions (#98), so each model can be tried on the same real questions.
+- **When:** once the chat works with a real key (#98 is done; #99 and the key are still needed), so each model can be tried on the same real questions.
+- **First step, decided 2026-12-22:** only Claude Haiku against Claude Sonnet, on about 20 questions with known answers. Try other providers only if Haiku gets the rules wrong, because it's already about as cheap as they are.
 - **Compare:** right answers about the active system, cost a month against the NZ$30 cap, speed, privacy (the questions include private system text), and whether the PC can run local models well enough.
 - **Shortlist drafted 2026-12-18** (private): Claude Haiku, GPT-5.4 nano, Gemini 3.5 Flash-Lite, Mistral Small 4 and DeepSeek Flash, with Claude Sonnet as the quality bar. Cost matters more than privacy, and the NZ$30 cap stays. Local models are too slow on the current laptop; look again with #16.
 - **Result:** which model for which job. It may differ per job, e.g. chat, email sorting, handwriting, drafting system edits.
+
+### 14. 🗣 Clear out what AI has made not worth learning by hand (added 2026-12-19)
+Archie's idea: some learning tasks date from before agents wrote the code. Drop the ones whose only value was producing something by hand, turn others into "understand how it works", and keep what builds judgement or is for fun.
+- ✅ **First pass drafted 2026-12-19** (private): `private/planning/2026-12-19-ai-learning-audit.md` covers the learning tasks in Reminders and the to-read list. Nothing is changed yet.
+- **Next:** Archie answers its 6 questions. Then check the project list in OneNote (with item 10), the coding bookmarks, and the rest of the systems with the same test.
+- **Where it lands:** Archie edits the lists, or the confirmed result arrives with the import (#10).
 
 ## Watch list (events that should trigger a planning session)
 
@@ -133,3 +141,4 @@ Archie doesn't want to default to Claude without looking at other providers, ope
 - 2026-12-18: Session 8. Questions now come in batches (Archie's request). Decisions: error format settled and #109 unblocked (#93, #101, #102 updated), #94 corrected to use the merged helper, #3 stays in M1, #14 waits for real durations, waiting on an AI job counts as blocked (#6, #7), days roll over at midnight. Model choice reopened as item 13. Day walkthrough mostly answered (private map). #70 gains a list of waiting tasks; "free" calendar events are shown but planned over. #68 gains a lapse log that only Archie starts, and #18 re-drafts today on request. Model shortlist drafted. Planning sessions now start with `/miles-planning`. Ended with a batch of questions open (see the handoff).
 - 2026-12-19: Session 9. Nothing blocked. Fixed stale lines in #17, #18 and #49. Decisions: focus timer brought forward with a pre-session checklist (#121), PR #126 cut down to the Host check, calendar packages approved, list view for the calendar, a due date required for recurring tasks, NZ$1.90 per US$1. OneDrive suggested for backups (#40). Build order: chat, then calendar, with tasks later. #218 created (database copy before an upgrade). One endless chat confirmed. The general rules are in the active system. #219 created (chat looks up older messages). Planning batches now hold at least 8 questions. Ended with a batch of questions open (see the handoff).
 - 2026-12-19: System creation moved up. Issued #220 (ML-42, design a system in chat, M1), straight after the chat. #41 stays in M4 as the structured version.
+- 2026-12-22: Session 10. Nothing had merged since 12-19. Pre-launch notes added to #220, #49, #121, #146 and #18 after checking them against the code: features keep their own data, and the activity history only links to it. Wrote an example of a designed system by hand (private), to test #220 before it's built. Archie answered the first batch: see the master plan's decisions log. Issues #6, #43, #73, #84, #99, #101, #107, #218, #227 and #229 updated. Archie liked the example system.

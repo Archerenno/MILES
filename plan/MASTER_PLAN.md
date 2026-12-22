@@ -21,6 +21,10 @@ MILES does this in four ways:
 
 **Using it to decide:** when priorities, scope or designs compete, choose what adds the most productive time over the long term. A feature can earn its place by winning back time for work, not only by saving admin time (principle 12).
 
+## Objective: help me reach my goals
+
+MILES also exists to help me reach my own long-term goals. They're written down in `private/goals.txt`, which stays private: never commit or quote it. The #1 goal above still decides when priorities compete. Goals (ML-10, #12) is the epic that brings them into MILES.
+
 ## Vision
 
 A second brain: one platform that holds all of my personal systems (calendar, work priorities, day scheduling, goals and more over time). The platform understands the rules behind each system, enforces them strictly, and automates the processes that are well defined (e.g. grocery shopping). Once migration is done, everything goes through it. I talk to MILES conversationally, and it helps me improve my systems over time.
@@ -286,6 +290,14 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-19: The chat looks up older messages with a local search (ML-41, #219), instead of writing daily summaries.
 - 2026-12-19: Creating new systems is most of what I want MILES for, so a small version comes straight after the chat (ML-42, #220). It writes system documents, so it doesn't wait for the framework (#3). The full designer (#41) stays in M4 and adds structured systems. New build order: chat (#17), #220, activity history (#68), command palette (#49), focus timer (#121), calendar (#5), then the rest. Actioning saved reels automatically was raised and left out for now.
 - 2026-12-19: My general rules are now part of the active system document, so the chat can use them.
+- 2026-12-19: Helping me reach my goals is a stated objective of MILES. The goals are in `private/goals.txt`, and ML-10 (#12) brings them in.
+- 2026-12-22: MILES has no login for now. It only answers requests made to this computer's own address (#86), which is enough until the phone app.
+- 2026-12-22: Claude spending gets a monthly limit in the Claude Console, as a backstop above the NZ$30 cap. There is still no hard stop inside MILES.
+- 2026-12-22: The database copy (#218) lands before MILES stores chats or activity history, and is enough until the encrypted backups (#40).
+- 2026-12-22: In MILES's questions, a typed number always means the choice's position. Choices are shown as `[1] 2 blocks` to make that clear (#107).
+- 2026-12-22: The command palette (#49) isn't brought forward to run alongside the chat. The build order stays as it is.
+- 2026-12-22: Habits skipped in gears 6 and 7 aren't asked about later (#43). The first email check doesn't look back (#84). Push-to-talk won't use Right Ctrl, which my laptop doesn't have (#73).
+- 2026-12-22: The AI model comparison starts with Claude Haiku against Claude Sonnet. Other providers are tried only if Haiku gets my rules wrong.
 
 ## Open questions
 
