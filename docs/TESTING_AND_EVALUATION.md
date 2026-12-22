@@ -79,6 +79,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
 45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
 46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
+47. [Manual Google Event Mapping Testing (dev/test-only)](#47-manual-google-event-mapping-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3870,7 +3871,7 @@ echo ready
 | 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
-| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (53 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 43. Manual Section-Open Route Testing (dev/test-only)
 
@@ -4208,7 +4209,7 @@ echo ready
 | 7 | The same invite in two calendars is stored twice | `. "$TEMP/miles-pr255/env.sh"; check uid` | `events: [(1, 'same', 'same'), (2, 'same', 'same')]` | cli |
 | 8 | A locked database gives a storage failure, changes nothing and shows no event text. Takes about 10 seconds | `. "$TEMP/miles-pr255/env.sh"; check locked` | `log: storing the google pull failed: OperationalError`, `log: recording the google failure failed: OperationalError`, then `result: storage_failed OperationalError`. Only `kept` is stored. The status line still says `ok tried 08:00`, because the lock blocked that write too. `made-up-secret` appears nowhere | cli |
 | 9 | A write the database refuses is undone whole and recorded. The cause here is a broken emoji half in one title, a known gap (see `docs/TODO.md`) | `. "$TEMP/miles-pr255/env.sh"; check refused` | `log: storing the google pull failed: UnicodeEncodeError`, then `result: storage_failed UnicodeEncodeError`. Only `kept` is stored, without `new`. Last line `status: storage_failed tried 09:00 succeeded 08:00 covers from 2031-03-01`. `made-up-secret` appears nowhere | cli |
-| 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (51 at the time of writing) and the last line is `exit 0` | cli |
+| 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (52 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 46. Manual Events Query Testing (dev/test-only)
 
@@ -4323,3 +4324,121 @@ echo ready
 | 9 | Today is the current date in the zone passed in, checked in two zones 26 hours apart | `. "$TEMP/miles-pr256/env.sh"; check today` | `True` twice | cli |
 | 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
 | 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
+
+## 47. Manual Google Event Mapping Testing (dev/test-only)
+
+Turning Google's calendar and event JSON into MILES's own types, `src/miles/calendar/google/mapping.py`, from #166 (PR #262). Nothing in the app uses it yet, so these rows call the real code from a script. No Google account, credentials, backend, database or network is needed, and all data is invented.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr262"
+cat > "$TEMP/miles-pr262/check.py" <<'EOF'
+import sys
+import traceback
+from zoneinfo import ZoneInfo
+
+from miles.calendar.google.mapping import UnreadableItem, map_calendar, map_event
+
+ZONE = ZoneInfo("Pacific/Auckland")
+NINE = "2031-04-01T09:00:00"
+
+
+def item(**fields):
+    return {
+        "id": "evt-1",
+        "summary": "Kite club",
+        "start": {"dateTime": NINE + "+13:00"},
+        "end": {"dateTime": "2031-04-01T10:00:00+13:00"},
+    } | fields
+
+
+def get(**fields):
+    return map_event(item(**fields), zone=ZONE)
+
+
+def me(answer):
+    return [{"email": "pat@example.test", "responseStatus": "declined"}, {"self": True, "responseStatus": answer}]
+
+
+what = sys.argv[1]
+if what == "timed":
+    e = get(recurringEventId="series-1", iCalUID="uid-1", location="Shed 4", description="Bring string")
+    print(e.starts_at, "|", e.ends_at)
+    print(e.external_key, e.series_key, e.ical_uid, e.title, e.location, e.description, sep=" | ")
+elif what == "allday":
+    for end in ({"date": "2031-04-03"}, {"date": "2031-04-01"}, {}):
+        e = get(start={"date": "2031-04-01"}, end=end)
+        print(e.all_day, e.start_date, e.end_date, e.starts_at)
+elif what == "ends":
+    for end in ({}, {"dateTime": "2031-03-01T00:00:00Z"}):
+        e = get(end=end)
+        print(e.starts_at == e.ends_at)
+elif what == "dropped":
+    print(get(status="cancelled"), get(eventType="workingLocation"), get(attendees=me("declined")))
+elif what == "special":
+    for kind in ("birthday", "focusTime", "outOfOffice"):
+        print(kind, get(eventType=kind).shows_as, get(eventType=kind, transparency="transparent").shows_as)
+elif what == "response":
+    print(get().response, get(attendees=me("x")[:1]).response)
+    for answer in ("accepted", "tentative", "needsAction"):
+        print(get(attendees=me(answer)).response)
+    print(get(attendees=me("accepted"), organizer={"self": True}).response)
+elif what == "zones":
+    for start in (
+        {"dateTime": NINE + "+02:00", "timeZone": "Asia/Tokyo"},
+        {"dateTime": NINE, "timeZone": "Asia/Tokyo"},
+        {"dateTime": NINE, "timeZone": "Invented Standard Time"},
+        {"dateTime": NINE},
+    ):
+        print(get(start=start, end={}).starts_at)
+elif what == "text":
+    e = get(summary="a\x00" + "b" * 400, location="c\x1b" + "d" * 400, description="e\x07\n" + "f" * 5000)
+    print(len(e.title), len(e.location), len(e.description), "\x00" in e.title, "\n" in e.description)
+    untitled = item()
+    del untitled["summary"]
+    print(repr(map_event(untitled, zone=ZONE).title))
+elif what == "unreadable":
+    bad = {
+        "bad time": {"start": {"dateTime": "SECRET"}},
+        "date and time": {"start": {"date": "2031-04-01", "dateTime": NINE + "Z"}},
+        "no start": {"start": {}},
+        "no id": {"id": ""},
+        "title not text": {"summary": ["SECRET"]},
+        "unknown answer": {"attendees": me("SECRET")},
+    }
+    for name, fields in bad.items():
+        try:
+            print(name, "-> READ:", get(**fields))
+        except UnreadableItem as error:
+            print(name, "->", error, "| leaked:", "SECRET" in "".join(traceback.format_exception(error, limit=0)))
+elif what == "calendar":
+    print(map_calendar({"id": "cal-1", "summary": "Kites"}))
+    print(map_calendar({"id": "cal-1", "summary": "Kites", "summaryOverride": "My kites"}))
+    print(map_calendar({"id": "cal-1"}))
+elif what == "libraries":
+    print([n for n in sys.modules if n.split(".")[0].startswith(("google", "caldav", "icalendar"))])
+EOF
+cat > "$TEMP/miles-pr262/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr262/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr262` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A timed event is converted to UTC and every kept field is filled in | `. "$TEMP/miles-pr262/env.sh"; check timed` | `2031-03-31 20:00:00+00:00 \| 2031-03-31 21:00:00+00:00`, then `evt-1 \| series-1 \| uid-1 \| Kite club \| Shed 4 \| Bring string` | cli |
+| 2 | An all-day event keeps Google's exclusive end, and an end that is missing or not after the start gives one day | `. "$TEMP/miles-pr262/env.sh"; check allday` | Three lines starting `True 2031-04-01` and ending `None`. The end dates are `2031-04-03`, `2031-04-02`, `2031-04-02` | cli |
+| 3 | A timed event with no end, or an end before its start, ends when it starts | `. "$TEMP/miles-pr262/env.sh"; check ends` | `True` twice | cli |
+| 4 | Cancelled events, working locations and invites the owner declined are dropped | `. "$TEMP/miles-pr262/env.sh"; check dropped` | `None None None` | cli |
+| 5 | Birthdays, focus time and out-of-office are kept, busy or free as Google marks them | `. "$TEMP/miles-pr262/env.sh"; check special` | `birthday busy free`, `focusTime busy free`, `outOfOffice busy free` | cli |
+| 6 | Only the owner's own entry gives the answer, even when the owner is also the organiser | `. "$TEMP/miles-pr262/env.sh"; check response` | `none none`, then `accepted`, `tentative`, `needs_action`, `accepted` | cli |
+| 7 | An offset beats the named zone; without an offset the named zone is used, or the owner's zone if the name is unknown or missing | `. "$TEMP/miles-pr262/env.sh"; check zones` | `2031-04-01 07:00:00+00:00`, `2031-04-01 00:00:00+00:00`, then `2031-03-31 20:00:00+00:00` twice | cli |
+| 8 | Overlong text is cut, control characters are removed, line breaks stay, and a missing title is empty | `. "$TEMP/miles-pr262/env.sh"; check text` | `300 300 4000 False True`, then `''` | cli |
+| 9 | An item that can't be read is reported, not guessed at, and the error shows nothing from it | `. "$TEMP/miles-pr262/env.sh"; check unreadable` | Six lines, each ending `-> a Google Calendar item can't be read \| leaked: False`. None contains `READ:` | cli |
+| 10 | A calendar takes the name the owner gave it, else its own name, else an empty one | `. "$TEMP/miles-pr262/env.sh"; check calendar` | Three lines with `external_id='cal-1'` and the names `'Kites'`, `'My kites'` and `''` | cli |
+| 11 | The mapping loads no calendar library | `. "$TEMP/miles-pr262/env.sh"; check libraries` | `[]` | cli |
+| 12 | The automated tests for the mapping and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_mapping.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (112 at the time of writing) and the last line is `exit 0` | cli |
