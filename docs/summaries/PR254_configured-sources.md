@@ -1,7 +1,7 @@
 # PR #254: which calendar sources are configured (#161)
 
 ## 1. Criticality
-Criticality: LOW
+Criticality: MED
 Raised from LOW to MED by /autoship Step 6: the auth_uri and token-scope checks are security decisions on credential files, so the security floor applies (thorough review passed).
 
 - Technical risk: low. This is one new module that nothing in the app calls yet. It reads two files, writes nothing, makes no connection and adds no dependency. If it were subtly wrong, a later version of MILES could say a calendar isn't set up when it is, or accept a client file that sends the Google sign-in to someone else's address. Neither can happen until later tasks use it, so reverting the PR would put things right. Automated tests cover every acceptance criterion, and the review took one round.
