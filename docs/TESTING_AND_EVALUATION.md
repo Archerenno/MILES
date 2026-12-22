@@ -27,7 +27,7 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
-For Chat rows, start the fake-Claude backend on port 8765 instead, with `npm run fake-claude`: it uses a temporary database and an invented system document, and never needs a key or spends money (§44).
+For Chat rows, start the fake-Claude backend on port 8765 instead, with `npm run fake-claude`: it uses a temporary database and an invented system document, and never needs a key or spends money (§46).
 
 The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
 
@@ -78,7 +78,9 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 41. [Manual Chat Routes Testing (dev/test-only)](#41-manual-chat-routes-testing-devtest-only)
 42. [Manual Calendar Package Testing (dev/test-only)](#42-manual-calendar-package-testing-devtest-only)
 43. [Manual Section-Open Route Testing (dev/test-only)](#43-manual-section-open-route-testing-devtest-only)
-44. [Chat (dev/test-only)](#44-chat-devtest-only)
+44. [Manual Calendar Source Check Testing (dev/test-only)](#44-manual-calendar-source-check-testing-devtest-only)
+45. [Manual Calendar Pull Testing (dev/test-only)](#45-manual-calendar-pull-testing-devtest-only)
+46. [Chat (dev/test-only)](#46-chat-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3707,7 +3709,7 @@ echo ready
 
 ## 41. Manual Chat Routes Testing (dev/test-only)
 
-Covers the chat routes in the running app (issue #99). Nothing is sent or billed, and the text is invented. Two rows set an invented Claude key and the others need none. Rows that need a reply are in §44. The automated tests are in `tests/test_api_chat.py`.
+Covers the chat routes in the running app (issue #99). Nothing is sent or billed, and the text is invented. Two rows set an invented Claude key and the others need none. Rows that need a reply are in §46. The automated tests are in `tests/test_api_chat.py`.
 
 First run the setup block of §29 once in Git Bash from the worktree root; it must end with `ready`. In the same shell, run this block once; it must end with `chat ready`:
 
@@ -3991,7 +3993,226 @@ EOF
 | 9 | Nothing in the UI calls the route yet, so using MILES still records nothing (remove this row when #230 merges) | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli |
 | 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
 
-## 44. Chat (dev/test-only)
+## 44. Manual Calendar Source Check Testing (dev/test-only)
+
+Whether Google and iCloud are set up, `src/miles/calendar/sources.py`, from #161 (PR #254). Nothing in the app uses it yet, so these rows call the real code from a script. No backend, database or network is needed. The script writes made-up files to its own temporary folder and never opens the real `private/` or `.env`.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr254"
+cat > "$TEMP/miles-pr254/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from miles.calendar.sources import (
+    READONLY_SCOPE, check_sources, client_file_path, has_usable_token, token_file_path,
+)
+from miles.config import Settings, find_repo_root
+
+GOOD = {
+    "client_id": "made-up-id",
+    "client_secret": "made-up-secret",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+}
+CLIENTS = {
+    "desktop": {"installed": GOOD},
+    "web": {"web": GOOD},
+    "both": {"installed": GOOD, "web": GOOD},
+    "sign-in-elsewhere": {"installed": GOOD | {"auth_uri": "https://accounts.google.com.example.invalid/"}},
+    "token-elsewhere": {"installed": GOOD | {"token_uri": "https://example.invalid/token"}},
+    "not-json": "made-up-secret, not JSON",
+}
+TOKENS = {
+    "read-only": [READONLY_SCOPE],
+    "full-access": ["https://www.googleapis.com/auth/calendar"],
+    "both-scopes": [READONLY_SCOPE, "https://www.googleapis.com/auth/calendar"],
+}
+
+
+def settings(private, username=None, password=None):
+    return Settings(private_dir=private, icloud_username=username, icloud_app_password=password)
+
+
+def save(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+
+
+def show(label, result):
+    print(f"{label}: {result.configured} {list(result.missing)} {result.reason}")
+
+
+what, *args = sys.argv[1:]
+with tempfile.TemporaryDirectory() as folder:
+    private = Path(folder)
+    if what == "none":
+        for source, result in check_sources(settings(private)).items():
+            show(source, result)
+        print("token:", has_usable_token(settings(private)))
+        names = {name.split(".")[0] for name in sys.modules}
+        print("libraries:", [n for n in names if n.startswith(("google", "caldav", "icalendar"))])
+    elif what == "icloud":
+        user, password = "made-up@example.invalid", "made-up-password"
+        for label, pair in (("both", (user, password)), ("no password", (user, None)), ("no username", (None, password))):
+            show(label, check_sources(settings(private, *pair))["icloud"])
+    elif what == "google":
+        for name in args:
+            save(client_file_path(private), CLIENTS[name])
+            show(name, check_sources(settings(private))["google"])
+    elif what == "unsafe":
+        inside = settings(find_repo_root() / "docs" / "made-up-folder")
+        show("google", check_sources(inside)["google"])
+        print("token:", has_usable_token(inside))
+    elif what == "token":
+        for name in args:
+            save(token_file_path(private), {"token": "made-up", "scopes": TOKENS[name]})
+            print(f"{name}: {has_usable_token(settings(private))}")
+EOF
+cat > "$TEMP/miles-pr254/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr254/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr254` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With nothing set up, neither source is configured, each says what is missing, and no calendar library is loaded | `. "$TEMP/miles-pr254/env.sh"; check none` | Four lines: `google: False ['google_oauth_client.json'] missing`, `icloud: False ['MILES_ICLOUD_USERNAME', 'MILES_ICLOUD_APP_PASSWORD'] missing`, `token: False`, `libraries: []` | cli |
+| 2 | iCloud is configured only when both settings are set, and otherwise names the unset one | `. "$TEMP/miles-pr254/env.sh"; check icloud` | Three lines: `both: True [] None`, `no password: False ['MILES_ICLOUD_APP_PASSWORD'] missing`, `no username: False ['MILES_ICLOUD_USERNAME'] missing`. `made-up` appears nowhere | cli |
+| 3 | Google is configured by a Desktop client file that names Google's own addresses | `. "$TEMP/miles-pr254/env.sh"; check google desktop` | `desktop: True [] None` | cli |
+| 4 | Any other client file is refused: a Web client, one holding both kinds, a foreign sign-in or token address, or one that isn't JSON | `. "$TEMP/miles-pr254/env.sh"; check google web both sign-in-elsewhere token-elsewhere not-json` | Five lines, one per name in that order, each ending `False ['google_oauth_client.json'] invalid`. No traceback, and `made-up-secret` appears nowhere | cli |
+| 5 | A private folder inside the repo but outside `private/` is refused (this names a folder that doesn't exist, and creates nothing) | `. "$TEMP/miles-pr254/env.sh"; check unsafe; git status --short docs` | `google: False ['google_oauth_client.json'] unsafe_private_dir`, then `token: False`. Without the folder check the reason would be `missing`. `docs/made-up-folder` isn't listed | cli |
+| 6 | A saved token counts only when it is for exactly read-only calendar access | `. "$TEMP/miles-pr254/env.sh"; check token read-only full-access both-scopes` | Three lines: `read-only: True`, `full-access: False`, `both-scopes: False` | cli |
+| 7 | The cases that are hard to set up by hand hold: links into the repo, a failing folder check, an unreadable file, and no secret in any result, log or console output | `uv run --frozen pytest -q tests/test_calendar_sources.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+
+## 45. Manual Calendar Pull Testing (dev/test-only)
+
+Covers `pull_source` in `miles.calendar.store` (PR #255, issue #159): one pull of one calendar source, written to the calendar tables. Nothing in the app calls it yet, so a small script does, with the fake provider in place of Google or iCloud. No network or backend is needed, and all events are made up. Each run uses a new temporary database and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr255"
+cat > "$TEMP/miles-pr255/check.py" <<'EOF'
+import logging
+import sqlite3
+import sys
+import tempfile
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.calendar.model import ProviderError, PulledCalendar, PulledEvent, Window
+from miles.calendar.store import pull_source
+from miles.config import Settings
+from miles.db import base, create_db_engine
+from miles.db.migrate import migrate_to_head
+
+ZONE = ZoneInfo("Pacific/Auckland")
+SECRET = "made-up-" + "secret"
+logging.basicConfig(stream=sys.stdout, format="log: %(message)s")
+now = [datetime(2031, 4, 1, 8, tzinfo=UTC)]
+base.utc_now = lambda: now[0]
+
+
+def ev(key, month=4, day=10, title=None, uid=None):
+    start = datetime(2031, month, day, 9, tzinfo=ZONE)
+    return PulledEvent(external_key=key, title=title or key, all_day=False, starts_at=start,
+                       ends_at=start + timedelta(hours=1), shows_as="busy", response="none", ical_uid=uid)
+
+
+def cal(key, *events, name=None, complete=True):
+    return PulledCalendar(external_id=key, name=name or key, complete=complete, events=events)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "miles.db"
+    settings = Settings(_env_file=None, db_path=path, private_dir=Path(folder) / "private")
+    migrate_to_head(settings)
+    engine = create_db_engine(settings)
+
+    def rows(sql):
+        db = sqlite3.connect(path)
+        found = db.execute(sql).fetchall()
+        db.close()
+        return found
+
+    def pull(*answer, source="google", start=date(2031, 3, 1)):
+        answers = [answer[0] if isinstance(answer[0], ProviderError) else list(answer)]
+        result = pull_source(engine, FakeCalendarProvider(source, answers), Window(start, date(2031, 10, 1)), ZONE)
+        print("result:", result.outcome, result.error_class)
+        now[0] += timedelta(hours=1)
+
+    def show():
+        print("calendars:", rows("SELECT external_id, name, workspace FROM calendar ORDER BY id"))
+        print("events:", rows("SELECT id, external_key, title FROM calendar_event ORDER BY id"))
+        for last, success, outcome, start in rows(
+            "SELECT last_attempt_at, last_success_at, last_outcome, covered_start FROM calendar_source ORDER BY id"):
+            print("status:", outcome, "tried", last[11:16], "succeeded", success and success[11:16], "covers from", start)
+
+    what = sys.argv[1]
+    if what == "second":
+        pull(cal("home", ev("kept"), ev("left")))
+        pull(cal("home", ev("kept", title="moved", day=12), ev("new"), name="Renamed"))
+    elif what == "empty":
+        pull(cal("home", ev("before", month=2), ev("inside"), ev("after", month=11)))
+        pull(cal("home"))
+    elif what == "gone":
+        pull(cal("a", ev("a1")), cal("b", ev("b1"), ev("b-old", month=1)))
+        pull(cal("p", ev("p1")), source="icloud")
+        pull(cal("a", ev("a1")))
+    elif what == "error":
+        pull(cal("home", ev("kept")))
+        pull(ProviderError(sys.argv[2], "SomeError"), start=date(2031, 3, 2))
+    elif what == "partial":
+        pull(cal("good", ev("g1")), cal("bad", ev("b1")))
+        pull(cal("good", ev("g2")), cal("bad", complete=False), start=date(2031, 3, 2))
+    elif what == "uid":
+        pull(cal("a", ev("same", uid="uid-1")), cal("b", ev("same", uid="uid-1")))
+    elif what == "locked":
+        pull(cal("home", ev("kept")))
+        lock = sqlite3.connect(path)
+        lock.execute("BEGIN IMMEDIATE")
+        pull(cal("home", ev("new", title=SECRET)))
+        lock.close()
+    elif what == "refused":
+        pull(cal("home", ev("kept")))
+        pull(cal("home", ev("new", title=SECRET), ev("odd", title=SECRET + "\ud83d")))
+    show()
+    engine.dispose()
+EOF
+cat > "$TEMP/miles-pr255/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr255/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `result:` is what each pull returned. `calendars:`, `events:` and `status:` are what the database holds at the end. Pulls start an hour apart: 08:00, 09:00, 10:00.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr255` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A second pull updates a changed event in place, adds a new one, removes one that left, and renames the calendar | `. "$TEMP/miles-pr255/env.sh"; check second` | Two `result: ok None` lines, `calendars: [('home', 'Renamed', 'work')]`, `events: [(1, 'kept', 'moved'), (3, 'new', 'new')]` (`kept` still has id 1, `left` is gone), then `status: ok tried 09:00 succeeded 09:00 covers from 2031-03-01` | cli |
+| 2 | A complete answer with no events removes only events inside the window | `. "$TEMP/miles-pr255/env.sh"; check empty` | The calendar stays, and `events: [(1, 'before', 'before'), (3, 'after', 'after')]`: `inside` is gone, while the events before and after the window remain | cli |
+| 3 | A calendar that has left the account is deleted with all its events, old ones included. The other source is untouched, and each source has its own workspace | `. "$TEMP/miles-pr255/env.sh"; check gone` | `calendars: [('a', 'a', 'work'), ('p', 'p', 'personal')]` and `events: [(1, 'a1', 'a1'), (4, 'p1', 'p1')]`: nothing of calendar `b` is left. Two `status: ok` lines | cli |
+| 4 | A failed sign-in removes nothing and moves only the attempt time and outcome | `. "$TEMP/miles-pr255/env.sh"; check error needs_sign_in` | Second result `needs_sign_in SomeError`. `kept` is still in `events:`. Last line `status: needs_sign_in tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 5 | An unreachable provider does the same | `. "$TEMP/miles-pr255/env.sh"; check error unreachable` | As row 4, with `unreachable` in place of `needs_sign_in` in the result and status lines | cli |
+| 6 | A calendar that couldn't be read in full is left alone while the others are updated, and the pull counts as partial | `. "$TEMP/miles-pr255/env.sh"; check partial` | Second result `partial None`. `events: [(2, 'b1', 'b1'), (3, 'g2', 'g2')]`: `bad` keeps `b1`, and `good` swaps `g1` for `g2`. Last line `status: partial tried 09:00 succeeded 08:00 covers from 2031-03-01` | cli |
+| 7 | The same invite in two calendars is stored twice | `. "$TEMP/miles-pr255/env.sh"; check uid` | `events: [(1, 'same', 'same'), (2, 'same', 'same')]` | cli |
+| 8 | A locked database gives a storage failure, changes nothing and shows no event text. Takes about 10 seconds | `. "$TEMP/miles-pr255/env.sh"; check locked` | `log: storing the google pull failed: OperationalError`, `log: recording the google failure failed: OperationalError`, then `result: storage_failed OperationalError`. Only `kept` is stored. The status line still says `ok tried 08:00`, because the lock blocked that write too. `made-up-secret` appears nowhere | cli |
+| 9 | A write the database refuses is undone whole and recorded. The cause here is a broken emoji half in one title, a known gap (see `docs/TODO.md`) | `. "$TEMP/miles-pr255/env.sh"; check refused` | `log: storing the google pull failed: UnicodeEncodeError`, then `result: storage_failed UnicodeEncodeError`. Only `kept` is stored, without `new`. Last line `status: storage_failed tried 09:00 succeeded 08:00 covers from 2031-03-01`. `made-up-secret` appears nowhere | cli |
+| 10 | Nothing is locked while the provider is being asked, and the import rules still hold | `uv run --frozen pytest -q tests/test_calendar_store.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (51 at the time of writing) and the last line is `exit 0` | cli |
+
+## 46. Chat (dev/test-only)
 
 Covers Chat over the API with a fake Claude (issue #103). `tests/fake_claude_server.py` runs the real app on a new temporary database and an invented system document, and answers every message with the same canned reply. Nothing is sent or billed. The screens have their own rows as they are built.
 

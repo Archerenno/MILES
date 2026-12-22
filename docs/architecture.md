@@ -69,6 +69,8 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
+| Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`: the only code that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
+| Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The app doesn't call it yet (#162) |
 | Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
@@ -349,7 +351,7 @@ The first-time flow is in the README's [Local setup](../README.md#local-setup).
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
 | `npm run fake-claude -- <options>` | the real app with a fake Claude, on a new temporary database and an invented document, for checking Chat by hand |
 
-`npm run fake-claude` runs `tests/fake_claude_server.py`; the product itself has no fake mode, and a test fails if anything under `src/` mentions the script. It passes every `Settings` field by hand so that no `MILES_*` variable can point it at real data or a real key. **When you add a setting, add it to `fake_settings` there too**, or the script will take it from the environment. Its options are in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#44-chat-devtest-only).
+`npm run fake-claude` runs `tests/fake_claude_server.py`; the product itself has no fake mode, and a test fails if anything under `src/` mentions the script. It passes every `Settings` field by hand so that no `MILES_*` variable can point it at real data or a real key. **When you add a setting, add it to `fake_settings` there too**, or the script will take it from the environment. Its options are in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#46-chat-devtest-only).
 
 CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
 
