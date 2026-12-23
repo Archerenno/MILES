@@ -119,7 +119,7 @@ Archie's due dates all live in Orbit, so MILES can't answer "what's next?" witho
 - ✅ **Decided 2026-12-23:** MILES's own code reads Orbit with a read-only token, with no AI involved. A small version comes straight after #220 (#260), and #38 builds on it. The token is a ticket in Orbit, and #260's real connection waits for it.
 - ✅ **Decided 2026-12-23:** every Orbit due date moves the gear like any other deadline, with nothing added to Orbit (#7). Ties on a board go by priority, due date, then ticket number (#260).
 - ✅ **Decided 2026-12-23:** Orbit tickets aren't copied into the Deadlines list. Its marker tasks ("due today", "in the next 3 days", "in the next week") cover them.
-- **To decide:** when a repeating ticket counts towards the gear (suggested: only from its due day; Archie asked for an example). Then add the result to #7 and #38.
+- **To decide:** when a repeating ticket counts towards the gear (agreed: the less often it repeats, the earlier it counts, and moving it on stops it counting; the numbers are suggested in the private design). Then add the result to #7 and #38.
 
 ## Watch list (events that should trigger a planning session)
 
