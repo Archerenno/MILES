@@ -341,7 +341,7 @@ The database checks little, so these rules are the service's:
 
 ## Commands
 
-The first-time flow is in the README's [Local setup](../README.md#local-setup).
+The first-time flow is in [Local setup](setup/local-setup.md).
 
 | Command | What it does |
 |---|---|

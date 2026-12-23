@@ -1,134 +1,75 @@
-# MILES
+<p align="center">
+  <img src="docs/images/banner.png" alt="MILES: my systems, enforced. Master Integration Lifestyle &amp; Execution System" width="100%">
+</p>
 
-**MILES** (Master Integration Lifestyle & Execution System) is a local-first personal system manager: one place that holds my personal systems (calendar, work priorities, day scheduling, goals and more), enforces their rules and automates the well-defined parts. MILES is also the name of the AI built into it.
+**MILES** is a personal system manager that runs on my own computer. It brings the systems I live by (tasks, calendar, work priorities, day plans and goals) into one place, holds me to their rules and automates the routine parts. MILES is also the name of the AI built into it.
 
-**Its #1 goal is to make me more productive over the long term**, by enforcing my systems, continually improving them, getting rid of bad habits and cutting the time my systems take to run. See [`plan/MASTER_PLAN.md`](plan/MASTER_PLAN.md) for the vision, principles and epics.
+**The #1 goal is to make me more productive over the long term**: enforce my systems, keep improving them, get rid of bad habits and cut the time it all takes to run.
 
-The code is public. Personal data lives in the gitignored `private/` folder and is never committed.
+> [!NOTE]
+> MILES is in active development and built for one person: me. The code is public, but my data isn't: it lives in a folder that git ignores and is never committed.
 
-## Dev pipeline
+## What it does
 
-The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.claude/agents/`, and `.claude/hooks/guard-merge.sh` just blocks merges until the workflow is at the correct point, which means it can be easily removed if needed. `.claude/settings.json` registers that hook. Also for a conceptual overview, its a bit messy but the drawing below is how I planned the interaction between the diff agents:
-<img width="1150" height="1530" alt="image" src="https://github.com/user-attachments/assets/6180cbe8-5565-4c4c-82c7-9016937b5c6a" />
+| | Feature | Status |
+|---|---|---|
+| 🖥️ | **Desktop app:** a local server and database, with a dark, keyboard-first window | Foundation built |
+| 💬 | **Chat:** ask MILES about my systems, within a monthly AI budget | Backend built, screens in progress |
+| 🧩 | **Systems:** describe any personal system using a small set of building blocks | In progress |
+| ✅ | **Tasks:** an inbox, ordered lists, due dates, repeats and checklists | In progress |
+| 📅 | **Calendar:** work and personal events in one place, read-only | In progress |
+| 📈 | **Activity history:** what I did, skipped or changed, and why | In progress |
+| ⚖️ | **Rules engine:** applies my rules exactly and holds me to them | Planned |
+| 🗓️ | **Daily plan:** drafts tomorrow for me to approve | Planned |
+| 🎙️ | **Voice:** push-to-talk, transcribed on my computer | Planned |
+| ⏱️ | **Focus timer:** measures my real productive hours | Planned |
 
+The full list is in the [master plan](plan/MASTER_PLAN.md).
 
-## One-command pipeline: `/autoship <github-issue-number>`
+## How it works
 
-`/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12 (via `gh`), has one agent plan and build it, loops review→revise up to 3 times, writes the summary with a **low / med / high** criticality rating, runs the summary's manual testing table against the locally running app (see below), and then:
-- **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
-- **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
-- **high**: stops before merging and labels the issue `status:review`. You do a formal review using the summary's checklist and record it as a PR comment starting `Formal review: approved`, then run `/finish-cleanup`.
-- Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
+Rules are run by code, never by AI. The AI can explain a rule or help me write one, but it never decides the outcome. This is the design MILES is being built towards:
 
-Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge a high PR without its formal review. Every PR opens as a draft, and finish-cleanup takes it out of draft just before it merges.
-
-**How the rating is decided.** Each change is scored on two axes, and the rating is the higher of the two:
-- **Technical risk**: whether reverting the PR would put things right if the code is wrong. It's high only if it wouldn't, for one of these: your real data, privacy, actions outside MILES (messages, other accounts, files it doesn't own), or money.
-- **Design decisions**: how much the change alters how MILES works conceptually, whether or not the issue asked for it. Only a really big change to a core part is high, so that reading the high reviews is enough to understand how MILES achieves its outcomes. Those summaries include a short "How it works now" section.
-
-Planner assumptions, CI changes and unchecked criteria don't make a change high on their own. Assumptions that change behaviour or stored data are listed under "Decisions made for you" in the final report.
-
-The summary's first section shows both scores. The full rubric is in `.claude/skills/summarize/SKILL.md`. The pipeline also supports a **critical** level that needs a second developer's approval, but only for team projects. MILES is set to `Team: solo` in `.claude/workflow.md`, so anything that would be critical is rated high.
-
-Run it from:
-- **Laptop:** `claude --agent orchestrator "/autoship 12"` in the project repo. The `orchestrator` agent runs the pipeline on Haiku with a small context. Plain `claude "/autoship 12"` still works, but then the orchestration runs on your session's own model and context, which costs much more.
-- **Phone:** start a Claude Code session on the project repo in the Claude app (cloud), or connect via Remote Control to a session on your laptop, and send `/autoship 12`. Claude in Chrome only works on your laptop, so use Remote Control if you want Verify to run.
-
-### Automated manual testing: `/verify <PR#>`
-
-Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension, runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
-
-- **❌** goes back to Execute as a revision, which counts as a review round. Nobody edits an expected output to make a row pass.
-- If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks it from the code, and if it can't, the issue is marked blocked for you to check. On a high change, the row goes on your review checklist instead.
-
-**Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
-
-Setup: the `## Local verification setup` section at the top of `docs/TESTING_AND_EVALUATION.md` tells Verify how to start the app (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `.claude/skills/verify/SKILL.md`. Keep it current when the way the app starts changes; without it, Verify can't start the app and marks those rows 👤.
-
-### Large features → epics
-
-The planner first sorts each ticket by size. A **large** feature isn't planned as one PR:
-1. An Opus agent maps the codebase integration points, then a Fable agent defines the finished feature at both outcome and technical level, together producing `plan/epics/<slug>/scope.md`.
-2. A fresh Opus agent (low effort) that sees only that document splits it into atomic tasks, each with an id, title, description, dependencies and start prompt (`tasks.md`, see `.claude/skills/breakdown/SKILL.md`).
-3. `/autoship` turns the original issue into the epic (label `epic`, plus a task checklist in its body) and creates one issue per task (label `epic:<slug>`, dependencies recorded in the body), with the parent's milestone if it has one.
-4. The scope and tasks merge to the base branch in a docs-only PR. Each task then runs through the normal single-ticket pipeline, and a task only starts once all its dependencies have merged. A HIGH task pauses only the tasks that depend on it.
-5. When every task has merged, a close-out PR folds the scope into `docs/`, deletes `plan/epics/<slug>/`, and closes the epic.
-
-- `/autoship <id>`: epic tasks run **one at a time**.
-- `/autoship-parallel <id>`: independent tasks run **concurrently** (waves of up to 3, merged one by one).
-- `/autoship <epic-issue-number>` (or `/autoship-parallel <epic-issue-number>`) **resumes** an epic, e.g. after you've reviewed and merged a HIGH task with `/finish-cleanup`.
-
-### Dependencies
-
-Every issue must have a machine-read `Depends on:` line in its body, e.g. `Depends on: #3, #5` or `Depends on: none`. Before doing anything else, `/autoship` checks it. If the line is missing, or any dependency isn't closed as completed, the run stops without changing anything and reports what it's waiting on. An issue that's split into an epic becomes the epic and stays open until every task has merged, so anything that depends on it waits for the whole epic. Epics made before this change were separate issues, and the original carries a `Replaced by epic: #N` line, which the check follows.
-
-### Running several at once
-
-Each issue gets its own branch and git worktree (`../<repo>-<slug>`), and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`). So you can run several `/autoship` sessions at the same time, locally or in the cloud.
-
-### Project settings and token tracking
-
-`.claude/workflow.md` holds `- Team: solo` and `- Check: npm run check`. The merge script runs the check once before it merges.
-
-The pipeline in `.claude/` was synced from Conductor `dev` (commit `776043b`) on 2026-12-22 (2026-12-21T23:15Z). To check whether its token savings hold, wait until 5-10 issues have shipped on it, then run Conductor's script against this project's transcripts:
-
-```
-node ../Claude_Code_Workflow/metrics/token-usage.js ~/.claude/projects/C--Users-User-Repos-My-Life---A-personal-system-manager --since 2026-12-21T23:15:00Z
+```mermaid
+flowchart LR
+    me([Me]) <--> app[MILES app]
+    app <--> rules[Rules engine<br/>plain code, exact answers]
+    app <--> ai[MILES AI<br/>explains and suggests]
+    rules <--> data[(My data<br/>on my computer)]
+    ai -. asks .-> rules
 ```
 
-Compare the average per run for each stage with Conductor's `metrics/baseline-2026-12.md`. Also check the number of review rounds and blocked issues, since extra rounds can cancel out a saving.
+My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline and the most relevant parts of my systems document, not the whole database.
 
-### Issue tracking
+**Built with** Python, FastAPI and SQLite, React and TypeScript, and the Claude API. The [architecture guide](docs/architecture.md) covers how the parts fit together, and the [design guide](docs/design.md) covers the look.
 
-Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh auth login` once). The pipeline creates these labels on first use:
-- `status:brief`, `status:progress`, `status:review`, `status:blocked`, `status:done`
-- `epic` for epic issues, and `epic:<slug>` for each epic's tasks
+## How it's built
 
-## Local setup
+Most of MILES is written by a pipeline of AI agents that I direct. I write a GitHub issue and run `/autoship <issue>`. Separate agents then plan it, build it, review it and test it in the running app. Low and medium-risk changes merge on their own once they pass. High-risk changes wait for my review.
 
-The merge-guard hook needs `jq` (`winget install jqlang.jq`) on Git Bash's PATH, and runs under Git Bash. Without `jq` it fails closed: it blocks every merge.
+<details>
+<summary><b>See my original sketch of how the agents interact</b></summary>
+<br>
+<img width="700" alt="Hand-drawn sketch of how the pipeline's agents interact" src="https://github.com/user-attachments/assets/6180cbe8-5565-4c4c-82c7-9016937b5c6a">
+</details>
 
-Requires [uv](https://docs.astral.sh/uv/) and Node.js 26 (see `.node-version`; for the npm task runner and the frontend). uv provisions Python 3.15 from `.python-version`.
+More in the [pipeline guide](docs/pipeline.md).
 
-**First time.** From the repo root:
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) and Node.js 26. From the repo root:
 
 ```powershell
-npm run setup    # uv sync (creates .venv), then npm ci in frontend/
-npm run build    # builds the UI into frontend/dist, which the backend serves
-uv run miles     # opens the MILES window
+npm run setup    # install everything
+npm run build    # build the UI
+uv run miles     # open MILES
 ```
 
-Without the build, MILES starts but shows a "UI not built" page.
+It's early, so for now the window shows only a simple Home page. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
 
-**Running MILES.** `uv run miles` opens the desktop window; closing it stops MILES. `uv run miles serve` runs the server only, until Ctrl+C; open `http://127.0.0.1:8765` in a browser. **Both commands create or upgrade the configured database. Before upgrading an existing one they copy it beside the original (see [Migrations](docs/architecture.md#migrations)). In the main checkout that is the real `private/miles.db`, so set `MILES_DB_PATH` (and `MILES_PRIVATE_DIR`) to a temporary location first when you only want to try something.**
+## For contributors and agents
 
-**Checks.**
-
-```powershell
-npm run check    # lint, test and build: the same checks as CI; run setup first
-npm run lint     # ruff check, ruff format check and the TypeScript typecheck
-npm run test     # pytest, then vitest
-npm run format   # apply ruff formatting
-npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" running for /api calls
-```
-
-**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has nine keys:
-
-- `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
-- `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
-- `MILES_PORT`: the local port for the HTTP server (default `8765`).
-- `MILES_ANTHROPIC_API_KEY`: the Claude API key (default blank: no key). Setup: [`docs/setup/claude-api-key.md`](docs/setup/claude-api-key.md).
-- `MILES_AI_MONTHLY_CAP_NZD`: the monthly budget for Claude calls, in NZ dollars (default `30`).
-- `MILES_AI_HARD_STOP`: refuse every Claude call once the cap is reached (default `false`).
-- `MILES_AI_NZD_PER_USD`: the fixed exchange rate used to cost Claude calls (default `1.90`).
-- `MILES_ICLOUD_USERNAME`: the Apple ID email for the iCloud calendar (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](docs/setup/calendar-credentials.md).
-- `MILES_ICLOUD_APP_PASSWORD`: the iCloud app-specific password (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](docs/setup/calendar-credentials.md).
-
-Environment variables beat `.env`, which beats the defaults. A relative path resolves against the repo root. `.env` is gitignored.
-
-`uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
-
-How the parts fit together, and what later work must follow: [`docs/architecture.md`](docs/architecture.md).
+The detailed coding rules. Read the [architecture guide](docs/architecture.md) first.
 
 ### Backend conventions
 
