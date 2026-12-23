@@ -58,20 +58,21 @@ None that users can experience yet. These planner assumptions (`ASSUMED:`) will 
 
 ## 5. Check before merging
 
-The first four don't block the merge and are in `docs/TODO.md`. The last one does.
+None of these blocks the merge, and all are in `docs/TODO.md`.
 
 - The token request can follow redirects (§4.1).
 - `requests` is imported directly but isn't declared in `pyproject.toml`.
 - For T16: a pull that renews the old token while a new sign-in is being saved could overwrite the new token.
 - A `.netrc` entry for a Google host would override the token, and proxy settings are honoured.
-- **The branch conflicts with `main` again.** PR #268 moved the coding conventions from `README.md` to `docs/conventions/` after this branch last merged `main`. `README.md` and `docs/TODO.md` conflict. The branch needs another merge, and this PR's README change (§6) must move to `docs/conventions/backend.md`.
+
+The branch has merged `main` again, including PR #268, which moved the coding conventions to `docs/conventions/`. The conflicts in `README.md` and `docs/TODO.md` are resolved.
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the import rule, the provider factory, the event mapping's caller, outbound calls and the calendar packages.
 - `docs/TODO.md`: two finished entries removed, two narrowed to what is left, three added.
 - `docs/TESTING_AND_EVALUATION.md`: new section 52; stale rows and text in sections 42, 47, 48 and 49 corrected.
-- `README.md`: how the Google provider behaves, under "Calendar service".
+- `docs/conventions/backend.md`: how the Google provider behaves, under "Calendar service".
 
 ## 7. Manual testing for this branch
 
@@ -96,4 +97,4 @@ Run the setup block of section 52 in `docs/TESTING_AND_EVALUATION.md` first, in 
 
 ## 8. Recommendation
 
-Ready to merge once the new conflict with `main` (§5) is resolved and Verify passes on the resulting head. No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
+Ready to merge once Verify passes on the current head. No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
