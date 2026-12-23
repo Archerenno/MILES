@@ -126,6 +126,7 @@ def test_startup_order(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> N
         "migrate_to_head",
         "create_db_engine",
         "sweep_started_calls",
+        "sweep_pending_messages",
         "build_ai_service",
     ]
     for name in names:
@@ -146,6 +147,22 @@ def test_a_call_cut_off_before_the_start_is_unknown_afterwards(
     _add(engine, 8, "ok")
     with _started(ai_app):
         assert _rows(engine) == [("unknown", 7), ("ok", 8)]
+
+
+@pytest.mark.parametrize("sweep", ["sweep_started_calls", "sweep_pending_messages"])
+def test_a_failing_startup_sweep_stops_the_start(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, sweep: str
+) -> None:
+    def fail(engine: Engine) -> int:
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(app_module, sweep, fail)
+    app = create_app(settings)
+    with pytest.raises(RuntimeError, match="made up"), _started(app):
+        pytest.fail("the app started")
+    assert not hasattr(app.state, "ai_service")
+    # Windows refuses this while the engine still holds the file.
+    settings.db_path.unlink()
 
 
 def test_building_the_app_opens_nothing_and_builds_no_client(
