@@ -87,6 +87,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 50. [Manual Calendar Routes Testing (dev/test-only)](#50-manual-calendar-routes-testing-devtest-only)
 51. [Chat (dev/test-only)](#51-chat-devtest-only)
 52. [Manual Google Calendar Provider Testing (dev/test-only)](#52-manual-google-calendar-provider-testing-devtest-only)
+53. [Manual Google Sign-In Testing (dev/test-only)](#53-manual-google-sign-in-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4929,7 +4930,7 @@ say() { curl -s --json "{\"text\": \"$1\", \"client_token\": \"owner-$(date +%s)
 
 ## 52. Manual Google Calendar Provider Testing (dev/test-only)
 
-Reading Google Calendar, `src/miles/calendar/google/provider.py`, from #167 (PR #267). It can't reach a real account until the sign-in exists (T16), so a script runs the real provider and Google's real library with only the network replaced. No Google account, backend or network is needed, and every token and event is invented. Each run uses a new temporary folder and deletes it afterwards.
+Reading Google Calendar, `src/miles/calendar/google/provider.py`, from #167 (PR #267). The sign-in is in section 53. A script runs the real provider and Google's real library with only the network replaced. No Google account, backend or network is needed, and every token and event is invented. Each run uses a new temporary folder and deletes it afterwards.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -5111,3 +5112,160 @@ echo ready
 | 8 | No token, secret or error text is printed or logged | `. "$TEMP/miles-pr267/env.sh"; for c in pages requests refresh save-fails failures tokens app; do check $c; done \| grep -c made-up` | `0` | cli |
 | 9 | With Google not set up, no Google library is loaded, and no scope but the read-only one appears in the calendar code | `uv run --frozen pytest -q tests/test_calendar_google_provider.py -k "unconfigured or scope"; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 | 10 | The automated tests for the provider and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_provider.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (110 at the time of writing) and the last line is `exit 0` | cli |
+
+## 53. Manual Google Sign-In Testing (dev/test-only)
+
+`POST /api/calendar/google/sign-in`, `src/miles/calendar/sign_in.py` and `run_sign_in_flow`, from #170 (PR #272). For rows 1 to 9 a script runs the real app, Google's real library and its real listener on this computer. Only the browser and the calls to Google are replaced, so nothing opens and nothing is sent. Every token is invented. Each run uses a new temporary folder and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr272"
+cat > "$TEMP/miles-pr272/check.py" <<'EOF'
+import json
+import logging
+import socket
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import webbrowser
+from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import requests
+from fastapi.testclient import TestClient
+
+from miles.api import create_app
+from miles.calendar.google import provider
+from miles.calendar.sources import READONLY_SCOPE, client_file_path, token_file_path
+from miles.config import Settings
+
+SIGN_IN, STATUS = "/api/calendar/google/sign-in", "/api/calendar/status"
+opened, sent = [], []
+opened_once = threading.Event()
+answer_with = {"code": "made-up-code"}
+
+
+def send(self, request, **kwargs):
+    url = urlsplit(request.url)
+    sent.append(f"{request.method} {url.hostname} {kwargs['timeout']}")
+    if url.path == "/token":
+        body = {"access_token": "made-up-access", "refresh_token": "made-up-refresh", "expires_in": 3600, "scope": READONLY_SCOPE, "token_type": "Bearer"}
+    else:
+        body = {"kind": "calendar#calendarList", "items": []}
+    response = requests.Response()
+    response.status_code, response._content = 200, json.dumps(body).encode()
+    response.url, response.request = request.url, request
+    return response
+
+
+requests.adapters.HTTPAdapter.send = send
+
+
+class Browser:
+    """Stands in for the default browser, so no window opens."""
+
+    def open(self, address, **kwargs):
+        query = {k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}
+        opened.append((urlsplit(address).hostname, query))
+        opened_once.set()
+        if answer_with is not None:
+            back = query["redirect_uri"] + "?" + urlencode(answer_with | {"state": query["state"]})
+            threading.Thread(target=lambda: urllib.request.urlopen(back, timeout=10).read()).start()
+        return True
+
+
+webbrowser.get = lambda *args: Browser()
+
+
+def show(answer):
+    google = answer.json()["sources"][0]
+    print(answer.status_code, google["state"], "failed:", google["sign_in_failed"])
+
+
+def main(what, settings):
+    global answer_with
+    token = token_file_path(settings.private_dir)
+    if what != "unset":
+        path = client_file_path(settings.private_dir)
+        path.parent.mkdir(parents=True)
+        client = {"client_id": "id", "client_secret": "made-up-secret", "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}
+        path.write_text(json.dumps({"installed": client}))
+    if what in ("nobody", "silent", "twice", "quit"):
+        answer_with = None
+    if what in ("nobody", "twice"):
+        provider.SIGN_IN_SECONDS = 2
+    if what == "silent":
+        provider.TIMEOUT_SECONDS = 1
+    if what == "refused":
+        answer_with = {"error": "access_denied"}
+    app = create_app(settings, calendar_auto_pull=False)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        logging.basicConfig(level=logging.DEBUG, format="log: %(message)s", stream=sys.stdout, force=True)
+        for noisy in ("asyncio", "httpx", "httpx2", "httpcore"):
+            logging.getLogger(noisy).setLevel(logging.WARNING)
+        calendar = app.state.calendar
+        if what in ("unset", "bodies"):
+            if what == "unset":
+                answer = client.post(SIGN_IN, json={})
+                print(answer.status_code, answer.json()["code"])
+            else:
+                for name, options in (("no body", {}), ("form", {"data": {"a": "b"}}), ("extra field", {"json": {"extra": 1}})):
+                    answer = client.post(SIGN_IN, **options)
+                    print(f"{name}: {answer.status_code} {answer.json()['code']}")
+            print("browser opened:", len(opened))
+            return
+        show(client.get(STATUS))
+        print("browser opened:", len(opened))
+        show(client.post(SIGN_IN, json={}))
+        opened_once.wait(10)
+        if what == "twice":
+            show(client.post(SIGN_IN, json={}))
+        if what == "silent":
+            quiet = socket.create_connection(("127.0.0.1", urlsplit(opened[0][1]["redirect_uri"]).port))
+        if what != "quit":
+            print("ended:", calendar.wait_for_sign_in(20))
+            calendar.wait(10)
+            show(client.get(STATUS))
+            print("browser opened:", len(opened), "token file:", token.exists())
+        if what == "works":
+            host, query = opened[0]
+            print(host, urlsplit(query["redirect_uri"]).hostname, query["access_type"], query["prompt"], query["scope"])
+            saved = json.loads(token.read_text())
+            print("scopes:", saved["scopes"], "refresh token:", bool(saved["refresh_token"]))
+            print(sent)
+        began = time.monotonic()
+    if what == "quit":
+        print("stopped quickly:", time.monotonic() - began < 5, "token file:", token.exists())
+
+
+with tempfile.TemporaryDirectory() as root:
+    main(sys.argv[1], Settings(_env_file=None, db_path=Path(root) / "miles.db", private_dir=Path(root) / "private"))
+EOF
+cat > "$TEMP/miles-pr272/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr272/check.py" "$@" 2>&1; }
+EOF
+echo ready
+```
+
+- **How to read the output.** Status lines give the HTTP status, Google's `state` and `sign_in_failed`. Other `log:` lines, such as `Encoding detection`, may appear.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr272` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With Google not set up, a sign-in is refused and no browser opens | `. "$TEMP/miles-pr272/env.sh"; check unset` | `409 calendar_not_configured`, `browser opened: 0` | cli |
+| 2 | Anything but an empty JSON object is refused and opens no browser | `. "$TEMP/miles-pr272/env.sh"; check bodies` | Three lines (`no body`, `form`, `extra field`), each ending `422 validation_failed`, then `browser opened: 0` | cli |
+| 3 | A sign-in opens the browser only when asked, saves a read-only token that can be renewed, and pulls Google at once | `. "$TEMP/miles-pr272/env.sh"; check works` | `200 needs_sign_in failed: False`, `browser opened: 0`, `202 signing_in failed: False`, `ended: True`, `200 ok failed: False`, `browser opened: 1 token file: True`, `accounts.google.com 127.0.0.1 offline consent https://www.googleapis.com/auth/calendar.readonly`, `scopes: ['https://www.googleapis.com/auth/calendar.readonly'] refresh token: True`, `['POST oauth2.googleapis.com 30.0', 'GET www.googleapis.com 30.0']` | cli |
+| 4 | Refusing the consent is reported and saves nothing | `. "$TEMP/miles-pr272/env.sh"; check refused` | After `202 signing_in failed: False`: `log: the google sign-in failed: AccessDeniedError`, `ended: True`, `200 needs_sign_in failed: True`, `browser opened: 1 token file: False` | cli |
+| 5 | Not answering ends the wait (cut from 5 minutes to 2 seconds here) and is reported | `. "$TEMP/miles-pr272/env.sh"; check nobody` | As row 4, with `WSGITimeoutError` in place of `AccessDeniedError` | cli |
+| 6 | A connection that sends nothing can't hold the sign-in open (limit cut from 30 seconds to 1 here) | `. "$TEMP/miles-pr272/env.sh"; check silent` | The same lines as row 5. A Python traceback ending `TimeoutError: timed out` is also printed, which is expected | cli |
+| 7 | A second sign-in while one waits starts nothing new | `. "$TEMP/miles-pr272/env.sh"; check twice` | `202 signing_in failed: False` twice, and later `browser opened: 1 token file: False` | cli |
+| 8 | Stopping MILES during a sign-in doesn't wait for it | `. "$TEMP/miles-pr272/env.sh"; check quit` | The last line is `stopped quickly: True token file: False`, and the command ends within about 10 seconds | cli |
+| 9 | No consent code, token or client secret is printed or logged, with every library's logging on | `. "$TEMP/miles-pr272/env.sh"; for c in unset bodies works refused nobody silent twice quit; do check $c; done \| grep -c made-up` | `0` | cli |
+| 10 | The token is never saved in an unsafe folder, and renewing the old token never replaces a newer one | `uv run --frozen pytest -q tests/test_calendar_sign_in.py -k "unsafe or newer"; echo "exit $?"` | 2 tests pass and the last line is `exit 0` | cli |
+| 11 | The automated tests for the sign-in and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_sign_in.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (57 at the time of writing) and the last line is `exit 0` | cli |
+| 12 | Owner-run: a real Google consent works. Doesn't block merging | With the real credentials in place, follow step 5 of `docs/setup/calendar-credentials.md`, then open `/api/calendar/status` on the running MILES | The browser opens Google's consent page asking only to view calendars. MILES prints no address. Afterwards `private/secrets/google_token.json` exists, and Google's `state` is `ok` with a `last_success_at` of just now | human |
+| 13 | Owner-run: a real token refresh works. Doesn't block merging | After row 12, leave MILES running for over an hour, then check `/api/calendar/status` again | Google's `state` is still `ok`, with a newer `last_success_at`, and no new consent was asked for | human |

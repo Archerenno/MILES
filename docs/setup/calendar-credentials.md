@@ -20,7 +20,8 @@ Everything goes in gitignored locations. Never paste the values into chat, issue
    - With **External** in "Testing" status, refresh tokens expire after 7 days. Either add yourself as a test user and accept re-consenting weekly, or publish the app (it shows an "unverified app" warning that you can click through for your own use).
    - If the ARRO admin restricts third-party apps, you need their approval.
 4. Create an **OAuth client ID** of type **Desktop app**. Download the JSON and save it as `private/secrets/google_oauth_client.json`, unedited. MILES refuses a **Web application** client file, or one that names addresses other than Google's.
-5. Signing in to Google isn't built yet (T16 of ML-07). It will open a browser for consent (scope: `calendar.readonly`) and save the token to `private/secrets/google_token.json`. Until then MILES shows that Google needs a sign-in.
+5. Restart MILES so that it finds the file, then sign in. The button in the Calendar section isn't built yet (T22 of ML-07), so for now run this in Git Bash while MILES runs: `curl --json "{}" http://127.0.0.1:8765/api/calendar/google/sign-in`. Your default browser opens. Agree within 5 minutes (scope: `calendar.readonly`). MILES saves the token to `private/secrets/google_token.json` and pulls Google at once. If it didn't finish, `/api/calendar/status` shows `"sign_in_failed":true`; run the command again.
+6. The token file is a full credential. To withdraw it, remove MILES's access in the Google account's third-party connections, then delete the file.
 
 ## iCloud Calendar (personal)
 
