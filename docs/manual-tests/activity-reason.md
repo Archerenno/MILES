@@ -157,6 +157,31 @@ db.execute("ROLLBACK")
 print("another program can write")
 EOF
 
+cat > "$W/busy.py" <<'EOF'
+# Usage: busy.py NAME BASE_URL. Answers entry 1 while another program is reading, then again after it stops.
+from tempdb import DB
+import json, sqlite3, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+def send(path, body):
+    request = Request(f"{sys.argv[2]}/api/activity/{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        return urlopen(request).status
+    except HTTPError as error:
+        return error.code
+def stored():
+    db = sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True)
+    return db.execute("SELECT reason, note FROM activity_entry WHERE id = 1").fetchone()
+answer = {"reason": "no_time", "note": "Invented note"}
+reader = sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True, isolation_level=None)
+reader.execute("BEGIN")
+reader.execute("SELECT * FROM activity_entry").fetchall()
+print("while reading:", send("1/reason", answer))
+reader.close()
+print("another save:", send("section-opens", {"section": "invented"}), "stored:", stored())
+print("sent again:", send("1/reason", answer), "stored:", stored())
+EOF
+
 . "$W/env.sh" && echo ready
 ```
 
@@ -179,4 +204,5 @@ EOF
 | 11 | A refused answer doesn't keep the database locked | `. "$TEMP/miles-pr248/env.sh"; start lock; answer 99 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; answer 2 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; stop` | `another program can write`, twice | cli |
 | 12 | An answer survives a restart and still can't be changed | `. "$TEMP/miles-pr248/env.sh"; start restart; answer 1 '{"note":"Invented note"}' > /dev/null; stop; serve; curl -s "$BASE_URL/api/activity" \| grep -c "Invented note"; answer 1 '{"reason":"no_time"}'; stop` | `1`, then `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409` | cli |
 | 13 | The app's log shows the request, but no reason or note | `. "$TEMP/miles-pr248/env.sh"; rm -f "$W/log.log"; start log; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; answer 1 '{"note":"Invented note"}' > /dev/null; answer 1 '{"notes":"Invented note"}' > /dev/null; stop; grep -c "POST /api/activity/1/reason" "$LOG"; grep -cE "Invented\|rule_wrong" "$LOG"` | `3`, then `0` | cli |
-| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `151 passed`; none fail. One warning is normal | cli |
+| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `152 passed`; none fail. One warning is normal | cli |
+| 15 | An answer that got a 500, because another program was reading, isn't stored by a later save and can be sent again | `. "$TEMP/miles-pr248/env.sh"; start busy; py "$W/busy.py" busy "$BASE_URL"; stop` (takes about 5 seconds) | `while reading: 500`, then `another save: 201 stored: (None, None)`, then `sent again: 200 stored: ('no_time', 'Invented note')` | cli |

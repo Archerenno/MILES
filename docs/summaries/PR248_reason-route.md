@@ -1,11 +1,11 @@
 # PR #248: answer why, once, on a stored activity entry
 
-[PR #248](https://github.com/Archerenno/My-Life---A-personal-system-manager/pull/248), issue #228 (T6 of epic #68). Branch `feat/issue-228-reason-route`, base `main`. One review round on the current head (`3d105d2`), approved. An earlier thorough review declined the PR for merge conflicts and CI only.
+[PR #248](https://github.com/Archerenno/My-Life---A-personal-system-manager/pull/248), issue #228 (T6 of epic #68). Branch `feat/issue-228-reason-route`, base `main`. Approved on `76a718c`, after a review of `bd30eaa` declined it because the route used a plain `session.commit()`. Before `main` was merged in, `3d105d2` had been approved; an earlier thorough review had declined the PR for merge conflicts and CI only.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first code that changes a stored activity entry, and an answer can be given only once. If it were wrong, the owner could lose an answer, or an entry's only answer could be used up (§4.2). The update can fill only an empty reason and note, so it can't overwrite anything the owner wrote. `main` now stores an entry each time a section is opened (#229, #230), so real entries exist, but nothing in the app sends an answer yet. Reverting the PR would put things right. There is no migration, dependency or setting.
+- Technical risk: med. This is the first code that changes a stored activity entry, and an answer can be given only once. If it were wrong, the owner could lose an answer, or an entry's only answer could be used up (§4.2). The update can fill only an empty reason and note, so it can't overwrite anything the owner wrote. `main` now stores an entry each time a section is opened (#229, #230), so real entries exist, but nothing in the app sends an answer yet. Reverting the PR would put things right. There is no migration, dependency or setting. The PR also needed more than one review round.
 - Design decisions: low. Nothing the owner can see uses this yet: there is no prompt (T10, #232). The rules it fixes for later are in §3.
 - Considered higher: high on technical risk, because the notes are private and an answer can't be corrected. It didn't apply: nothing sends answers yet, the update can't overwrite an answer, the note stays out of URLs, logs and errors (tested), and a revert leaves no damage. Med on design, for the "only once" rule (§3.1). It didn't apply, because the epic's scope already set that rule and nobody experiences it until T10.
 - Criteria resting only on testing-table rows: none
@@ -33,7 +33,7 @@ The body is checked first, so a bad body for an unknown id is a 422. No error re
 The database itself doesn't stop changes or deletions. `tests/test_activity_append_only.py` therefore reads the source of `miles.activity` and fails if it finds any other update, or any delete. It also tests itself on made-up modules that break the rule.
 
 ### 2.4 Compared with the plan
-Built as planned, with no material divergence. One small difference: after the update, the code always looks the entry up, and only then decides between 404 and 409. The plan did the lookup in two separate places. The results are the same.
+Built as planned, with no material divergence. There are two small differences. The route saves with `_commit`, the helper that came with the lapse route (#247), instead of a plain `session.commit()` (§4.2). And after the update, the code always looks the entry up, and only then decides between 404 and 409. The plan did the lookup in two separate places. The results are the same.
 
 ## 3. Design decisions
 
@@ -57,25 +57,25 @@ All of these concern the activity history, which later features build on. None i
 ### 4.2 Risks
 - **An answer saved, but reported as failed.** The owner would see an error and couldn't send the answer again. To avoid this, the route builds its reply before it commits. No test covers that order (recorded in `docs/TODO.md`); a comment in the code explains it.
 - **A malicious website.** #126 (the Host check) is in this branch, so a request that names a foreign host is refused before it reaches this route.
-- **A locked database.** A save that fails because another connection is reading can leave a connection locked. This is an existing limit (`docs/TODO.md`, from #225), unchanged here.
+- **A locked database.** A save that fails because another connection is reading can leave a connection locked, and the unsaved row could be stored by a later request. This route commits with `_commit`, which rolls back, so an answer that got a 500 isn't stored and can be sent again (tested). Other ordinary sessions still have the limit (`docs/TODO.md`, from #225).
 
 ## 5. Check before merging
 
-1. Merge `main` into this branch first. It conflicts in `README.md`, `docs/architecture.md` and `src/miles/api/activity.py`; keep both sides' blocks.
+1. `main` is already merged into this branch (`bd30eaa`). Items 2 to 5 record how the conflicts were to be resolved.
 2. **`README.md` needs more than that.** `main` moved the backend conventions out of it, into `docs/conventions/backend.md`. Take `main`'s `README.md`, and carry this branch's changes to two bullets over to `docs/conventions/backend.md`:
    - "Activity history": replace "Entries are only ever added." with this branch's text on `set_reason`, from "Entries are only added and never deleted." to "holds no other update."
    - "Activity route": add this branch's two sentences on `POST /api/activity/{id}/reason`.
 3. In `docs/architecture.md`, keep `main`'s "How to record" guide and add this branch's sentence on `set_reason`. Drop this branch's "Nothing calls either yet", which is out of date. For "Reading", keep this branch's line, and keep `main`'s "Section opens" bullet after it.
 4. Step 6 of "How to record" says the route that stores the prompt's answer isn't built. Correct that half, and shorten the matching `docs/TODO.md` item ("For #228 and #232: update the recording guide") to #232.
 5. In `src/miles/api/activity.py`, merge the imports too.
-6. After the merge, run `npm run check`. CI must be green on the PR's latest commit, which includes `main`.
-7. #247 (#227, the lapse route) is still open and touches the same files. Whichever merges second must run `tests/test_activity_append_only.py` again, because it will also cover `lapses.py`.
+6. CI was green on `76a718c`, which includes `main`. It must also be green on the PR's latest commit.
+7. #247 (#227, the lapse route) is merged and included in this branch. `tests/test_activity_append_only.py` passes with `lapses.py` covered.
 
 ## 6. Docs updated
 
-- `docs/architecture.md`: the route, `set_reason`, and the one exception to add-only. "Reading" now names only #227 as still to come.
-- `README.md`: the two activity bullets (they move at the merge, §5.2).
-- `docs/TODO.md`: two follow-ups, one for the prompt (#232) and one on the missing test (§4.2).
+- `docs/architecture.md`: the route, `set_reason`, the one exception to add-only, and that an answer that got a 500 isn't stored. Step 6 of "How to record" now names the route.
+- `docs/conventions/backend.md`: the "Activity history" and "Activity route" bullets.
+- `docs/TODO.md`: two follow-ups, one for the prompt (#232) and one on the missing test (§4.2). The locked-database item now names this route as handled, and the recording guide item is left for #232 only.
 - `docs/manual-tests/activity-reason.md`: new, the table in §7 with its setup.
 - `docs/TESTING_AND_EVALUATION.md`: one line pointing to `docs/manual-tests/`. The local setup needs no change.
 
@@ -236,6 +236,31 @@ db.execute("ROLLBACK")
 print("another program can write")
 EOF
 
+cat > "$W/busy.py" <<'EOF'
+# Usage: busy.py NAME BASE_URL. Answers entry 1 while another program is reading, then again after it stops.
+from tempdb import DB
+import json, sqlite3, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+def send(path, body):
+    request = Request(f"{sys.argv[2]}/api/activity/{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        return urlopen(request).status
+    except HTTPError as error:
+        return error.code
+def stored():
+    db = sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True)
+    return db.execute("SELECT reason, note FROM activity_entry WHERE id = 1").fetchone()
+answer = {"reason": "no_time", "note": "Invented note"}
+reader = sqlite3.connect(f"{DB.as_uri()}?mode=ro", uri=True, isolation_level=None)
+reader.execute("BEGIN")
+reader.execute("SELECT * FROM activity_entry").fetchall()
+print("while reading:", send("1/reason", answer))
+reader.close()
+print("another save:", send("section-opens", {"section": "invented"}), "stored:", stored())
+print("sent again:", send("1/reason", answer), "stored:", stored())
+EOF
+
 . "$W/env.sh" && echo ready
 ```
 
@@ -258,9 +283,10 @@ EOF
 | 11 | A refused answer doesn't keep the database locked | `. "$TEMP/miles-pr248/env.sh"; start lock; answer 99 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; answer 2 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; stop` | `another program can write`, twice | cli | pending |
 | 12 | An answer survives a restart and still can't be changed | `. "$TEMP/miles-pr248/env.sh"; start restart; answer 1 '{"note":"Invented note"}' > /dev/null; stop; serve; curl -s "$BASE_URL/api/activity" \| grep -c "Invented note"; answer 1 '{"reason":"no_time"}'; stop` | `1`, then `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409` | cli | pending |
 | 13 | The app's log shows the request, but no reason or note | `. "$TEMP/miles-pr248/env.sh"; rm -f "$W/log.log"; start log; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; answer 1 '{"note":"Invented note"}' > /dev/null; answer 1 '{"notes":"Invented note"}' > /dev/null; stop; grep -c "POST /api/activity/1/reason" "$LOG"; grep -cE "Invented\|rule_wrong" "$LOG"` | `3`, then `0` | cli | pending |
-| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `151 passed`; none fail. One warning is normal | cli | pending |
+| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `152 passed`; none fail. One warning is normal | cli | pending |
+| 15 | An answer that got a 500, because another program was reading, isn't stored by a later save and can be sent again | `. "$TEMP/miles-pr248/env.sh"; start busy; py "$W/busy.py" busy "$BASE_URL"; stop` (takes about 5 seconds) | `while reading: 500`, then `another save: 201 stored: (None, None)`, then `sent again: 200 stored: ('no_time', 'Invented note')` | cli | pending |
 
-Verify has not run on the current head. An earlier run passed all 14 rows on `34a4536`.
+Verify has not run on the current head. An earlier run passed rows 1 to 14 on `34a4536`; row 15 is new.
 
 ## 8. Ready to merge? / Suggested further changes?
 
