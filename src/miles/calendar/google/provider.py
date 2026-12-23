@@ -1,4 +1,4 @@
-"""The Google Calendar provider, and the only importer of ``google.*``.
+"""The Google Calendar provider and sign-in: the only importer of ``google*``.
 
 It reads and never writes: the one scope is read-only, and
 :class:`ReadOnlySession` offers ``GET`` to the Calendar API and nothing else.
@@ -11,6 +11,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from datetime import datetime, time, tzinfo
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import quote
@@ -19,6 +20,7 @@ import requests
 from google.auth import exceptions
 from google.auth.transport.requests import AuthorizedSession, Request
 from google.oauth2.credentials import Credentials
+from google_auth_oauthlib import flow as oauth_flow
 
 from miles.calendar.google.mapping import (
     CalendarEntry,
@@ -35,11 +37,20 @@ from miles.calendar.model import (
     Source,
     Window,
 )
-from miles.calendar.sources import READONLY_SCOPE, is_safe_path, token_file_path
+from miles.calendar.sources import (
+    READONLY_SCOPE,
+    TOKEN_LOCK,
+    client_file_path,
+    is_desktop_client,
+    is_safe_path,
+    token_file_path,
+)
 from miles.privatefiles import write_bytes_atomic
 
 API_ROOT = "https://www.googleapis.com/calendar/v3"
 TIMEOUT_SECONDS = 30.0
+SIGN_IN_SECONDS = 300
+"""How long the owner has to finish the consent."""
 
 _CALENDAR_FIELDS = "kind,nextPageToken,items(id,summary,summaryOverride)"
 # Only what the mapping reads.
@@ -49,7 +60,15 @@ _EVENT_FIELDS = (
     "attendees(self,responseStatus))"
 )
 _RATE_LIMITS = ("rateLimitExceeded", "userRateLimitExceeded")
-_LIBRARY_LOGGERS = ("google", "urllib3", "requests", "oauthlib", "requests_oauthlib")
+# The sign-in library logs the callback's address, which holds the consent code.
+_LIBRARY_LOGGERS = (
+    "google",
+    "google_auth_oauthlib",
+    "urllib3",
+    "requests",
+    "oauthlib",
+    "requests_oauthlib",
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -117,6 +136,55 @@ class _TokenRequest:
         return response
 
 
+def _quieten_libraries() -> None:
+    for name in _LIBRARY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+class SignInRefused(Exception):
+    """A consent or a client file that MILES won't use. It holds nothing."""
+
+
+def run_sign_in_flow(private_dir: Path) -> bytes:
+    """Ask the owner's consent in the default browser and return the token file.
+
+    Waits on a temporary loopback listener of the library's for at most
+    :data:`SIGN_IN_SECONDS`, and prints nothing.
+    """
+    _quieten_libraries()
+    path = client_file_path(private_dir)
+    if not is_safe_path(private_dir, path):
+        raise SignInRefused
+    # Checked again: the file may have changed since MILES started.
+    client = json.loads(path.read_bytes())
+    if not is_desktop_client(client):
+        raise SignInRefused
+    flow = oauth_flow.InstalledAppFlow.from_client_config(
+        client, scopes=[READONLY_SCOPE]
+    )
+    # The library puts no limit on trading the code for the token, nor on a
+    # connection to its listener that never sends anything.
+    flow.fetch_token = partial(flow.fetch_token, timeout=TIMEOUT_SECONDS)
+    oauth_flow._WSGIRequestHandler.timeout = TIMEOUT_SECONDS
+    credentials = flow.run_local_server(
+        host="127.0.0.1",
+        port=0,
+        open_browser=True,
+        authorization_prompt_message=None,
+        timeout_seconds=SIGN_IN_SECONDS,
+        access_type="offline",
+        prompt="consent",
+    )
+    granted = credentials.granted_scopes
+    if isinstance(granted, str):
+        granted = granted.split()
+    if granted is not None and list(granted) != [READONLY_SCOPE]:
+        raise SignInRefused
+    if not credentials.refresh_token:
+        raise SignInRefused
+    return credentials.to_json().encode()
+
+
 class _Failed(Exception):
     """One call or answer that failed."""
 
@@ -139,8 +207,7 @@ class GoogleProvider:
         zone: tzinfo | None = None,
     ) -> None:
         """``zone`` is the owner's zone (``None`` means the computer's)."""
-        for name in _LIBRARY_LOGGERS:
-            logging.getLogger(name).setLevel(logging.WARNING)
+        _quieten_libraries()
         self._private_dir = private_dir
         self._session_factory = session_factory
         self._zone = zone
@@ -157,7 +224,7 @@ class GoogleProvider:
         raise ProviderError(failure.category, failure.error_class)
 
     def _pull(self, window: Window) -> list[PulledCalendar]:
-        credentials = self._load_token()
+        credentials, loaded = self._load_token()
         before = (credentials.token, credentials.refresh_token)
         with requests.Session() as token_session:
             auth_request = _TokenRequest(token_session)
@@ -167,33 +234,44 @@ class GoogleProvider:
             finally:
                 session.close()
                 if (credentials.token, credentials.refresh_token) != before:
-                    self._save_token(credentials)
+                    self._save_token(credentials, loaded)
 
     def _token_path(self) -> Path | None:
         """The token file, or ``None`` if it may not be opened."""
         path = token_file_path(self._private_dir)
         return path if is_safe_path(self._private_dir, path) else None
 
-    def _load_token(self) -> Credentials:
+    def _load_token(self) -> tuple[Credentials, bytes]:
+        """The credentials, and the bytes of the file they came from."""
         path = self._token_path()
         if path is None:
             raise _Failed("needs_sign_in", "UnsafePrivateDir")
         try:
-            token = json.loads(path.read_bytes())
+            with TOKEN_LOCK:
+                data = path.read_bytes()
+            token = json.loads(data)
             if token["scopes"] != [READONLY_SCOPE]:
                 raise _Failed("needs_sign_in", "WrongScopes")
-            return Credentials.from_authorized_user_info(token, scopes=[READONLY_SCOPE])
+            credentials = Credentials.from_authorized_user_info(
+                token, scopes=[READONLY_SCOPE]
+            )
+            return credentials, data
         except _Failed:
             raise
         except Exception as error:  # Anything unreadable is no token.
             raise _Failed("needs_sign_in", type(error).__name__) from None
 
-    def _save_token(self, credentials: Credentials) -> None:
-        """Keep a refreshed token. A failure costs only another refresh."""
+    def _save_token(self, credentials: Credentials, loaded: bytes) -> None:
+        """Keep a refreshed token. A failure costs only another refresh.
+
+        Nothing is written unless the file still holds ``loaded``: a sign-in
+        since then has a newer token.
+        """
         try:
-            path = self._token_path()
-            if path is not None:
-                write_bytes_atomic(path, credentials.to_json().encode())
+            with TOKEN_LOCK:
+                path = self._token_path()
+                if path is not None and path.read_bytes() == loaded:
+                    write_bytes_atomic(path, credentials.to_json().encode())
         except Exception as error:
             _LOG.warning("saving the google token failed: %s", type(error).__name__)
 

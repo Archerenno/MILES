@@ -18,6 +18,7 @@ from miles.api.router import api_router
 from miles.calendar import scheduler
 from miles.calendar.model import CalendarProvider
 from miles.calendar.service import build_calendar_service
+from miles.calendar.sign_in import SignInFlow
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
@@ -30,6 +31,7 @@ def create_app(
     claude_client: ClaudeClient | None = None,
     calendar_providers: Sequence[CalendarProvider] | None = None,
     calendar_auto_pull: bool = True,
+    google_sign_in_flow: SignInFlow | None = None,
 ) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
@@ -42,6 +44,8 @@ def create_app(
 
     ``calendar_providers`` is for tests only, which pass fakes. Leave it out and
     the providers of the configured calendar sources are built at start.
+    ``google_sign_in_flow`` is for tests only too, in place of the real consent
+    flow.
 
     While a calendar source is configured, a task pulls each source when it is
     due (:mod:`miles.calendar.scheduler`). ``calendar_auto_pull`` is for tests
@@ -68,7 +72,9 @@ def create_app(
             sweep_started_calls(engine)
             sweep_pending_messages(engine)
             app.state.ai_service = build_ai_service(settings, engine, claude_client)
-            calendar = build_calendar_service(settings, engine, calendar_providers)
+            calendar = build_calendar_service(
+                settings, engine, calendar_providers, google_sign_in_flow
+            )
             app.state.calendar = calendar
             task = None
             if calendar_auto_pull and calendar.has_configured_source:

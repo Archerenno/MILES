@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Iterable
+from pathlib import Path
 
 from miles.calendar.model import ProviderError, PulledCalendar, Source, Window
 
@@ -48,3 +49,33 @@ class FakeCalendarProvider:
         if isinstance(answer, ProviderError):
             raise answer
         return answer
+
+
+class FakeSignInFlow:
+    """Stands in for Google's consent. No browser and no listener.
+
+    Returns ``token``, or raises ``error`` when one is set. After :meth:`hold`
+    it waits for :meth:`release`, like an owner who hasn't answered yet.
+    """
+
+    def __init__(self) -> None:
+        self.token = b'{"refresh_token": "MARKER-TOKEN"}'
+        self.error: Exception | None = None
+        self.calls: list[Path] = []
+        self.entered = threading.Event()
+        self._gate = threading.Event()
+        self._gate.set()
+
+    def hold(self) -> None:
+        self._gate.clear()
+
+    def release(self) -> None:
+        self._gate.set()
+
+    def __call__(self, private_dir: Path) -> bytes:
+        self.calls.append(private_dir)
+        self.entered.set()
+        self._gate.wait(10)
+        if self.error is not None:
+            raise self.error
+        return self.token

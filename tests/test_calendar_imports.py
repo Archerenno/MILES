@@ -120,7 +120,7 @@ def test_the_google_mapping_imports_no_google_library() -> None:
 # covers every top-level name that starts with "google".
 LIBRARY_OWNERS: dict[str, list[str]] = {
     "google*": ["miles/calendar/google/provider.py"],
-    "google_auth_oauthlib": [],
+    "google_auth_oauthlib": ["miles/calendar/google/provider.py"],
     "caldav": [],
     "icalendar": [],
     "recurring_ical_events": [],
