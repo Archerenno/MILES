@@ -447,8 +447,7 @@ def test_text_that_names_no_choice_gets_the_choices(
 def test_a_bare_number_is_the_position_and_the_answer_shows_the_match(
     api: TestClient, engine: Engine
 ) -> None:
-    # Today's behaviour, kept on purpose until the owner decides: see "how to stop
-    # a number in a label being confused with the choice's position" in docs/TODO.md.
+    # The owner's decision (2026-12-22): the position, shown as "[2]" in Chat.
     labels = ("2 blocks", "4 blocks", "6 blocks")
     question_id = _ask(engine, choices=[Choice(label, label) for label in labels])
     response = _answer(api, question_id, "2")

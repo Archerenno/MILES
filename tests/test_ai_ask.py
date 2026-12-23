@@ -289,10 +289,7 @@ def test_sizes_at_the_limit_are_accepted(db: Engine, overrides: dict[str, Any]) 
 @pytest.mark.parametrize(
     "choices",
     [
-        [Choice("a", "2"), Choice("b", "x"), Choice("c", "y")],
-        [Choice("3", "x"), Choice("b", "y"), Choice("c", "z")],
-        [Choice("a", "x"), Choice("b", "1")],
-        [Choice("a", "２"), Choice("b", "x")],
+        [Choice("a", "2"), Choice("b", "２")],
         [Choice("a", "Yes"), Choice("b", "yes")],
         [Choice("YES", "x"), Choice("yes", "y")],
         [Choice("a", "Straße"), Choice("b", "STRASSE")],
@@ -331,6 +328,35 @@ def test_one_choice_may_repeat_its_own_text(
 
 
 # Matching
+
+
+NUMBERS = [Choice("2", "2"), Choice("4", "4"), Choice("6", "6")]
+
+
+@pytest.mark.parametrize(
+    ("typed", "value"),
+    [("1", "2"), ("2", "4"), ("３", "6"), ("4", "4"), ("6", "6")],
+)
+def test_a_typed_number_is_a_position_before_it_is_a_label(
+    db: Engine, typed: str, value: str
+) -> None:
+    question = answer_question(db, _ask(db, choices=NUMBERS), typed)
+    assert question.answer_value == value
+
+
+@pytest.mark.parametrize(
+    "choices",
+    [
+        [Choice("a", "2"), Choice("b", "x")],
+        [Choice("2", "x"), Choice("b", "y")],
+        [Choice("a", "x"), Choice("b", "1")],
+    ],
+)
+def test_a_text_that_is_another_choices_number_is_allowed(
+    db: Engine, choices: list[Choice]
+) -> None:
+    assert _ask(db, choices=choices)
+
 
 PLACES = [
     Choice("home", "At home"),
@@ -416,10 +442,10 @@ def test_text_matching_two_stored_choices_picks_neither(db: Engine) -> None:
         session.commit()
         question_id = question.id
     assert question_id is not None
-    for typed in ("2", "SAME"):
-        _refused(db, question_id, typed, "no_matching_choice")
-        assert _row(db, question_id)["status"] == "pending"
-    assert answer_question(db, question_id, "1").answer_value == "a"
+    _refused(db, question_id, "SAME", "no_matching_choice")
+    assert _row(db, question_id)["status"] == "pending"
+    # "2" is also the first choice's label: the position wins.
+    assert answer_question(db, question_id, "2").answer_value == "b"
 
 
 # Free text

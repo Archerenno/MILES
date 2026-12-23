@@ -106,8 +106,8 @@ def raise_question(
     ``source`` names the feature that asks. Without ``choices`` the owner answers
     in free text. ``timeout`` and ``default`` go together; for a choice question the
     default is one of the values. Raises :class:`InvalidQuestion`, also when two
-    choices could be confused: no number, label or value of one may equal one of
-    another, ignoring case.
+    choices could be confused: no label or value of one may equal one of another,
+    ignoring case. A label or value may be a number: see :func:`answer_question`.
     """
     now = base.utc_now()
     _check_source_and_prompt(source, prompt)
@@ -187,7 +187,9 @@ def questions_since(
 def answer_question(engine: Engine, question_id: int, text: str) -> Question:
     """Resolve a pending question from what the owner typed, and return it.
 
-    A choice is named by its number (1 for the first), label or value. Raises
+    A choice is named by its number (1 for the first), label or value. A number
+    that is a position in the list always means that position, even when it is also
+    a label or value. Raises
     :class:`QuestionNotFound`; :class:`AnswerRefused` when the question already has
     an outcome or the text names no choice; and :class:`InvalidAnswer` for free
     text that can't be stored. Nothing changes when an answer is refused.
@@ -311,24 +313,29 @@ def _answer_value(question: Question, text: str) -> str | None:
 def _match(choices: list[dict[str, str]], text: str) -> str | None:
     """The value of the one choice that ``text`` names, or ``None``.
 
-    Never picks between two choices: if both match, neither does.
+    A position in the list comes first. Otherwise the text is matched against
+    values and labels, and never picks between two choices: if both match, neither
+    does.
     """
     if not _is_text(text) or len(text) > MAX_ANSWER_CHARS:
         return None
     typed = _key(text)
     if not typed:
         return None
+    for number, choice in enumerate(choices, start=1):
+        if typed == str(number):
+            return choice["value"]
     matches = [
         choice["value"]
-        for number, choice in enumerate(choices, start=1)
-        if typed in _choice_keys(number, choice["value"], choice["label"])
+        for choice in choices
+        if typed in _choice_keys(choice["value"], choice["label"])
     ]
     return matches[0] if len(matches) == 1 else None
 
 
-def _choice_keys(number: int, value: str, label: str) -> set[str]:
-    """Everything the owner can type to name this choice."""
-    return {str(number), _key(value), _key(label)}
+def _choice_keys(value: str, label: str) -> set[str]:
+    """The texts, besides its number, that name this choice."""
+    return {_key(value), _key(label)}
 
 
 def _key(text: str) -> str:
@@ -388,8 +395,8 @@ def _check_choices(choices: tuple[Choice, ...]) -> None:
         raise InvalidQuestion("duplicate_values")
 
     taken: set[str] = set()
-    for number, choice in enumerate(choices, start=1):
-        keys = _choice_keys(number, choice.value, choice.label)
+    for choice in choices:
+        keys = _choice_keys(choice.value, choice.label)
         if keys & taken:
             raise InvalidQuestion("ambiguous_choices")
         taken |= keys
