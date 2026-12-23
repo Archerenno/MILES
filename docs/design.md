@@ -64,7 +64,7 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 - The week is Monday to Sunday. A day's heading is in Geist, such as "Tuesday 1 April": muted, except today's, which is in main text and adds "today". It links to the day view, and underlines on hover. A day without events says "No events".
 - The day view has one list with full detail, nothing cut: start and end time, title, location, then calendar name, workspace and the other marks. It says "today" in muted text above today's list.
 - While another range loads, a muted "Loading…" line shows over the old one, in space that is always kept.
-- All-day events come first, with `all day` where the time would be. A timed event shows its start, or "until 02:00" on each later day it touches.
+- All-day events come first, with `all day` where the time would be. In the week view a timed event shows its start, or "until 02:00" on each later day it touches. The day view shows start and end, and adds the end's date when the event ends on a later day than the one shown, such as "until 14:00 on Thursday 3 April".
 - An event row is a muted JetBrains Mono time, the title in Geist cut to two lines ("(no title)" when empty), then small muted JetBrains Mono marks: `work` or `personal`, `free`, `tentative`, `not answered`. A free event's title is muted. Nothing is told by colour alone.
 - At 1100px wide or more the days are seven columns with aligned dividers, and each time sits above its title. Below that the days stack and the time sits beside the title.
 - A failed load is a line in the attention colour, and the events already loaded stay.
