@@ -65,8 +65,7 @@ Each start without `--folder` leaves a small `miles-fake-...` folder in the temp
 
 ## 5. Check before merging
 
-- Rows 1 to 13 passed on 7056532, before the latest merge of `main` and the renumbering. The script and its tests haven't changed since, but the app it starts has (calendar work from `main`). The §50 command-line rows were not re-run by hand on 4cd5670; Verify runs them again on this head.
-- The PR description still says `§43`; replace every one with `§50`.
+- Rows 1 to 13 passed on 2e4292e, after the latest merge of `main` and the renumbering (§7). Only docs have changed since.
 - O1 to O4 wait for the owner's key and don't block the merge.
 
 ## 6. Docs updated
@@ -107,6 +106,6 @@ Run everything in Git Bash from the worktree root, after `npm run setup`. First 
 
 ## 8. Recommendation
 
-**Ready to merge?** Yes, once Verify passes rows 1 to 13 on this head and the PR description is corrected (§5). CI passed on the approved commit, 4cd5670.
+**Ready to merge?** Yes. Verify passed rows 1 to 13 on 2e4292e, and CI passed on 198400c. O1 to O4 were run by the owner and passed.
 
 **Suggested further changes?** None needed. Optional: a test that fails when a product setting is missing from `fake_settings` (§4.1).
