@@ -25,6 +25,7 @@ npm run test     # pytest, then vitest
 npm run format   # apply ruff formatting
 npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" running for /api calls
 npm run fake-claude   # MILES with a fake Claude on a temporary database; add "-- --help" for the options
+npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH and MILES_PRIVATE_DIR to temporary paths
 ```
 
 **Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has nine keys:
