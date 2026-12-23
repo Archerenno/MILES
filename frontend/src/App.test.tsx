@@ -94,6 +94,8 @@ describe("App", () => {
     await user.tab();
     expect(link("Home")).toHaveFocus();
     await user.tab();
+    expect(link("Chat")).toHaveFocus();
+    await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
 
@@ -135,11 +137,13 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers only Home", () => {
+  it("registers Home, then Chat", () => {
     expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
       { id: "home", path: "/" },
+      { id: "chat", path: "/chat" },
     ]);
-    expect(defaultSections[0]?.routes).toBeUndefined();
+    expect(defaultSections.map(({ label }) => label)).toEqual(["Home", "Chat"]);
+    expect(defaultSections.every(({ routes }) => routes === undefined)).toBe(true);
   });
 
   it("sets the document title to MILES", () => {

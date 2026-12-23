@@ -4836,7 +4836,7 @@ echo ready
 
 ## 51. Chat (dev/test-only)
 
-Covers Chat over the API with a fake Claude (issue #103). `tests/fake_claude_server.py` runs the real app on a new temporary database and an invented system document, and answers every message with the same canned reply. Nothing is sent or billed. The screens have their own rows as they are built.
+Covers Chat over the API with a fake Claude (issue #103). `tests/fake_claude_server.py` runs the real app on a new temporary database and an invented system document, and answers every message with the same canned reply. Nothing is sent or billed. The screen's rows follow the API ones ("The Chat screen").
 
 Start it from the worktree root, after `npm run setup`. It works in `cmd.exe`, PowerShell and Git Bash, serves `http://127.0.0.1:8765` and stops with Ctrl+C:
 
@@ -4908,6 +4908,22 @@ Each row starts its own app, so the rows can run in any order. When finished: `r
 | 11 | A folder outside the temporary folder is refused | `. "$TEMP/miles-chat/env.sh"; .venv/Scripts/python tests/fake_claude_server.py --folder private/fake; echo "exit $?"; ls private` | `error: private/fake is not inside the temporary folder ...` (with a backslash on Windows), `exit 2`, and `ls` finds no `private` folder | cli |
 | 12 | The `npm` script works from `cmd.exe` | `cmd //c "npm run fake-claude -- --help"` | The usage text, listing `--no-key`, `--questions`, `--spend`, `--hard-stop`, `--folder` and `--port` | cli |
 | 13 | The automated cases pass | `uv run pytest -q tests/test_fake_claude_server.py` | The last line contains `passed` and no `failed` or `error` | cli |
+
+### The Chat screen
+
+Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
+| S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
+| S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter. The second message shows on two lines | browser |
+| S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
+| S5 | Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The page has no scroll bar and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser |
+| S6 | Reopening opens at the newest message | After S5, go to `home` and back to `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser |
+| S7 | A send that gets no answer keeps the text | Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
+| S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser |
+| S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
 
 ### Owner-run rows: they need the real key
 

@@ -33,3 +33,4 @@ Added from the issue's "Delivers" list:
 - ASSUMED: a stored failed message shows "MILES couldn't reply." and a failed request "Couldn't send the message." (because wording per code is T21).
 - ASSUMED: times show as 24-hour `HH:MM` with no date (because the issue asks for the time only).
 - ASSUMED: a reply's `truncated` or `refused` outcome is not marked (because neither the issue nor the scope asks for it).
+- ASSUMED: each heading under a reply is shown as the backend stores it, its full path ("Document > Gears"), not shortened (because cutting the text apart could misread a heading that holds ">").

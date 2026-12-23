@@ -15,7 +15,7 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
 | `--color-attention` | `#f08a4b` | Warnings and debt only, never decoration |
 | `--color-outline` | `#62676b` | Outline of secondary buttons and choice-list options. Too faint to be the only sign of a control, so the label stays in main text |
-| Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
+| `--color-line` | `#3a3d40` | Dividers inside cards, empty parts of meters, the border of a text field |
 
 The "UI not built" page in `src/miles/api/ui.py` is the exception: it repeats the values and uses system fonts, because the stylesheet and the bundled fonts are in the missing build. A backend test fails if its colours aren't in `styles.css`.
 
@@ -54,6 +54,18 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
 - **Command line (#49):** a slim card along the bottom, with a green `>` prompt and a muted `Ctrl K` hint.
+
+## Chat (proposed in #17, not yet confirmed by the owner)
+
+The owner hasn't approved this look. It was merged as a proposal, to adjust after using it.
+
+- **Layout:** one card filling the window, with the page heading, the conversation and the text box at the bottom. Only the conversation scrolls, and it opens at the newest message.
+- **Message row:** not a bubble. A muted lower-case JetBrains Mono line with the speaker and the time, then the text in Geist with line breaks kept. Rows are separated by space, not fills. Plain text only.
+- **Advisory label:** "advisory" in muted lower-case JetBrains Mono beside "miles", with the description "Reasoned from your rules text, not checked by the rules engine." Not in the attention colour.
+- **Headings used:** one muted line under a reply, "from: ...".
+- **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
+- **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
+- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field.
 
 ## Don't
 

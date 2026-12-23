@@ -100,6 +100,7 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Chat core (ML-16)
 
+- **Owner to confirm the look of Chat.** It was merged as a proposal: see "Chat" in [`design.md`](design.md) and the screenshots in #104's PR. Among the things to look at: the line-colour border of the text box is faint until it has focus, and each heading under a reply shows its full path ("Document > Gears"), which is long. (From #104.)
 - **A raw `ValidationError` shows a rejected cap or rate.** `str(error)` includes `input_value='0'` for a bad `MILES_AI_MONTHLY_CAP_NZD`, as it already does for a bad port. `miles serve` prints only the field's message, but the alembic CLI path (`src/miles/migrations/env.py`) shows the raw value on a bad setting. The key is never shown. If later code logs a raw `ValidationError`, the same applies. (From PR #141's review.)
 - **Test gap: `tests/test_isolation.py` restoring the developer's variables.** Its module fixture changes the real `os.environ` and puts each `ANTHROPIC_*` value back afterwards. No test checks the restore (it would have to run after the module); the reviewer read it. (From PR #141.)
 - **Undocumented accepted spellings.** `MILES_AI_MONTHLY_CAP_NZD=1e2` is read as 100, and `MILES_AI_HARD_STOP` accepts `yes`, `on` and `1` (pydantic defaults). The README's summary says "a cap or rate of 0 or below stops the start"; `NaN`, blank and words do too. Tidy the wording if wanted. (From PR #141.)
