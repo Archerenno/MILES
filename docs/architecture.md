@@ -94,7 +94,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Calendar loading and source status in the UI (ML-07) | `frontend/src/calendar/useCalendar.ts` does all of Calendar's loading, polling and refreshing. Status answers are applied in the order they were asked for, so a slow old one can't hide a pull that has started. Events show only once a status has arrived, so an unconnected calendar never looks like a free week. `frontend/src/calendar/status.ts` turns the API's codes into words and decides the attention colour; the API never sends a message |
-| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), and the recording of section opens (`sectionOpens.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), the recording of section opens (`sectionOpens.ts`), and the reason prompt (`reason.ts` for its hook, `ReasonPrompt.tsx` for the strip the shell mounts). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
@@ -201,7 +201,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 3. Add your kind to `KINDS`, and **add a test that asserts your entries were stored**. An unlisted kind is dropped in production without an error.
 4. Link the item as `item=(type, id)`. Pass `gear`, `duration_seconds` (whole seconds) and `subsystem_uid` (the sub-system's `uid`) when you know them.
 5. Put free text **only in `note`**. Never put it in the kind, item, gear or sub-system.
-6. If the UI should offer the reason prompt, return the entry id in your route's answer. `POST /api/activity/{id}/reason` stores its answer; the prompt isn't built yet (#68). `None` means nothing was stored, so there is nothing to prompt for. Otherwise you needn't check the result.
+6. If the UI should offer the reason prompt, return the entry id in your route's answer. `POST /api/activity/{id}/reason` stores its answer; the section then calls `askReason(id)`, which shows the reason prompt and sends the answer there (see **Reason prompt** in the [frontend conventions](conventions/frontend.md)). `None` means nothing was stored, so there is nothing to prompt for. Otherwise you needn't check the result.
 
 **When to record:**
 
