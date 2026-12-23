@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router";
 
+import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
 
@@ -27,9 +28,11 @@ export default function Shell({ sections }: ShellProps) {
           </ul>
         </nav>
       </header>
-      <main className="shell-main">
-        <Outlet />
-      </main>
+      <ReasonPromptProvider>
+        <main className="shell-main">
+          <Outlet />
+        </main>
+      </ReasonPromptProvider>
     </div>
   );
 }
