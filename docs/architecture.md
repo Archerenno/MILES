@@ -1,6 +1,6 @@
 # MILES architecture
 
-How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in the README's ["Backend conventions"](../README.md#backend-conventions) and ["Frontend conventions"](../README.md#frontend-conventions); this page states each rule briefly and links there.
+How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in ["Backend conventions"](conventions/backend.md) and ["Frontend conventions"](conventions/frontend.md); this page states each rule briefly and links there.
 
 ## Components
 
@@ -35,7 +35,7 @@ MILES is one Python process.
  pywebview window                browser tab
 ```
 
-The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the README's "Desktop window" bullets.
+The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the "Desktop window" bullets of [Backend conventions](conventions/backend.md).
 
 ## Dependency rule
 
@@ -137,11 +137,11 @@ How the copies behave (`src/miles/db/upgrade_copy.py`):
 - If another program keeps the database locked, the copy gives up after about 13 seconds and MILES doesn't start.
 - If MILES is killed while copying, a `.partial.db` file can stay behind. It's never used as a copy and is gitignored, so delete it by hand.
 
-The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
+The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of [Backend conventions](conventions/backend.md).
 
 ### API routes
 
-Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps`, or `EngineDep` when they call a service that opens its own session, and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
+Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps`, or `EngineDep` when they call a service that opens its own session, and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. Details: the "API" and "Serving the UI" bullets in [Backend conventions](conventions/backend.md).
 
 The routes so far:
 
@@ -151,7 +151,7 @@ The routes so far:
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
-- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data. Details: the "Calendar routes" bullet in [Backend conventions](../README.md#backend-conventions).
+- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data. Details: the "Calendar routes" bullet in [Backend conventions](conventions/backend.md).
 
 ### Settings
 
@@ -159,7 +159,7 @@ A new setting is a field on `Settings` plus a line in `.env.example`; a test fai
 
 `check_private_dir` lives in `miles.privatefiles`. Every reader or writer of `private_dir` must call it on the resolved path before opening or writing anything there (the desktop window doesn't yet; see [`TODO.md`](TODO.md)). It skips ancestors that are missing or sit under a file. The second case raises `NotADirectoryError` only on POSIX, so the test for it guards the rule only on Linux (CI).
 
-MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
+MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](conventions/backend.md).
 
 ### UI sections
 
@@ -175,7 +175,7 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](conventions/backend.md), and "Tests" in [Frontend conventions](conventions/frontend.md).
 
 Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
 
@@ -346,7 +346,7 @@ The database checks little, so these rules are the service's:
 
 ## Commands
 
-The first-time flow is in the README's [Local setup](../README.md#local-setup).
+The first-time flow is in [Local setup](setup/local-setup.md).
 
 | Command | What it does |
 |---|---|
@@ -392,7 +392,7 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
 - **A key in `.env` makes every caller of `AIService.call` spend real money.** The app builds the live client at start, so nothing else has to be switched on. With `MILES_AI_HARD_STOP` off, the default, the cap makes answers cheaper and shorter but stops no owner or essential call. The only hard limits are that setting and a spend limit set in the Claude Console.
 - Migrations run at every start. The copy made before an upgrade is on the same disk and unencrypted, so it is not a full backup (#40). See [Migrations](#migrations).
-- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
+- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](conventions/backend.md).
 - **A calendar provider that never returns blocks every later pull.** One pull runs at a time, so until MILES restarts, `refresh` answers false and the status says a pull is running. Every network call in a provider needs a timeout.
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.
