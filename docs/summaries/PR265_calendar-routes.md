@@ -44,12 +44,12 @@ None: nothing the owner sees or does changes until a calendar screen uses these 
 
 - `README.md`: "Calendar routes", and the rule for a `POST` with nothing to send.
 - `docs/architecture.md`: the two routes in the route list, and a pointer from the calendar service row.
-- `docs/TESTING_AND_EVALUATION.md`: new §49; §47 no longer says that no route uses the service.
+- `docs/TESTING_AND_EVALUATION.md`: new §50; §47 no longer says that no route uses the service.
 - `docs/TODO.md`: the test gap (§5.1), and how far the frontend's calendar types have been compared with the routes.
 
 ## 7. Manual testing for this branch
 
-Setup: see `docs/TESTING_AND_EVALUATION.md` §49. Rows 1 to 3 need the backend on port 8765; rows 4 to 6 need the setup block there.
+Setup: see `docs/TESTING_AND_EVALUATION.md` §50. Rows 1 to 3 need the backend on port 8765; rows 4 to 6 need the setup block there.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|

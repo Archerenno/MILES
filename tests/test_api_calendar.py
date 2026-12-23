@@ -145,7 +145,7 @@ def test_refresh_starts_nothing_when_no_source_is_configured(
         },
         {"json": {"extra": "ZQ"}},
         {"json": []},
-        {"json": None},
+        {"content": "null", "headers": {"content-type": "application/json"}},
     ],
     ids=[
         "bodiless",
@@ -223,7 +223,9 @@ def test_private_values_appear_in_no_answer_and_no_log(
     )
     answers = []
     for providers in ([google, Broken("icloud")], None):
-        app = create_app(load_settings(), calendar_providers=providers)
+        app = create_app(
+            load_settings(), calendar_providers=providers, calendar_auto_pull=False
+        )
         with TestClient(app, base_url=BASE_URL) as client:
             for _ in range(2):
                 answers.append(_refresh(client))

@@ -10,7 +10,7 @@ Nothing here logs or raises a database error's text, which can hold event text.
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, tzinfo
 
 from sqlalchemy import Engine
@@ -39,6 +39,8 @@ class PullResult:
 
     outcome: str
     error_class: str | None = None
+    # The provider refused the sign-in, even if storing that then failed.
+    sign_in_refused: bool = field(default=False, compare=False)
 
 
 def pull_source(
@@ -60,11 +62,13 @@ def pull_source(
     """
     source = provider.source
     started = base.utc_now()
+    refused = False
     try:
         answer = provider.pull(window)
     except ProviderError as error:
         answer = None
-        result = PullResult(error.category, error.error_class)
+        refused = error.category in ("needs_sign_in", "auth_failed")
+        result = PullResult(error.category, error.error_class, refused)
     if stopped():
         return None
     try:
@@ -83,7 +87,7 @@ def pull_source(
             session.commit()
     except Exception as error:
         # The class name only: the message can hold the values being written.
-        result = PullResult("storage_failed", type(error).__name__)
+        result = PullResult("storage_failed", type(error).__name__, refused)
         _LOG.warning("storing the %s pull failed: %s", source, result.error_class)
         record_failure(engine, source, started, "storage_failed")
     return result

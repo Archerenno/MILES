@@ -81,7 +81,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
 47. [Manual Calendar Service Testing (dev/test-only)](#47-manual-calendar-service-testing-devtest-only)
 48. [Manual Google Event Mapping Testing (dev/test-only)](#48-manual-google-event-mapping-testing-devtest-only)
-49. [Manual Calendar Routes Testing (dev/test-only)](#49-manual-calendar-routes-testing-devtest-only)
+49. [Manual Calendar Scheduler Testing (dev/test-only)](#49-manual-calendar-scheduler-testing-devtest-only)
+50. [Manual Calendar Routes Testing (dev/test-only)](#50-manual-calendar-routes-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4329,7 +4330,7 @@ echo ready
 
 ## 47. Manual Calendar Service Testing (dev/test-only)
 
-Covers the calendar service in the running app, `miles.calendar.service` and `miles.calendar.coordinator`, from #162 (PR #263): starting a pull, how each source stands, and stopping. Its routes are tested in §49. Here a script starts the real app in-process with fake providers. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
+Covers the calendar service in the running app, `miles.calendar.service` and `miles.calendar.coordinator`, from #162 (PR #263): starting a pull, how each source stands, and stopping. Its routes are tested in §50. Here a script starts the real app in-process with fake providers. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards. The script switches automatic pulls off, so only the pulls it asks for happen; section 49 covers the automatic ones.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4387,7 +4388,7 @@ def write(path, content):
 
 def main(what, settings):
     google, icloud = FakeCalendarProvider("google"), FakeCalendarProvider("icloud")
-    fakes = create_app(settings, calendar_providers=[google, icloud])
+    fakes = create_app(settings, calendar_providers=[google, icloud], calendar_auto_pull=False)
     if what == "plain":
         app = create_app(settings)
         with start(app) as client:
@@ -4419,7 +4420,7 @@ def main(what, settings):
                 fakes.state.calendar.wait(5)
                 show(fakes)
     elif what == "broken":
-        app = create_app(settings, calendar_providers=[Broken("google"), icloud])
+        app = create_app(settings, calendar_providers=[Broken("google"), icloud], calendar_auto_pull=False)
         with start(app) as client:
             pull(app)
             source = show(app).sources[0]
@@ -4437,7 +4438,7 @@ def main(what, settings):
     elif what == "restart":
         with start(fakes):
             pull(fakes)
-        again = create_app(settings, calendar_providers=[google, icloud])
+        again = create_app(settings, calendar_providers=[google, icloud], calendar_auto_pull=False)
         with start(again):
             show(again)
     elif what == "stop":
@@ -4599,7 +4600,143 @@ echo ready
 | 11 | The mapping loads no calendar library | `. "$TEMP/miles-pr262/env.sh"; check libraries` | `[]` | cli |
 | 12 | The automated tests for the mapping and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_mapping.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (112 at the time of writing) and the last line is `exit 0` | cli |
 
-## 49. Manual Calendar Routes Testing (dev/test-only)
+## 49. Manual Calendar Scheduler Testing (dev/test-only)
+
+Covers automatic calendar pulls, `miles.calendar.scheduler`, from #163 (PR #266): when MILES pulls a calendar source by itself. No real provider exists yet, so a script starts the real app in-process with a fake Google, a clock it moves by hand and a check every 0.05 seconds instead of every minute. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr266"
+cat > "$TEMP/miles-pr266/check.py" <<'EOF'
+import logging
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.api import create_app
+from miles.calendar import scheduler
+from miles.calendar.model import ProviderError
+from miles.calendar.service import CalendarService
+from miles.config import Settings
+from miles.db import base
+
+logging.basicConfig(format="log: %(message)s")
+now = datetime(2031, 3, 14, 12, 0, tzinfo=UTC)
+base.utc_now = lambda: now
+scheduler.INTERVAL = 0.05
+
+
+def start(app):
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def after(minutes, google):
+    """Moves the clock, lets several checks run, and prints the pulls so far."""
+    global now
+    now += timedelta(minutes=minutes)
+    time.sleep(0.5)
+    print(f"+{minutes} min, pulls: {len(google.windows)}")
+
+
+def main(what, settings):
+    google = FakeCalendarProvider("google")
+    app = create_app(settings, calendar_providers=[google])
+    if what == "hourly":
+        with start(app):
+            for minutes in (0, 59, 1):
+                after(minutes, google)
+    elif what == "failed":
+        google.queue(ProviderError("unreachable", "SomeError"))
+        with start(app):
+            for minutes in (0, 14, 1):
+                after(minutes, google)
+    elif what == "refused":
+        refused = [ProviderError("auth_failed", "SomeError") for _ in range(3)]
+        google.queue(*refused)
+        with start(app):
+            after(0, google)
+            after(600, google)
+            print("refresh:", app.state.calendar.refresh())
+            after(600, google)
+        print("restart")
+        with start(create_app(settings, calendar_providers=[google])) as client:
+            after(600, google)
+            print("refresh:", client.app.state.calendar.refresh())
+            after(0, google)
+            after(60, google)
+    elif what == "restart":
+        with start(app):
+            after(0, google)
+        for minutes in (5, 60):
+            print("restart")
+            with start(create_app(settings, calendar_providers=[google])):
+                after(minutes, google)
+    elif what == "slow":
+        google.hold()
+        with start(app):
+            after(0, google)
+            after(120, google)
+            google.release()
+            app.state.calendar.wait(5)
+            after(0, google)
+    elif what == "error":
+        real, calls = CalendarService.pull_due, []
+
+        def flaky(self, session):
+            calls.append(None)
+            if len(calls) == 1:
+                raise KeyError("made-up-secret")
+            return real(self, session)
+
+        CalendarService.pull_due = flaky
+        with start(app) as client:
+            after(0, google)
+            print("health:", client.get("/api/health").status_code)
+    elif what == "off":
+        with start(create_app(settings, calendar_providers=[google], calendar_auto_pull=False)):
+            after(600, google)
+    elif what == "stop":
+        google.hold()
+        with start(app):
+            google.entered.wait(5)
+            began = time.monotonic()
+        print("stopped within 3 seconds:", time.monotonic() - began < 3)
+        google.release()
+
+
+with tempfile.TemporaryDirectory() as folder:
+    main(sys.argv[1], Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private"))
+EOF
+cat > "$TEMP/miles-pr266/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr266/check.py" "$@" 2>&1; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `+N min` means the clock moved on N minutes; `pulls` is the total number of times the fake Google has been asked. `log:` lines may appear before or after the others.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr266` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A source that never succeeded is pulled straight after start, then again once its last success is an hour old, not before | `. "$TEMP/miles-pr266/env.sh"; check hourly` | `+0 min, pulls: 1`, `+59 min, pulls: 1`, `+1 min, pulls: 2` | cli |
+| 2 | A source that just failed is tried again after 15 minutes, not before | `. "$TEMP/miles-pr266/env.sh"; check failed` | `+0 min, pulls: 1`, `+14 min, pulls: 1`, `+1 min, pulls: 2` | cli |
+| 3 | A refused password is tried once per start and once per manual refresh; a refresh that works brings automatic pulls back | `. "$TEMP/miles-pr266/env.sh"; check refused` | `+0 min, pulls: 1`, `+600 min, pulls: 1`, `refresh: True`, `+600 min, pulls: 2`, `restart`, `+600 min, pulls: 3`, `refresh: True`, `+0 min, pulls: 4`, `+60 min, pulls: 5` | cli |
+| 4 | Restarting soon after a pull doesn't pull again; restarting with an hour-old success does | `. "$TEMP/miles-pr266/env.sh"; check restart` | `+0 min, pulls: 1`, `restart`, `+5 min, pulls: 1`, `restart`, `+60 min, pulls: 2` | cli |
+| 5 | No second pull starts while one runs, however long it takes | `. "$TEMP/miles-pr266/env.sh"; check slow` | The first two lines are `+0 min, pulls: 1` and `+120 min, pulls: 1`. After the slow pull ends, the third is `+0 min, pulls: 2`, because its age counts from when it began | cli |
+| 6 | An error in a check is logged by its class name only, and MILES and later checks carry on | `. "$TEMP/miles-pr266/env.sh"; check error` | `log: the calendar check failed: KeyError`, `+0 min, pulls: 1`, `health: 200`. `made-up-secret` appears nowhere | cli |
+| 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli |
+| 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli |
+| 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+
+## 50. Manual Calendar Routes Testing (dev/test-only)
 
 `GET /api/calendar/status` and `POST /api/calendar/refresh`, from #164 (PR #265). The automated tests are in `tests/test_api_calendar.py`. No network or calendar account is needed, and all data is made up.
 
@@ -4636,7 +4773,7 @@ def main(what, settings):
     if what == "private":
         google.queue([PulledCalendar(external_id="ZQid", name="ZQname", complete=True)])
         icloud.queue(ProviderError("auth_failed", "ZQclass"))
-    app = create_app(settings, calendar_providers=[google, icloud])
+    app = create_app(settings, calendar_providers=[google, icloud], calendar_auto_pull=False)
     with TestClient(app, base_url="http://127.0.0.1") as client:
         if what == "twice":
             google.hold()
