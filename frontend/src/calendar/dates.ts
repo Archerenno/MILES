@@ -170,15 +170,18 @@ export function readLocalTime(text: string): { date: CalendarDate; time: string 
   return date === null ? null : { date, time: match[2]! };
 }
 
-/** `view` and `date` from a query string; a missing or bad one gets the week, or `today`. */
-export function readQuery(
-  query: string | URLSearchParams,
-  today: CalendarDate,
-): { view: CalendarView; date: CalendarDate } {
+/**
+ * `view` and `date` from a query string. A missing or bad view is the week; a missing or bad date
+ * is null, for the caller to take the server's today.
+ */
+export function readQuery(query: string | URLSearchParams): {
+  view: CalendarView;
+  date: CalendarDate | null;
+} {
   const params = new URLSearchParams(query);
   return {
     view: params.get("view") === "day" ? "day" : "week",
-    date: parseDate(params.get("date") ?? "") ?? today,
+    date: parseDate(params.get("date") ?? ""),
   };
 }
 
@@ -186,6 +189,9 @@ export function readQuery(
 function entryOn(event: CalendarEvent, day: string): DayEntry | null {
   if (event.all_day) {
     // The end is exclusive.
+    if (parseDate(event.start) === null || parseDate(event.end) === null) {
+      return null;
+    }
     return event.start <= day && day < event.end ? { event, time: null, until: null } : null;
   }
   const start = readLocalTime(event.start);

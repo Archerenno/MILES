@@ -2,6 +2,8 @@ import { Component, type ReactNode } from "react";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** A failed boundary tries its children again when this changes. */
+  resetKey?: unknown;
 }
 
 /**
@@ -13,6 +15,13 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, { faile
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidUpdate(previous: ErrorBoundaryProps) {
+    // Only on a change: an update with the same key is the failure itself being shown.
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
   }
 
   render() {

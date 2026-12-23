@@ -199,23 +199,21 @@ describe("readLocalTime", () => {
 });
 
 describe("readQuery", () => {
-  const today = { year: 2031, month: 4, day: 1 };
-
   it.each([
-    ["", "week", "2031-04-01"],
-    ["?view=day", "day", "2031-04-01"],
+    ["", "week", null],
+    ["?view=day", "day", null],
     ["?view=week&date=2031-05-09", "week", "2031-05-09"],
     ["?view=day&date=2031-05-09", "day", "2031-05-09"],
     ["?date=2031-05-09", "week", "2031-05-09"],
     ["?view=month&date=2031-05-09", "week", "2031-05-09"],
-    ["?view=DAY", "week", "2031-04-01"],
-    ["?view=day&date=2031-02-29", "day", "2031-04-01"],
-    ["?view=day&date=soon", "day", "2031-04-01"],
-    ["?view=day&date=", "day", "2031-04-01"],
+    ["?view=DAY", "week", null],
+    ["?view=day&date=2031-02-29", "day", null],
+    ["?view=day&date=soon", "day", null],
+    ["?view=day&date=", "day", null],
   ])("reads %j", (query, view, day) => {
-    const expected = { view, date: date(day) };
-    expect(readQuery(query, today)).toEqual(expected);
-    expect(readQuery(new URLSearchParams(query), today)).toEqual(expected);
+    const expected = { view, date: day === null ? null : date(day) };
+    expect(readQuery(query)).toEqual(expected);
+    expect(readQuery(new URLSearchParams(query))).toEqual(expected);
   });
 });
 
@@ -321,6 +319,13 @@ describe("splitByDay", () => {
     ];
     const tuesday = splitByDay(events, [date("2031-04-01")])[0]!;
     expect(tuesday.entries.map((entry) => entry.event)).toEqual(events);
+  });
+
+  it.each([
+    ["soon", "2031-04-03"],
+    ["2031-04-01", "later"],
+  ])("leaves out an all-day event from %s to %s", (start, end) => {
+    expect(placed({ ...event(1, "2031-04-01", "2031-04-02"), start, end })).toEqual([]);
   });
 
   it("leaves out an event whose times can't be read", () => {
