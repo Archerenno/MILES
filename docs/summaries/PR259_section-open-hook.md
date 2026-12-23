@@ -13,7 +13,7 @@ Criticality: high
 ### 1.1 Formal review checklist
 
 - [ ] **Irreversible: real entries start at merge.** Confirm you're happy for MILES to record the section shown at every start and reload (usually `home`), and every move between Home and Calendar, from now on, with no way to delete entries in the app.
-- [ ] **Irreversible: section ids become permanent.** Confirm `home` and `calendar` are the ids you want to keep for the two sections so far (`frontend/src/sections/registry.ts`). `calendar` arrived from main after your approval at e54640b.
+- [x] **Irreversible: section ids become permanent.** Confirm `home` and `calendar` are the ids you want to keep for the two sections so far (`frontend/src/sections/registry.ts`). `calendar` arrived from main after your approval at e54640b.
 - [ ] **Risky hunk: when an open is recorded.** Read `useRecordSectionOpens` in `frontend/src/activity/sectionOpens.ts` (one short effect) and `frontend/src/sections/sectionFor.ts`.
 - [ ] **Risky hunk: the dev server's port guard.** Read the port check in `frontend/vite.config.ts`. Confirm you're happy that it goes by port only (§4).
 - [ ] **Confirm the two assumptions** in §3.2.
