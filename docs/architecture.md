@@ -89,7 +89,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
-| The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app |
+| The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |

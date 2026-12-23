@@ -48,7 +48,7 @@ Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
 
 - **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
-- **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text.
+- **Buttons** (`.button`): a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text. A pressed toggle (`aria-pressed`) has a 2px highlight outline and highlight text. A single-key shortcut is shown after the label in muted text (`.button-key`).
 - **Choice list (#68):** for picking one of a few options with one key. A muted label, then outlined options in a wrapping row: 44px high, 12px radius, 15px lower-case JetBrains Mono, each led by its key number in muted text. The chosen option has a 2px highlight outline and highlight text.
 - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
@@ -57,11 +57,14 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
-The week view at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
+The week and day views at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
 
 - A time-ordered list for each day, not an hour grid.
-- A Michroma page heading for the week, then Monday to Sunday. A day's heading is in Geist, such as "Tuesday 1 April": muted, except today's, which is in main text and adds "today". A day without events says "No events".
-- All-day events come first, with `all day` where the time would be. A timed event shows its start, or "until 02:00" on each later day it touches.
+- A Michroma page heading for the week or the day, then one row of buttons: `day`, `week` (the current one pressed), `previous`, `today`, `next`, each with its key.
+- The week is Monday to Sunday. A day's heading is in Geist, such as "Tuesday 1 April": muted, except today's, which is in main text and adds "today". It links to the day view, and underlines on hover. A day without events says "No events".
+- The day view has one list with full detail, nothing cut: start and end time, title, location, then calendar name, workspace and the other marks. It says "today" in muted text above today's list.
+- While another range loads, a muted "Loading…" line shows over the old one, in space that is always kept.
+- All-day events come first, with `all day` where the time would be. In the week view a timed event shows its start, or "until 02:00" on each later day it touches. The day view shows start and end, and adds the end's date when the event ends on a later day than the one shown, such as "until 14:00 on Thursday 3 April".
 - An event row is a muted JetBrains Mono time, the title in Geist cut to two lines ("(no title)" when empty), then small muted JetBrains Mono marks: `work` or `personal`, `free`, `tentative`, `not answered`. A free event's title is muted. Nothing is told by colour alone.
 - At 1100px wide or more the days are seven columns with aligned dividers, and each time sits above its title. Below that the days stack and the time sits beside the title.
 - A failed load is a line in the attention colour, and the events already loaded stay.

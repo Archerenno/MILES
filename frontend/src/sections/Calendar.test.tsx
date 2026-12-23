@@ -110,7 +110,6 @@ describe("Calendar week", () => {
 
   it.each([
     ["/calendar?view=week&date=2031-04-16", "14 to 20 April 2031"],
-    ["/calendar?view=day&date=2031-04-16", "14 to 20 April 2031"],
     ["/calendar?view=nonsense&date=2031-04-16", "14 to 20 April 2031"],
   ])("takes the week from the query string: %s", async (path, heading) => {
     serve([]);
@@ -244,8 +243,8 @@ describe("Calendar loading", () => {
 
     serve([]);
     await user.click(screen.getByRole("link", { name: "further" }));
-    expect(await screen.findByText("21 to 27 April 2031")).toBeInTheDocument();
-    expect(status).toBeEmptyDOMElement();
+    expect(await screen.findByRole("heading", { name: "21 to 27 April 2031" })).toBeInTheDocument();
+    expect(status).toHaveTextContent(/^21 to 27 April 2031$/);
     expect(screen.queryByText("Kept")).not.toBeInTheDocument();
   });
 
