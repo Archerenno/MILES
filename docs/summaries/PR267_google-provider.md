@@ -31,11 +31,12 @@ Half of a broken emoji in one event used to stop the whole source from saving. I
 Built as planned. One service test that expected no real provider was updated.
 
 ### 2.7 Review record
-Three rounds:
+Four rounds:
 
 1. **Approved.**
 2. **Thorough review: declined**, for two reasons. The branch conflicted with `main`, which had gained the automatic pulls (PR #266) and the calendar routes (PR #265). And `test_configured_google_without_a_token_needs_sign_in` had a race: an automatic pull could start during the test and change the state it checks.
 3. **Approved** after the revision (head `974a2c2`). It merged `main`, moved the Google testing section to 52, and turned automatic pulls off in that test and in the check scripts of sections 47 and 52.
+4. **Approved** after a merge-conflict revision (head `dcd4854`). It merged `main` at `316c800`, where PR #268 had moved the coding conventions out of the README. No code or tests changed.
 
 ## 3. Design decisions
 
@@ -73,6 +74,7 @@ The branch has merged `main` again, including PR #268, which moved the coding co
 - `docs/TODO.md`: two finished entries removed, two narrowed to what is left, three added.
 - `docs/TESTING_AND_EVALUATION.md`: new section 52; stale rows and text in sections 42, 47, 48 and 49 corrected.
 - `docs/conventions/backend.md`: how the Google provider behaves, under "Calendar service".
+- `docs/setup/calendar-credentials.md`: step 5 no longer says that signing in to Google works already.
 
 ## 7. Manual testing for this branch
 
@@ -93,8 +95,8 @@ Run the setup block of section 52 in `docs/TESTING_AND_EVALUATION.md` first, in 
 | 11 | Google that is set up but not signed in says so, a token is noticed without a restart, and a pull with an unusable token starts and ends without a network call (section 47, row 5; run that section's setup block first) | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: True` | cli | pending |
 
 ### Verification run
-- Not yet run on the current head. The earlier run (commit f8c97f7) was before the merge with `main`, so it is out of date and doesn't count as a pass.
+- Not yet run on `dcd4854`: Verify must run again. The earlier run (commit f8c97f7) was before both merges with `main`, so it is out of date and doesn't count as a pass.
 
 ## 8. Recommendation
 
-Ready to merge once Verify passes on the current head. No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
+Ready to merge once Verify passes on `dcd4854` (only docs have changed since). No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
