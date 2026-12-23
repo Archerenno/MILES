@@ -64,11 +64,19 @@ const fetchMock = vi.fn<typeof fetch>();
 /** The shell posts each section open; chat's own requests are the rest. */
 const isSectionOpen = (url: unknown) => url === "/api/activity/section-opens";
 
-/** Answers chat's requests with `answer`, and section opens apart from them. */
+const isQuestions = (url: unknown) => String(url).startsWith("/api/questions");
+
+/** Answers chat's requests with `answer`, and section opens and questions apart from them. */
 function answerChat(answer: typeof fetch) {
-  fetchMock.mockImplementation((url, init) =>
-    isSectionOpen(url) ? Promise.resolve(json({ id: 1 }, 201)) : answer(url, init),
-  );
+  fetchMock.mockImplementation((url, init) => {
+    if (isSectionOpen(url)) {
+      return Promise.resolve(json({ id: 1 }, 201));
+    }
+    if (isQuestions(url)) {
+      return Promise.resolve(json({ questions: [], truncated: false }));
+    }
+    return answer(url, init);
+  });
 }
 
 beforeEach(() => {
@@ -134,7 +142,9 @@ describe("Chat", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Chat" })).toBeInTheDocument();
     expect(box()).toHaveFocus();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/chat/conversations/current");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      "/api/chat/conversations/current",
+    );
   });
 
   it("shows stored messages with speaker, time, advisory label and headings", async () => {

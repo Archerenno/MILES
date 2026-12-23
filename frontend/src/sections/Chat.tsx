@@ -9,6 +9,10 @@ import {
 } from "react";
 
 import { getCurrentConversation, sendMessage, type ChatMessage } from "../api/chat";
+import type { Choice, Question } from "../api/questions";
+import { formatTime } from "./formatTime";
+import QuestionRow, { ChoiceLines } from "./QuestionRow";
+import { useQuestions } from "./useQuestions";
 
 const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the rules engine.";
 
@@ -20,13 +24,11 @@ interface Outgoing {
   sentAt: string;
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-}
+/** Where the text box's Enter goes: a waiting question's id, or MILES. */
+type Target = number | "message";
+
+/** What became of the last answer, shown until the next Enter or Esc. */
+type Notice = { error: string; choices?: Choice[] } | null;
 
 /** Text is only ever rendered as text: model output is never read as HTML or Markdown. */
 function MessageRow({
@@ -76,11 +78,37 @@ export default function Chat() {
   const [sendFailed, setSendFailed] = useState(false);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
+  /** Fixed once text is typed, so that nothing arriving redirects it. */
+  const [held, setHeld] = useState<Target | null>(null);
+  /** Set by Esc: the next message goes to MILES although a question waits. */
+  const [left, setLeft] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const answering = useRef(false);
+  const selectDraft = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
   const pending = outgoing !== null || messages.some((m) => m.reply_status === "pending");
+
+  const since = messages[0]?.created_at ?? null;
+  const {
+    state: questionsState,
+    questions,
+    answer,
+  } = useQuestions(since, (question) =>
+    setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
+  );
+  const waiting = questions.filter((question) => question.status === "pending");
+  const target: Target = held ?? (left ? "message" : (waiting[0]?.id ?? "message"));
+  const answered = questions.find((question) => question.id === target);
+
+  // Oldest first. A message still being sent is the newest thing there is.
+  const items = [
+    ...messages.map((message) => ({ at: message.created_at, message, question: undefined })),
+    ...questions.map((question) => ({ at: question.created_at, question, message: undefined })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const shownQuestions = questions.map((question) => question.id).join();
 
   useEffect(() => {
     input.current?.focus();
@@ -109,14 +137,81 @@ export default function Chat() {
     if (log.current) {
       log.current.scrollTop = log.current.scrollHeight;
     }
-  }, [messages, outgoing]);
+  }, [messages, outgoing, shownQuestions]);
 
+  // After a mismatch the text is selected, so that typing replaces it.
+  useEffect(() => {
+    if (selectDraft.current) {
+      selectDraft.current = false;
+      input.current?.select();
+    }
+  }, [notice]);
+
+  function change(text: string) {
+    setDraft(text);
+    if (text === "") {
+      setHeld(null);
+    } else if (held === null && questionsState !== "loading") {
+      setHeld(target);
+    }
+  }
+
+  async function sendAnswer(question: Question) {
+    const text = draft;
+    if (question.status !== "pending") {
+      setNotice({ error: "That question already has an outcome." });
+      setHeld(null);
+      return;
+    }
+    if (answering.current) {
+      return;
+    }
+    answering.current = true;
+    setNotice(null);
+    setAnnouncement("");
+    const result = await answer(question.id, text);
+    answering.current = false;
+    if (result.kind === "answered") {
+      // Anything typed meanwhile stays, still aimed at the question just answered.
+      if (input.current?.value === text) {
+        setDraft("");
+        setHeld(null);
+      }
+      setAnnouncement("Answer saved.");
+    } else if (result.kind === "mismatch") {
+      selectDraft.current = true;
+      setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
+    } else if (result.kind === "resolved") {
+      setNotice({ error: "That question already has an outcome." });
+      setHeld(null);
+    } else {
+      setNotice({ error: result.detail ?? "Couldn't send the answer." });
+    }
+  }
+
+  /** Enter. Which of the two it does is what the text box's label says. */
   async function send() {
     const text = draft;
-    if (load === "loading" || pending || text.trim() === "") {
+    if (load === "loading" || questionsState === "loading" || text.trim() === "") {
+      return;
+    }
+    if (target !== "message") {
+      // A question that was deleted is gone from the list: nothing is sent.
+      if (answered) {
+        await sendAnswer(answered);
+      } else {
+        setNotice({ error: "That question already has an outcome." });
+        setHeld(null);
+      }
+      return;
+    }
+    if (pending) {
       return;
     }
     setDraft("");
+    setHeld(null);
+    setLeft(false);
+    setNotice(null);
     setSendFailed(false);
     setAnnouncement("");
     setOutgoing({ text, sentAt: new Date().toISOString() });
@@ -130,6 +225,7 @@ export default function Chat() {
       setAnnouncement(failure_code ? "MILES couldn't reply." : "MILES has replied.");
     } catch {
       // Nothing typed is lost: it goes back in the box, ahead of anything typed since.
+      setHeld("message");
       setDraft((current) => (current === "" ? text : `${text}\n${current}`));
       setSendFailed(true);
     }
@@ -149,6 +245,17 @@ export default function Chat() {
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();
+    } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+      if (target !== "message") {
+        event.preventDefault();
+        setLeft(true);
+        setHeld(draft === "" ? null : "message");
+        setNotice(null);
+      } else if (draft === "" && waiting.length > 0) {
+        event.preventDefault();
+        setLeft(false);
+        setHeld(null);
+      }
     } else if ((event.key === "PageUp" || event.key === "PageDown") && log.current) {
       event.preventDefault();
       const step = log.current.clientHeight * PAGE_FRACTION;
@@ -161,15 +268,19 @@ export default function Chat() {
       <h1>Chat</h1>
       <div ref={log} className="chat-log" role="region" aria-label="Conversation" tabIndex={0}>
         <ol className="messages">
-          {messages.map((message) => (
-            <MessageRow
-              key={message.id}
-              role={message.role}
-              text={message.text}
-              sentAt={message.created_at}
-              message={message}
-            />
-          ))}
+          {items.map(({ message, question }) =>
+            message ? (
+              <MessageRow
+                key={message.id}
+                role={message.role}
+                text={message.text}
+                sentAt={message.created_at}
+                message={message}
+              />
+            ) : (
+              <QuestionRow key={`question-${question.id}`} question={question} />
+            ),
+          )}
           {outgoing && <MessageRow role="owner" text={outgoing.text} sentAt={outgoing.sentAt} />}
         </ol>
       </div>
@@ -178,11 +289,20 @@ export default function Chat() {
         {load === "loading" && <p>Loading the conversation…</p>}
         {load === "error" && <p className="chat-error">Couldn't load the conversation.</p>}
         {pending && <p>MILES is thinking…</p>}
+        {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
+        {notice && (
+          <div className="chat-notice">
+            <p className="chat-error">{notice.error}</p>
+            {notice.choices && <ChoiceLines choices={notice.choices} />}
+          </div>
+        )}
         {sendFailed && <p className="chat-error">Couldn't send the message.</p>}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>
       <form className="composer" onSubmit={submit}>
-        <label htmlFor={inputId}>Message to MILES</label>
+        <label htmlFor={inputId} className={answered ? "composer-answering" : undefined}>
+          {answered ? `Answering: ${answered.prompt}` : "Message to MILES"}
+        </label>
         <div className="composer-row">
           <textarea
             ref={input}
@@ -190,7 +310,7 @@ export default function Chat() {
             className="text-field"
             rows={2}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => change(event.target.value)}
             onKeyDown={onKeyDown}
           />
           <button type="submit" className="button button-main">

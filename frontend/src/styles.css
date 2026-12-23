@@ -348,6 +348,36 @@ p {
   font-size: var(--font-size-small);
 }
 
+/* One line, however long the question is: its row above holds it in full. */
+.composer label.composer-answering {
+  overflow: hidden;
+  color: var(--color-highlight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-meta .question-waiting {
+  color: var(--color-highlight);
+}
+
+.question-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.chat-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.card p.question-outcome {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+}
+
 .composer-row {
   display: flex;
   align-items: flex-end;

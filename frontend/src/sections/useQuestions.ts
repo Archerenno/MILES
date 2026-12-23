@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ApiError } from "../api/client";
+import {
+  answerQuestion,
+  getQuestion,
+  listPendingQuestions,
+  listQuestionsSince,
+  type Question,
+} from "../api/questions";
+
+/** How often pending questions are read again. A starting value. */
+export const REREAD_MS = 15_000;
+
+export type AnswerOutcome =
+  | { kind: "answered" }
+  | { kind: "mismatch" }
+  /** It had an outcome already, or no longer exists. Nothing was stored. */
+  | { kind: "resolved" }
+  | { kind: "failed"; detail?: string };
+
+type Known = ReadonlyMap<number, Question>;
+
+/** A resolved question never goes back to pending: a late list can't undo an answer. */
+function merged(current: Known, incoming: readonly Question[]): Known {
+  let next: Map<number, Question> | null = null;
+  for (const question of incoming) {
+    const old = current.get(question.id);
+    if (old && old.status !== "pending" && question.status === "pending") {
+      continue;
+    }
+    if (!old || JSON.stringify(old) !== JSON.stringify(question)) {
+      next ??= new Map(current);
+      next.set(question.id, question);
+    }
+  }
+  return next ?? current;
+}
+
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
+
+/**
+ * The questions Chat shows: every pending one, and those raised since `since`. They are
+ * read on opening and then every 15 seconds while the window is visible. A read that
+ * fails leaves what is shown, and the next one tries again.
+ */
+export function useQuestions(since: string | null, onNew: (question: Question) => void) {
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [known, setKnown] = useState<Known>(new Map());
+  const knownRef = useRef(known);
+  const sinceRef = useRef(since);
+  const onNewRef = useRef(onNew);
+  const refresh = useRef<() => void>(() => {});
+  /** Questions whose answer got no clear reply: read again before sending another. */
+  const unsure = useRef(new Set<number>());
+
+  const update = useCallback((change: (current: Known) => Known) => {
+    knownRef.current = change(knownRef.current);
+    setKnown(knownRef.current);
+  }, []);
+
+  const store = useCallback(
+    (questions: readonly Question[]) => update((current) => merged(current, questions)),
+    [update],
+  );
+
+  const forget = useCallback(
+    (id: number) =>
+      update((current) => {
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      }),
+    [update],
+  );
+
+  useEffect(() => {
+    onNewRef.current = onNew;
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let busy = false;
+    let again = false;
+    let loaded = false;
+    let readSince: string | null = null;
+
+    async function read() {
+      const pending = (await listPendingQuestions(signal)).questions;
+      // One that has left the list has an outcome now: it is read by its id.
+      const ids = new Set(pending.map((question) => question.id));
+      const left = [...knownRef.current.values()].filter(
+        (question) => question.status === "pending" && !ids.has(question.id),
+      );
+      const outcomes = await Promise.all(
+        left.map((question) =>
+          getQuestion(question.id, signal).catch((error: unknown) => {
+            if (!isGone(error)) {
+              throw error;
+            }
+            forget(question.id);
+            return null;
+          }),
+        ),
+      );
+      const from = sinceRef.current;
+      const earlier =
+        from !== null && from !== readSince
+          ? (await listQuestionsSince(from, signal)).questions
+          : [];
+      if (signal.aborted) {
+        return;
+      }
+      readSince = from;
+      const added = loaded ? pending.filter((q) => !knownRef.current.has(q.id)) : [];
+      store([...earlier, ...pending, ...outcomes.filter((q) => q !== null)]);
+      loaded = true;
+      setState("ready");
+      added.forEach((question) => onNewRef.current(question));
+    }
+
+    async function run() {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      do {
+        again = false;
+        try {
+          await read();
+        } catch {
+          if (!signal.aborted && !loaded) {
+            setState("error");
+          }
+        }
+      } while (again && !signal.aborted);
+      busy = false;
+    }
+
+    const whenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void run();
+      }
+    };
+
+    refresh.current = () => void run();
+    void run();
+    const timer = window.setInterval(whenVisible, REREAD_MS);
+    document.addEventListener("visibilitychange", whenVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", whenVisible);
+    };
+  }, [store, forget]);
+
+  useEffect(() => {
+    const before = sinceRef.current;
+    sinceRef.current = since;
+    if (since !== null && since !== before) {
+      refresh.current();
+    } else if (since === null && before !== null) {
+      // The conversation is gone: its resolved questions go with it.
+      update((current) => new Map([...current].filter(([, q]) => q.status === "pending")));
+    }
+  }, [since, update]);
+
+  /** Reads the question again, and says whether it has an outcome. */
+  async function settled(id: number): Promise<boolean> {
+    try {
+      const question = await getQuestion(id);
+      store([question]);
+      return question.status !== "pending";
+    } catch (error) {
+      if (!isGone(error)) {
+        throw error;
+      }
+      forget(id);
+      return true;
+    }
+  }
+
+  async function answer(id: number, text: string): Promise<AnswerOutcome> {
+    try {
+      if (unsure.current.has(id)) {
+        const done = await settled(id);
+        unsure.current.delete(id);
+        if (done) {
+          return { kind: "resolved" };
+        }
+      }
+      store([await answerQuestion(id, text)]);
+      return { kind: "answered" };
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code === "no_matching_choice") {
+        return { kind: "mismatch" };
+      }
+      if (code === "already_resolved" || isGone(error)) {
+        // Shows the outcome. If this read fails too, the next re-read does it.
+        await settled(id).catch(() => {});
+        return { kind: "resolved" };
+      }
+      unsure.current.add(id);
+      await settled(id).catch(() => {});
+      return { kind: "failed", detail: error instanceof ApiError ? error.detail : undefined };
+    }
+  }
+
+  const questions = [...known.values()].sort((a, b) => a.id - b.id);
+  return { state, questions, answer };
+}

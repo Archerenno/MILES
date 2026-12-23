@@ -1,0 +1,461 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ChatMessage } from "../api/chat";
+import type { Question } from "../api/questions";
+import App from "../App";
+import { REREAD_MS } from "./useQuestions";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+const CHOICES = [
+  { number: 1, value: "2", label: "2 blocks" },
+  { number: 2, value: "4", label: "4 blocks" },
+  { number: 3, value: "6", label: "6 blocks" },
+];
+
+function question(id: number, extra: Partial<Question> = {}): Question {
+  return {
+    id,
+    source: "made_up",
+    prompt: `Invented question ${id}?`,
+    kind: "choice",
+    choices: CHOICES,
+    default_value: null,
+    expires_at: null,
+    status: "pending",
+    answer_value: null,
+    answer_text: null,
+    answered_by: null,
+    resolved_at: null,
+    created_at: `2031-04-07T10:0${id}:00Z`,
+    matched_choice: null,
+    ...extra,
+  };
+}
+
+const free = (id: number, extra: Partial<Question> = {}) =>
+  question(id, { kind: "free_text", choices: null, ...extra });
+
+const answered = (q: Question, number = 2, by: "owner" | "default" = "owner"): Question => ({
+  ...q,
+  status: by === "owner" ? "answered" : "timed_out",
+  answer_value: CHOICES[number - 1]!.value,
+  matched_choice: CHOICES[number - 1]!,
+  answered_by: by,
+});
+
+function message(id: number, created_at: string, text: string): ChatMessage {
+  return {
+    id,
+    conversation_id: 1,
+    role: "owner",
+    text,
+    created_at,
+    reply_status: "answered",
+    failure_code: null,
+    reply_to_id: null,
+    advisory: null,
+    outcome: null,
+    context_headings: null,
+  };
+}
+
+/** A made-up backend: `questions` is what it holds, and each test changes it. */
+let questions: Question[];
+let messages: ChatMessage[];
+let onAnswer: (q: Question, text: string) => Response | Promise<Response>;
+let listFails: boolean;
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function backend(url: string, init?: RequestInit): Response | Promise<Response> {
+  if (url === "/api/activity/section-opens") {
+    return json({ id: 1 }, 201);
+  }
+  if (url === "/api/chat/status") {
+    return json({ ai: "no_key" });
+  }
+  if (url === "/api/chat/conversations/current") {
+    return json({ conversation_id: messages.length ? 1 : null, messages, older_before: null });
+  }
+  if (url === "/api/chat/messages") {
+    return json({ detail: "No Claude API key is set.", code: "no_api_key" }, 409);
+  }
+  if (url.startsWith("/api/questions?")) {
+    if (listFails) {
+      return json({ detail: "The database is busy.", code: "database_busy" }, 503);
+    }
+    const since = new URL(url, "http://x").searchParams.get("since");
+    const listed = questions.filter((q) =>
+      since ? Date.parse(q.created_at) >= Date.parse(since) : q.status === "pending",
+    );
+    return json({ questions: listed, truncated: false });
+  }
+  const id = Number(url.split("/")[3]);
+  const found = questions.find((q) => q.id === id);
+  if (!found) {
+    return json({ detail: "No question has this id.", code: "not_found" }, 404);
+  }
+  if (init?.method === "POST") {
+    return onAnswer(found, (JSON.parse(init.body as string) as { text: string }).text);
+  }
+  return json(found);
+}
+
+/** Stores the second choice, as the server would for "2". */
+const accept = (q: Question) => {
+  const done = answered(q);
+  questions = questions.map((old) => (old.id === q.id ? done : old));
+  return json(done);
+};
+
+let visibility: DocumentVisibilityState;
+
+beforeEach(() => {
+  questions = [];
+  messages = [];
+  onAnswer = accept;
+  listFails = false;
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  fetchMock.mockReset();
+  fetchMock.mockImplementation((url, init) => Promise.resolve(backend(String(url), init)));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+const later = (ms = REREAD_MS) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+async function openChat() {
+  const view = render(
+    <MemoryRouter initialEntries={["/chat"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await flush();
+  return view;
+}
+
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+const label = () => box().labels![0]!.textContent;
+const status = () => within(screen.getByRole("main")).getByRole("status");
+const log = () => screen.getByRole("region", { name: "Conversation" });
+
+const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
+const press = async (key: string) => {
+  fireEvent.keyDown(box(), { key });
+  await flush();
+};
+async function enter(text: string) {
+  type(text);
+  await press("Enter");
+}
+
+const posts = () =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => init?.method === "POST" && url !== "/api/activity/section-opens")
+    .map(([url, init]) => ({ url, body: JSON.parse(init?.body as string) }));
+const reads = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path).length;
+
+describe("Chat questions", () => {
+  it("shows a choice question as waiting, numbered, and answers it from the box", async () => {
+    questions = [question(1)];
+    await openChat();
+
+    expect(log()).toHaveTextContent("waiting for your answer");
+    expect(log()).toHaveTextContent("Invented question 1?");
+    for (const line of ["[1] 2 blocks", "[2] 4 blocks", "[3] 6 blocks"]) {
+      expect(within(log()).getByText(line)).toBeInTheDocument();
+    }
+    expect(label()).toBe("Answering: Invented question 1?");
+    expect(box()).toHaveFocus();
+
+    await enter("2");
+
+    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: "2" } }]);
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+    expect(log()).not.toHaveTextContent("waiting for your answer");
+    expect(box()).toHaveValue("");
+    expect(label()).toBe("Message to MILES");
+    expect(status()).toHaveTextContent("Answer saved.");
+  });
+
+  it("still answers with no key, when MILES itself can't reply", async () => {
+    await openChat();
+    await enter("hello");
+    expect(status()).toHaveTextContent("Couldn't send the message.");
+
+    type("");
+    questions = [question(1)];
+    await later();
+    await enter("2");
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("sends the text exactly as typed", async () => {
+    questions = [free(1)];
+    onAnswer = (q, text) => json({ ...q, status: "answered", answer_value: text.trim() });
+    await openChat();
+    await enter("  Two Words  ");
+    expect(posts()[0]?.body).toEqual({ text: "  Two Words  " });
+    expect(log()).toHaveTextContent("Your answer: Two Words");
+  });
+
+  it("answers the oldest waiting question, then the next", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    expect(label()).toBe("Answering: Invented question 1?");
+    await enter("2");
+    expect(label()).toBe("Answering: Invented question 2?");
+    await enter("2");
+    expect(posts().map((p) => p.url)).toEqual([
+      "/api/questions/1/answer",
+      "/api/questions/2/answer",
+    ]);
+  });
+
+  it("shows the choices on a mismatch, keeps the question waiting and posts nothing else", async () => {
+    questions = [question(1)];
+    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
+    await openChat();
+    await enter("9");
+
+    expect(status()).toHaveTextContent("That isn't one of the choices.");
+    expect(within(status()).getByText("[2] 4 blocks")).toBeInTheDocument();
+    expect(log()).toHaveTextContent("waiting for your answer");
+    expect(posts()).toHaveLength(1);
+    expect(box()).toHaveValue("9");
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 1]);
+    expect(label()).toBe("Answering: Invented question 1?");
+  });
+
+  it("leaves answer mode with Esc and returns with Esc on an empty box", async () => {
+    questions = [question(1)];
+    await openChat();
+
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    expect(log()).toHaveTextContent("waiting for your answer");
+
+    type("hello");
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    type("");
+    await press("Escape");
+    expect(label()).toBe("Answering: Invented question 1?");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("sends the next message to MILES after Esc, then answers again", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    await enter("2");
+
+    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
+    type("");
+    expect(label()).toBe("Answering: Invented question 1?");
+  });
+
+  it("keeps typed text aimed at MILES when a question arrives", async () => {
+    await openChat();
+    type("a message");
+    questions = [question(1)];
+    await later();
+
+    expect(log()).toHaveTextContent("waiting for your answer");
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
+  });
+
+  it("doesn't pass an answer on to the next question when its own is resolved", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    type("2");
+    questions = [answered(question(1), 1, "default"), question(2)];
+    await later();
+
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(box()).toHaveValue("2");
+    expect(label()).toBe("Answering: Invented question 2?");
+  });
+
+  it("shows the default for a question that timed out", async () => {
+    questions = [question(1)];
+    await openChat();
+    questions = [answered(question(1), 3, "default")];
+    await later();
+
+    expect(log()).toHaveTextContent("Timed out, so the default was used: [3] 6 blocks");
+    expect(log()).not.toHaveTextContent("waiting for your answer");
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("shows a question that appears on a later poll, and announces it", async () => {
+    await openChat();
+    expect(log()).not.toHaveTextContent("waiting");
+    questions = [question(1)];
+    await later(REREAD_MS - 1);
+    expect(log()).not.toHaveTextContent("Invented question 1?");
+    await later(1);
+
+    expect(log()).toHaveTextContent("Invented question 1?");
+    expect(status()).toHaveTextContent("MILES is waiting for your answer: Invented question 1?");
+  });
+
+  it("doesn't re-read while the window is hidden, and does when it shows again", async () => {
+    await openChat();
+    visibility = "hidden";
+    await later(REREAD_MS * 3);
+    fireEvent(document, new Event("visibilitychange"));
+    await flush();
+    expect(reads("/api/questions?status=pending")).toBe(1);
+
+    visibility = "visible";
+    fireEvent(document, new Event("visibilitychange"));
+    await flush();
+    expect(reads("/api/questions?status=pending")).toBe(2);
+  });
+
+  it("stops re-reading once Chat is left", async () => {
+    const view = await openChat();
+    view.unmount();
+    await later(REREAD_MS * 3);
+    expect(reads("/api/questions?status=pending")).toBe(1);
+  });
+
+  it("merges questions into the conversation by time, resolved ones since it began", async () => {
+    messages = [
+      message(1, "2031-04-07T10:02:00Z", "first"),
+      message(2, "2031-04-07T10:04:00Z", "second"),
+    ];
+    questions = [
+      answered(question(1)),
+      answered(question(3)),
+      question(5),
+    ];
+    await openChat();
+
+    const text = log().textContent!;
+    expect(text).not.toContain("Invented question 1?");
+    const order = ["first", "Invented question 3?", "second", "Invented question 5?"];
+    expect(order.map((part) => text.indexOf(part))).toEqual(
+      order.map((part) => text.indexOf(part)).sort((a, b) => a - b),
+    );
+    expect(text).toContain("Invented question 3?");
+  });
+
+  it("shows a pending question older than the conversation", async () => {
+    messages = [message(1, "2031-04-07T10:05:00Z", "first")];
+    questions = [question(1)];
+    await openChat();
+    expect(log()).toHaveTextContent("Invented question 1?");
+  });
+
+  it("holds Enter until the questions have been read", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    questions = [question(1)];
+    fetchMock.mockImplementation(async (url, init) => {
+      if (String(url).startsWith("/api/questions?")) {
+        await gate;
+      }
+      return backend(String(url), init);
+    });
+    await openChat();
+    await enter("2");
+    expect(posts()).toHaveLength(0);
+
+    await act(async () => release());
+    await flush();
+    await press("Enter");
+    expect(posts()[0]?.url).toBe("/api/questions/1/answer");
+  });
+
+  it("says when the questions can't be read, and tries again", async () => {
+    listFails = true;
+    await openChat();
+    expect(status()).toHaveTextContent("Couldn't load the questions.");
+
+    listFails = false;
+    questions = [question(1)];
+    await later();
+    expect(status()).not.toHaveTextContent("Couldn't load the questions.");
+    expect(log()).toHaveTextContent("Invented question 1?");
+  });
+
+  it("keeps the list when a re-read fails", async () => {
+    questions = [question(1)];
+    await openChat();
+    listFails = true;
+    await later();
+    expect(log()).toHaveTextContent("Invented question 1?");
+    expect(status()).not.toHaveTextContent("Couldn't load");
+  });
+
+  it("answers once however often Enter is pressed", async () => {
+    questions = [question(1)];
+    let reply: (response: Response) => void = () => {};
+    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
+    await openChat();
+    await enter("2");
+    await press("Enter");
+    expect(posts()).toHaveLength(1);
+    await act(async () => reply(json(answered(question(1)))));
+    expect(box()).toHaveValue("");
+  });
+
+  it("reads the question again before re-sending after a failure", async () => {
+    questions = [question(1)];
+    onAnswer = () => json({ detail: "The database is busy. Try again.", code: "database_busy" }, 503);
+    await openChat();
+    await enter("2");
+    expect(status()).toHaveTextContent("The database is busy. Try again.");
+    expect(box()).toHaveValue("2");
+
+    // The first answer was stored after all.
+    questions = [answered(question(1))];
+    await press("Enter");
+    expect(posts()).toHaveLength(1);
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("re-sends when the question is still waiting after a failure", async () => {
+    questions = [question(1)];
+    onAnswer = () => Promise.reject(new TypeError("offline"));
+    await openChat();
+    await enter("2");
+    expect(status()).toHaveTextContent("Couldn't send the answer.");
+
+    onAnswer = accept;
+    await press("Enter");
+    expect(posts()).toHaveLength(2);
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("shows the outcome when the server says there is one already", async () => {
+    questions = [question(1)];
+    onAnswer = () => {
+      questions = [answered(question(1), 1, "default")];
+      return json({ detail: "Done.", code: "already_resolved" }, 409);
+    };
+    await openChat();
+    await enter("2");
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(log()).toHaveTextContent("Timed out, so the default was used: [1] 2 blocks");
+  });
+});
