@@ -8,7 +8,7 @@
 1. **State of the builds:** the chat's backend is finished (#99, #101 and #218 merged on 2026-12-22). Only its five screen tasks are left: #103, then #104, then #105, #106 and #107. PR #74 is merged, so new planning edits need a new branch and PR.
 2. **Waiting on Archie:** keep `/autoship-parallel 17` going (#103 is being built), and rerun `/autoship-parallel 68`: #227 and #228 were unblocked on 2026-12-23. #103 (PR #258) was blocked by a docs-only conflict too and was unblocked the same day. Archie runs three build sessions at once and wants to keep it that way. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Build order (2026-12-19):** chat (#17), then designing a system in chat (#220), Orbit tickets in the chat (#260), learning mode (#261), activity history (#68), the command palette (#49), the focus timer (#121), calendar (#5), then the rest, with tasks (#6) later. M1 is due 2027-01-31 and is still at risk: 57 issues open and 44 closed on 2026-12-23. 22 of the open ones are systems framework tasks (#3). Archie chose to keep them in M1 (2026-12-23).
-4. **Next agenda items:** item 15 (Orbit), then 13 (AI models) once the chat works with a real key, then 14 and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
+4. **Next agenda items:** 14 (learning audit), then 10 (OneNote, no rush), and adding detail to the thinnest issues, starting with #8. Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
 
 ## How to resume a planning session
 
@@ -24,6 +24,7 @@
   - Closed epics: check the next issues in the launch order are still accurate against what was actually built (data model, API conventions, naming). Refresh their bodies **before** they're launched.
 - Executor questions or blocked issues (`status:blocked` labels, PR comments) that need a scope decision.
 - Milestone dates vs progress. Flag slippage early.
+- **Planning buffer (Archie, 2026-12-23):** planned features stay at least a week ahead of what's being built. Compare open split tasks and scoped features with the last 7 days' merges. If the gap would close within a week, keep planning. On 2026-12-23: 71 split tasks open, 46 issues closed in 7 days (about 11 days of work), plus 31 scoped features not yet split.
 
 ## Agenda (in priority order)
 
@@ -97,14 +98,8 @@ Archie agreed to hold #14 until MILES has a few weeks of real durations (#68, #7
 
 Original item: Archie asked for this on 2026-12-17: grocery shopping isn't important enough to go first. Go through every sub-system in `private/systems/` and the inventory, and rank each one as a candidate to automate, by productive time won back over the long term (the #1 goal), then by how well defined it is and how feasible. The planning agent drafts the ranking alone; Archie reviews it. Write the top candidate's process into #14 before it launches. Not urgent: #14 waits for #7.
 
-### 13. 🤖🗣 Compare AI models before committing (added 2026-12-18)
-Archie doesn't want to default to Claude without looking at other providers, open-source and local models. Claude stays in use meanwhile: only `src/miles/ai/client.py` talks to it, plus the price table and model names.
-- **When:** once the chat works with a real key (#98 is done; #99 and the key are still needed), so each model can be tried on the same real questions.
-- **Scope, confirmed 2026-12-22:** Claude Haiku against models from other companies, open-weight models and local models, on about 20 questions with known answers. Claude Sonnet is only the quality bar. Include one small local model, even though it's expected to be slow on the laptop.
-- **Setup, agreed 2026-12-22:** one OpenRouter account for the hosted models. From its own pages: a 5.5% fee on card top-ups (at least US$0.80), no markup on model prices, prompts not stored by default, a setting to avoid providers that train on them, and a credit cap per key. It lists every shortlisted model; prices are in the private shortlist. Each model has several hosts at different prices, so fix the host for the test.
-- **Compare:** right answers about the active system, cost a month against the NZ$30 cap, speed, privacy (the questions include private system text), and whether the PC can run local models well enough.
-- **Shortlist drafted 2026-12-18** (private): Claude Haiku, GPT-5.4 nano, Gemini 3.5 Flash-Lite, Mistral Small 4 and DeepSeek Flash, with Claude Sonnet as the quality bar. Cost matters more than privacy, and the NZ$30 cap stays. Local models are too slow on the current laptop; look again with #16.
-- **Result:** which model for which job. It may differ per job, e.g. chat, email sorting, handwriting, drafting system edits.
+### 13. ✅ Compare AI models: handed to a build session 2026-12-23 (#269, ML-45)
+Archie: choosing models is too low level for planning sessions. The agreed scope and setup are in the issue. Only a change of provider would come back here.
 
 ### 14. 🗣 Clear out what AI has made not worth learning by hand (added 2026-12-19)
 Archie's idea: some learning tasks date from before agents wrote the code. Drop the ones whose only value was producing something by hand, turn others into "understand how it works", and keep what builds judgement or is for fun.

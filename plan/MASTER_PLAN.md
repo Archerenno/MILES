@@ -111,6 +111,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | Issued |
 | ML-43 | Orbit tickets in the chat | **Early value.** MILES reads my Orbit tickets (read-only), works out my ARRO order in code, and answers "what's next at ARRO?" in the chat. The small, early version of ML-19. | #260 | ML-16 | Issued |
 | ML-44 | Learning mode | I pick a topic and ask layers of follow-up questions. MILES saves my spot and my open questions, and asks me about old topics days and weeks later. | #261 | ML-16, 42 | Issued |
+| ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -121,7 +122,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 43, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40, 41, 44 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 06, 38, 40, 41, 44, 45 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
@@ -318,6 +319,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-23: MILES doesn't show what would get me to a lower gear. I like being surprised when I drop one. When it happens, a short animation and a line from MILES mark it (#7).
 - 2026-12-23: Learning mode (#261) keeps a short summary and the open questions. It starts without web search, which may come sooner if I miss it.
 - 2026-12-23: A repeating Orbit ticket counts towards the gear earlier the less often it repeats. Doing it, or moving it to its next date, stops it counting until its next turn (#7, #38).
+- 2026-12-23: Planned features stay at least a week ahead of what's being built. Picking AI models is a build task, not a planning one (#269).
 
 ## Open questions
 
