@@ -26,6 +26,8 @@ Conventions for every route in MILES:
   sent. A validator that needs its own wording raises ``PydanticCustomError``
   with a fixed text; a plain ``ValueError`` reaches the client as a fixed
   fallback.
+- A ``POST`` with nothing to send still takes an empty JSON object, so another
+  site's plain form post is refused before the route does anything.
 - FastAPI's ``/docs`` and ``/redoc`` pages are off. ``/openapi.json`` stays.
 
 The database is migrated and opened when the app starts, not when it is built.
