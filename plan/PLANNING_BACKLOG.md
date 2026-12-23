@@ -6,7 +6,7 @@
 ## ▶ Resume here (as of 2026-12-23, session 11)
 
 1. **State of the builds:** the chat's backend is finished (#99, #101 and #218 merged on 2026-12-22). Only its five screen tasks are left: #103, then #104, then #105, #106 and #107. PR #74 is merged, so new planning edits need a new branch and PR.
-2. **Waiting on Archie:** keep `/autoship-parallel 17` going (#103 is being built), and rerun `/autoship-parallel 68`: #227 and #228 were unblocked on 2026-12-23. Archie runs three build sessions at once and wants to keep it that way. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
+2. **Waiting on Archie:** keep `/autoship-parallel 17` going (#103 is being built), and rerun `/autoship-parallel 68`: #227 and #228 were unblocked on 2026-12-23. #103 (PR #258) was blocked by a docs-only conflict too and was unblocked the same day. Archie runs three build sessions at once and wants to keep it that way. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
 3. **Build order (2026-12-19):** chat (#17), then designing a system in chat (#220), Orbit tickets in the chat (#260), learning mode (#261), activity history (#68), the command palette (#49), the focus timer (#121), calendar (#5), then the rest, with tasks (#6) later. M1 is due 2027-01-31 and is still at risk: 57 issues open and 44 closed on 2026-12-23. 22 of the open ones are systems framework tasks (#3). Archie chose to keep them in M1 (2026-12-23).
 4. **Next agenda items:** item 15 (Orbit), then 13 (AI models) once the chat works with a real key, then 14 and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
 
@@ -119,7 +119,7 @@ Archie's due dates all live in Orbit, so MILES can't answer "what's next?" witho
 - ✅ **Decided 2026-12-23:** MILES's own code reads Orbit with a read-only token, with no AI involved. A small version comes straight after #220 (#260), and #38 builds on it. The token is a ticket in Orbit, and #260's real connection waits for it.
 - ✅ **Decided 2026-12-23:** every Orbit due date moves the gear like any other deadline, with nothing added to Orbit (#7). Ties on a board go by priority, due date, then ticket number (#260).
 - ✅ **Decided 2026-12-23:** Orbit tickets aren't copied into the Deadlines list. Its marker tasks ("due today", "in the next 3 days", "in the next week") cover them.
-- **To decide:** when a repeating ticket counts towards the gear. Then add the result to #7 and #38.
+- **To decide:** when a repeating ticket counts towards the gear (suggested: only from its due day; Archie asked for an example). Then add the result to #7 and #38.
 
 ## Watch list (events that should trigger a planning session)
 

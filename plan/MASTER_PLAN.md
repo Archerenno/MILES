@@ -315,7 +315,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-23: Every deadline moves the gear, soft ones and Orbit due dates included. An overdue soft deadline counts as more urgent than an upcoming one (#7).
 - 2026-12-23: Anchor is rebuilt from scratch when its time comes, on a stronger, longer-term base, instead of reusing the old project's code.
 - 2026-12-23: When a deadline passes, MILES asks once in the evening review: finish it, re-date it or drop it (#43).
-- 2026-12-23: MILES doesn't show what would get me to a lower gear. I like being surprised when I drop one.
+- 2026-12-23: MILES doesn't show what would get me to a lower gear. I like being surprised when I drop one. When it happens, a short animation and a line from MILES mark it (#7).
+- 2026-12-23: Learning mode (#261) keeps a short summary and the open questions. It starts without web search, which may come sooner if I miss it.
 
 ## Open questions
 
