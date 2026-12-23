@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 from starlette.types import Message, Receive, Scope, Send
@@ -267,3 +267,33 @@ def test_a_failed_update_shows_no_note(
     assert "made-up refusal" in shown
     assert MARKER not in shown
     assert MARKER not in caplog.text
+
+
+def _wait_briefly(connection: Any, _record: Any, _proxy: Any) -> None:
+    connection.execute("PRAGMA busy_timeout = 50")
+
+
+def test_an_answer_that_gets_a_500_is_never_stored(
+    app: FastAPI, engine: Engine, settings: Settings, clock: list[datetime]
+) -> None:
+    with TestClient(
+        app, base_url="http://127.0.0.1", raise_server_exceptions=False
+    ) as client:
+        entry = _add(engine)
+        before = _rows(engine)[entry]
+        clock[0] = ANSWERED
+        event.listen(app.state.engine, "checkout", _wait_briefly)
+        body = {"reason": "no_time", "note": "Synthetic note"}
+        reader = sqlite3.connect(settings.db_path, isolation_level=None)
+        try:
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM activity_entry").fetchall()
+            assert _post(client, entry, body).status_code == 500
+        finally:
+            reader.close()
+        opened = client.post(f"{ACTIVITY}/section-opens", json={"section": "synthetic"})
+        assert opened.status_code == 201
+        stored = _rows(engine)[entry]
+        assert (stored["reason"], stored["note"]) == (None, None)
+        assert stored["updated_at"] == before["updated_at"]
+        assert _post(client, entry, body).status_code == 200

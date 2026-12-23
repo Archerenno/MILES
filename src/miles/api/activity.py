@@ -283,5 +283,5 @@ def post_reason(
     # Built before the commit, which would make it read the entry again. If that
     # failed, the client would see an error for an answer it can't send twice.
     answer = entry_response(entry)
-    session.commit()
+    _commit(session)
     return answer

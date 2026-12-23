@@ -68,7 +68,7 @@ All of these concern the activity history, which later features build on. None i
 3. In `docs/architecture.md`, keep `main`'s "How to record" guide and add this branch's sentence on `set_reason`. Drop this branch's "Nothing calls either yet", which is out of date. For "Reading", keep this branch's line, and keep `main`'s "Section opens" bullet after it.
 4. Step 6 of "How to record" says the route that stores the prompt's answer isn't built. Correct that half, and shorten the matching `docs/TODO.md` item ("For #228 and #232: update the recording guide") to #232.
 5. In `src/miles/api/activity.py`, merge the imports too.
-6. After the merge, run `npm run check`. CI is green on `3d105d2`, but that commit doesn't include the latest `main`.
+6. After the merge, run `npm run check`. CI must be green on the PR's latest commit, which includes `main`.
 7. #247 (#227, the lapse route) is still open and touches the same files. Whichever merges second must run `tests/test_activity_append_only.py` again, because it will also cover `lapses.py`.
 
 ## 6. Docs updated
@@ -264,4 +264,4 @@ Verify has not run on the current head. An earlier run passed all 14 rows on `34
 
 ## 8. Ready to merge? / Suggested further changes?
 
-**Ready to merge** once `main` is merged in (§5), checks pass on the result and Verify has run the table above. No code change is needed first. One optional follow-up: a test that the reply is built before the commit (§4.2).
+**Ready to merge** once checks pass on the latest commit and Verify has run the table above. One optional follow-up: a test that the reply is built before the commit (§4.2).
