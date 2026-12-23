@@ -13,7 +13,7 @@ Criticality: high
 
 - Confirm the design decisions in §3, above all that a reply is marked "advisory" and never presented as a rules result.
 - Run S2 (send and advisory reply), S5 (only the conversation scrolls) and S7 (a failed send keeps the text).
-- Optionally run S9 (slow network); otherwise only unit tests cover it.
+- S9 passed in Chrome on 2026-12-24, with the fake Claude's 5-second reply delay instead of a throttled network.
 - Look at the screenshots in the PR. The look can be adjusted after merging.
 
 ### 1.2 How it works now
@@ -94,12 +94,12 @@ Before the rows: run `npm run build`, then start `npm run fake-claude` afresh fo
 | S6: Reopening opens at the newest message | Set the window to 800 x 600 and send eight messages. Click `home`, then `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser | ✅ auto: 800x600 viewport (iframe): home then chat kept 16 rows, scrolled to newest, box focused |
 | S7: A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser | ✅ auto: `Couldn't send the message.` in orange above the box, `hello` back in the box |
 | S8: A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser | ✅ auto: `MILES couldn't reply.` in orange under the message |
-| S9: The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human | 👤 human |
+| S9: The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human | ✅ Claude in Chrome, `--delay 5` instead of throttling: one `slow` row after two Enters, `MILES is thinking…` until the reply, `more` stayed in the box unsent |
 
 ### Verification run
 - Commit: 9ba367a · Date: 2026-12-23 · Result: PASS
 - ✅ 8 · ❌ 0 · 👤 1 (of which 0 were automatable rows that could not run)
-- S9 is a `human` row (needs a throttled network); covered only by unit tests.
+- S9 is a `human` row (needs a throttled network), so this run skipped it. It was run separately on 2026-12-24 at 61445e4 and passed: Claude in Chrome against `npm run fake-claude -- --delay 5`. The network itself was not throttled, and messages were counted by the rows on screen.
 - S5 and S6 used a same-origin 800x600 iframe because the maximised Chrome window would not resize. No GIFs were exported.
 
 ## 8. Recommendation
