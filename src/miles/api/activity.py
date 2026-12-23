@@ -5,16 +5,26 @@ ids, because the access log prints it, and no error repeats a sent value.
 """
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
-from pydantic import AfterValidator, BaseModel, BeforeValidator
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 from pydantic_core import PydanticCustomError
+from sqlmodel import Session
 
 from miles.activity.entries import KINDS, add_entry
+from miles.activity.errors import InvalidEntry
+from miles.activity.lapses import add_lapse
 from miles.activity.reads import MAX_ID, read_entries
 from miles.api.deps import EngineDep, SessionDep
+from miles.api.errors import (
+    VALIDATION_DETAIL,
+    VALIDATION_FAILED,
+    ErrorItem,
+    error_response,
+)
 from miles.db.activity import ActivityEntry
 
 router = APIRouter(prefix="/activity")
@@ -142,3 +152,64 @@ def post_section_open(
     entry = add_entry(session, "section_opened", item=("section", body.section))
     session.commit()
     return SectionOpenResponse(id=entry.id)
+
+
+def local_zone() -> tzinfo | None:
+    """The owner's time zone: None, the computer's own. Tests override this."""
+    return None
+
+
+ZoneDep = Annotated[tzinfo | None, Depends(local_zone)]
+
+
+class LapseBody(BaseModel):
+    """What the owner logs. ``add_lapse`` checks the values themselves."""
+
+    # A misspelt "day" would otherwise log the lapse for now, and it can't be changed.
+    model_config = ConfigDict(extra="forbid")
+
+    cause: str
+    note: str | None = None
+    day: Day | None = None
+    time: str | None = None
+
+
+def _commit(session: Session) -> None:
+    """Commit, and leave nothing behind if it fails.
+
+    A commit can fail because another connection is reading. SQLAlchemy then
+    rolls nothing back, so the pool's next user would commit the row.
+    """
+    session.flush()  # A failed flush is rolled back by SQLAlchemy itself.
+    # The session holds its connection until it closes, also after a failed commit.
+    connection = session.connection()
+    driver = connection.connection.driver_connection
+    try:
+        session.commit()
+    except BaseException:
+        try:
+            driver.rollback()
+        except Exception:
+            connection.invalidate()
+        raise
+
+
+@router.post("/lapses", status_code=201, response_model=EntryResponse)
+def post_lapse(
+    body: LapseBody, session: SessionDep, zone: ZoneDep
+) -> EntryResponse | JSONResponse:
+    try:
+        entry = add_lapse(
+            session,
+            body.cause,
+            note=body.note,
+            day=body.day,
+            time=body.time,
+            zone=zone,
+        )
+    except InvalidEntry as error:
+        # Its text is fixed and never holds a sent value.
+        item = ErrorItem(loc=[], msg=str(error), type="invalid_entry")
+        return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
+    _commit(session)
+    return entry_response(entry)
