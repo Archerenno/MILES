@@ -87,6 +87,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 50. [Manual Calendar Routes Testing (dev/test-only)](#50-manual-calendar-routes-testing-devtest-only)
 51. [Chat (dev/test-only)](#51-chat-devtest-only)
 52. [Manual Google Calendar Provider Testing (dev/test-only)](#52-manual-google-calendar-provider-testing-devtest-only)
+53. [Manual Calendar Events Route Testing (dev/test-only)](#53-manual-calendar-events-route-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4220,7 +4221,7 @@ echo ready
 
 ## 46. Manual Events Query Testing (dev/test-only)
 
-Reading the stored events of a range of local days, `src/miles/calendar/events.py`, from #160 (PR #256). No route or screen uses it yet, so these rows call the real code from a script against a temporary database. No backend or network is needed.
+Reading the stored events of a range of local days, `src/miles/calendar/events.py`, from #160 (PR #256). `GET /api/calendar/events` (§53) serves it; these rows call the real code from a script against a temporary database. No backend or network is needed.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `ready`. Run the rows from the worktree root too. All data is invented and lives in `$TEMP/miles-pr256`, never in a real database.
 
@@ -5111,3 +5112,88 @@ echo ready
 | 8 | No token, secret or error text is printed or logged | `. "$TEMP/miles-pr267/env.sh"; for c in pages requests refresh save-fails failures tokens app; do check $c; done \| grep -c made-up` | `0` | cli |
 | 9 | With Google not set up, no Google library is loaded, and no scope but the read-only one appears in the calendar code | `uv run --frozen pytest -q tests/test_calendar_google_provider.py -k "unconfigured or scope"; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 | 10 | The automated tests for the provider and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_provider.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (110 at the time of writing) and the last line is `exit 0` | cli |
+
+## 53. Manual Calendar Events Route Testing (dev/test-only)
+
+`GET /api/calendar/events`, from #165 (PR #271). The automated tests are in `tests/test_api_calendar_events.py`. No network or calendar account is needed. All data is invented and lives in `$TEMP/miles-pr271`, never in a real database.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `stored: 4` and `ready`. Run it while no server uses that database, because it makes a new one.
+
+```bash
+mkdir -p "$TEMP/miles-pr271"
+cat > "$TEMP/miles-pr271/fill.py" <<'EOF'
+import sys
+import tempfile
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.api import create_app
+from miles.calendar.model import PulledCalendar, PulledEvent
+from miles.config import Settings
+
+SHARED = {"shows_as": "busy", "response": "accepted"}
+
+
+def timed(key, title, start, end, **more):
+    return PulledEvent(external_key=key, title=title, all_day=False, starts_at=start.astimezone(), ends_at=end if end.tzinfo else end.astimezone(), **SHARED, **more)
+
+
+def all_day(key, title, start, end):
+    return PulledEvent(external_key=key, title=title, all_day=True, start_date=start, end_date=end, **SHARED)
+
+
+events = (
+    timed("k1", "ZQ planning <b>&", datetime(2031, 3, 18, 9, 0), datetime(2031, 3, 18, 10, 30), location="ZQ room", description="ZQ notes"),
+    all_day("k2", "ZQ holiday", date(2031, 3, 20), date(2031, 3, 21)),
+    all_day("k3", "ZQ unreadable", date(2032, 3, 2), date(2032, 3, 3)),
+    timed("k4", "ZQ far", datetime(2033, 3, 2, 9, 0), datetime(9999, 12, 30, tzinfo=UTC)),
+)
+folder = Path(sys.argv[1])
+(folder / "miles.db").unlink(missing_ok=True)
+google = FakeCalendarProvider("google")
+google.queue([PulledCalendar(external_id="c1", name="ZQ team", complete=True, events=events)])
+settings = Settings(_env_file=None, db_path=folder / "miles.db", private_dir=folder / "private")
+app = create_app(settings, calendar_providers=[google], calendar_auto_pull=False)
+with TestClient(app, base_url="http://127.0.0.1") as client:
+    client.post("/api/calendar/refresh", json={})
+    app.state.calendar.wait(5)
+    with app.state.engine.begin() as connection:
+        connection.execute(text("UPDATE calendar_event SET end_date = '2032-03-0ZQ' WHERE external_key = 'k3'"))
+        print("stored:", connection.execute(text("SELECT count(*) FROM calendar_event")).scalar())
+EOF
+cat > "$TEMP/miles-pr271/env.sh" <<'EOF'
+ask() { curl -s -w " %{http_code}\n" "http://127.0.0.1:8765/api/calendar/events?$1" "${@:2}"; }
+week() { ask "start=$1&end=$2" "${@:3}"; }
+EOF
+uv run --frozen python "$TEMP/miles-pr271/fill.py" "$TEMP/miles-pr271" 2>/dev/null && echo ready
+```
+
+Then start the real backend on that database, from the worktree root, and leave it running for rows 1 to 10. Its output goes to `server.log`, which row 9 reads:
+
+```bash
+MILES_DB_PATH="$TEMP/miles-pr271/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-pr271/private" MILES_PORT=8765 uv run --frozen miles serve > "$TEMP/miles-pr271/server.log" 2>&1
+```
+
+It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
+
+- **The local-time test needs a zone that isn't UTC.** On a computer set to UTC, `test_pulled_events_are_answered_in_local_time` can't tell the computer's zone from UTC.
+- **When finished,** stop the backend and delete the `miles-pr271` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A week's events come back with their stored text, in the computer's local time | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-17 2031-03-24` | One line ending `200`, with `today` as today's date, `"start":"2031-03-17"`, `"end":"2031-03-24"` and two events. First `ZQ planning <b>&` (`google`, `work`, `ZQ team`, `ZQ room`, `ZQ notes`), `"all_day":false`, from `2031-03-18T09:00:00` to `2031-03-18T10:30:00`, each followed by an offset such as `+13:00`, never `Z`. Then `ZQ holiday`, `"all_day":true`, `"start":"2031-03-20"`, `"end":"2031-03-21"` | cli |
+| 2 | An all-day event's end date is exclusive, so it isn't there the day after | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-21 2031-03-22` | `"events":[]`, ending `200` | cli |
+| 3 | A missing date is refused | `. "$TEMP/miles-pr271/env.sh"; ask "end=2031-03-24"; ask "start=2031-03-17"` | Two lines ending `422` with `"code":"validation_failed"` and `"type":"missing"`; the first names `start`, the second `end` | cli |
+| 4 | A date that isn't real is refused and not repeated | `. "$TEMP/miles-pr271/env.sh"; week 2031-02-30 2031-03-24; week nonsense 2031-03-24` | Two lines ending `422` with `"type":"day_format"` for `start`. Neither `2031-02-30` nor `nonsense` appears | cli |
+| 5 | An end that isn't after the start is refused | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-24 2031-03-24; week 2031-03-24 2031-03-17` | Two lines ending `422` with `"type":"end_not_after_start"` for `end` | cli |
+| 6 | 62 days is allowed and 63 isn't | `. "$TEMP/miles-pr271/env.sh"; week 2031-05-01 2031-07-02; week 2031-05-01 2031-07-03` | First `"events":[]` ending `200`, then `"type":"range_too_long"` ending `422` | cli |
+| 7 | Dates before 1900 or after 3000 are refused, not a server error | `. "$TEMP/miles-pr271/env.sh"; week 1899-12-31 1900-01-02; week 0001-01-01 0001-01-02; week 9999-12-30 9999-12-31` | Three lines ending `422`: `date_too_early`, `date_too_early`, `date_too_late` | cli |
+| 8 | A request with a foreign `Host` gets no event data | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-17 2031-03-24 -H "Host: attacker.invalid"` | `"code":"host_not_allowed"`, ending `400`. No `ZQ` | cli |
+| 9 | A stored value the database code can't read gives a plain error that shows and logs nothing of it | `. "$TEMP/miles-pr271/env.sh"; week 2032-03-01 2032-03-08; grep "get_events failed" "$TEMP/miles-pr271/server.log"; grep -c ZQ "$TEMP/miles-pr271/server.log"` | `{"detail":"Something went wrong. Try again.","code":"internal_error"} 500`, then at least one line `get_events failed: ` followed only by a class name, then `0` | cli |
+| 10 | Known defect on Windows (`docs/TODO.md`): an event ending near year 9999 makes every week from its start onwards fail, and nothing leaks | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | On Windows, the same `internal_error` body ending `500` with no `ZQ`, then `"events":[]` ending `200`. Once the defect is fixed, the first line lists `ZQ far` and ends `200` | cli |
+| 11 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar_events.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
