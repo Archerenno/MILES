@@ -1,6 +1,6 @@
 # MILES architecture
 
-How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in the README's ["Backend conventions"](../README.md#backend-conventions) and ["Frontend conventions"](../README.md#frontend-conventions); this page states each rule briefly and links there.
+How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in ["Backend conventions"](conventions/backend.md) and ["Frontend conventions"](conventions/frontend.md); this page states each rule briefly and links there.
 
 ## Components
 
@@ -25,7 +25,9 @@ MILES is one Python process.
  uvicorn on 127.0.0.1:<MILES_PORT>
                      │
                      ▼
- miles.api.create_app(settings)       on start: migrate to head, open the one engine
+ miles.api.create_app(settings)       on start: migrate to head, open the one engine,
+                     │                mark cut-off Claude calls, build the one AI service
+                     │                and the one calendar service
       ├── /api/*          JSON routers → SessionDep → miles.db → SQLite (MILES_DB_PATH)
       └── any other GET   the built UI in frontend/dist (miles.api.ui)
                      ▲
@@ -33,19 +35,21 @@ MILES is one Python process.
  pywebview window                browser tab
 ```
 
-The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the README's "Desktop window" bullets.
+The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the "Desktop window" bullets of [Backend conventions](conventions/backend.md).
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db` and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar`, which doesn't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
 | `miles.config` | nothing | |
 | `miles.privatefiles` | at most `miles.config`; takes explicit paths, so any layer may import it | `tests/test_privatefiles_imports.py` |
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
-| `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.ai`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.activity` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_activity_imports.py` |
+| `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
+| `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. No module imports a calendar library yet; the same test pins which may | `tests/test_calendar_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -63,11 +67,24 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A setting | a field on `Settings` in `src/miles/config.py`, plus a line in `.env.example` |
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
-| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py` |
+| A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Calls to Claude | only through `miles.ai.client`; tests use `tests/fake_claude.py` |
+| Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
+| Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
+| Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
+| Calendar status, and starting a pull (ML-07) | `CalendarService` in `miles.calendar.service`, one per app at `app.state.calendar`; routes take it with `CalendarDep`. Over HTTP: `miles.api.calendar`. `refresh` returns at once and answers whether a pull started. Pulls run only on the coordinator's thread, one source after another, never in a request or on the event loop. A status holds codes and fixed names only |
+| Automatic calendar pulls (ML-07) | `miles.calendar.scheduler` wakes about once a minute, first as soon as the app starts, and calls `CalendarService.pull_due` in a worker thread. It compares clock times, so a computer that slept catches up. A configured source is due when it never succeeded or last did at least 1 hour ago, was last tried at least 15 minutes ago (`miles.calendar.due`), and its sign-in wasn't refused since MILES started. A manual refresh that gets past the sign-in ends that wait |
+| Building a real calendar provider (ML-07) | `build_providers` in `miles.calendar.providers`, which returns none yet. Build one only for a configured source, and import its module only then |
+| Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
+| Google Calendar JSON to MILES's types (ML-07) | `map_event` and `map_calendar` in `miles.calendar.google.mapping`: pure functions that import no Google library. Nothing calls them yet (#167) |
+| Reading calendar events (ML-07) | `list_events` and `local_today` in `miles.calendar.events`. The order is fixed: by start, all-day before timed on the same day, then title, then `id` |
+| Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
+| Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
+| Reading activity entries | `read_entries` in `miles.activity.reads`, or `GET /api/activity` in `miles.api.activity`; see [Activity history](#activity-history) |
+| A new kind of activity entry | a name in `KINDS` in `miles.activity.entries`, in the PR that first records it |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
-| Shared route dependencies | `src/miles/api/deps.py` |
+| Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`, `AIServiceDep`) | `src/miles/api/deps.py` |
+| The API error body and the validation-error handler | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
@@ -75,6 +92,8 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The shell (navigation, not-found page) | `frontend/src/shell/` |
 | Parts that more than one section uses (row grid, status message, dates) | `frontend/src/ui/` |
 | API calls and response types | `frontend/src/api/` |
+| Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
@@ -93,49 +112,112 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`, and `ai_call`, the Claude call log, in `miles.db.ai_call`.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`; `ai_call`, the Claude call log, in `miles.db.ai_call`; ML-07's three calendar tables (`calendar_source`, `calendar` and `calendar_event`), in `miles.db.calendar`; `conversation` and `message`, MILES chat's stored conversation, in `miles.db.conversation`; `activity_entry`, the activity history (ML-30), in `miles.db.activity`; and `question`, what MILES asks the owner, in `miles.db.question`.
 
 ### Migrations
 
-Alembic is the only thing that creates or changes schema. Never call `create_all` outside tests. For a new revision, run `npm run alembic -- revision --autogenerate -m "..."`, then read the result before committing it. Migrations are online only: `--sql` isn't supported.
+Alembic is the only thing that creates or changes schema. Never call `create_all` outside tests. For a new revision, run `npm run alembic -- revision --autogenerate -m "..."`, then read the result before committing it. `npm run alembic -- check` doesn't compare CHECK constraints, so cover each one with a plain SQL insert in a test, as in `tests/test_db_question.py`. Migrations are online only: `--sql` isn't supported.
 
-> **Warning: migrations run automatically on the configured database at every start (`miles` and `miles serve`), with no backup.** In the main checkout that is the real `private/miles.db`. A failed run changes nothing, because all pending revisions share one transaction. A wrong migration that succeeds can't be undone.
+> **Warning: migrations run automatically on the configured database at every start (`miles` and `miles serve`). An existing database is copied first when an upgrade is pending; if the copy fails, the upgrade doesn't run.** In the main checkout that is the real `private/miles.db`. A failed run changes nothing, because all pending revisions share one transaction. A wrong migration that succeeds can only be undone by going back to a copy, as described below.
 
-The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
+**Going back to a copy.** Before an upgrade changes an existing database, MILES copies it beside the original as `<database file name>.before-upgrade-<UTC time>.db` and keeps the last 3. To go back to one:
+
+1. Close MILES.
+2. Move `miles.db`, together with any `miles.db-journal`, `miles.db-wal` and `miles.db-shm`, into another folder under `private/`. Keep their names, and keep them together: SQLite may need those files to read that database, and would wrongly apply them to the restored one.
+3. Copy (don't move) the chosen `miles.db.before-upgrade-<UTC time>.db` to `miles.db`.
+4. Go back to the version of the code from before the upgrade. Otherwise the next start upgrades the database again, after making a new copy.
+
+Anything saved after the copy was made is only in the database you moved away. If `MILES_DB_PATH` is set, use that file's name and folder instead. `npm run alembic -- upgrade` makes no copy.
+
+How the copies behave (`src/miles/db/upgrade_copy.py`):
+
+- Old copies are deleted only after an upgrade succeeds, so there can briefly be more than 3. Only files with exactly that name pattern are deleted, so rename a copy to keep it for good.
+- A wrong upgrade must be noticed before 3 more upgrades have run, or the last copy from before it is gone.
+- A new copy replaces an earlier one with exactly the same bytes, so starts that keep failing don't use up the 3 places.
+- An empty (0-byte) database file counts as no database and isn't copied.
+- If another program keeps the database locked, the copy gives up after about 13 seconds and MILES doesn't start.
+- If MILES is killed while copying, a `.partial.db` file can stay behind. It's never used as a copy and is gitignored, so delete it by hand.
+
+The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of [Backend conventions](conventions/backend.md).
 
 ### API routes
 
-Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps` and are plain `def`. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. `GET /api/health` is the one route so far. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
+Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps`, or `EngineDep` when they call a service that opens its own session, and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. Details: the "API" and "Serving the UI" bullets in [Backend conventions](conventions/backend.md).
+
+The routes so far:
+
+- `GET /api/health`
+- `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
+- The six under `/api/chat`. Sending and retrying a message can each make one paid call.
+- `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
+- `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
+- `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
+- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data. Details: the "Calendar routes" bullet in [Backend conventions](conventions/backend.md).
 
 ### Settings
 
-A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Seven exist: `db_path`, `private_dir`, `port`, `anthropic_api_key`, `ai_monthly_cap_nzd`, `ai_hard_stop` and `ai_nzd_per_usd` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`, `MILES_ANTHROPIC_API_KEY`, `MILES_AI_MONTHLY_CAP_NZD`, `MILES_AI_HARD_STOP`, `MILES_AI_NZD_PER_USD`). The key is a pydantic secret and is `None` when unset or blank. A field validator turns a blank or whitespace-only key into `None`; the model-wide `env_ignore_empty` was not used because it would also change how a blank `MILES_PORT=` or `MILES_DB_PATH=` behaves, and misses whitespace-only values. A non-blank key is kept exactly as typed. The cap and the rate are `Decimal` with `gt=0`, not floats, because later tasks multiply money with them; pydantic refuses `NaN` and infinity for `Decimal`. There is no upper limit or decimal-place rule, as the issue gives none. `hide_input_in_errors` is not set: a key can't fail validation, and the CLI prints only each field's message, never `str(error)`, so a raw `ValidationError` shows a rejected cap or rate but never the key. Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
+A new setting is a field on `Settings` plus a line in `.env.example`; a test fails if the two drift. Nine exist: `db_path`, `private_dir`, `port`, `anthropic_api_key`, `ai_monthly_cap_nzd`, `ai_hard_stop`, `ai_nzd_per_usd`, `icloud_username` and `icloud_app_password` (`MILES_DB_PATH`, `MILES_PRIVATE_DIR`, `MILES_PORT`, `MILES_ANTHROPIC_API_KEY`, `MILES_AI_MONTHLY_CAP_NZD`, `MILES_AI_HARD_STOP`, `MILES_AI_NZD_PER_USD`, `MILES_ICLOUD_USERNAME`, `MILES_ICLOUD_APP_PASSWORD`). The Claude API key and the two iCloud values are pydantic secrets and are `None` when unset or blank. One field validator, shared by the three, turns a blank or whitespace-only value into `None`; the model-wide `env_ignore_empty` was not used because it would also change how a blank `MILES_PORT=` or `MILES_DB_PATH=` behaves, and misses whitespace-only values. A non-blank secret is kept exactly as typed. The iCloud values get no format check, and setting only one of them is accepted: ML-07 T7 (#161) decides whether the source is configured. The cap and the rate are `Decimal` with `gt=0`, not floats, because later tasks multiply money with them; pydantic refuses `NaN` and infinity for `Decimal`. There is no upper limit or decimal-place rule, as the issue gives none. `hide_input_in_errors` is not set: a secret from the environment or `.env` is always a string, so it can't fail validation, and the CLI prints only each field's message, never `str(error)`, so a raw `ValidationError` shows a rejected cap or rate but never a secret. Only entry points call `load_settings()`; everything else takes a `Settings` argument. `MILES_*` environment variables beat the repo root's `.env`, which beats the defaults. Relative paths resolve against the repo root.
 
 `check_private_dir` lives in `miles.privatefiles`. Every reader or writer of `private_dir` must call it on the resolved path before opening or writing anything there (the desktop window doesn't yet; see [`TODO.md`](TODO.md)). It skips ancestors that are missing or sit under a file. The second case raises `NotADirectoryError` only on POSIX, so the test for it guards the rule only on Linux (CI).
 
-MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
+MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](conventions/backend.md).
 
 ### UI sections
 
-One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. Paths match exactly, so a section has no sub-pages yet. Duplicate ids or paths aren't detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
+One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. An optional `routes` list adds pages below the section's path (`{ path, component }`, with a relative path), and the section's link stays current on all paths below it, including unknown ones, which show the not-found page. Without `routes`, the path matches exactly. A section at `/` can't have `routes`. Neither that nor duplicate ids or paths are detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
 
 ### API client
 
-Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). A non-2xx status arrives as `ApiError`, which has a `status`. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
+Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). Writes use `apiWrite` in the same file, which sets the method, JSON body and `Content-Type`, then calls `apiFetch`; every answer must be JSON, so not an empty `204`. A non-2xx status arrives as `ApiError`, which always has a `status`. It also has `code`, `detail` and, when sent, `errors` if the answer has the MILES error body from `src/miles/api/errors.py`; for any other body they're undefined. If any entry of `errors` is malformed, the whole list is dropped, so a partial list never looks complete, and only `loc`, `msg` and `type` are copied from each entry. Its `message` never holds server text. There is no timeout: if a backend sends a status and then stalls, the call stays pending until the connection ends. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client` and `migrations_copy`. Tests use synthetic data only; no fixture file with real data is ever committed. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](conventions/backend.md), and "Tests" in [Frontend conventions](conventions/frontend.md).
 
 Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
 
+As a backstop, `tests/conftest.py` refuses any connection from the test process that isn't to this computer, for the whole run including collection. It raises `OutsideConnectionRefused`, which is deliberately not an `OSError`, so code that handles network errors can't hide it. It patches `socket.socket.connect` and `connect_ex`, `socket.getaddrinfo` (looking up any name except `localhost` is refused too) and, on Windows, asyncio's `IocpProactor.connect`, which doesn't use `socket.connect`. It doesn't cover child processes that tests start (they do inherit the cleared environment), an unconnected UDP `sendto`, a lookup through `socket.gethostbyname`, a proxy on this computer, or compiled libraries that open their own sockets. So fakes and mock transports remain the rule. The `pytest-socket` package wasn't used: it is one more dependency, and it misses asyncio on Windows too.
+
 ### Service packages
 
-A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself, so not bare `miles`, `miles.__version__` or a sibling service package. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself and `miles.activity`, so not bare `miles`, `miles.__version__` or any other sibling service package. `miles.activity` is the one exception, so that every service can record history; `miles.calendar` records none, so its guard doesn't allow it. It goes one way: `miles.activity` imports no other service package, so there can be no cycle. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+
+### Activity history
+
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. `POST /api/activity/section-opens` calls `add_entry`; nothing calls `record` yet.
+
+**How to record** from a feature. `tests/test_activity_contract.py` shows it with a synthetic route:
+
+1. Do your action and **commit it**.
+2. **Then** call `record(engine, kind, ...)`. A route gets the engine from `EngineDep`. If you call it while your write is sent but not committed, the entry is lost after a short wait and only the log line shows it. If you call it before the write is sent, the entry is stored even if your action then fails.
+3. Add your kind to `KINDS`, and **add a test that asserts your entries were stored**. An unlisted kind is dropped in production without an error.
+4. Link the item as `item=(type, id)`. Pass `gear`, `duration_seconds` (whole seconds) and `subsystem_uid` (the sub-system's `uid`) when you know them.
+5. Put free text **only in `note`**. Never put it in the kind, item, gear or sub-system.
+6. If the UI should offer the reason prompt, return the entry id in your route's answer. The prompt and the route that stores its answer aren't built yet (#68). `None` means nothing was stored, so there is nothing to prompt for. Otherwise you needn't check the result.
+
+**When to record:**
+
+- One entry for each thing the owner did or decided, not one for each internal step.
+- Offer the reason prompt only after a skip or an override.
+- **Never open the lapse log for the owner.** Only the owner starts it.
+
+The database checks little, so these rules are the service's:
+
+- **Other features call `record`, after their own commit.** It writes one entry through `add_entry` on its own connection, commits, and returns the id, or `None` when nothing was stored. It never raises an `Exception`. Called while the caller's own write is still open, it loses the entry and leaves that write alone. It takes no `day`.
+- **A lock delays `record` only briefly.** SQLite may wait 250 ms (`LOCK_WAIT_MS`) over the whole call, so the real delay is about 0.35 s, or up to about 0.8 s under an exclusive lock. The connection gets its normal wait back, with no open transaction, before it returns to the pool. Waiting for a free connection when the pool is used up isn't bounded.
+- **Write only through `record` or `add_entry`, and only ever add.** `add_entry` is for this feature's own routes, where a failure must reach the client. The database doesn't stop a change or a delete, or check text length.
+- **The caller of `add_entry` commits.** `add_entry` checks every value, adds one row to the caller's session and returns it, with no `id` until a flush or commit. It never flushes or commits. A refused value raises `InvalidEntry` and leaves the session untouched.
+- **`day` is derived** from `occurred_at` (default now) in the computer's time zone. Only a lapse whose time isn't known passes `day` itself, and its `occurred_at` stays null. A datetime passed as `day` is refused, not converted. Future days and times aren't refused here.
+- **Values are refused, never converted.** An item is a type (`a-z` and `_`) and an id, together. Item types, item ids, `gear` and `subsystem_uid` are non-blank and at most 200 characters. A note is trimmed, empty becomes null, and it's at most 500 characters. A duration is exactly an `int`, 0 or more. Text with a NUL or a lone surrogate is refused. A lapse needs a reason from `LAPSE_CAUSES`; any other kind takes none or one from `REASONS`.
+- **A new kind** goes in `KINDS` in the PR that uses it, with a test that its entries are stored. It needs no migration.
+- **Privacy.** The package logs only one fixed line, when `record` stores nothing, and it names just the exception's class. No value, SQL or traceback is logged, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
+- **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
+- **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 and #228).
+- **Section opens.** `POST /api/activity/section-opens` takes `{section}`, stores one `section_opened` entry for now with the item `section` / the id, and answers 201 with `{id}`. The id is 1 to 40 characters, each `a-z`, `0-9` or `-`. The backend checks only that form, because the list of sections lives in the frontend's registry, so an unknown id is stored. Every call stores an entry; nothing is de-duplicated here. Nothing in the frontend calls it yet.
 
 ### AI costs
 
-`miles.ai.pricing` prices Claude calls for the two models MILES uses, `claude-haiku-5-5` and `claude-sonnet-5-5`. `cost` prices a finished call from its five token counts (uncached input, 5-minute and 1-hour cache writes, cache reads, output); `worst_case_cost` estimates the most a call could cost before it's sent. Both return whole US and NZ micro-dollars, always rounded up, so spend is never undercounted.
+`miles.ai.pricing` prices Claude calls for the two models MILES uses, `claude-haiku-5-5` and `claude-sonnet-5-5`. `cost` prices a finished call from its five token counts (uncached input, 5-minute and 1-hour cache writes, cache reads, output); `worst_case_cost` estimates a call's cost before it's sent, assuming the full output limit; it isn't a true upper bound (see [Hazards](#hazards)). Both return whole US and NZ micro-dollars, always rounded up.
 
 - Prices are `Decimal` values built from strings; no float appears in the module (a test checks). USD per million tokens equals micro-dollars per token, so a cost is a plain sum. Sums run in a private 80-digit decimal context, so the caller's decimal settings don't change the result.
 - Haiku charges its long-prompt prices when the prompt (uncached input plus both cache writes plus cache reads) is strictly over 100,000 tokens, and they then apply to the whole request, output included. Sonnet has no long-prompt tier.
@@ -145,33 +227,123 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 - The worst case counts one input token per three characters sent, as uncached input, plus the full output limit, and applies Haiku's tier rule.
 - `_price` uses `except KeyError, TypeError:` without brackets (PEP 758, Python 3.14+). It is valid on 3.15 and catches both.
 
+### Budget
+
+`miles.ai.budget` decides whether a Claude call may go ahead and how big it may be. `budget_status(settings, engine)` returns the month, spend and cap in NZ dollars, percent used, state and hard-stop flag. `decide(state, origin=..., essential=..., quality=...)` returns go, downgrade (use Haiku) or refuse (`hard_stop` or `paused`), and `limits_for(state)` returns the size limits. It only reads and advises: the caller must ask before each call, obey the answer, and hold a lock from that read until the call is logged, so that two calls can't both pass on the same reading.
+
+- **States.** `normal` is under 80% of `ai_monthly_cap_nzd`, `warning` is 80% to under 100%, and from 100% it is `degraded`, or `stopped` when `ai_hard_stop` is on. `degraded` refuses scheduled non-essential requests as `paused` and downgrades `high` ones. `stopped` refuses everything. With the hard stop off, owner and essential requests keep spending past the cap. It is off by default, and the exchange rate defaults to NZ$1.90 per US$1; the owner settled both on 2026-12-19.
+- **Limits.** `NORMAL_LIMITS` and `DEGRADED_LIMITS` are starting values, defined only here.
+- **Spend** sums `cost_nzd_micros` over every `ai_call` row created in the local calendar month, whatever its outcome, so worst-case rows count. A fractional sum is rounded up.
+- **Month.** It runs from local midnight on the 1st to the next one, in the computer's time zone, read on each call. On Windows, Python applies today's daylight-saving rules to past dates too. Tests pass `zone` and patch `miles.db.base.utc_now`.
+- **Exact thresholds.** Whole-number arithmetic only. `percent_used` is rounded down and can pass 100.
+- **Overshoot.** Cost is known only after a call, so the call that crosses the cap runs at full size.
+- **Bad input.** `decide` raises `ValueError` for an unknown value or an owner request marked non-essential.
+
 ### Claude client
 
 `miles.ai.client` is the only code that talks to Claude and the only importer of `anthropic` (`tests/test_ai_imports.py` enforces both, and that nothing under `src/` imports `httpx` or `httpx2`). Callers pass a model name, a system prompt, a list of `Turn`s (role and text) and `max_tokens` to `send`, and get a `Reply`: the text of the `text` blocks joined in order (thinking blocks dropped; none gives `""`), the API's stop reason string, and a `Usage` with the five counts `miles.ai.pricing.cost` takes. No SDK object crosses the boundary. The `ClaudeClient` protocol is what later code depends on; `AnthropicClaudeClient` is the real one.
 
 - **Built from an explicit key and a fixed address.** The key is a `SecretStr` passed in; the address is `https://api.anthropic.com`. The client sets `X-Api-Key` itself and removes `Authorization` and `anthropic-beta`, so `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, stored sign-ins and profiles, the federation variables and `ANTHROPIC_CUSTOM_HEADERS` can't change the credential or the address. Other headers named in `ANTHROPIC_CUSTOM_HEADERS`, and proxy and certificate variables, are still honoured. OpenTelemetry tracing and propagation are off. Surrounding whitespace is stripped from the key; an empty key or one with inner whitespace, control or non-ASCII characters raises `InvalidApiKey`, which never shows it.
-- **One request per call.** No retries, a 60-second timeout. Server-side refusal fallbacks are not used, because they rerun the request on another model. The wrapper doesn't check the model against the price table (that is the service's job, T7) and has no `close()`; T8 adds shutdown handling if it needs it. `tests/conftest.py` clears only `MILES_*` and `ANTHROPIC_*`: the SDK documents no `CLAUDE_*` variable, and the client is built from an explicit key and address anyway.
+- **One request per call.** No retries, a 60-second timeout. Server-side refusal fallbacks are not used, because they rerun the request on another model. The wrapper doesn't check the model against the price table (that is the service's job, T7) and has no `close()`, because the process ends right after the app stops. `tests/conftest.py` clears `MILES_*` and `ANTHROPIC_*` but no `CLAUDE_*` variable: the SDK documents none, and the client is built from an explicit key and address anyway.
 - **What is sent.** Exactly `model`, `max_tokens`, `messages`, `system` (left out when empty) and `output_config: {"effort": "low"}`. Never `thinking`, sampling parameters, tools, streaming, metadata, fallbacks, `cache_control` or a beta header. A conversation must start and end with a user turn and use only `user` and `assistant`; anything else, or a non-positive `max_tokens`, raises `ValueError` before sending.
 - **One typed failure.** Anything raised inside the SDK call becomes `AIUnavailable` with only `category` (`auth` for 401 and 403; `rate_limited` for 429; `unreachable` for connection errors, timeouts, 408, 5xx, unreadable replies and unexpected errors; `rejected` for every other 4xx), `error_class` (the SDK class name) and `may_be_billed` (false only for `auth`, `rate_limited` and `rejected`). It is raised after the `except` block, not `from None`, so the SDK error, which holds the request headers and so the key, isn't kept on `__context__`. Never catch or log an SDK exception outside the wrapper. A traceback still shows the `send` frame, so a tool that prints local variables would show the failing call's messages; nothing in MILES does that.
 - **Cache writes** the API reports without a 5-minute/1-hour breakdown are counted as 1-hour writes, so spend is never undercounted.
-- **SDK logging stays off.** The `anthropic` and `httpx2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. The wrapper logs nothing itself.
+- **SDK logging stays off.** The `anthropic`, `httpx2` and `httpcore2` loggers are held at `WARNING` on import and on every build, so `ANTHROPIC_LOG=debug` or `info` logs nothing. `httpcore2` was never observed on a real connection, because no test may open one. The wrapper logs nothing itself.
 - **The fake.** Tests use `FakeClaudeClient` from `tests/fake_claude.py`: it records requests, returns or raises queued items in order, returns a default "ok" reply when the queue is empty, and applies the real argument checks (`check_request`).
+
+### AI service
+
+`miles.ai.service` is the only way MILES makes a Claude call. `AIService(settings, engine, client).call(request)` takes an `AIRequest` and returns an `AIResult`, or raises `NoApiKey` (no client), `BudgetRefused`, `AIUnavailable` or `UnknownModel`. The app builds one at start and keeps it at `app.state.ai_service`; routes take it with `AIServiceDep`. Chat calls it through [`send_message`](#conversation-service), which the chat routes call. `has_client` says whether there is a client. `standard` quality is Haiku and `high` is Sonnet (`MODELS`).
+
+- **Which client.** `build_ai_service(settings, engine, client=None)` uses the client it's given, and otherwise builds the real one from `anthropic_api_key`. With an unset, blank or malformed key there is no client, `has_client` is false and `call` raises `NoApiKey`; MILES still starts. Any other error while building the client stops the start with `ClientBuildFailed`, which holds only the error's class name, so a real fault doesn't look like a missing key. Only tests pass a client, through `create_app(settings, claude_client=...)`; there is no fake mode or setting.
+- **One call at a time.** One lock for the whole process, shared by every `AIService`, is held from the budget read until the row's final update is committed. Callers wait for it with no timeout.
+- **Logged before it's sent.** The `ai_call` row is committed as `started` with its worst-case cost first, then updated with the real tokens and cost. No session or transaction is open while Claude answers. If the budget read or the insert fails, nothing is sent.
+- **Unknown bills keep the estimate.** A failure that may have been billed, or any unexpected error, keeps the worst-case estimate with `cost_is_estimate` true. The estimate is not a true upper bound (one input token per three characters), so a call that timed out or was cut off can stay slightly under-counted: by about 4 US cents on Sonnet and 0.2 on Haiku at today's size limits, or more for a caller that sends longer prompts. A failure that proves nothing was billed costs 0. If the final update fails, the reply is lost, the database error is raised and the row stays `started`.
+- **Nothing logged when nothing is sent.** A missing key, a bad request (`ValueError`), a budget refusal and an unpriced model leave no row. The `refused` outcome means that Claude declined to answer.
+- **Output is limited, input isn't.** `max_output_tokens` is lowered to the budget state's limit. The caller applies the input limits by passing them to `select_parts`, `document_sections` and `build_prompt`.
+- **Privacy.** The module logs nothing, and no row, failure or `repr` holds prompt or reply text.
+- **No SQL on `nzd_per_usd`.** It's stored as text, so the service only inserts it. That is why the final update is an `UPDATE` by id and never loads the row.
+- **Startup sweep.** `sweep_started_calls(engine)` turns rows left `started` by a crash into `unknown` and keeps their cost. The app calls it at start, after the migrations and before it answers any request.
 
 ### System document
 
-`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. Nothing calls it yet; the selector (T10, #95) and the prompt builder (T11, #96) will.
+`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. The selector ([Part selection](#part-selection)) chooses from its parts, and the prompt builder ([Prompt assembly](#prompt-assembly)) takes the chosen ones.
 
 - **States.** It never raises for a problem with the file or folder. The result's `state` is `loaded`, `missing` (also when `systems` is a file), `empty`, `unreadable` (also when the document is a folder), `too_large` (over 1,048,576 bytes; exactly that size loads) or `unsafe_location`. No lock is taken, so a load during a save returns whatever the system gave.
 - **Safety first.** Before opening anything it runs `check_private_dir` on the resolved private folder and on the resolved document path, so a link that leads elsewhere in the repo is caught. A check that can't be made counts as unsafe.
 - **Decoding.** UTF-8 with a leading BOM dropped and bad bytes replaced. CRLF and CR become LF. `split_document` splits on line feeds only, never `str.splitlines()` (a test checks).
-- **Splitting.** Each ATX heading (`#` to `######`) outside a fenced code block starts a part. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text, so the parts give the whole outline. Text before the first heading is a part headed `Active system`. Underlined (setext) headings don't split, because `---` is also a rule or front matter and a wrong split is worse than a larger part. A bare `#`, `#hashtag` and a line indented four spaces are ordinary text. `split_document` is public, so later tasks can test with invented text. Known gaps in fences and speed: [`TODO.md`](TODO.md).
+- **Splitting.** Each ATX heading (`#` to `######`) outside a fenced code block starts a part. A fence can also open on a list item's first line (`- ` then the fence); its closing fence may then be indented up to the item's text plus three spaces. Indents are measured in columns, with a tab stop every four. An unclosed fence of either kind runs to the end of the document, so no later heading splits. A part has a heading path such as `("Work", "Gears")` and only the text directly under its heading; every heading gives a part, even with no text, so the parts give the whole outline. Text before the first heading is a part headed `Active system`. Underlined (setext) headings don't split, because `---` is also a rule or front matter and a wrong split is worse than a larger part. A bare `#`, `#hashtag` and a line indented four spaces are ordinary text. `split_document` is public, so later tasks can test with invented text.
 - **Labels.** `DocumentPart.heading` joins the path with ` > `, which is ambiguous if a heading contains ` > `; `heading_path` keeps the items apart.
 - **No paths.** No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude. Never store the text `check_private_dir` returns: it names the folder.
 - **Tests** patch `documents.find_repo_root`, because the loader imports it by name. Calling it through `miles.config` instead would quietly bypass those patches.
 
+### Part selection
+
+`miles.ai.selection.select_parts(message, previous_message, parts, limit)` chooses the document parts a question needs. It is pure and deterministic: no file, database, settings, Claude call or logging. It is the one piece to replace if word matching does badly on the real document. The [conversation service](#conversation-service) calls it.
+
+- **Words.** Both messages count equally, so just after a change of subject, parts about the old one can still be chosen. Case, common words (`COMMON_WORDS`), single letters and a plural `s` are ignored, so "gear" matches "Gears". Other plurals don't match ("boxes" and "box"); a word library was rejected as a new dependency. Text is normalised first (NFKC), so composed and decomposed accents match, but accents are kept. Contractions such as "don't" and "we'll" are ignored whole, "gear's" counts as "gear", and other words with an apostrophe ("o'clock") are kept whole.
+- **Score.** Each distinct shared word adds `HEADING_WEIGHT` (3) if it is in the heading path and `BODY_WEIGHT` (1) if it is in the text. Both weights are starting values. Tests pin the 3 to 1 ratio and repeat the whole common-word list, so changing either means changing its test too.
+- **Choice.** Parts that score above zero are taken highest first, ties in document order. Parts that score zero are left out. They are left out even when there is room, because sending the least is a safety rule. If nothing scores, parts are taken in document order instead, so the order of the document matters for vague questions.
+- **Limit.** A part costs the characters of its joined heading plus its text, plus `PART_OVERHEAD_CHARS` (150) for the tags and label it's sent with, and the total never exceeds `limit`. A part that doesn't fit is skipped whole and later ones are still tried, so one very long section can be missing from an answer that needed it; short sections under their own headings avoid this. The outline isn't counted; it has its own limit.
+- **Heading-only parts** are never chosen, because the outline lists the headings.
+
+### Prompt assembly
+
+`miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. The [conversation service](#conversation-service) calls it.
+
+- **Outside text is data, never instructions.** Any text that MILES didn't write and the owner didn't type goes in as a `DataSection` (`kind`, `label`, `text`), never in the system prompt or as a bare turn. This includes the owner's own system document: a line in it written as an order to MILES is reported, not followed. A new source, such as calendar events (#73) or tickets (#38), adds its own `kind` (`[a-z][a-z0-9_]*`) and passes its sections to `build_prompt`.
+- **Markers.** Each request draws a random 32-character marker, and every section's opening and closing tag holds it. A marker that appears in any input is redrawn, so a section's text can't close it. That is why the text is never escaped or changed.
+- **Labels** are cleaned to one line of at most 200 characters, with `"` turned into `'`. They must never hold a file name or path. `document_sections` keeps to that; for other sections it is the caller's duty and isn't checked, because a heading may contain `/`.
+- **The system prompt is written only in code.** It changes between requests only by the marker, one fixed sentence for each document state other than `loaded`, and a fixed note with two counts when the outline was cut.
+- **Layout.** Kept earlier turns, then one owner turn: the outline, the chosen parts, any extra sections, the date and time, and the owner's message unchanged.
+- **Outline.** One line per heading, indented two spaces per level and cleaned as a label is. It holds at most `outline_chars` characters: whole levels are dropped, deepest first, and if the top level alone doesn't fit, its headings are taken in order until one doesn't. `document_sections` returns how many were left out, so the system prompt can tell MILES that the outline is incomplete.
+- **History.** The newest turns that fit both the count and the character limit, never cut and with no gaps, so one very long message can hide everything before it. Empty turns are left out, and a leading MILES turn is dropped because a conversation must start with an owner turn. The caller leaves out failed and pending messages.
+- **Limits of this.** The tests prove how text is marked, not that Claude obeys. Earlier turns and text the owner pastes into a message aren't marked as data.
+
+### Conversation service
+
+`miles.ai.conversation.send_message(settings, engine, ai, text, client_token=...)` is the one operation every input uses: it stores what the owner said, makes at most one Claude call and stores the reply or a failure code. `retry_message` answers a failed message again from its stored text. The chat routes call both; voice input (#73) will use them too.
+
+- **Refused before anything is stored:** a bad extra section or token (`ValueError`), then `SendRefused` (`no_api_key`, `budget_hard_stop`), `InvalidMessage` (empty, or over 4,000 characters) and `SendRefused` with `reply_in_progress` while another message is being answered.
+- **Stored before the call.** The owner's message is committed as `pending`, the call runs with no session open, then the reply and the `answered` status are committed together. A failed call is a `SendResult` with a `failure_code`, one of `FAILURE_CODES`. An unexpected error stores `internal_error` and is raised unchanged. If the conversation was deleted during the call, nothing is stored and `MessageNotFound` is raised; the call's cost stays.
+- **Never two paid calls for one message.** A repeated `client_token` returns what is stored. A message is claimed under one process-wide lock, which is never held during a call. The claims under way are remembered, so the sweep skips them; each attempt releases only its own claim, because a retry can start before the failed attempt has finished. Every status change checks the status it expects. This holds within one process only. A send that a retry overtakes raises `SendRefused` (`reply_in_progress`) although its message is stored, so read the conversation again after that code.
+- **Startup sweep.** `sweep_pending_messages(engine)` marks messages left `pending` by a crash as failed with `interrupted`. The app calls it at startup, before it serves requests.
+- **Deleting** the conversation is refused with `SendRefused` (`reply_in_progress`) while one of its messages is `pending`, checked under the same lock.
+- **History** is whole exchanges from the same conversation, so failed and pending messages are never sent. The newest answered question also helps to choose document parts.
+- **Extra sections** are outside text from the caller, such as calendar events: at most 20, with 8,000 characters of label and text in total, and never of kind `outline` or `system_document`.
+- **Size of one request.** Every input has a limit. The largest requests the tests build are about 52,000 characters, and 28,000 past the cap.
+
+### Ask service
+
+`miles.ai.ask` is how a feature asks the owner something and reads the answer later, even after a restart. Callers are code inside MILES. `raise_question` stores a question, `read_question`, `pending_questions` and `questions_since` read them, and `answer_question` resolves one from the owner's typed text. Each takes only an `Engine`: the module never calls Claude and needs no key. The [question routes](#question-routes) read and answer through it. No feature raises a question yet.
+
+- **Two kinds.** With choices (2 to 6, each a value and a label) the owner names one. Without, the answer is free text, trimmed for `answer_value` and kept as typed in `answer_text`.
+- **Matching is exact.** A choice is named by its number, label or value, ignoring case, Unicode form (NFKC) and outer spaces. `02` and `2.` match nothing.
+- **Choices can't overlap.** `raise_question` refuses a question (`ambiguous_choices`) if a number, label or value of one choice equals one of another, so "2 / 4 / 6" is refused. If a stored question overlaps anyway, text that matches two choices is refused. The code never picks between them.
+- **A bare number is always the position in the list.** With "2 blocks / 4 blocks / 6 blocks", typing `2` stores "4 blocks". This is the owner's decision (2026-12-22): labels may contain numbers and there is no confirm step. The UI makes the position clear by showing it in brackets, such as `[1] 2 blocks` (#107).
+- **Timeouts need no scheduler.** A timeout comes with a default. Every read, list and answer first gives each overdue question its default, with `resolved_at` set to `expires_at`, so the outcome doesn't depend on when MILES looked.
+- **The boundary.** A question can be answered until just before `expires_at`. From that instant on, the default applies.
+- **One outcome.** The answer and the timeout are each one `UPDATE` guarded by `status = 'pending'` with opposite time tests, so only one can win, across threads and processes. The loser of an answer gets `already_resolved`.
+- **If the clock moves back,** a stored outcome stays. Lists are ordered by id, so their order stays too, but `questions_since` can miss a question raised after the change. `pending_questions` can't.
+- **Long lists.** `questions_since(engine, since, limit=n)` returns only the newest `n`, still oldest first. Without `limit` it returns all of them. `pending_questions` has no limit, because a question left out could never be answered.
+- **A locked database.** Every operation writes first, so even a read needs SQLite's write lock and raises `OperationalError` after the 5-second wait. A failed outcome is rolled back on the driver's connection at once. Otherwise the pool's next user would store an answer that was reported as not stored.
+- **Refusals.** `InvalidQuestion` and `InvalidAnswer` (free text only) have a `reason`; `AnswerRefused` has a `code`, `no_matching_choice` or `already_resolved`; `QuestionNotFound` has the id. None holds any text. After `no_matching_choice` or `InvalidAnswer` the question stays open.
+- **Limits** are starting values: 2,000 characters for a prompt, 100 for a value or label and 4,000 for an answer.
+- **Privacy.** The module logs nothing. A `Question`'s `repr` shows its text, so never log or format one. A database error hides the values in its text but carries them in `params`, so never log that.
+
+#### Question routes
+
+`miles.api.questions` puts the ask service behind HTTP. No route raises, cancels or deletes a question, none needs a key, and the module never imports the AI service or a client (a test enforces it).
+
+- **Lists** take exactly one of `status=pending` and `since`, and answer `{questions, truncated}`, oldest first. `since` gives at most the newest 200, and `truncated` says whether older ones were left out. `since` needs a time zone. Send `Z`, or encode the `+` of an offset as `%2B`, because a plain `+` in a URL is a space.
+- **A question** always has the same fields. `choices` are `{number, value, label}`, and `matched_choice` is the one that became the outcome, so the owner can see a wrong match. `answer_text` is what was typed.
+- **Failures.** 404 `not_found`; 409 `already_resolved`; 409 `no_matching_choice`, whose body also has `choices`; 422 `validation_failed`; 503 `database_busy`; 500 `internal_error` for anything else. A new failure in the ask service needs an entry in `REFUSALS` or `INVALID_ANSWERS`, and a test fails without one.
+- **After `database_busy`** on an answer, read the question before sending the answer again. Nothing is half stored, but if the lock came between the write and the read that follows it, the answer is already in. Sending it twice can't store it twice.
+- **Privacy.** Text travels only in JSON bodies. URLs hold only ids, times and `pending`, because the access log prints them. No exception leaves a route, because the server would log its traceback; the route logs its own name and the exception's class.
+
 ## Commands
 
-The first-time flow is in the README's [Local setup](../README.md#local-setup).
+The first-time flow is in [Local setup](setup/local-setup.md).
 
 | Command | What it does |
 |---|---|
@@ -185,6 +357,9 @@ The first-time flow is in the README's [Local setup](../README.md#local-setup).
 | `npm run format` | applies ruff formatting |
 | `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
+| `npm run fake-claude -- <options>` | the real app with a fake Claude, on a new temporary database and an invented document, for checking Chat by hand |
+
+`npm run fake-claude` runs `tests/fake_claude_server.py`; the product itself has no fake mode, and a test fails if anything under `src/` mentions the script. It passes every `Settings` field by hand so that no `MILES_*` variable can point it at real data or a real key. **When you add a setting, add it to `fake_settings` there too**, or the script will take it from the environment. Its options are in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
 
 CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
 
@@ -196,7 +371,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 - **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
 - **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
-- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. There is no host setting; the always-on box (ML-15) adds one when it needs it. MILES makes no outbound network calls of its own at runtime. `miles.ai.client` can call Claude, but nothing calls it until the chat is wired in (T8 of epic #17).
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. Requests whose `Host` isn't `127.0.0.1` or `localhost` are refused before any route runs (`src/miles/api/host_check.py`), so a website can't point its own name at this computer and use the API (DNS rebinding). The check stops websites, not other programs on the computer. The owner approved it as the API's only protection for now, with no login or token (2026-12-22, PR #126). `[::1]` and `localhost.` are refused too, because the server listens on IPv4 only, and UI addresses get the same JSON refusal as the API. There is no host setting; the always-on box (ML-15) adds one when it needs it. The one thing MILES sends on its own at runtime is the calendar pull (ML-07): while a calendar source is configured and MILES runs, it pulls that source when it is due (`miles.calendar.scheduler`). No real calendar provider is built yet, so today nothing is sent. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type). The app builds a live client at start when a key is set, which sends nothing, and only the [conversation service](#conversation-service) calls the service. Only the two chat `POST` routes lead there.
 - **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
 - **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
 - **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
@@ -204,17 +379,24 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 - **No frontend linter.** The TypeScript compiler is the only static check, so React mistakes such as wrong hook dependencies aren't caught.
 - **CI runs on Linux only.** Windows-only failures (paths, WebView2, file locks) show up only on the owner's machine. A test that uses a database in a temporary folder must dispose its engine before the folder is removed, or Windows can't delete the file.
 - **Python 3.15 is new.** Before adding a dependency, check that it installs on 3.15 on both Windows and Linux; compiled packages such as ctranslate2 (for faster-whisper) are the likely problems. If a stack dependency fails on 3.15, ask the owner rather than switch library or Python version.
+- **Calendar packages (ML-07).** `google-auth-oauthlib` (Google sign-in), `google-auth` (authorised calls to Google Calendar), `caldav` (iCloud), `icalendar` (parsing events), `recurring-ical-events` (expanding repeats) and `tzdata` (named time zones on Windows). They are additions to the original stack; the owner approved them, their licences and the `urllib3-future` source build on 2026-12-19 (#156). `recurring-ical-events` and its dependency `x-wr-timezone` are LGPL-3.0-or-later. `caldav`, `calendaring-config` and `icalendar-searcher` are GPL or Apache-2.0, and are used under Apache-2.0. Nothing imports any of them until the calendar package lands. `caldav` also brings `urllib3-future`, whose wheel copies itself over `urllib3` every time Python starts, so Google's sign-in traffic would silently run on that fork. `[tool.uv]` in `pyproject.toml` builds it from source with `URLLIB3_NO_OVERRIDE` set, which keeps the two apart, and `tests/test_calendar_packages.py` checks it.
 
-Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, start-on-login, global hotkeys, background jobs or a scheduler (nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
+Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, start-on-login, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
 
 ## Hazards
 
 - **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.
 - `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
-- Migrations run at every start, with no backup. See [Migrations](#migrations).
-- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
+- **A key in `.env` makes every caller of `AIService.call` spend real money.** The app builds the live client at start, so nothing else has to be switched on. With `MILES_AI_HARD_STOP` off, the default, the cap makes answers cheaper and shorter but stops no owner or essential call. The only hard limits are that setting and a spend limit set in the Claude Console.
+- Migrations run at every start. The copy made before an upgrade is on the same disk and unencrypted, so it is not a full backup (#40). See [Migrations](#migrations).
+- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](conventions/backend.md).
+- **A calendar provider that never returns blocks every later pull.** One pull runs at a time, so until MILES restarts, `refresh` answers false and the status says a pull is running. Every network call in a provider needs a timeout.
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
-- **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. A budget check could then let through a call that goes slightly over the cap.
+- **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.
+- **Two MILES processes can pass the same budget check.** The AI lock covers one process, so two windows, or a script beside the app, on one database can both see room under the cap. The lock that stops a chat message being answered twice is per process too. One's startup sweep can also mark the other's call in progress `unknown`, until that call's final update corrects it.
+- **The budget month follows the computer's clock and time zone.** A wrong clock, a zone change or a move to a machine in another zone shifts when the Claude budget resets, so calls near the 1st can count towards the wrong month.
 - **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
 - **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.
+- **Deleting a conversation relies on foreign keys being on.** Its messages go through `ON DELETE CASCADE`, which SQLite applies only when the connection has turned foreign keys on, as MILES's own engine does. Deleting a `conversation` row with another tool that leaves them off keeps the private messages behind.
+- **An overdue question can become answerable again.** A timeout is written only when something reads or answers a question. If the clock passes `expires_at` and is set back before that, the question is still open.
 - **Never run `miles`, `miles serve` or Alembic's `upgrade` or `downgrade` in the main checkout just to try something** without first setting `MILES_DB_PATH` and `MILES_PRIVATE_DIR` to a temporary location.

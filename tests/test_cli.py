@@ -19,6 +19,8 @@ from miles.config import Settings
 from miles.server import HOST, bind_socket
 
 FAKE_KEY = "sk-ant-invented-000"
+FAKE_APPLE_ID = "someone@example.invalid"
+FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop"
 
 
 @pytest.fixture
@@ -123,6 +125,37 @@ def test_a_bad_ai_cap_and_rate_are_named_but_no_value_or_key_is_shown(
     assert FAKE_KEY not in err
     assert out == ""
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_bad_ai_cap_is_named_but_no_icloud_value_is_shown(
+    monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    monkeypatch.setenv("MILES_AI_MONTHLY_CAP_NZD", "0")
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert "MILES_AI_MONTHLY_CAP_NZD: " in err
+    assert FAKE_APPLE_ID not in out + err
+    assert FAKE_APP_PASSWORD not in out + err
+
+
+def test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown(
+    monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    def load_bad_settings() -> Settings:
+        return Settings(
+            icloud_username=["made-up-secret"],
+            icloud_app_password=["made-up-secret"],
+        )
+
+    monkeypatch.setattr(cli, "load_settings", load_bad_settings)
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert "MILES_ICLOUD_USERNAME: " in err
+    assert "MILES_ICLOUD_APP_PASSWORD: " in err
+    assert "made-up" not in out + err
 
 
 @pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
@@ -238,6 +271,29 @@ def test_a_lost_connection_does_not_hold_up_stopping_serve(
     _assert_port_is_free(free_port)
 
 
+def test_the_serve_child_never_builds_a_client_from_an_env_file_key(
+    tmp_path: Path, free_port: int
+) -> None:
+    # Stands in for the repo root's .env, which may hold the owner's real key.
+    env_file = tmp_path / "invented.env"
+    env_file.write_text(f"MILES_ANTHROPIC_API_KEY={FAKE_KEY}\n", encoding="utf-8")
+    looked_up, built = tmp_path / "looked-up", tmp_path / "built"
+    exit_code, text, _ = _serve_and_interrupt(
+        tmp_path,
+        tmp_path / "miles.db",
+        free_port,
+        setup="from pathlib import Path; import miles.config, miles.ai.service; "
+        "miles.config.default_env_file = lambda: "
+        f"(Path({str(looked_up)!r}).touch(), Path({str(env_file)!r}))[1]; "
+        "miles.ai.service.AnthropicClaudeClient = lambda *args, **kwargs: "
+        f"Path({str(built)!r}).touch(); ",
+    )
+    assert exit_code == 0, text
+    assert looked_up.exists()  # the .env above really was the one in use
+    assert not built.exists()
+    assert FAKE_KEY not in text
+
+
 def _serve_and_interrupt(
     tmp_path: Path, db_path: Path, port: int, setup: str = ""
 ) -> tuple[int, str, float]:
@@ -246,12 +302,14 @@ def _serve_and_interrupt(
     ``setup`` is code the child runs first. Gives the exit code, the output and
     the seconds it took to stop.
     """
-    # The child is outside the autouse isolation, so it needs all three settings
-    # here. The environment wins over the repo root's .env.
+    # The child is outside the autouse isolation, so it needs these settings here.
+    # The environment wins over the repo root's .env. The blank key means "no key",
+    # so the child never holds the owner's real one.
     env = {
         "MILES_DB_PATH": str(db_path),
         "MILES_PRIVATE_DIR": str(tmp_path / "private"),
         "MILES_PORT": str(port),
+        "MILES_ANTHROPIC_API_KEY": "",
     }
     for key in ("SYSTEMROOT", "PATH"):  # needed for Python to start on Windows
         if key in os.environ:

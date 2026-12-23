@@ -1,0 +1,144 @@
+"""The activity history over HTTP: ``/api/activity``.
+
+Entries can hold the owner's private notes. A URL carries only kinds, days and
+ids, because the access log prints it, and no error repeats a sent value.
+"""
+
+import re
+from datetime import date, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query
+from pydantic import AfterValidator, BaseModel, BeforeValidator
+from pydantic_core import PydanticCustomError
+
+from miles.activity.entries import KINDS, add_entry
+from miles.activity.reads import MAX_ID, read_entries
+from miles.api.deps import EngineDep, SessionDep
+from miles.db.activity import ActivityEntry
+
+router = APIRouter(prefix="/activity")
+
+# [0-9], not \d, which also matches digits of other scripts.
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _parse_day(value: Any) -> date:
+    if isinstance(value, str) and _DAY.fullmatch(value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise PydanticCustomError("day_format", "This must be a real day, as YYYY-MM-DD.")
+
+
+def _known_kind(value: str) -> str:
+    if value not in KINDS:
+        raise PydanticCustomError("unknown_kind", "This isn't a known kind of entry.")
+    return value
+
+
+# A plain date would also take timestamps such as "0", and datetimes.
+Day = Annotated[date, BeforeValidator(_parse_day)]
+Kind = Annotated[str, AfterValidator(_known_kind)]
+
+
+class ItemResponse(BaseModel):
+    type: str
+    id: str
+
+
+class EntryResponse(BaseModel):
+    """One entry. Every field is always there, and null when it isn't set."""
+
+    id: int
+    kind: str
+    day: date
+    occurred_at: datetime | None
+    logged_at: datetime
+    item: ItemResponse | None
+    gear: str | None
+    reason: str | None
+    note: str | None
+    duration_seconds: int | None
+    subsystem_uid: str | None
+
+
+class EntriesResponse(BaseModel):
+    entries: list[EntryResponse]
+    """The last stored first."""
+
+    next_before: int | None
+    """The ``before`` of the next page, or null when there is none."""
+
+
+def entry_response(entry: ActivityEntry) -> EntryResponse:
+    """The answer for one stored entry. It must have its id, so commit first."""
+    item = None
+    if entry.item_type is not None:
+        item = ItemResponse(type=entry.item_type, id=entry.item_id)
+    return EntryResponse(
+        id=entry.id,
+        kind=entry.kind,
+        day=entry.day,
+        occurred_at=entry.occurred_at,
+        logged_at=entry.created_at,
+        item=item,
+        gear=entry.gear,
+        reason=entry.reason,
+        note=entry.note,
+        duration_seconds=entry.duration_seconds,
+        subsystem_uid=entry.subsystem_uid,
+    )
+
+
+@router.get("")
+def get_entries(
+    engine: EngineDep,
+    kind: Annotated[list[Kind] | None, Query()] = None,
+    first_day: Annotated[Day | None, Query(alias="from")] = None,
+    last_day: Annotated[Day | None, Query(alias="to")] = None,
+    before: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+) -> EntriesResponse:
+    page = read_entries(
+        engine,
+        kinds=kind,
+        first_day=first_day,
+        last_day=last_day,
+        before_id=before,
+    )
+    return EntriesResponse(
+        entries=[entry_response(entry) for entry in page.entries],
+        next_before=page.next_before,
+    )
+
+
+# a-z and 0-9, not \w, which also matches letters and digits of other scripts.
+_SECTION = re.compile(r"[a-z0-9-]{1,40}")
+
+
+def _section_id(value: str) -> str:
+    if not _SECTION.fullmatch(value):
+        raise PydanticCustomError(
+            "section_format",
+            "This must be 1 to 40 lowercase letters, digits or hyphens.",
+        )
+    return value
+
+
+class SectionOpenRequest(BaseModel):
+    section: Annotated[str, AfterValidator(_section_id)]
+    """The section's id in the frontend's registry. Only its form is checked."""
+
+
+class SectionOpenResponse(BaseModel):
+    id: int
+
+
+@router.post("/section-opens", status_code=201)
+def post_section_open(
+    body: SectionOpenRequest, session: SessionDep
+) -> SectionOpenResponse:
+    entry = add_entry(session, "section_opened", item=("section", body.section))
+    session.commit()
+    return SectionOpenResponse(id=entry.id)

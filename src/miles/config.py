@@ -16,8 +16,9 @@ A relative ``db_path`` or ``private_dir`` is resolved against the repo root (the
 nearest ancestor of this package holding ``pyproject.toml``), never the current
 directory.
 
-The Claude API key is held as a pydantic secret, so printing the settings never
-shows it, and a blank or whitespace-only key counts as no key.
+The Claude API key, the iCloud username and the iCloud app-specific password are
+held as pydantic secrets, so printing the settings never shows them, and a blank
+or whitespace-only value counts as unset.
 """
 
 from decimal import Decimal
@@ -88,10 +89,21 @@ class Settings(BaseSettings):
     ai_hard_stop: bool = False
     """Refuse every Claude call once the cap is reached (``MILES_AI_HARD_STOP``)."""
 
-    ai_nzd_per_usd: Decimal = Field(default=Decimal("1.80"), gt=0)
+    ai_nzd_per_usd: Decimal = Field(default=Decimal("1.90"), gt=0)
     """Fixed NZ dollars per US dollar, for costing calls (``MILES_AI_NZD_PER_USD``)."""
 
-    @field_validator("anthropic_api_key", mode="before")
+    icloud_username: SecretStr | None = None
+    """Apple ID email (``MILES_ICLOUD_USERNAME``). ``None`` when unset or blank."""
+
+    icloud_app_password: SecretStr | None = None
+    """iCloud app-specific password (``MILES_ICLOUD_APP_PASSWORD``).
+
+    ``None`` when unset or blank.
+    """
+
+    @field_validator(
+        "anthropic_api_key", "icloud_username", "icloud_app_password", mode="before"
+    )
     @classmethod
     def _blank_key_is_no_key(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():

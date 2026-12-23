@@ -14,7 +14,7 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | `--color-muted` | `#a0a3a5` | Secondary text, labels, times, inactive sections |
 | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
 | `--color-attention` | `#f08a4b` | Warnings and debt only, never decoration |
-| Outline (later) | `#62676b` | Outline of secondary buttons. Too faint to be the only sign of a control, so the label stays in main text |
+| `--color-outline` | `#62676b` | Outline of secondary buttons and choice-list options. Too faint to be the only sign of a control, so the label stays in main text |
 | Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
 
 The "UI not built" page in `src/miles/api/ui.py` is the exception: it repeats the values and uses system fonts, because the stylesheet and the bundled fonts are in the missing build. A backend test fails if its colours aren't in `styles.css`.
@@ -49,6 +49,7 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 
 - **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
 - **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text.
+- **Choice list (#68):** for picking one of a few options with one key. A muted label, then outlined options in a wrapping row: 44px high, 12px radius, 15px lower-case JetBrains Mono, each led by its key number in muted text. The chosen option has a 2px highlight outline and highlight text.
 - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
