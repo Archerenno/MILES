@@ -1,6 +1,6 @@
 # PR #278: The lapse log
 
-Issue [#233](https://github.com/Archerenno/MILES/issues/233), task T11 of epic #68. Plan: `plan/issue-233-lapse-log.md`. Reviewed at `1d47cb5` (approved, one round).
+Issue [#233](https://github.com/Archerenno/MILES/issues/233), task T11 of epic #68. Plan: `plan/issue-233-lapse-log.md`. Current head: `193164c`, which includes the merge with main. Approved twice: the feature at `1d47cb5`, then the merge alone at `193164c`.
 
 ## 1. Criticality
 Criticality: med
@@ -60,26 +60,27 @@ Everything in the plan was built, with no material divergence. One behaviour isn
 ## 4. Technical notes
 
 - **Browser features, no new dependency.** The window is the browser's own `<dialog>`, which keeps Tab inside it and handles `Esc`. The test environment has no working version, so the tests imitate one. Keeping Tab inside isn't tested automatically.
-- **Keys stay in the dialog.** Plain keys pressed in it don't reach the page. Otherwise a digit could also answer the reason prompt (#232), and the wrong reason would be stored.
+- **Keys stay in the dialog.** Plain keys pressed in it don't reach the page. Otherwise a digit could also answer the reason prompt (#232), and the wrong reason would be stored. The prompt ignores keys from any dialog as well. Each side has its own automated test; only row 14 tries the two together.
+- **The reason prompt's 30 seconds keep running behind the dialog**, so a prompt can disappear while a lapse is being logged. No feature opens the prompt yet. It is recorded in `docs/TODO.md`.
 - **More Tab presses than the tests suggest.** The browser gives each part of a date or time its own Tab stop. Enter saves from any field, so Save rarely needs to be reached.
 - **Holding Enter while opening** may show "Choose a cause." straight away. Nothing is stored. It is recorded in `docs/TODO.md`.
 - **Privacy.** Nothing about an entry is written to the browser console, and the error never shows text from the server.
-- **A second status region.** The header now has one on every page, so a check that looks for "the" status region must look inside `main`. One Calendar test and two manual test rows were corrected for this.
+- **A second status region.** The header now has one on every page, so a check that looks for "the" status region must look inside `main`. One Calendar test, one reason prompt test (§5.1) and two manual test rows were corrected for this.
 - **Manual test location.** It is in its own file, not section 26 as the issue said, because that number now belongs to another feature (`ASSUMED:`).
 
 ## 5. Check before merging
 
-### 5.1 Merge order
-PR #279 (the reason prompt, T10) merges first. At its head `0d78af4` it conflicts with this branch in four files:
+### 5.1 The merge with main
+PR #279 (the reason prompt, T10) is merged into main, and main is merged into this branch (`193164c`). GitHub reports no conflicts. The merge edits were:
 
-| File | How to resolve |
+| File | Resolution |
 |---|---|
-| `frontend/src/shell/Shell.tsx` | Keep both: `<LapseLog />` in the header, and `ReasonPromptProvider` around `<main>` |
-| `frontend/src/sections/CalendarControls.test.tsx` | Both PRs changed how the test finds the status region. It must find only the one in Calendar |
-| `docs/architecture.md` | Name both the reason prompt and the lapse log in the "Parts of the activity history UI" row |
-| `docs/design.md` | Keep both sets of entries |
+| `frontend/src/shell/Shell.tsx` | Keeps both: the lapse log in the header, and the reason prompt around the page content |
+| `frontend/src/sections/CalendarControls.test.tsx` | Both PRs had made the same fix, so only main's comment was added |
+| `docs/architecture.md`, `docs/design.md` | Keep both sets of entries |
+| `frontend/src/activity/ReasonPrompt.test.tsx` | Not a conflict, but a needed edit. The test finds the prompt's announcement by skipping other status regions, and now skips the header's too. What it checks is unchanged |
 
-Run `npm run check` after resolving them.
+The lapse log's own code didn't change in the merge.
 
 ### 5.2 The look
 The issue asks for the owner's look review. The screenshots are in the PR description, and it is row 13 below.
@@ -89,10 +90,10 @@ Remove `plan/issue-233-lapse-log-screenshots/` together with the plan.
 
 ## 6. Docs updated
 
-- `docs/manual-tests/activity-lapse-log.md`: five rows added to the builder's file: emptied date, second Enter, MILES stopped, console and look.
+- `docs/manual-tests/activity-lapse-log.md`: six rows added to the builder's file: emptied date, second Enter, MILES stopped, console, look, and the reason prompt behind the dialog.
 - `docs/TESTING_AND_EVALUATION.md`: two Calendar rows now read the status region inside `main`, and the choice list section no longer says that no screen shows the list.
-- `docs/TODO.md`: the held Enter (§4). The builder had already added the shortcut (#49), correcting or removing a lapse, and the route's missing lower limit on the day.
-- `docs/design.md` and `docs/architecture.md`: the builder's entries are still correct, so they are unchanged.
+- `docs/TODO.md`: the held Enter and the prompt's running time (§4). The builder had already added the shortcut (#49), correcting or removing a lapse, and the route's missing lower limit on the day.
+- `docs/design.md` and `docs/architecture.md`: the builder's entries are still correct. The merge put them beside those of #279.
 
 ## 7. Manual testing for this branch
 
@@ -120,8 +121,9 @@ Open `http://127.0.0.1:8775` and use only the keyboard. "Read back" means runnin
 | 11 | The browser's console shows nothing about an entry | Open the developer tools' Console and clear it. Log a lapse with `2` and the note `invented marker`. Then open the dialog, press `2`, type the same note, set a time later today and press Enter | No line contains `low_mood` or `invented marker`. For the refused save the browser may add its own line with only the address and the status 422 | browser | pending |
 | 12 | The dialog fits the smallest window | Set the window to 800 x 600 and open the dialog | The whole dialog shows, with nothing cut off and no sideways scrolling | browser | pending |
 | 13 | The dialog and the header button look right | At 1280 x 800 and 800 x 600, open the dialog, choose a cause, and look at the header before and after a save | The owner is happy with the look; the intended style is under "Dialog", "Fields" and "Header button" in `docs/design.md` | human | 👤 human |
-| 14 | The automated cases pass | `npm --prefix frontend run test -- LapseLog` | Every test passes | cli | pending |
+| 14 | The dialog's keys don't answer a reason prompt behind it | Load Home afresh and run the script under "Setup" in [`reason-prompt.md`](../manual-tests/reason-prompt.md) in the browser console. Open the Network panel, run `ask(7)`, and within 30 seconds: click `log a lapse`, press `2`, then Esc | `2` chooses `2 low mood` in the dialog. Esc closes only the dialog, and the "Why?" strip is still at the bottom. No request goes to `/api/activity/7/reason` | browser | pending |
+| 15 | The automated cases pass, also those the merge touched | `npm --prefix frontend run test -- LapseLog ReasonPrompt CalendarControls` | Every test passes | cli | pending |
 
 ## 8. Ready to merge?
 
-Yes, once the pending rows in §7 pass and PR #279 has merged and its conflicts are resolved (§5.1). No further changes are needed. An optional follow-up is to ignore a held Enter in the dialog (§4).
+Yes, once the pending rows in §7 pass; none has been run on `193164c` yet. No further changes are needed. An optional follow-up is to ignore a held Enter in the dialog (§4).
