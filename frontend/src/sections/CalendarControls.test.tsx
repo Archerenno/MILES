@@ -52,7 +52,7 @@ function open(path = "/calendar") {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const title = (name: string) => screen.findByRole("heading", { level: 1, name });
-const status = () => screen.getByRole("status");
+const status = () => within(screen.getByRole("main")).getByRole("status");
 
 beforeEach(() => {
   fetchMock.mockReset();

@@ -1,0 +1,24 @@
+# Manual Lapse Log Testing (dev/test-only)
+
+Covers the "Log a lapse" button and dialog (#233). Extends "Manual Lapse Route Testing" in `docs/TESTING_AND_EVALUATION.md` and replaces none of its rows.
+
+Build once with `npm run build`, then start the real app on a new temporary database, in Git Bash from the worktree root. All data is invented. A lapse can't be removed, so **never run these rows against your own MILES**.
+
+```bash
+rm -rf "$TEMP/miles-lapse-log"
+MILES_DB_PATH="$TEMP/miles-lapse-log/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-lapse-log/private" MILES_PORT=8775 uv run miles serve
+```
+
+Open `http://127.0.0.1:8775` in a browser and use only the keyboard. To read back what was stored, run `curl -s "http://127.0.0.1:8775/api/activity?kind=lapse"` in a second terminal. Ctrl+C stops the app. When finished, `rm -rf "$TEMP/miles-lapse-log"`.
+
+| Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|
+| A lapse for now takes a digit and Enter | Open Home. Press Tab until `log a lapse` is outlined, then Enter, `3`, Enter. Read back | The dialog opens with focus on `1 tired` and nothing chosen. `3 avoiding a task` turns green. Enter closes the dialog, focus is on the button and `lapse logged` shows after it. One entry: `reason` `avoiding_task`, `day` today, `occurred_at` now, `note` null | browser |
+| A lapse for an earlier day, with no time | Open the dialog, press `1`, Tab into the date field and type an earlier date. Press Enter. Read back | The new entry has that `day` and a null `occurred_at` | browser |
+| A lapse for an earlier day, with a time and a note | Open the dialog, press `2`, set an earlier date, a time and the note `invented note`. Press Enter. Read back | The new entry has that `day`, the time (given in UTC) and `invented note` | browser |
+| Nothing is saved without a cause | Open the dialog and press Enter. Read back | `Choose a cause.` appears, the dialog stays and no entry is added | browser |
+| Esc and Cancel save nothing | Open the dialog, press `4`, then Esc. Open it again, press `4`, Tab to `cancel` and press Enter. Read back | Both times the dialog closes and focus is on the button. No entry is added. The next opening has nothing chosen | browser |
+| A future day or a mistyped year is refused | Open the dialog, press `1`, type tomorrow's date and press Enter. Then type the year `0206` and press Enter | The browser says the date is out of range, and nothing is saved | browser |
+| A refused save keeps what was typed | Open the dialog, press `5`, type the note `invented note`, set the time to one later today and press Enter | The dialog stays with the choice, the time and the note, and says `The lapse wasn't saved. Check the day and time, then try again.` | browser |
+| The dialog fits the smallest window | Set the window to 800 x 600 and open the dialog | The whole dialog shows, with nothing cut off and no sideways scrolling | browser |
+| The automated cases pass | `npm --prefix frontend run test -- LapseLog` | Every test passes | cli |

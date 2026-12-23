@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router";
 
+import { LapseLog } from "../activity/LapseLog";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
 
@@ -26,6 +27,7 @@ export default function Shell({ sections }: ShellProps) {
             ))}
           </ul>
         </nav>
+        <LapseLog />
       </header>
       <main className="shell-main">
         <Outlet />
