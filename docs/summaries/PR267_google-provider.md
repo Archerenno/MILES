@@ -6,7 +6,7 @@ Issue #167 (T13 of epic #5). Plan: `plan/issue-167-google-provider.md`.
 Criticality: med
 
 - Technical risk: med. This is the first code that uses a Google sign-in and contacts a new outside service (§4.1). It is held to reading, to one address and to one read-only permission, and tests cover that and the hiding of tokens. No sign-in can exist yet, so today it sends nothing. Reverting the PR puts things right: stored events are a copy that another pull rebuilds, and nothing in Google is changed.
-- Design decisions: low. No screen or route uses this yet (§3). The concept first works for the owner with the sign-in (T16).
+- Design decisions: low. No screen uses this yet (§3); the refresh route and the automatic pulls can start it, but without a sign-in it sends nothing. The concept first works for the owner with the sign-in (T16).
 - Considered higher: high, because a credential could reach a log or a wrong address, and that would outlive a revert. It doesn't apply: MILES can't obtain a real token until T16, no such path was found in review, and marker tokens are tested for in logs, errors and status. T16 makes this code live, so weigh it again there.
 - Criteria resting only on testing-table rows: none
 
@@ -30,6 +30,13 @@ Half of a broken emoji in one event used to stop the whole source from saving. I
 ### 2.6 Compared with the plan
 Built as planned. One service test that expected no real provider was updated.
 
+### 2.7 Review record
+Three rounds:
+
+1. **Approved.**
+2. **Thorough review: declined**, for two reasons. The branch conflicted with `main`, which had gained the automatic pulls (PR #266) and the calendar routes (PR #265). And `test_configured_google_without_a_token_needs_sign_in` had a race: an automatic pull could start during the test and change the state it checks.
+3. **Approved** after the revision (head `974a2c2`). It merged `main`, moved the Google testing section to 52, and turned automatic pulls off in that test and in the check scripts of sections 47 and 52.
+
 ## 3. Design decisions
 
 None that users can experience yet. These planner assumptions (`ASSUMED:`) will show once T16 lands:
@@ -51,18 +58,19 @@ None that users can experience yet. These planner assumptions (`ASSUMED:`) will 
 
 ## 5. Check before merging
 
-None of these blocks the merge; all are in `docs/TODO.md`.
+The first four don't block the merge and are in `docs/TODO.md`. The last one does.
 
 - The token request can follow redirects (§4.1).
 - `requests` is imported directly but isn't declared in `pyproject.toml`.
 - For T16: a pull that renews the old token while a new sign-in is being saved could overwrite the new token.
 - A `.netrc` entry for a Google host would override the token, and proxy settings are honoured.
+- **The branch conflicts with `main` again.** PR #268 moved the coding conventions from `README.md` to `docs/conventions/` after this branch last merged `main`. `README.md` and `docs/TODO.md` conflict. The branch needs another merge, and this PR's README change (§6) must move to `docs/conventions/backend.md`.
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the import rule, the provider factory, the event mapping's caller, outbound calls and the calendar packages.
 - `docs/TODO.md`: two finished entries removed, two narrowed to what is left, three added.
-- `docs/TESTING_AND_EVALUATION.md`: new section 52; stale rows and text in sections 42, 47 and 48 corrected.
+- `docs/TESTING_AND_EVALUATION.md`: new section 52; stale rows and text in sections 42, 47, 48 and 49 corrected.
 - `README.md`: how the Google provider behaves, under "Calendar service".
 
 ## 7. Manual testing for this branch
@@ -71,22 +79,21 @@ Run the setup block of section 52 in `docs/TESTING_AND_EVALUATION.md` first, in 
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Every page is read, even after a short or empty one, and a calendar that fails part-way is incomplete with no events while the other is kept | `. "$TEMP/miles-pr267/env.sh"; check pages` | `log: a google calendar failed: unreachable (HTTPError)`, `work complete: True ['a', 'b']`, `home complete: False []` | cli | ✅ auto: failed calendar logged as unreachable; work ['a', 'b'] complete, home incomplete with [] |
-| 2 | Google is only read, at one address, with a 30-second limit | `. "$TEMP/miles-pr267/env.sh"; check requests` | `work complete: True ['a']`, then two lines starting `GET www.googleapis.com /calendar/v3/` and containing `30.0`. The second also has `'singleEvents': 'true'`, `'showDeleted': 'false'` and `'maxAttendees': '1'` | cli | ✅ auto: work ['a'], two GET www.googleapis.com /calendar/v3/ lines with 30.0; second has the three parameters |
-| 3 | An expired token is renewed and saved, still read-only | `. "$TEMP/miles-pr267/env.sh"; check refresh` | `[('POST', 'oauth2.googleapis.com'), ('GET', 'www.googleapis.com')]`, then `new token saved: True scopes kept: True` | cli | ✅ auto: POST oauth2 then GET googleapis; new token saved True, scopes kept True |
-| 4 | Failing to save a renewed token is logged by class name, and the events still arrive | `. "$TEMP/miles-pr267/env.sh"; check save-fails` | `log: saving the google token failed: PermissionError`, then `work complete: True ['a']` | cli | ✅ auto: save failure logged as PermissionError; work complete ['a'] |
-| 5 | Each kind of failure gets its category | `. "$TEMP/miles-pr267/env.sh"; check failures` | Nine lines. `401` and `refresh refused` say `needs_sign_in`. `timeout`, `500`, `429`, `403 rate limit` and `refresh 502` say `unreachable`. `403` and `404` say `rejected` | cli | ✅ auto: nine lines, each with the expected category |
-| 6 | A token that is missing, for the wrong scope or can't be renewed asks for a sign-in, and nothing is sent | `. "$TEMP/miles-pr267/env.sh"; check tokens` | `wrong scope`, `no refresh token` and `no file` each say `needs_sign_in`, then `sent: 0` | cli | ✅ auto: all three say needs_sign_in; sent: 0 |
-| 7 | In the running app a pull stores the events, a broken half emoji is removed while a whole one is kept, and one refused calendar makes the source `partial` | `. "$TEMP/miles-pr267/env.sh"; check app` | `refresh: True`, `log: a google calendar failed: rejected (HTTPError)`, `google: ['partial']`, `stored: ["'Kite  club'", "'Tea \\U0001f600'"]` | cli | ✅ auto: refresh True, rejected calendar logged, google ['partial'], stored titles match |
-| 8 | No token, secret or error text is printed or logged | `. "$TEMP/miles-pr267/env.sh"; for c in pages requests refresh save-fails failures tokens app; do check $c; done \| grep -c made-up` | `0` | cli | ✅ auto: grep count 0 |
-| 9 | With Google not set up, no Google library is loaded, and no scope but the read-only one appears in the calendar code | `uv run --frozen pytest -q tests/test_calendar_google_provider.py -k "unconfigured or scope"; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | ✅ auto: 6 passed, exit 0 |
-| 10 | The automated tests for the provider and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_provider.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (110 at the time of writing) and the last line is `exit 0` | cli | ✅ auto: 110 passed, exit 0 |
-| 11 | Google that is set up but not signed in says so, a token is noticed without a restart, and a pull with an unusable token starts and ends without a network call (section 47, row 5; run that section's setup block first) | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: True` | cli | ✅ auto: needs_sign_in, then never_pulled; refresh: True |
+| 1 | Every page is read, even after a short or empty one, and a calendar that fails part-way is incomplete with no events while the other is kept | `. "$TEMP/miles-pr267/env.sh"; check pages` | `log: a google calendar failed: unreachable (HTTPError)`, `work complete: True ['a', 'b']`, `home complete: False []` | cli | pending |
+| 2 | Google is only read, at one address, with a 30-second limit | `. "$TEMP/miles-pr267/env.sh"; check requests` | `work complete: True ['a']`, then two lines starting `GET www.googleapis.com /calendar/v3/` and containing `30.0`. The second also has `'singleEvents': 'true'`, `'showDeleted': 'false'` and `'maxAttendees': '1'` | cli | pending |
+| 3 | An expired token is renewed and saved, still read-only | `. "$TEMP/miles-pr267/env.sh"; check refresh` | `[('POST', 'oauth2.googleapis.com'), ('GET', 'www.googleapis.com')]`, then `new token saved: True scopes kept: True` | cli | pending |
+| 4 | Failing to save a renewed token is logged by class name, and the events still arrive | `. "$TEMP/miles-pr267/env.sh"; check save-fails` | `log: saving the google token failed: PermissionError`, then `work complete: True ['a']` | cli | pending |
+| 5 | Each kind of failure gets its category | `. "$TEMP/miles-pr267/env.sh"; check failures` | Nine lines. `401` and `refresh refused` say `needs_sign_in`. `timeout`, `500`, `429`, `403 rate limit` and `refresh 502` say `unreachable`. `403` and `404` say `rejected` | cli | pending |
+| 6 | A token that is missing, for the wrong scope or can't be renewed asks for a sign-in, and nothing is sent | `. "$TEMP/miles-pr267/env.sh"; check tokens` | `wrong scope`, `no refresh token` and `no file` each say `needs_sign_in`, then `sent: 0` | cli | pending |
+| 7 | In the running app a pull stores the events, a broken half emoji is removed while a whole one is kept, and one refused calendar makes the source `partial` | `. "$TEMP/miles-pr267/env.sh"; check app` | `refresh: True`, `log: a google calendar failed: rejected (HTTPError)`, `google: ['partial']`, `stored: ["'Kite  club'", "'Tea \\U0001f600'"]` | cli | pending |
+| 8 | No token, secret or error text is printed or logged | `. "$TEMP/miles-pr267/env.sh"; for c in pages requests refresh save-fails failures tokens app; do check $c; done \| grep -c made-up` | `0` | cli | pending |
+| 9 | With Google not set up, no Google library is loaded, and no scope but the read-only one appears in the calendar code | `uv run --frozen pytest -q tests/test_calendar_google_provider.py -k "unconfigured or scope"; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | pending |
+| 10 | The automated tests for the provider and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_provider.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (110 at the time of writing) and the last line is `exit 0` | cli | pending |
+| 11 | Google that is set up but not signed in says so, a token is noticed without a restart, and a pull with an unusable token starts and ends without a network call (section 47, row 5; run that section's setup block first) | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: True` | cli | pending |
 
 ### Verification run
-- Commit: f8c97f7 · Date: 2026-12-23 · Result: PASS
-- ✅ 11 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+- Not yet run on the current head. The earlier run (commit f8c97f7) was before the merge with `main`, so it is out of date and doesn't count as a pass.
 
 ## 8. Recommendation
 
-Ready to merge once Verify passes. No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
+Ready to merge once the new conflict with `main` (§5) is resolved and Verify passes on the resulting head. No further changes suggested on this branch; the follow-ups in §5 can wait for T16.
