@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import Calendar from "./Calendar";
+import Chat from "./Chat";
 import Home from "./Home";
 
 export interface SectionRoute {
@@ -31,5 +32,6 @@ export interface Section {
 // The single source for the navigation and the routes: add a section by adding an entry.
 export const sections: readonly Section[] = [
   { id: "home", label: "Home", path: "/", component: Home },
+  { id: "chat", label: "Chat", path: "/chat", component: Chat },
   { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
 ];

@@ -274,6 +274,99 @@ p {
   white-space: nowrap;
 }
 
+/* Chat (frontend/src/sections/Chat.tsx): the page is held at the window's height,
+   so only the conversation scrolls and the text box never moves. */
+.shell:has(.chat) {
+  height: 100vh;
+  min-height: 0;
+}
+
+.shell:has(.chat) .shell-main,
+.chat {
+  min-height: 0;
+}
+
+/* The negative margin keeps the text in line with the heading, with room for the focus outline. */
+.chat-log {
+  /* Holds each message's visually hidden text, which would otherwise stretch the page. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* The speaker and time, the advisory label and the headings used are muted by `.card p`. */
+.message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.card p.message-text {
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+.message-note {
+  font-size: var(--font-size-small);
+}
+
+.card p.message-failure,
+.card p.chat-error {
+  color: var(--color-attention);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.composer label {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.text-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  resize: none;
+}
+
 /* The reason prompt (frontend/src/activity/ReasonPrompt.tsx). The dock keeps it in view over
    long content, with a strip of page between them, as cards have no borders. */
 .reason-dock {
@@ -507,6 +600,7 @@ p {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

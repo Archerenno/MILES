@@ -95,6 +95,8 @@ describe("App", () => {
     await user.tab();
     expect(link("Home")).toHaveFocus();
     await user.tab();
+    expect(link("Chat")).toHaveFocus();
+    await user.tab();
     expect(link("Calendar")).toHaveFocus();
     await user.tab();
     expect(link("Synthetic")).toHaveFocus();
@@ -138,9 +140,10 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers Home, then Calendar", () => {
+  it("registers Home, then Chat, then Calendar", () => {
     expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
       { id: "home", label: "Home", path: "/" },
+      { id: "chat", label: "Chat", path: "/chat" },
       { id: "calendar", label: "Calendar", path: "/calendar" },
     ]);
     expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);

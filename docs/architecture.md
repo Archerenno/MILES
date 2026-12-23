@@ -187,6 +187,12 @@ Look and feel: [`docs/design.md`](design.md).
 - Don't use what the browser reserves (`Ctrl+T`, `Ctrl+N`, `Ctrl+W`) or text editing uses (such as `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
 - One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone, and so is a held key. While a modal dialog is open nothing runs, so open dialogs with `showModal`.
 
+### The Chat section
+
+`frontend/src/sections/Chat.tsx` holds the whole screen, and `frontend/src/api/chat.ts` its types and calls. It reads the conversation once, when it opens, and has no timer. Sending waits until that read has finished or failed, because a late answer could overwrite or double a message just sent. Each send has a new `client_token`. Message text is only ever rendered as text, never as HTML or Markdown.
+
+`.shell:has(.chat)` in `styles.css` holds the page at the window's height, so only `.chat-log` scrolls. `.chat-log` must stay `position: relative`: it contains each message's visually hidden text, which is absolutely positioned and would otherwise stretch the page. jsdom has no layout, so the test only reads the stylesheet; check changes in a browser with row S5 of [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
+
 ### API client
 
 Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with a path relative to `/api` (for example `"/health"`). Writes use `apiWrite` in the same file, which sets the method, JSON body and `Content-Type`, then calls `apiFetch`; every answer must be JSON, so not an empty `204`. A non-2xx status arrives as `ApiError`, which always has a `status`. It also has `code`, `detail` and, when sent, `errors` if the answer has the MILES error body from `src/miles/api/errors.py`; for any other body they're undefined. If any entry of `errors` is malformed, the whole list is dropped, so a partial list never looks complete, and only `loc`, `msg` and `type` are copied from each entry. Its `message` never holds server text. There is no timeout: if a backend sends a status and then stalls, the call stays pending until the connection ends. No answer at all arrives as the browser's own `fetch` error. Each response has one hand-written TypeScript type next to its function, as `Health` in `frontend/src/api/health.ts`, and it's kept in step with the backend by hand.
