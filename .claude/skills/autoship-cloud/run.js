@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // One command: build issues in cloud sessions, then finish each one with a local agent.
 //   node .claude/skills/autoship-cloud/run.js 12 14 [--verify] [--max 3] [--hours 4] [--no-wait]
-// Usually started from a Claude chat with /autoship-run, which also uses these:
+//   node .claude/skills/autoship-cloud/run.js --backlog [--max <n>|steady|speed]
+// --backlog takes no issues: it keeps picking up ready ones by itself until stopped.
+// Only works where the committed .claude/workflow.md says "- Backlog: on".
+// Usually started from a Claude chat with /autoship-run or /work-backlog, which also use these:
 //   run.js --next         wait until something needs the human, then print the news
 //   run.js --add 16       add an issue to the run, or retry one
 //   run.js --max 5        change how many build at once in the active run (0: start no more)
@@ -21,8 +24,8 @@ const { parseUsage, createPace, START } = require('./pace.js');
 
 const args = process.argv.slice(2);
 const issues = [];
-let verify = false, max = START, mode = null, hours = 4, wait = true;
-const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] [--verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
+let verify = false, max = START, mode = null, hours = 4, wait = true, backlog = false;
+const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] | --backlog [--verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
 const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,13 +81,14 @@ async function next() { // lines starting "* " are the ones worth interrupting t
 function main() {
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--verify') verify = true;
+  else if (args[i] === '--backlog') backlog = true;
   else if (args[i] === '--no-wait') wait = false;
   else if (args[i] === '--max') { if (/^(steady|speed)$/.test(args[i + 1])) mode = args[++i]; else max = Number(args[++i]); }
   else if (args[i] === '--hours') hours = Number(args[++i]);
   else if (/^#?\d+$/.test(args[i])) issues.push(Number(args[i].replace('#', '')));
   else die(usage);
 }
-if (!issues.length || !(max >= 1) || !(hours > 0)) die(usage);
+if (backlog === !!issues.length || !(max >= 1) || !(hours > 0)) die(usage);
 
 const command = (name, a) => (testing ? [process.execPath, [process.env.AUTOSHIP_TEST, name, ...a]] : [name, a]);
 function run(name, a, opts = {}) {
@@ -115,16 +119,39 @@ if (git('cat-file', '-e', 'origin/' + branch + ':.claude/skills/autoship-cloud/S
   die('origin/' + branch + ' has no .claude/skills/autoship-cloud. Cloud sessions only see pushed files: commit and push .claude/, or switch to a branch that has it.');
 }
 if (!testing && !fs.existsSync('.claude/skills/autoship-land/SKILL.md')) die('.claude/skills/autoship-land is missing here. Run this from the project root, with Duckworks installed.');
+const settings = git('show', 'origin/' + branch + ':.claude/workflow.md').stdout || '';
+if (backlog && !/^- Backlog:[ \t]*on\b/m.test(settings)) {
+  die('Backlog mode is off for this project. It merges work nobody asked for by number, so it has to be switched on: add "- Backlog: on" to .claude/workflow.md, commit and push it to ' + branch + '.');
+}
+if (backlog && !mode && !args.includes('--max')) mode = 'steady';
 const base = git('rev-parse', '-q', '--verify', 'origin/dev').status === 0 ? 'dev' : gh('repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name').trim();
 for (const l of ['status:brief', 'status:cloud', 'status:built', 'status:progress', 'status:review', 'status:blocked']) gh('label', 'create', l, '--force');
 // An earlier run may have been stopped while its local agent worked. Let that finish first.
 const orphan = Date.now() - (old.localSince || 0) < 6 * 3600e3 ? old.local : null;
-const saveLock = (pid, since) => fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, local: pid || null, localSince: since || null }));
+function saveLock(pid, since) { // swapped in whole: a reader that found it empty would think the run had ended
+  const next = LOCK + '.new';
+  fs.writeFileSync(next, JSON.stringify({ pid: process.pid, local: pid || null, localSince: since || null }));
+  for (let i = 0; ; i++) { // Windows refuses while someone is reading the old one
+    try { return fs.renameSync(next, LOCK); } catch (e) { if (i >= 100) throw e; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+  }
+}
 for (const f of [LOG, READ, INBOX]) fs.writeFileSync(f, '');
 saveLock(orphan, old.localSince); // last: --next reads the log as soon as it sees this
 
 // --- the tracker
-const view = (n) => JSON.parse(gh('issue', 'view', String(n), '--json', 'number,title,body,state,stateReason,labels'));
+// One list per round holds every open issue, so following many costs no more than following one.
+const FIELDS = 'number,title,body,state,stateReason,labels';
+let open = new Map();
+const closed = new Map(); // finished issues, which stay finished
+const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS + ',author')).map((i) => [i.number, i])); };
+function view(n) {
+  if (open.has(n)) return open.get(n);
+  if (closed.has(n)) return closed.get(n);
+  const i = JSON.parse(gh('issue', 'view', String(n), '--json', FIELDS));
+  if (isDone(i)) closed.set(n, i);
+  return i;
+}
 const labelsOf = (i) => i.labels.map((l) => l.name);
 const isDone = (i) => i.state === 'CLOSED' && i.stateReason === 'COMPLETED';
 const line = (body, key) => { const m = new RegExp('^' + key + ':[ \\t]*(.*)$', 'm').exec((body || '').replace(/\r/g, '')); return m ? m[1].trim() : null; };
@@ -214,6 +241,7 @@ const busyLocally = (n) => (local && local.n === n) || queue.some((j) => j.n ===
 function step(n) { // looks at one issue; returns true while it is still moving
   const it = items.get(n);
   if (busyLocally(n)) return true;
+  if (it.state === 'final') return false;
   const i = view(n), labels = labelsOf(i), has = (s) => labels.includes('status:' + s);
   if (i.state === 'CLOSED') return note(n, isDone(i) ? 'done' : 'closed as not planned', 'final');
 
@@ -273,6 +301,62 @@ function step(n) { // looks at one issue; returns true while it is still moving
 
 const buildingNow = () => [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
 
+// --- backlog mode: choose what to start next
+const me = backlog ? gh('api', 'user', '--jq', '.login').trim() : null;
+let ciChecked = 0, ciBad = false, quiet = null, unlisted = false;
+function ciFailing() { // the latest finished run of each workflow on the base branch
+  if (Date.now() - ciChecked < (testing ? 0 : 5 * 60e3)) return ciBad;
+  ciChecked = Date.now();
+  const seen = new Set(), bad = [];
+  for (const r of JSON.parse(gh('run', 'list', '--branch', base, '--event', 'push', '--limit', '20', '--json', 'workflowName,status,conclusion'))) {
+    if (r.status !== 'completed' || r.conclusion === 'cancelled' || r.conclusion === 'skipped' || seen.has(r.workflowName)) continue;
+    seen.add(r.workflowName);
+    if (r.conclusion !== 'success' && r.conclusion !== 'neutral') bad.push(r.workflowName);
+  }
+  if (!!bad.length !== ciBad) {
+    say(bad.length ? 'NEEDS YOU: CI is failing on ' + base + ' (' + bad.join(', ') + '). Only issues labelled "next" will start until it passes' : 'CI passes on ' + base + ' again: carrying on', true);
+  }
+  return (ciBad = !!bad.length);
+}
+function pick() { // adds ready issues to fill the free slots; returns true if it added any
+  // Only this account's own issues: on a public repo anyone can open one, and agents act on what it says.
+  const mine = [...open.values()].filter((i) => i.author && i.author.login === me && !items.has(i.number));
+  const has = (i, l) => labelsOf(i).includes(l);
+  let added = 0;
+  const take = (i) => { add(i.number); added++; };
+  // Left over from an earlier run, or waiting for the human.
+  mine.filter((i) => ['status:cloud', 'status:built', 'status:review'].some((l) => has(i, l)) && !has(i, 'epic')).forEach(take);
+  // Epics with every task finished: these only need closing.
+  mine.filter((i) => has(i, 'epic')).forEach((i) => {
+    const slug = line(i.body, 'Epic slug') || (/plan\/epics\/([^/]+)\//.exec(line(i.body, 'Scope') || '') || [])[1];
+    if (slug && ![...open.values()].some((t) => has(t, 'epic:' + slug))) take(i);
+  });
+  const soon = [...items.values()].filter((x) => x.state === 'moving' && !x.launched && !x.tried.size && (!x.status || x.status === 'brief')).length;
+  let free = max - buildingNow() - soon;
+  if (free > 0) {
+    const ready = mine.filter((i) => has(i, 'status:brief') && !has(i, 'later') && !has(i, 'epic') && !items.has(i.number));
+    const noLine = ready.filter((i) => line(i.body, 'Depends on') === null);
+    if (noLine.length && !unlisted) { unlisted = true; say('skipping issues with no "Depends on:" line: ' + noLine.map((i) => '#' + i.number).join(', ')); }
+    // next first, then bugs, then tasks of epics already underway, then the oldest
+    const rank = (i) => (has(i, 'next') ? 0 : has(i, 'bug') ? 1 : labelsOf(i).some((l) => l.startsWith('epic:')) ? 2 : 3);
+    ready.sort((a, b) => rank(a) - rank(b) || a.number - b.number);
+    const onlyNext = ciFailing();
+    for (const i of ready) {
+      if (free <= 0) break;
+      if (onlyNext && !has(i, 'next')) continue;
+      const deps = unmetOpen(i);
+      if (deps || (unmet(i) || [0]).length) continue;
+      take(i); free--;
+    }
+    const idle = !added && !local && !queue.length && ![...items.values()].some((x) => x.state === 'moving');
+    if (idle && quiet !== 'idle') say('nothing in the backlog is ready to start. Watching for new issues, and for blocked or waiting ones to clear', true);
+    quiet = idle ? 'idle' : null;
+  }
+  return added > 0;
+}
+// A quick no, without asking GitHub: a dependency that is still open, or no line at all.
+const unmetOpen = (i) => { const d = line(i.body, 'Depends on'); return d === null || [...d.matchAll(/#(\d+)/g)].some((m) => open.has(Number(m[1]))); };
+
 // --- pacing to the plan's usage limits
 let pace = null, checked = 0, unread = 0;
 function setMode(m) {
@@ -331,6 +415,8 @@ function readInbox() {
     readInbox();
     adjust();
     let moving = false;
+    try { refresh(); if (backlog && pick()) moving = true; }
+    catch (e) { say(e.message); if (++failures >= 30) { say('GitHub keeps failing, so the run has stopped.', true); die('Rerun the same command to carry on.'); } await sleep(POLL); continue; }
     const before = items.size, notes = () => [...items.values()].map((x) => x.note).join('|'), was = notes();
     for (const n of [...items.keys()]) {
       try { if (step(n)) moving = true; failures = 0; }
@@ -338,7 +424,7 @@ function readInbox() {
     }
     startLocal();
     // Go round again if anything changed: it may have unblocked something earlier in the list.
-    const parked = wait && [...items.values()].some((x) => x.state !== 'final');
+    const parked = wait && (backlog || [...items.values()].some((x) => x.state !== 'final'));
     if (!moving && !parked && !local && !queue.length && items.size === before && notes() === was && !readFile(INBOX)) break;
     await sleep(POLL);
   }

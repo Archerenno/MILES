@@ -29,12 +29,19 @@ if (db) { // --- standing in for a command
   };
   if (name === 'git') {
     if (a[0] === 'branch') console.log('main');
+    if (a[0] === 'show') console.log('- Team: solo\n' + (s.setting || ''));
     if (a[0] === 'rev-parse') process.exit(1);
     if (a[0] === 'cat-file' && a[2].includes('.claude') && s.notPushed) process.exit(1);
   } else if (name === 'gh') {
     if (a[0] === 'repo') console.log('main');
-    if (a[1] === 'view' && a[0] === 'issue') { cloudDone(); person(a[2]); console.log(JSON.stringify(out(a[2]))); }
-    if (a[1] === 'list') console.log(JSON.stringify(Object.keys(s.issues).filter((n) => s.issues[n].labels.includes(opt('--label'))).map(out)));
+    if (a[0] === 'api') console.log('me');
+    if (a[0] === 'run') console.log(JSON.stringify([{ workflowName: 'CI', status: 'completed', conclusion: s.ci && s.ci.length ? (s.ci.length > 1 ? s.ci.shift() : s.ci[0]) : 'success' }])), save();
+    if (a[1] === 'view' && a[0] === 'issue') { s.views = (s.views || 0) + 1; save(); console.log(JSON.stringify(out(a[2]))); }
+    if (a[0] === 'issue' && a[1] === 'list' && opt('--state') === 'open') { // once a round: time passes
+      cloudDone(); Object.keys(s.issues).forEach(person);
+      if (s.later) { if (--s.later.in === 0) s.issues[s.later.n] = { body: 'Depends on: none', labels: ['status:brief'] }; save(); }
+      console.log(JSON.stringify(Object.keys(s.issues).filter((n) => !s.issues[n].done).map((n) => ({ ...out(n), author: { login: s.issues[n].by || 'me' } }))));
+    } else if (a[0] === 'issue' && a[1] === 'list') console.log(JSON.stringify(Object.keys(s.issues).filter((n) => s.issues[n].labels.includes(opt('--label'))).map(out)));
     if (a[1] === 'edit') {
       const i = s.issues[a[2]], drop = (opt('--remove-label') || '').split(',');
       i.labels = i.labels.filter((x) => !drop.includes(x)); i.labels.push(opt('--add-label')); save();
@@ -74,6 +81,7 @@ if (db) { // --- standing in for a command
 }
 
 let fails = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autoship-'));
 function scenario(name, issues, args, check, { human, ...extra } = {}) {
   const f = path.join(tmp, 'db.json');
@@ -121,6 +129,23 @@ scenario('--max speed holds off while the window is full, then carries on', { 1:
 scenario('--max steady holds off when ahead of the week', { 1: {} }, ['1', '--max', 'steady'], (s, o) => /paused: today's share of the week/.test(o) && s.issues[1].done, { usage: [[10, 85], [10, 85], [10, 30]] });
 scenario('switches to pacing and back during a run', { 1: { result: 'review' }, 2: {} }, ['1'], (s, o) => /pacing: speed/.test(o) && /now building up to 4/.test(o) && s.issues[2].done, { usage: [[10, 10]], human: { 1: { looks: 0, when: 'review', say: 'max speed\nadd 2\nmax 4\napprove 1' } } });
 scenario('unreadable usage turns pacing off, not the run', { 1: {} }, ['1', '--max', 'speed'], (s, o) => /pacing is off/.test(o) && s.issues[1].done);
+
+// Backlog mode. --no-wait makes it end when nothing is ready.
+const on = { setting: '- Backlog: on' }, brief = (o = {}) => ({ labels: ['status:brief'], ...o }), started = (s) => s.log.filter((l) => l.startsWith('cloud')).map((l) => l.slice(6)).join();
+scenario('backlog: refuses unless the project turned it on', { 1: brief() }, ['--backlog'], (s, o, code) => code === 1 && !s.log.length && /Backlog mode is off/.test(o));
+scenario('backlog: "off" is off', { 1: brief() }, ['--backlog'], (s, o, code) => code === 1 && !s.log.length, { setting: '- Backlog: off' });
+scenario('backlog: takes no issue numbers', { 1: brief() }, ['1', '--backlog'], (s, o, code) => code === 1 && !s.log.length, on);
+scenario('backlog: works in order: next, bug, epic task, oldest', { 1: brief(), 2: { labels: ['status:brief', 'epic:x'] }, 3: { labels: ['status:brief', 'bug'] }, 4: { labels: ['status:brief', 'next'] } }, ['--backlog', '--max', '1'], (s) => started(s) === '4,3,2,1' && Object.values(s.issues).every((i) => i.done), on);
+scenario("backlog: leaves out strangers' issues, later, unlabelled and undeclared ones", { 1: brief({ by: 'stranger' }), 2: { labels: ['status:brief', 'later'] }, 3: {}, 4: brief({ body: 'no line' }), 5: brief(), 6: { labels: ['status:progress'] }, 7: { labels: ['status:blocked'] } }, ['--backlog', '--max', '5'],
+  (s, o) => started(s) === '5' && /no "Depends on:" line: #4/.test(o), on);
+scenario('backlog: follows dependencies, and a blocked issue stops only its own', { 1: brief({ result: 'blocked' }), 2: brief({ body: 'Depends on: #1' }), 3: brief(), 4: brief({ body: 'Depends on: #3' }) }, ['--backlog', '--max', '1'], (s) => started(s) === '1,3,4' && s.issues[4].done, on);
+scenario('backlog: three PRs waiting for review stop nothing else', { 1: brief({ result: 'review' }), 2: brief({ result: 'review' }), 3: brief({ result: 'review' }), 4: brief(), 5: brief() }, ['--backlog', '--max', '1'], (s) => started(s) === '1,2,3,4,5' && s.issues[5].done, on);
+scenario('backlog: splits a large issue and closes the epic by itself', { 30: brief({ result: 'brief' }) }, ['--backlog', '--max', '2'], (s) => started(s) === '30,31,32' && s.issues[30].done, on);
+scenario('backlog: closes an epic whose tasks were already finished', { 20: { labels: ['epic'], body: 'Depends on: none\nEpic slug: old' }, 21: { labels: ['epic:old'], done: true } }, ['--backlog'], (s) => seq(s) === '/autoship 20', on);
+scenario('backlog: lands a build left by an earlier run', { 1: { labels: ['status:built'] } }, ['--backlog', '--max', '1'], (s) => seq(s) === '/autoship-land 1', on);
+scenario('backlog: with CI failing starts only "next", then carries on', { 1: brief(), 2: { labels: ['status:brief', 'next'] } }, ['--backlog', '--max', '2'], (s, o) => started(s) === '2,1' && /CI is failing on main \(CI\)/.test(o) && /CI passes on main again/.test(o), { ...on, ci: ['failure', 'failure', 'failure', 'success'] });
+scenario('backlog: paces itself by default', { 1: brief() }, ['--backlog'], (s, o) => /pacing: steady/.test(o) && s.issues[1].done, { ...on, usage: [[10, 30]] });
+scenario('asks GitHub about each finished dependency only once', { 1: { labels: [], done: true }, 2: brief({ body: 'Depends on: #1' }) }, ['--backlog', '--max', '1'], (s) => s.issues[2].done && s.views <= 3, on);
 scenario('ignores an approval for an issue that is not in review', { 1: { result: 'review' }, 5: {} }, ['1'], (s, o) => !seq(s).includes('issue #5') && /#5 is not waiting for a review/.test(o), { human: { 1: { looks: 0, when: 'review', say: 'approve 5\napprove 1' } } });
 scenario('stops first if the skill is not pushed', { 1: {} }, ['1'], (s, o, code) => code === 1 && !s.log.length && /commit and push/.test(o), { notPushed: true });
 scenario('rejects bad arguments', { 1: {} }, ['1', '--nope'], (s, o, code) => code === 1 && !s.log.length);
@@ -145,7 +170,16 @@ scenario('rejects bad arguments', { 1: {} }, ['1', '--nope'], (s, o, code) => co
   await ended;
   r = call('--next');
   check('--next says when the run has ended', /The run has ended/.test(r.stdout), r.stdout + r.stderr);
-  fs.rmSync(tmp, { recursive: true });
+  // Backlog mode waits for new issues instead of ending
+  fs.writeFileSync(f, JSON.stringify({ issues: {}, log: [], human: {}, setting: '- Backlog: on', later: { n: 9, in: 12 } }));
+  const b = spawn(process.execPath, [js, '--backlog', '--max', '1'], { env, stdio: 'ignore' }), over = new Promise((d) => b.on('exit', d));
+  r = call('--next');
+  check('backlog: says when nothing is ready', /nothing in the backlog is ready/.test(r.stdout) && b.exitCode === null, r.stdout + r.stderr);
+  r = call('--next');
+  check('backlog: then picks up an issue written later', /#9 done/.test(r.stdout) && b.exitCode === null, r.stdout + r.stderr);
+  b.kill(); await over;
+  await sleep(500);
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   console.log(fails ? fails + ' failed' : 'all passed');
   process.exit(fails ? 1 : 0);
 })();
