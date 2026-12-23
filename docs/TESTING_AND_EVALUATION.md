@@ -81,6 +81,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 46. [Manual Events Query Testing (dev/test-only)](#46-manual-events-query-testing-devtest-only)
 47. [Manual Calendar Service Testing (dev/test-only)](#47-manual-calendar-service-testing-devtest-only)
 48. [Manual Google Event Mapping Testing (dev/test-only)](#48-manual-google-event-mapping-testing-devtest-only)
+49. [Manual Google Calendar Provider Testing (dev/test-only)](#49-manual-google-calendar-provider-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3872,7 +3873,7 @@ echo ready
 | 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
-| 11 | The import rules hold: what the calendar service may import, that no module imports a calendar library yet, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (53 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The import rules hold: what the calendar service may import, which module may import each calendar library, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (53 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 43. Manual Section-Open Route Testing (dev/test-only)
 
@@ -4475,14 +4476,14 @@ echo ready
 | 2 | A second refresh during a pull starts nothing, and iCloud waits for Google | `. "$TEMP/miles-pr263/env.sh"; check twice` | `refresh: True`, `refresh: False`, `google=never_pulled icloud=never_pulled pulling=True`, `icloud asked: 0`, `google=ok icloud=ok pulling=False`, `asked: 1 1` | cli |
 | 3 | Each result of a pull shows as the source's state, and a Google failure doesn't stop iCloud | `. "$TEMP/miles-pr263/env.sh"; check outcomes` | Seven lines. The first is `google=never_pulled icloud=never_pulled pulling=False`. In the next six, Google is `needs_sign_in`, `auth_failed`, `unreachable`, `rejected`, `partial` and `ok`, in that order, with `icloud=ok` each time | cli |
 | 4 | An unexpected error in a provider shows as `rejected`, is logged by class name only, and MILES and the other source carry on | `. "$TEMP/miles-pr263/env.sh"; check broken` | `log: the google pull failed: KeyError`, `refresh: True`, `google=rejected icloud=ok pulling=False`, `attempt stored: True success: None`, `health: 200`. `made-up-secret` appears nowhere | cli |
-| 5 | Google that is set up but not signed in says so, and a token is noticed without a restart. No real provider exists yet, so no pull starts | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: False` | cli |
+| 5 | Google that is set up but not signed in says so, and a token is noticed without a restart. The made-up token is unusable, so the pull that starts ends before any network call | `. "$TEMP/miles-pr263/env.sh"; check token` | `google=needs_sign_in icloud=not_configured pulling=False`, `google=never_pulled icloud=not_configured pulling=False`, `refresh: True` | cli |
 | 6 | The last result survives a restart | `. "$TEMP/miles-pr263/env.sh"; check restart` | `refresh: True`, then, from the restarted app, `google=ok icloud=ok pulling=False` | cli |
 | 7 | Stopping during a stuck pull is quick, stores nothing, doesn't go on to iCloud and allows no new pull | `. "$TEMP/miles-pr263/env.sh"; check stop` | `stopped within 2 seconds: True`, `thread ended: True`, `rows written: 0`, `icloud asked: 0`, `refresh: False` | cli |
 | 8 | The automated tests pass, including `storage_failed` and the import rules | `uv run --frozen pytest -q tests/test_calendar_service.py tests/test_calendar_store.py tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (94 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 48. Manual Google Event Mapping Testing (dev/test-only)
 
-Turning Google's calendar and event JSON into MILES's own types, `src/miles/calendar/google/mapping.py`, from #166 (PR #262). Nothing in the app uses it yet, so these rows call the real code from a script. No Google account, credentials, backend, database or network is needed, and all data is invented.
+Turning Google's calendar and event JSON into MILES's own types, `src/miles/calendar/google/mapping.py`, from #166 (PR #262). The Google provider (section 49) uses it; these rows call the real code from a script. No Google account, credentials, backend, database or network is needed, and all data is invented.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4597,3 +4598,188 @@ echo ready
 | 10 | A calendar takes the name the owner gave it, else its own name, else an empty one | `. "$TEMP/miles-pr262/env.sh"; check calendar` | Three lines with `external_id='cal-1'` and the names `'Kites'`, `'My kites'` and `''` | cli |
 | 11 | The mapping loads no calendar library | `. "$TEMP/miles-pr262/env.sh"; check libraries` | `[]` | cli |
 | 12 | The automated tests for the mapping and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_mapping.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (112 at the time of writing) and the last line is `exit 0` | cli |
+
+## 49. Manual Google Calendar Provider Testing (dev/test-only)
+
+Reading Google Calendar, `src/miles/calendar/google/provider.py`, from #167 (PR #267). It can't reach a real account until the sign-in exists (T16), so a script runs the real provider and Google's real library with only the network replaced. No Google account, backend or network is needed, and every token and event is invented. Each run uses a new temporary folder and deletes it afterwards.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr267"
+cat > "$TEMP/miles-pr267/check.py" <<'EOF'
+import json
+import logging
+import os
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import requests
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from miles.api.app import create_app
+from miles.calendar.google.provider import GoogleProvider
+from miles.calendar.model import ProviderError, Window
+from miles.calendar.sources import READONLY_SCOPE, client_file_path, token_file_path
+from miles.config import Settings
+from miles.db.calendar import CalendarEvent
+from miles.db.engine import create_db_engine
+
+WINDOW = Window(date(2031, 3, 1), date(2031, 10, 1))
+SECRETS = ["made-up-access", "made-up-new", "made-up-refresh", "made-up-secret", "made-up-text"]
+GRANTED = (200, {"access_token": "made-up-new", "expires_in": 3600})
+sent, answers = [], {}
+
+
+def send(self, request, **kwargs):
+    url = urlsplit(request.url)
+    sent.append((request.method, url.hostname, url.path, parse_qs(url.query), kwargs["timeout"]))
+    queue = answers[url.path]
+    answer = queue.pop(0) if len(queue) > 1 else queue[0]
+    if isinstance(answer, Exception):
+        raise answer
+    response = requests.Response()
+    response.status_code, body = answer
+    response._content = json.dumps(body).encode()
+    response.url, response.request = request.url, request
+    return response
+
+
+requests.adapters.HTTPAdapter.send = send
+
+
+def calendars(*ids):
+    return 200, {"kind": "calendar#calendarList", "items": [{"id": i, "summary": i} for i in ids]}
+
+
+def events(*names, page=None):
+    items = [{"id": f"id-{i}", "summary": n, "start": {"date": "2031-04-01"}, "end": {"date": "2031-04-02"}} for i, n in enumerate(names)]
+    return 200, {"kind": "calendar#events", "items": items} | ({"nextPageToken": page} if page else {})
+
+
+def write_token(folder, **changes):
+    path = token_file_path(folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    token = {"token": "made-up-access", "refresh_token": "made-up-refresh", "client_id": "id",
+             "client_secret": "made-up-secret", "scopes": [READONLY_SCOPE], "expiry": "2099-01-01T00:00:00Z"}
+    path.write_text(json.dumps(token | changes))
+    return path
+
+
+def pull(folder):
+    try:
+        for calendar in GoogleProvider(folder).pull(WINDOW):
+            print(calendar.name, "complete:", calendar.complete, [e.title for e in calendar.events])
+    except ProviderError as error:
+        print(error)
+
+
+def use(**paths):
+    answers.clear()
+    answers.update({"/calendar/v3/users/me/calendarList": paths["listing"], "/token": paths.get("token", [GRANTED])})
+    for name, queue in paths.get("events", {}).items():
+        answers[f"/calendar/v3/calendars/{name}/events"] = queue
+
+
+def main(what, settings):
+    folder = settings.private_dir
+    path = write_token(folder)
+    logging.basicConfig(level=logging.WARNING, format="log: %(message)s", stream=sys.stdout)
+    if what == "pages":
+        use(listing=[calendars("work", "home")], events={
+            "work": [events("a", page="2"), events(page="3"), events("b")],
+            "home": [events("c", page="2"), (500, {})]})
+        pull(folder)
+    elif what == "requests":
+        use(listing=[calendars("work")], events={"work": [events("a")]})
+        pull(folder)
+        for method, host, where, query, timeout in sent:
+            query.pop("fields")
+            print(method, host, where, timeout, {k: v[0] for k, v in query.items() if not k.startswith("time")})
+    elif what == "refresh":
+        write_token(folder, expiry="2001-01-01T00:00:00Z")
+        use(listing=[calendars()])
+        pull(folder)
+        print([(s[0], s[1]) for s in sent])
+        saved = json.loads(path.read_text())
+        print("new token saved:", saved["token"] == "made-up-new", "scopes kept:", saved["scopes"] == [READONLY_SCOPE])
+    elif what == "save-fails":
+        write_token(folder, expiry="2001-01-01T00:00:00Z")
+        use(listing=[calendars("work")], events={"work": [events("a")]})
+
+        def fail(source, target):
+            raise PermissionError("made-up-text")
+
+        os.replace = fail
+        pull(folder)
+    elif what == "failures":
+        limit = {"error": {"errors": [{"reason": "rateLimitExceeded"}]}}
+        for name, answer in [("401", (401, {})), ("timeout", requests.Timeout("made-up-text")), ("500", (500, {})),
+                             ("429", (429, {})), ("403 rate limit", (403, limit)), ("403", (403, {})), ("404", (404, {}))]:
+            use(listing=[answer])
+            print(name, end=" -> ")
+            pull(folder)
+        write_token(folder, expiry="2001-01-01T00:00:00Z")
+        for name, answer in [("refresh refused", (400, {"error": "invalid_grant"})), ("refresh 502", (502, {}))]:
+            use(listing=[calendars()], token=[answer])
+            print(name, end=" -> ")
+            pull(folder)
+    elif what == "tokens":
+        for name, changes in [("wrong scope", {"scopes": ["https://www.googleapis.com/auth/calendar"]}),
+                              ("no refresh token", {"refresh_token": None, "expiry": "2001-01-01T00:00:00Z"})]:
+            write_token(folder, **changes)
+            use(listing=[calendars()])
+            print(name, end=" -> ")
+            pull(folder)
+        path.unlink()
+        print("no file", end=" -> ")
+        pull(folder)
+        print("sent:", len(sent))
+    elif what == "app":
+        client = {"client_id": "id", "client_secret": "made-up-secret", "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                  "token_uri": "https://oauth2.googleapis.com/token"}
+        client_file_path(folder).write_text(json.dumps({"installed": client}))
+        use(listing=[calendars("work", "home")], events={
+            "work": [events("Kite \ud83d club", "Tea \U0001f600")], "home": [(403, {"error": {"message": "made-up-text"}})]})
+        app = create_app(settings)
+        with TestClient(app, base_url="http://127.0.0.1"):
+            logging.getLogger().setLevel(logging.DEBUG)
+            print("refresh:", app.state.calendar.refresh())
+            app.state.calendar.wait(10)
+            engine = create_db_engine(settings)
+            with Session(engine) as session:
+                status = app.state.calendar.status(session, zone=None)
+                print("google:", [s.state for s in status.sources if s.source == "google"])
+                print("stored:", [ascii(e.title) for e in session.exec(select(CalendarEvent))])
+            engine.dispose()
+
+
+with tempfile.TemporaryDirectory() as root:
+    main(sys.argv[1], Settings(_env_file=None, db_path=Path(root) / "miles.db", private_dir=Path(root) / "private"))
+EOF
+cat > "$TEMP/miles-pr267/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr267/check.py" "$@" 2>&1; }
+EOF
+echo ready
+```
+
+- **How to read the output.** `complete:` says whether a calendar was read in full, and the list holds its event titles. `log:` lines may appear before or after the others. A failure reads `calendar provider failed (<category>: <class name>)`.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr267` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Every page is read, even after a short or empty one, and a calendar that fails part-way is incomplete with no events while the other is kept | `. "$TEMP/miles-pr267/env.sh"; check pages` | `log: a google calendar failed: unreachable (HTTPError)`, `work complete: True ['a', 'b']`, `home complete: False []` | cli |
+| 2 | Google is only read, at one address, with a 30-second limit | `. "$TEMP/miles-pr267/env.sh"; check requests` | `work complete: True ['a']`, then two lines starting `GET www.googleapis.com /calendar/v3/` and containing `30.0`. The second also has `'singleEvents': 'true'`, `'showDeleted': 'false'` and `'maxAttendees': '1'` | cli |
+| 3 | An expired token is renewed and saved, still read-only | `. "$TEMP/miles-pr267/env.sh"; check refresh` | `[('POST', 'oauth2.googleapis.com'), ('GET', 'www.googleapis.com')]`, then `new token saved: True scopes kept: True` | cli |
+| 4 | Failing to save a renewed token is logged by class name, and the events still arrive | `. "$TEMP/miles-pr267/env.sh"; check save-fails` | `log: saving the google token failed: PermissionError`, then `work complete: True ['a']` | cli |
+| 5 | Each kind of failure gets its category | `. "$TEMP/miles-pr267/env.sh"; check failures` | Nine lines. `401` and `refresh refused` say `needs_sign_in`. `timeout`, `500`, `429`, `403 rate limit` and `refresh 502` say `unreachable`. `403` and `404` say `rejected` | cli |
+| 6 | A token that is missing, for the wrong scope or can't be renewed asks for a sign-in, and nothing is sent | `. "$TEMP/miles-pr267/env.sh"; check tokens` | `wrong scope`, `no refresh token` and `no file` each say `needs_sign_in`, then `sent: 0` | cli |
+| 7 | In the running app a pull stores the events, a broken half emoji is removed while a whole one is kept, and one refused calendar makes the source `partial` | `. "$TEMP/miles-pr267/env.sh"; check app` | `refresh: True`, `log: a google calendar failed: rejected (HTTPError)`, `google: ['partial']`, `stored: ["'Kite  club'", "'Tea \\U0001f600'"]` | cli |
+| 8 | No token, secret or error text is printed or logged | `. "$TEMP/miles-pr267/env.sh"; for c in pages requests refresh save-fails failures tokens app; do check $c; done \| grep -c made-up` | `0` | cli |
+| 9 | With Google not set up, no Google library is loaded, and no scope but the read-only one appears in the calendar code | `uv run --frozen pytest -q tests/test_calendar_google_provider.py -k "unconfigured or scope"; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 10 | The automated tests for the provider and the import rules pass | `uv run --frozen pytest -q tests/test_calendar_google_provider.py tests/test_calendar_imports.py; echo "exit $?"` | Every test passes (110 at the time of writing) and the last line is `exit 0` | cli |
