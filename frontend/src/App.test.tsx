@@ -94,6 +94,8 @@ describe("App", () => {
     await user.tab();
     expect(link("Home")).toHaveFocus();
     await user.tab();
+    expect(link("Calendar")).toHaveFocus();
+    await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
 
@@ -135,11 +137,22 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers only Home", () => {
-    expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
-      { id: "home", path: "/" },
+  it("registers Home, then Calendar", () => {
+    expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
+      { id: "home", label: "Home", path: "/" },
+      { id: "calendar", label: "Calendar", path: "/calendar" },
     ]);
-    expect(defaultSections[0]?.routes).toBeUndefined();
+    expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);
+  });
+
+  it("opens the Calendar section from the navigation", async () => {
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(link("Calendar"));
+
+    expect(main().getByRole("heading", { level: 1, name: "Calendar" })).toBeInTheDocument();
+    expect(link("Calendar")).toHaveAttribute("aria-current", "page");
   });
 
   it("sets the document title to MILES", () => {
