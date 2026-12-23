@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import type { CalendarEvent } from "../api/calendar";
+import { calendarStatus } from "../calendar/test-status";
 
 // Keyboard only, through the whole app.
 
@@ -19,14 +20,18 @@ function serve(events: unknown = [], today = "2031-04-01") {
   fetchMock.mockImplementation(async (input) => {
     const url = new URL(String(input), "http://127.0.0.1");
     if (url.pathname === "/api/calendar/status") {
-      return answer({ today });
+      return answer(calendarStatus({ today }));
     }
     const start = url.searchParams.get("start");
     return answer({ today, start, end: url.searchParams.get("end"), events });
   });
 }
 
-const lastRequest = () => String(fetchMock.mock.calls.at(-1)![0]);
+const lastRequest = () =>
+  fetchMock.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url.startsWith("/api/calendar/events"))
+    .at(-1);
 const range = (start: string, end: string) => `/api/calendar/events?start=${start}&end=${end}`;
 
 let search = "";
@@ -65,7 +70,7 @@ describe("Calendar controls", () => {
     const { user } = open();
     await title("31 March to 6 April 2031");
 
-    const controls = ["Day", "Week", "Previous", "Today", "Next"].map(button);
+    const controls = ["Day", "Week", "Previous", "Today", "Next", "Refresh"].map(button);
     controls[0]!.focus();
     for (const control of controls) {
       expect(control).toHaveFocus();
@@ -73,13 +78,13 @@ describe("Calendar controls", () => {
     }
     expect(screen.getByRole("link", { name: "Monday 31 March" })).toHaveFocus();
     expect(controls.map((c) => c.textContent)).toEqual([
-      "Dayd", "Weekw", "Previousp", "Todayt", "Nextn",
+      "Dayd", "Weekw", "Previousp", "Todayt", "Nextn", "Refreshr",
     ]);
     expect(controls.map((c) => c.getAttribute("aria-keyshortcuts"))).toEqual([
-      "d", "w", "p", "t", "n",
+      "d", "w", "p", "t", "n", "r",
     ]);
     expect(controls.map((c) => c.getAttribute("aria-pressed"))).toEqual([
-      "false", "true", null, null, null,
+      "false", "true", null, null, null, null,
     ]);
   });
 
@@ -177,7 +182,7 @@ describe("Calendar controls", () => {
     let finish = () => {};
     serve();
     fetchMock.mockImplementationOnce(
-      () => new Promise<Response>((resolve) => (finish = () => resolve(answer({ today: "2031-04-01" })))),
+      () => new Promise<Response>((resolve) => (finish = () => resolve(answer(calendarStatus())))),
     );
     const { user } = open("/calendar?view=day");
     button("Next").focus();
@@ -194,7 +199,7 @@ describe("Calendar controls", () => {
     serve();
     const { user } = open();
     await title("31 March to 6 April 2031");
-    button("Next").focus();
+    button("Refresh").focus();
     await user.tab();
     await user.tab();
     expect(screen.getByRole("link", { name: "Tuesday 1 April · today" })).toHaveFocus();
@@ -267,6 +272,8 @@ describe("Calendar controls", () => {
 
   it("recovers from an answer that breaks the whole section when the address changes", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
+    // The events, asked for first, are unreadable; the status is fine.
+    serve();
     fetchMock.mockResolvedValueOnce(answer(null));
     const { user } = open("/calendar?date=2031-04-01");
     expect(await screen.findByRole("alert")).toBeInTheDocument();

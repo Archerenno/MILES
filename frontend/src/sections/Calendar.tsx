@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { shouldIgnoreKey } from "../activity/keys";
-import { getEvents, getStatus, type CalendarEvents } from "../api/calendar";
 import {
   addDays,
   dayHeading,
@@ -20,35 +19,10 @@ import {
   type DayEntry,
   type DayEvents,
 } from "../calendar/dates";
+import { NothingConnected, SourceLines } from "../calendar/Sources";
+import { nothingConnected, partlyUncovered, windowWords } from "../calendar/status";
+import { useCalendar, type Shown } from "../calendar/useCalendar";
 import ErrorBoundary from "../shell/ErrorBoundary";
-
-interface Shown {
-  view: CalendarView;
-  events: CalendarEvents;
-}
-
-/** `shown` is the last answer that arrived, kept on screen while another loads or after it fails. */
-interface Load {
-  kind: "loading" | "loaded" | "failed";
-  shown: Shown | null;
-  /** True once a later range has replaced the first, which is what gets announced. */
-  changed: boolean;
-}
-
-/** The day or week holding `date`, or holding the server's today when the URL names no date. */
-async function loadRange(
-  view: CalendarView,
-  date: string | null,
-  signal: AbortSignal,
-): Promise<CalendarEvents> {
-  const day = parseDate(date ?? (await getStatus(signal)).today);
-  if (day === null) {
-    throw new Error("The server sent no usable date");
-  }
-  const first = view === "day" ? day : weekOf(day)[0]!;
-  const end = addDays(first, view === "day" ? 1 : 7);
-  return getEvents(formatDate(first), formatDate(end), signal);
-}
 
 /** "Saturday 5 April". The page heading has the year. */
 const shortDay = (date: CalendarDate) => dayHeading(date).replace(/ \d+$/, "");
@@ -198,7 +172,7 @@ function rangeHeading({ view, events }: Shown): string {
   return view === "day" ? dayHeading(first) : weekHeading(first);
 }
 
-type Action = "day" | "week" | "previous" | "today" | "next";
+type Action = "day" | "week" | "previous" | "today" | "next" | "refresh";
 
 const CONTROLS: readonly { action: Action; label: string; key: string }[] = [
   { action: "day", label: "Day", key: "d" },
@@ -206,39 +180,18 @@ const CONTROLS: readonly { action: Action; label: string; key: string }[] = [
   { action: "previous", label: "Previous", key: "p" },
   { action: "today", label: "Today", key: "t" },
   { action: "next", label: "Next", key: "n" },
+  { action: "refresh", label: "Refresh", key: "r" },
 ];
 
 function CalendarPage() {
   const [query, setQuery] = useSearchParams();
   const { view, date } = readQuery(query);
   const dateText = date && formatDate(date);
-  const [load, setLoad] = useState<Load>({ kind: "loading", shown: null, changed: false });
+  const { load, status, fetching, refreshFailed, result, reload, refresh } = useCalendar(
+    view,
+    dateText,
+  );
   const buttons = useRef<Partial<Record<Action, HTMLButtonElement | null>>>({});
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    setLoad((last) => ({ ...last, kind: "loading" }));
-
-    loadRange(view, dateText, signal).then(
-      (events) => {
-        if (!signal.aborted) {
-          setLoad((last) => ({
-            kind: "loaded",
-            shown: { view, events },
-            changed: last.shown !== null,
-          }));
-        }
-      },
-      () => {
-        if (!signal.aborted) {
-          setLoad((last) => ({ ...last, kind: "failed" }));
-        }
-      },
-    );
-
-    return () => controller.abort();
-  }, [view, dateText]);
 
   const { kind, shown, changed } = load;
 
@@ -263,7 +216,13 @@ function CalendarPage() {
   function act(action: Action) {
     if (action === "day" || action === "week") {
       go(action, date);
+    } else if (action === "refresh") {
+      refresh();
     } else if (action === "today") {
+      // The address doesn't change without a date, so it has to be asked for again.
+      if (date === null) {
+        reload();
+      }
       go(view, null);
     } else {
       const from = date ?? parseDate(shown?.events.today ?? "");
@@ -293,6 +252,7 @@ function CalendarPage() {
   }
 
   const heading = shown ? rangeHeading(shown) : "Calendar";
+  const unconnected = status !== null && nothingConnected(status);
 
   return (
     <div className="card" onKeyDown={onKeyDown}>
@@ -305,7 +265,7 @@ function CalendarPage() {
               buttons.current[action] = element;
             }}
             type="button"
-            className="button"
+            className={action === "refresh" ? "button button-main" : "button"}
             aria-pressed={action === "day" || action === "week" ? action === view : undefined}
             aria-keyshortcuts={key}
             onClick={() => act(action)}
@@ -320,6 +280,9 @@ function CalendarPage() {
       {/* Stays mounted across the states, so that a screen reader hears each change. */}
       <div role="status" className="calendar-status">
         {kind === "loading" && <p>{shown ? "Loading…" : "Loading the calendar…"}</p>}
+        {kind !== "loading" && fetching && <p>Fetching…</p>}
+        {!fetching && result && <p className="visually-hidden">{result}</p>}
+        {refreshFailed && <p className="calendar-failed">Couldn't start a refresh.</p>}
         {kind === "loaded" && changed && <p className="visually-hidden">{heading}</p>}
         {kind === "failed" && (
           <p className="calendar-failed">
@@ -329,10 +292,21 @@ function CalendarPage() {
           </p>
         )}
       </div>
-      {shown && (
-        <ErrorBoundary resetKey={shown}>
-          <Days shown={shown} onOpen={onOpen} />
-        </ErrorBoundary>
+      {status && !unconnected && <SourceLines status={status} />}
+      {status &&
+        !unconnected &&
+        shown &&
+        partlyUncovered(status, shown.events.start, shown.events.end) && (
+          <p className="calendar-uncovered">{windowWords(status)}</p>
+        )}
+      {status && unconnected ? (
+        <NothingConnected status={status} />
+      ) : (
+        shown && (
+          <ErrorBoundary resetKey={shown}>
+            <Days shown={shown} onOpen={onOpen} />
+          </ErrorBoundary>
+        )
       )}
     </div>
   );

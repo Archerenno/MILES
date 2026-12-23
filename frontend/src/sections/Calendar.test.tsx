@@ -5,6 +5,7 @@ import { Link, MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CalendarEvent } from "../api/calendar";
+import { calendarStatus } from "../calendar/test-status";
 import Calendar from "./Calendar";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -41,7 +42,7 @@ function serve(events: unknown, today = "2031-04-01") {
   fetchMock.mockImplementation(async (input) => {
     const url = new URL(String(input), "http://127.0.0.1");
     if (url.pathname === "/api/calendar/status") {
-      return answer({ today });
+      return answer(calendarStatus({ today }));
     }
     const start = url.searchParams.get("start");
     return answer({ today, start, end: url.searchParams.get("end"), events });
@@ -116,7 +117,10 @@ describe("Calendar week", () => {
     renderCalendar(path);
     await loaded();
 
-    expect(requests()).toEqual(["/api/calendar/events?start=2031-04-14&end=2031-04-21"]);
+    expect(requests()).toEqual([
+      "/api/calendar/events?start=2031-04-14&end=2031-04-21",
+      "/api/calendar/status",
+    ]);
     expect(weekTitle()).toBe(heading);
     expect(screen.queryByText(/· today/)).not.toBeInTheDocument();
   });
@@ -206,7 +210,7 @@ describe("Calendar loading", () => {
   ])("says so when the first load of the %s fails", async (_, calls) => {
     serve([]);
     if (calls === 2) {
-      fetchMock.mockResolvedValueOnce(answer({ today: "2031-04-01" }));
+      fetchMock.mockResolvedValueOnce(answer(calendarStatus()));
     }
     fetchMock.mockResolvedValueOnce(answer({}, 500));
     renderCalendar();
@@ -295,6 +299,12 @@ describe("Calendar styles", () => {
   it("cuts a long title to two lines and mutes a free one", () => {
     expect(styles).toMatch(/\.calendar-title \{[^}]*-webkit-line-clamp: 2;/);
     expect(styles).toMatch(/\[data-shows-as="free"\] \.calendar-title \{\s*color: var\(--color-muted\)/);
+  });
+
+  it("gives the main action a highlight outline and text", () => {
+    const [, rule] = /\.button-main \{([^}]*)\}/.exec(styles) ?? [];
+    expect(rule).toMatch(/\bborder-color: var\(--color-highlight\);/);
+    expect(rule).toMatch(/(?<!-)\bcolor: var\(--color-highlight\);/);
   });
 
   it("uses no raw colour outside the tokens", () => {
