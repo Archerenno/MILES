@@ -17,7 +17,7 @@ The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read 
 
 Don't add a framework, service or paid dependency outside this stack without recording it as an `ASSUMED:` and flagging it for review.
 
-Read `docs/architecture.md` before backend or frontend work: it has the components, the dependency rule, where code goes and the conventions. The detailed convention rules are in `README.md` ("Backend conventions", "Frontend conventions").
+Read `docs/architecture.md` before backend or frontend work: it has the components, the dependency rule, where code goes and the conventions. The detailed convention rules are in `docs/conventions/backend.md` and `docs/conventions/frontend.md`; add new ones there, not in `README.md`.
 
 ## Hard rules
 
