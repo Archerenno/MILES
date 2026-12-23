@@ -57,7 +57,7 @@ No new dependency, setting or migration. The reason and note travel only in the 
 - **Merge order:** merge this PR first, then #278 (T11, the lapse log). Both edit `Shell.tsx` and `CalendarControls.test.tsx`, so #278 must then be updated from `main`, keeping both changes.
 - **The look:** the screenshots are in the PR description. Nothing shows the strip yet, so it can also change later.
 - **Cleanup:** remove `plan/issue-232-reason-prompt-screenshots/` together with the plan.
-- **Verify has not run.** Every row in §7 is pending. The browser rows open the prompt from the console. That method was tried on a small stand-in React page, not on the app itself.
+- **Verify has run** (at `1f9d246`): rows 1 to 15 in §7 passed on the app itself, opening the prompt from the console. Only row 16, the look, is left for the owner.
 
 ## 6. Docs updated
 
@@ -97,4 +97,4 @@ Setup, including the console snippet that defines `ask`, is in `docs/manual-test
 
 ## 8. Recommendation
 
-Ready to merge once Verify passes, ahead of #278. No further changes are needed first. The held `N` key is a small fix that can wait.
+Ready to merge, ahead of #278. No further changes are needed first. The held `N` key is a small fix that can wait.
