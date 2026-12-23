@@ -349,7 +349,7 @@ The first-time flow is in the README's [Local setup](../README.md#local-setup).
 | `npm run lint` | ruff check, ruff format check, TypeScript typecheck |
 | `npm run test` | pytest, then vitest |
 | `npm run format` | applies ruff formatting |
-| `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
+| `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_DEV_API_PORT>` (never the real MILES on 8765) |
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
 
 CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
