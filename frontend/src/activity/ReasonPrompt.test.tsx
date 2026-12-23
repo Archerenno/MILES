@@ -72,9 +72,9 @@ const inPrompt = () => within(screen.getByRole("form", { name: "Reason prompt" }
 const button = (name: string) => screen.getByRole("button", { name });
 const noteField = () => screen.getByRole("textbox", { name: "Note" });
 const radio = (name: string) => screen.getByRole("radio", { name });
-/** The prompt's own announcement; its choice list has a status too. */
+/** The prompt's own announcement; its choice list and the header have a status too. */
 const announcement = () =>
-  screen.getAllByRole("status").find((region) => !region.closest("form")) as HTMLElement;
+  screen.getAllByRole("status").find((region) => !region.closest("header, form")) as HTMLElement;
 
 function setup({ strict = false, advanceTimers = false } = {}) {
   const user = userEvent.setup(
