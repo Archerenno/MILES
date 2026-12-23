@@ -4911,17 +4911,17 @@ Each row starts its own app, so the rows can run in any order. When finished: `r
 
 ### The Chat screen
 
-Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text.
+Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text. The UI dev server at `http://localhost:5173` works too, with `npm run fake-claude` running on port 8765.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
 | S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
 | S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
-| S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter. The second message shows on two lines | browser |
+| S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter: no message row appears. Then one `you` row appears, with `one` and `two` on separate lines | browser |
 | S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
-| S5 | Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The page has no scroll bar and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser |
-| S6 | Reopening opens at the newest message | After S5, go to `home` and back to `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser |
-| S7 | A send that gets no answer keeps the text | Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
+| S5 | Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The card fills the window below the navigation. The page has no scroll bar (`document.documentElement.scrollHeight` equals `clientHeight`) and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser |
+| S6 | Reopening opens at the newest message | Set the window to 800 x 600 and send eight messages. Click `home`, then `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser |
+| S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
 | S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser |
 | S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
 
