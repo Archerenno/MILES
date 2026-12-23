@@ -322,6 +322,11 @@ p {
   border-radius: var(--radius-control);
 }
 
+/* A screen's main action. */
+.button-main {
+  border-color: var(--color-highlight);
+}
+
 .button-key {
   color: var(--color-muted);
   font-size: var(--font-size-small);
@@ -356,6 +361,37 @@ p {
 
 .card .calendar-failed {
   color: var(--color-attention);
+}
+
+.calendar-sources {
+  margin: 0;
+  padding: 0;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.calendar-sources [data-attention] {
+  color: var(--color-attention);
+}
+
+.card .calendar-uncovered {
+  font-size: var(--font-size-small);
+}
+
+.calendar-unconnected {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.calendar-unconnected h2 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 400;
 }
 
 .calendar-week {

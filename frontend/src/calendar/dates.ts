@@ -143,6 +143,11 @@ export function dayHeading(date: CalendarDate): string {
   return `${WEEKDAYS[weekday(date)]} ${date.day} ${MONTHS[date.month - 1]} ${date.year}`;
 }
 
+/** "1 April 2031" */
+export function longDate({ year, month, day }: CalendarDate): string {
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 /** "31 March to 6 April 2031", for the week holding `date`. */
 export function weekHeading(date: CalendarDate): string {
   const days = weekOf(date);
