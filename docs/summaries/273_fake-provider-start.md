@@ -54,7 +54,7 @@ None. Nothing a user of MILES experiences has changed.
 
 ## 7. Manual testing for this branch
 
-Run everything in Git Bash from the worktree root, after `npm run setup`. All paths are temporary and all events invented. Port 8765 must be free before row 1. Leave row 1's server running for rows 2 to 8, then stop it with Ctrl+C and delete the `miles-calendar` folder in the temporary folder.
+Run everything in Git Bash from the worktree root, after `npm run setup`. All paths are temporary and all events invented. Port 8765 must be free before row 1. Leave row 1's server running for rows 2 to 8, then stop it with Ctrl+C and delete the `miles-calendar` folder in the temporary folder. In rows 2 and 3, type `\|` as a plain pipe.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -66,7 +66,7 @@ Run everything in Git Bash from the worktree root, after `npm run setup`. All pa
 | 6 | With one missing, only that one is named | `env -u MILES_PRIVATE_DIR MILES_DB_PATH="$TEMP/miles-calendar-b/miles.db" npm run fake-calendar; echo "exit $?"; ls -d "$TEMP/miles-calendar-b"` | `error: set MILES_PRIVATE_DIR to a place in the temporary folder first`, then `exit 2`, then `ls` reports no such folder | cli | pending |
 | 7 | A port in use is reported and nothing is written | With row 1 running: `MILES_DB_PATH="$TEMP/miles-calendar-b/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar-b/private" npm run fake-calendar; echo "exit $?"; ls -d "$TEMP/miles-calendar-b"` | `error: port 8765 on 127.0.0.1 is not available`, then `exit 2`, then `ls` reports no such folder | cli | pending |
 | 8 | `--port` picks another port | In a third terminal: `MILES_DB_PATH="$TEMP/miles-calendar-c/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar-c/private" npm run fake-calendar -- --port 8799`, then elsewhere `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8799/api/health`. Stop it with Ctrl+C and delete the `miles-calendar-c` folder | `MILES is at http://127.0.0.1:8799 (Ctrl+C to stop)`, then `200` | cli | pending |
-| 9 | The product has no trace of the script | `git grep -n -i "fake_calendar\|fake-calendar" -- src frontend/src; echo "exit $?"` | Only `exit 1` | cli | pending |
+| 9 | The product has no trace of the script | `git grep -n -i -e fake_calendar -e fake-calendar -- src frontend/src; echo "exit $?"` | Only `exit 1` | cli | pending |
 | 10 | The automated tests pass, including refusal of a path outside the temporary folder | `uv run --frozen pytest -q tests/test_fake_calendar_server.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | pending |
 
 ## 8. Ready to merge?
