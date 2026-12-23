@@ -82,6 +82,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 47. [Manual Calendar Service Testing (dev/test-only)](#47-manual-calendar-service-testing-devtest-only)
 48. [Manual Google Event Mapping Testing (dev/test-only)](#48-manual-google-event-mapping-testing-devtest-only)
 49. [Manual Calendar Scheduler Testing (dev/test-only)](#49-manual-calendar-scheduler-testing-devtest-only)
+50. [Manual Calendar Routes Testing (dev/test-only)](#50-manual-calendar-routes-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4329,7 +4330,7 @@ echo ready
 
 ## 47. Manual Calendar Service Testing (dev/test-only)
 
-Covers the calendar service in the running app, `miles.calendar.service` and `miles.calendar.coordinator`, from #162 (PR #263): starting a pull, how each source stands, and stopping. No route or screen uses it yet, so a script starts the real app in-process with fake providers. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards. The script switches automatic pulls off, so only the pulls it asks for happen; section 49 covers the automatic ones.
+Covers the calendar service in the running app, `miles.calendar.service` and `miles.calendar.coordinator`, from #162 (PR #263): starting a pull, how each source stands, and stopping. Its routes are tested in §50. Here a script starts the real app in-process with fake providers. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards. The script switches automatic pulls off, so only the pulls it asks for happen; section 49 covers the automatic ones.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4734,3 +4735,98 @@ echo ready
 | 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli |
 | 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli |
 | 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+
+## 50. Manual Calendar Routes Testing (dev/test-only)
+
+`GET /api/calendar/status` and `POST /api/calendar/refresh`, from #164 (PR #265). The automated tests are in `tests/test_api_calendar.py`. No network or calendar account is needed, and all data is made up.
+
+Rows 1 to 3 need the real backend on port 8765 with no calendar set up: start it as "Local verification setup" says, from a checkout with no `.env`, and stop it afterwards. The other rows run the real app in-process with fake providers. For those, run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr265"
+cat > "$TEMP/miles-pr265/check.py" <<'EOF'
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, "tests")
+from fake_calendar import FakeCalendarProvider
+from miles.api import create_app
+from miles.calendar.model import ProviderError, PulledCalendar
+from miles.config import Settings
+
+REFRESH, STATUS = "/api/calendar/refresh", "/api/calendar/status"
+JSON, FORM = "application/json", "application/x-www-form-urlencoded"
+
+
+def show(answer):
+    body = answer.json()
+    states = " ".join(f"{s['source']}={s['state']}" for s in body["sources"])
+    print(answer.status_code, f"started={body.get('started')} pulling={body['pulling']}", states)
+
+
+def main(what, settings):
+    google, icloud = FakeCalendarProvider("google"), FakeCalendarProvider("icloud")
+    if what == "private":
+        google.queue([PulledCalendar(external_id="ZQid", name="ZQname", complete=True)])
+        icloud.queue(ProviderError("auth_failed", "ZQclass"))
+    app = create_app(settings, calendar_providers=[google, icloud], calendar_auto_pull=False)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        if what == "twice":
+            google.hold()
+            show(client.post(REFRESH, json={}))
+            google.entered.wait(5)
+            show(client.post(REFRESH, json={}))
+            google.release()
+            app.state.calendar.wait(5)
+            show(client.get(STATUS))
+            print("asked:", len(google.windows), len(icloud.windows))
+        elif what == "refused":
+            for name, content, kind in (
+                ("no body", None, None),
+                ("form", "ZQ=ZQ", FORM),
+                ("object as form", "{}", FORM),
+                ("plain text", "{}", "text/plain"),
+                ("no content type", "{}", None),
+                ("extra field", '{"extra": "ZQ"}', JSON),
+                ("list", "[]", JSON),
+                ("null", "null", JSON),
+            ):
+                headers = {"content-type": kind} if kind else {}
+                answer = client.post(REFRESH, content=content, headers=headers)
+                print(f"{name}: {answer.status_code} {answer.json()['code']} ZQ={'ZQ' in answer.text}")
+            app.state.calendar.wait(5)
+            print("asked:", len(google.windows), len(icloud.windows))
+        elif what == "private":
+            answers = [client.post(REFRESH, json={})]
+            app.state.calendar.wait(5)
+            answers.append(client.get(STATUS))
+            show(answers[1])
+            text = json.dumps([a.json() for a in answers])
+            print("leaked:", any(word in text for word in ("ZQ", "invented-")))
+
+
+with tempfile.TemporaryDirectory() as folder:
+    main(sys.argv[1], Settings(_env_file=None, db_path=Path(folder) / "miles.db", private_dir=Path(folder) / "private", icloud_username="invented-user@example.invalid", icloud_app_password="invented-password"))
+EOF
+cat > "$TEMP/miles-pr265/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr265/check.py" "$@" 2>&1; }
+EOF
+echo ready
+```
+
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr265` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | With nothing set up, the status lists Google then iCloud and names what is missing | `curl -s -w " %{http_code}\n" http://127.0.0.1:8765/api/calendar/status` | One line ending `200`, with `"pulling":false`. In `sources`, `google` (`work`) comes first with `"missing":["google_oauth_client.json"]`, then `icloud` (`personal`) with `"missing":["MILES_ICLOUD_USERNAME","MILES_ICLOUD_APP_PASSWORD"]`. Both have `"state":"not_configured"` and `"reason":"missing"` | cli |
+| 2 | With nothing set up, a refresh is accepted but starts nothing | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8765/api/calendar/refresh` | The status body plus `"started":false`, with `"pulling":false`, ending `202` | cli |
+| 3 | A plain form post and a post with no body are refused with the MILES error body | `curl -s -w " %{http_code}\n" -d "ZQ=ZQ" http://127.0.0.1:8765/api/calendar/refresh; curl -s -w " %{http_code}\n" -X POST http://127.0.0.1:8765/api/calendar/refresh` | Two lines, each with `"detail":"The request isn't valid."` and `"code":"validation_failed"`, ending `422`. No `ZQ` | cli |
+| 4 | A second refresh during a pull starts nothing, and the status shows the result afterwards | `. "$TEMP/miles-pr265/env.sh"; check twice` | `202 started=True pulling=True google=never_pulled icloud=never_pulled`, `202 started=False pulling=True google=never_pulled icloud=never_pulled`, `200 started=None pulling=False google=ok icloud=ok`, `asked: 1 1` | cli |
+| 5 | With both sources ready to pull, anything but an empty JSON object is refused, isn't repeated and starts nothing | `. "$TEMP/miles-pr265/env.sh"; check refused` | Eight lines (`no body`, `form`, `object as form`, `plain text`, `no content type`, `extra field`, `list`, `null`), each ending `422 validation_failed ZQ=False`, then `asked: 0 0` | cli |
+| 6 | No answer holds the Apple ID, the password, a calendar's name or a provider's detail | `. "$TEMP/miles-pr265/env.sh"; check private` | `200 started=None pulling=False google=ok icloud=auth_failed`, `leaked: False` | cli |
+| 7 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (37 at the time of writing) and the last line is `exit 0` | cli |

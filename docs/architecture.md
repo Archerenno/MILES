@@ -72,7 +72,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
 | Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
-| Calendar status, and starting a pull (ML-07) | `CalendarService` in `miles.calendar.service`, one per app at `app.state.calendar`; routes take it with `CalendarDep`. `refresh` returns at once and answers whether a pull started. Pulls run only on the coordinator's thread, one source after another, never in a request or on the event loop. A status holds codes and fixed names only |
+| Calendar status, and starting a pull (ML-07) | `CalendarService` in `miles.calendar.service`, one per app at `app.state.calendar`; routes take it with `CalendarDep`. Over HTTP: `miles.api.calendar`. `refresh` returns at once and answers whether a pull started. Pulls run only on the coordinator's thread, one source after another, never in a request or on the event loop. A status holds codes and fixed names only |
 | Automatic calendar pulls (ML-07) | `miles.calendar.scheduler` wakes about once a minute, first as soon as the app starts, and calls `CalendarService.pull_due` in a worker thread. It compares clock times, so a computer that slept catches up. A configured source is due when it never succeeded or last did at least 1 hour ago, was last tried at least 15 minutes ago (`miles.calendar.due`), and its sign-in wasn't refused since MILES started. A manual refresh that gets past the sign-in ends that wait |
 | Building a real calendar provider (ML-07) | `build_providers` in `miles.calendar.providers`, which returns none yet. Build one only for a configured source, and import its module only then |
 | Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
@@ -151,6 +151,7 @@ The routes so far:
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
+- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data. Details: the "Calendar routes" bullet in [Backend conventions](../README.md#backend-conventions).
 
 ### Settings
 
