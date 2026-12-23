@@ -402,7 +402,7 @@ Unless a row says otherwise, `RLOAD` output also ends with `skipped=[]` and `war
 
 ## 9. Manual App Shell Testing (dev/test-only)
 
-Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, which is expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
+Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, and each recorded section open logs one for `/api/activity/section-opens`. Both are expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
 
 Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
 

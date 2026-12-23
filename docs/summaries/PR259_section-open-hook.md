@@ -12,8 +12,8 @@ Criticality: high
 
 ### 1.1 Formal review checklist
 
-- [ ] **Irreversible: real entries start at merge.** Confirm you're happy for MILES to record `home` at every start and reload from now on, with no way to delete entries in the app.
-- [ ] **Irreversible: section ids become permanent.** Confirm `home` is the id you want to keep for the only section so far (`frontend/src/sections/registry.ts`).
+- [ ] **Irreversible: real entries start at merge.** Confirm you're happy for MILES to record the section shown at every start and reload (usually `home`), and every move between Home and Calendar, from now on, with no way to delete entries in the app.
+- [ ] **Irreversible: section ids become permanent.** Confirm `home` and `calendar` are the ids you want to keep for the two sections so far (`frontend/src/sections/registry.ts`). `calendar` arrived from main after your approval at e54640b.
 - [ ] **Risky hunk: when an open is recorded.** Read `useRecordSectionOpens` in `frontend/src/activity/sectionOpens.ts` (one short effect) and `frontend/src/sections/sectionFor.ts`.
 - [ ] **Risky hunk: the dev server's port guard.** Read the port check in `frontend/vite.config.ts`. Confirm you're happy that it goes by port only (§4).
 - [ ] **Confirm the two assumptions** in §3.2.
@@ -31,7 +31,7 @@ Criticality: high
 
 **Developing while MILES is open.** The UI dev server used to pass its requests to the port the real MILES uses, so opening the dev UI with MILES running would have added false entries to the real history. It now looks for a backend on a port of its own and refuses to start on the real one, so both can be open at once (§4).
 
-**Against the plan.** Built as planned, plus one change the owner asked for afterwards: the UI dev server can't reach the real MILES (§4). The issue's "section 26" for the manual tests was taken, so they are section 58. A later review round asked for changes, which were made.
+**Against the plan.** Built as planned, plus one change the owner asked for afterwards: the UI dev server can't reach the real MILES (§4). The issue's "section 26" for the manual tests was taken, so they are section 58. The second review round asked for changes to the port guard, which were made, and the third approved them. The branch was then merged with main, which brought in Calendar, and that merge was reviewed and approved too.
 
 ## 3. Design decisions
 
@@ -39,7 +39,7 @@ Criticality: high
 
 - **Component:** the activity history, which later parts of the epic build on. It isn't yet a part the owner uses directly.
 - **Before:** using MILES left no trace of what was opened.
-- **After:** every start, reload and change of section adds an entry with the section and the time. It looks the same on screen. With only one section today, the history is in effect a list of starts and reloads.
+- **After:** every start, reload and change of section adds an entry with the section and the time. It looks the same on screen. With two sections today, Home and Calendar, the history shows starts, reloads and moves between them.
 - **Who chose:** the issue and the epic's scope, including recording Home at every start on purpose.
 
 ### 3.2 What doesn't count as an open
@@ -47,7 +47,7 @@ Criticality: high
 - **An unknown address below a section records nothing.** The scope's wording would count it as that section. The planner chose otherwise (`ASSUMED:`), because the owner sees `Page not found` and a wrong entry can't be removed.
 - **Returning to the last recorded section by way of `Page not found` records nothing** (`ASSUMED:`), because the section hasn't changed. The alternative, counting it again, would turn a mistyped address into an extra open.
 
-Both are small and only matter once there are several sections.
+Both are small. The first matters only once a section has sub-pages, which none has yet. The second applies now.
 
 ## 4. Technical notes
 
@@ -60,7 +60,7 @@ Both are small and only matter once there are several sections.
 ## 5. Check before merging
 
 - The checklist in §1.1.
-- The Verify results in §6. With one real section, moves between sections are covered only by the automated tests, using invented sections.
+- The Verify results in §6. The manual rows use only Home and the not-found page, so moves between sections, such as Home to Calendar, are covered only by the automated tests, using invented sections.
 
 ## 6. Manual testing for this branch
 
@@ -68,19 +68,14 @@ Run the setup block in section 58 of `docs/TESTING_AND_EVALUATION.md` first; it 
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Showing the first section records it once, and the screen looks as before | `. "$TEMP/miles-issue230/env.sh"; start first; list`. Open the printed address, wait for `Connected`, then run `list; stop` | The first `list` prints `stored:` with nothing after it. Home shows as usual, with no new text or control. The second prints `stored: 1=home` | browser | ✅ auto: `stored:` empty before opening; Home shows `Connected` with no new control; then `stored: 1=home`; 0 console errors |
-| 2 | A reload records it again, and following the current section's link doesn't | `. "$TEMP/miles-issue230/env.sh"; start reload`. Open the address, click `Home` in the navigation twice, run `list`. Reload the page, run `list; stop` | First `stored: 1=home`, then `stored: 2=home 1=home` | browser | ✅ auto: two `Home` clicks gave `stored: 1=home`; after reload `stored: 2=home 1=home`; 0 console errors |
-| 3 | The not-found page records nothing, and leaving it for a section records that section | `. "$TEMP/miles-issue230/env.sh"; start lost`. Open the address followed by `/zqnowhere`, run `list`. Click `Home`, run `list; stop` | `Page not found`, then `stored:` with nothing after it. After the click, `stored: 1=home` | browser | ✅ auto: `Page not found` with `stored:` empty; after clicking `Home`, `stored: 1=home`; 0 console errors |
-| 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser | ✅ auto: dev server on 5173, `Connected`, one 201 POST, `stored: 1=home` |
-| 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser | ✅ auto: Home shows `Can't reach the backend`, nothing about recording; POST and health 502; no message from MILES in the console |
-| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home viteConfig` | Every test passes and none fail | cli | ✅ auto: 4 test files, 38 tests passed, 0 failed |
-| 7 | The dev server refuses the real MILES's port | `MILES_DEV_API_PORT=8765 npm run dev:ui; echo "exit $?"` | Vite doesn't start and prints no address. The error says `MILES_DEV_API_PORT must be a port from 1 to 65535 other than 8765`, and the last line is `exit` with a number other than 0 | cli | ✅ auto: Vite did not start, printed no address, error names `8765`, `exit 1` |
-| 8 | By default the dev server uses its own port, even when `MILES_PORT` names the real one | With nothing listening on port 8775, run `MILES_PORT=8765 npm run dev:ui`. In a second terminal, run `curl -s -o /dev/null -w "%{http_code}\n" <the address Vite prints>api/health`. Press Ctrl+C in the first | curl prints `502`, and the first terminal logs a proxy error naming `127.0.0.1:8775`, not `8765` | cli | ✅ auto: curl printed `502`; proxy error names `127.0.0.1:8775` |
-
-### Verification run
-- Commit: e54640b · Date: 2026-12-23 · Result: PASS
-- ✅ 8 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
-- No GIFs were saved: exporting one downloads a file, which needs the owner's permission. Browser rows rest on screenshots, network requests and the stored entries.
+| 1 | Showing the first section records it once, and the screen looks as before | `. "$TEMP/miles-issue230/env.sh"; start first; list`. Open the printed address, wait for `Connected`, then run `list; stop` | The first `list` prints `stored:` with nothing after it. Home shows as usual, with no new text or control. The second prints `stored: 1=home` | browser | pending |
+| 2 | A reload records it again, and following the current section's link doesn't | `. "$TEMP/miles-issue230/env.sh"; start reload`. Open the address, click `Home` in the navigation twice, run `list`. Reload the page, run `list; stop` | First `stored: 1=home`, then `stored: 2=home 1=home` | browser | pending |
+| 3 | The not-found page records nothing, and leaving it for a section records that section | `. "$TEMP/miles-issue230/env.sh"; start lost`. Open the address followed by `/zqnowhere`, run `list`. Click `Home`, run `list; stop` | `Page not found`, then `stored:` with nothing after it. After the click, `stored: 1=home` | browser | pending |
+| 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser | pending |
+| 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser | pending |
+| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home viteConfig` | Every test passes and none fail | cli | pending |
+| 7 | The dev server refuses the real MILES's port | `MILES_DEV_API_PORT=8765 npm run dev:ui; echo "exit $?"` | Vite doesn't start and prints no address. The error says `MILES_DEV_API_PORT must be a port from 1 to 65535 other than 8765`, and the last line is `exit` with a number other than 0 | cli | pending |
+| 8 | By default the dev server uses its own port, even when `MILES_PORT` names the real one | With nothing listening on port 8775, run `MILES_PORT=8765 npm run dev:ui`. In a second terminal, run `curl -s -o /dev/null -w "%{http_code}\n" <the address Vite prints>api/health`. Press Ctrl+C in the first | curl prints `502`, and the first terminal logs a proxy error naming `127.0.0.1:8775`, not `8765` | cli | pending |
 
 ## 7. Docs updated
 
