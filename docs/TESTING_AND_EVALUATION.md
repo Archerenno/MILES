@@ -4930,7 +4930,7 @@ Each row starts its own app, so the rows can run in any order. When finished: `r
 | 9 | `--spend` sets the month's spend and the state | `. "$TEMP/miles-chat/env.sh"; for n in 14 80 100; do start spend$n --spend $n; get ai/budget; say hello a; stop; done` | `"percent_used":14` `"state":"normal"`, `80` `warning`, `100` `degraded`, each followed by a canned reply and `200` | cli |
 | 10 | `--hard-stop` refuses at the cap only | `. "$TEMP/miles-chat/env.sh"; start stopped --spend 100 --hard-stop; get ai/budget; say hello a; stop; start under --spend 80 --hard-stop; say hello a; stop` | `"state":"stopped"`, `"hard_stop":true`, then `"code":"budget_hard_stop"` and `409`. Then a canned reply and `200` | cli |
 | 11 | A folder outside the temporary folder is refused | `. "$TEMP/miles-chat/env.sh"; .venv/Scripts/python tests/fake_claude_server.py --folder private/fake; echo "exit $?"; ls private` | `error: private/fake is not inside the temporary folder ...` (with a backslash on Windows), `exit 2`, and `ls` finds no `private` folder | cli |
-| 12 | The `npm` script works from `cmd.exe` | `cmd //c "npm run fake-claude -- --help"` | The usage text, listing `--no-key`, `--questions`, `--spend`, `--hard-stop`, `--folder` and `--port` | cli |
+| 12 | The `npm` script works from `cmd.exe` | `cmd //c "npm run fake-claude -- --help"` | The usage text, listing `--no-key`, `--bad-key`, `--questions`, `--spend`, `--hard-stop`, `--folder` and `--port` | cli |
 | 13 | The automated cases pass | `uv run pytest -q tests/test_fake_claude_server.py` | The last line contains `passed` and no `failed` or `error` | cli |
 
 ### The Chat screen
@@ -4963,6 +4963,10 @@ Build the UI (`npm run build`), then start the script with the options in each r
 | N6 | No document, or an empty one | `npm run fake-claude -- --folder "$TEMP/miles-doc"` (the folder must not exist yet). In a second window delete `$TEMP/miles-doc/private/systems/active-system.md` and reload. Then `touch` it and reload | First `MILES has no system document`, then `Your system document is empty`. Both name `active-system.md` and the `systems` folder, with no path. A message still gets the canned reply | browser |
 | N7 | A document that is too large, or can't be read | With N6's script running: `head -c 1048577 /dev/zero > "$TEMP/miles-doc/private/systems/active-system.md"` and reload. Then `rm` it, `mkdir` a folder with that name and reload | First `Your system document is too large`, then `MILES can't read your system document` | browser |
 | N8 | The automated cases pass | `npm --prefix frontend test -- Chat` and `uv run pytest -q tests/test_api_chat.py tests/test_fake_claude_server.py` | Both end with everything passed and nothing failed | cli |
+| N9 | The API tells a malformed key from no key | `. "$TEMP/miles-chat/env.sh"; start badkey --bad-key; get chat/status; say hello a; stop` (after the setup block above) | `"ai":"bad_key"` and `200`, with no part of a key, then `"code":"no_api_key"` and `409` | cli |
+| N10 | The status can't be read | Start only the UI dev server ("Local verification setup"), with no backend on port 8775, and open `/chat` | `Couldn't check MILES's status.` in orange above the text box, no spend line, and `send` is not greyed out | browser |
+
+The script's canned replies cost less than a cent, so the spend line doesn't visibly move after a send. The automated cases cover that too.
 
 The `unsafe_location` notice needs a private folder inside the checkout, which the script refuses. The automated cases cover it.
 
