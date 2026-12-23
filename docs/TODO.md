@@ -163,6 +163,7 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Calendar (ML-07)
 
+- **Owner to confirm the look of Calendar.** It is a proposal, described in "Calendar" in `docs/design.md`. (From #173.)
 - **Test gap: a removed or renamed iCloud setting would hang a test instead of failing it.** In `tests/test_cli.py`, `test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown` would start a real server if `icloud_username` and `icloud_app_password` were no longer fields. Patch `bind_socket` there to call `pytest.fail`, as the test above it does, so it fails fast. (From PR #204's review.)
 - **The blank-secret validator's name is narrower than its job.** `_blank_key_is_no_key` in `src/miles/config.py` also covers the iCloud username and password. The name was kept because the ML-07 scope cites it. Rename it once that epic closes, if wanted. (From PR #204's review.)
 - **The iCloud provider (#168) must check event times and text length, because nothing after it does.** The Google mapping (`miles.calendar.google.mapping`) already does. `PulledEvent`, `pull_source` and the database all accept an event that ends before it starts, which could show with a nonsensical length, and text of any length. Leave out or correct such an event, and cut text with `miles.calendar.text`. It isn't a database check, because one odd event could then fail a whole pull. (From PR #213; `pull_source` in PR #255 leaves it to the providers.)
