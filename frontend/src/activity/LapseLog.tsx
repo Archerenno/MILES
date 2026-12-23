@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
 import { ChoiceList } from "./ChoiceList";
 import { digitHandler, type Choice } from "./keys";
+import { OPEN_LAPSE_LOG } from "./openLapseLog";
 
 const CAUSES: readonly Choice<LapseCause>[] = [
   { value: "tired", label: "Tired" },
@@ -32,6 +33,18 @@ export function LapseLog() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const button = useRef<HTMLButtonElement>(null);
+  const openedFrom = useRef<Element | null>(null);
+
+  const show = useCallback(() => {
+    openedFrom.current = document.activeElement;
+    setMessage("");
+    setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(OPEN_LAPSE_LOG, show);
+    return () => window.removeEventListener(OPEN_LAPSE_LOG, show);
+  }, [show]);
 
   return (
     <div className="lapse-log">
@@ -40,10 +53,7 @@ export function LapseLog() {
         type="button"
         className="button"
         aria-haspopup="dialog"
-        onClick={() => {
-          setMessage("");
-          setOpen(true);
-        }}
+        onClick={show}
         // A held Enter would otherwise open the dialog again straight after a save.
         onKeyDown={(event) => {
           if (event.key === "Enter" && event.repeat) {
@@ -62,7 +72,11 @@ export function LapseLog() {
           onResult={(saved) => setMessage(saved ? SAVED : NOT_SAVED)}
           onClose={() => {
             setOpen(false);
-            button.current?.focus();
+            // Back to where the owner was, or to the button if that was nowhere.
+            const from = openedFrom.current;
+            const stillThere =
+              from instanceof HTMLElement && from !== document.body && from.isConnected;
+            (stillThere ? from : button.current)?.focus();
           }}
         />
       )}

@@ -4874,6 +4874,7 @@ npm run fake-claude -- --questions --spend 80
 | `--questions` | Three waiting questions: a choice, a free-text one, and a choice that takes its default after 60 seconds |
 | `--spend 14`, `--spend 80`, `--spend 100` | This month's spend at that percentage of the NZ$30 cap |
 | `--hard-stop` | The hard stop on |
+| `--delay N` | Each canned reply takes N seconds (default 0) |
 | `--port N` | Another port |
 | `--folder PATH` | The database and private folder in `PATH`, which must be new or empty and inside the temporary folder |
 
