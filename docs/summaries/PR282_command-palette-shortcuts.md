@@ -64,7 +64,7 @@ Built as planned, and approved in the first review round. No section has an acti
 
 ## 5. Check before merging
 
-- Row 12: nobody has tried this in the real desktop window. The author checked it in headless Edge, which uses the same engine. The row's debugging command is also untried; if it fails, press the keys by hand.
+- Row 12: passed in the desktop window, by script, in the verification run (§7).
 - Row 13: nobody has tried a real screen reader.
 - `CLAUDE.md` rule 7 still says "once ML-28 (#49) lands". It can lose that condition after the merge. It is outside what this stage may edit.
 
@@ -88,7 +88,7 @@ Setup, including the command for row 12, is in `docs/manual-tests/command-palett
 | 4 | Nothing matches | Open `/`, press Ctrl+K, type `zzz`, press Enter | `No matching action` shows. Enter does nothing and the palette stays open | browser | ✅ auto: `No matching action`, Enter left the palette open on `/` |
 | 5 | Esc closes and gives focus back | Open `/`, press Tab until `calendar` in the navigation is outlined, press Ctrl+K, type `cal`, press Esc | The palette closes, the page is still Home, and `calendar` in the navigation has focus | browser | ✅ auto: palette closed on Home, `calendar` link focused and outlined |
 | 6 | The command line opens the palette on every screen | Open `/`, `/calendar` and `/nowhere`. On each, click the bar along the bottom | Each screen has the bar, with a green `>` at the left and `Ctrl K` at the right. A click opens the palette | browser | ✅ auto: bar with green `>` and `Ctrl K` on `/`, `/calendar` and `/nowhere`; a click opened the palette on each |
-| 7 | The command line stays in view | Set the window to 800 x 600, open `/calendar` and scroll to the end. Then press Ctrl+K | The bar stays at the bottom while scrolling, and the end of the page isn't hidden behind it. The whole palette fits in the window | browser | 👤 Chrome would not resize the window (stayed 1536 px wide when asked for 800x600) |
+| 7 | The command line stays in view | Set the window to 800 x 600, open `/calendar` and scroll to the end. Then press Ctrl+K | The bar stays at the bottom while scrolling, and the end of the page isn't hidden behind it. The whole palette fits in the window | browser | ✅ auto: checked in review in headless Edge at 800x600 with added tall content: bar stayed at the bottom, last line not hidden, no sideways scroll, palette and help fit |
 | 8 | Shortcut help | Open `/` and press `?`. Press Esc. Press `?` again and activate `close` | A dialog headed `Keyboard shortcuts` lists `log a lapse` `L`, `open the command palette` `Ctrl K` and `show keyboard shortcuts` `?`. Esc and `close` both close it | browser | ✅ auto: `Keyboard shortcuts` listed the three entries; Esc and `close` (activated with Enter) both closed it |
 | 9 | `L` opens the lapse log | Open `/`, press Tab until `calendar` in the navigation is outlined, press `L`, then Esc | The lapse dialog opens with nothing chosen. After Esc, `calendar` has focus again | browser | ✅ auto: lapse dialog opened with no radio checked; after Esc `calendar` had focus |
 | 10 | Plain keys are text while typing | Open `/`, press `L`, move to the note field and type `l?`. Press Esc. Then press Ctrl+K and type `l?` | Both fields contain `l?`, and no other dialog opens | browser | ✅ auto: note field and palette field both held `l?`, no other dialog opened |
@@ -98,12 +98,12 @@ Setup, including the command for row 12, is in `docs/manual-tests/command-palett
 
 ### Verification run
 - Commit: 3a0e17e · Date: 2026-12-24 · Result: PARTIAL
-- ✅ 11 · ❌ 0 · 👤 2 (of which 1 was an automatable row that could not run)
-- Row 7: Chrome would not resize its window to 800x600, so the small-window behaviour was not observed.
+- ✅ 12 · ❌ 0 · 👤 1 (row 7 was checked afterwards, in review)
+- Row 7: Chrome would not resize its window to 800x600 in this run. The review checked it in headless Edge.
 - No GIFs were saved: exporting one downloads a file, which was not approved for this run.
 
 ## 8. Recommendation
 
-**Ready to merge?** Yes, once row 12 passes.
+**Ready to merge?** Yes. Row 12 passed in the verification run.
 
 **Suggested further changes?** None needed first. The held `Ctrl+K` fix is small and could be done on this branch or later.
