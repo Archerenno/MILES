@@ -356,6 +356,9 @@ The first-time flow is in the README's [Local setup](../README.md#local-setup).
 | `npm run format` | applies ruff formatting |
 | `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
+| `npm run fake-claude -- <options>` | the real app with a fake Claude, on a new temporary database and an invented document, for checking Chat by hand |
+
+`npm run fake-claude` runs `tests/fake_claude_server.py`; the product itself has no fake mode, and a test fails if anything under `src/` mentions the script. It passes every `Settings` field by hand so that no `MILES_*` variable can point it at real data or a real key. **When you add a setting, add it to `fake_settings` there too**, or the script will take it from the environment. Its options are in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
 
 CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
 
