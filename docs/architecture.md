@@ -1,6 +1,6 @@
 # MILES architecture
 
-How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in the README's ["Backend conventions"](../README.md#backend-conventions) and ["Frontend conventions"](../README.md#frontend-conventions); this page states each rule briefly and links there.
+How the core platform's parts fit together, where new code goes, and the rules every later epic follows. It describes the code on `main`. The fine detail lives in ["Backend conventions"](conventions/backend.md) and ["Frontend conventions"](conventions/frontend.md); this page states each rule briefly and links there.
 
 ## Components
 
@@ -35,7 +35,7 @@ MILES is one Python process.
  pywebview window                browser tab
 ```
 
-The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the README's "Desktop window" bullets.
+The window and a browser tab are two clients of the same HTTP server. Neither has anything the other lacks, apart from the window's limits listed in the "Desktop window" bullets of [Backend conventions](conventions/backend.md).
 
 ## Dependency rule
 
@@ -48,7 +48,7 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.db` | `miles.config` | `tests/test_db_imports.py` |
 | `miles.activity` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_activity_imports.py` |
 | `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
-| `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. No module imports a calendar library yet; the same test pins which may | `tests/test_calendar_imports.py` |
+| `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. Only `miles.calendar.google.provider` imports `google.*`; the same test pins which module may import each calendar library | `tests/test_calendar_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
@@ -74,10 +74,10 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
 | Calendar status, and starting a pull (ML-07) | `CalendarService` in `miles.calendar.service`, one per app at `app.state.calendar`; routes take it with `CalendarDep`. Over HTTP: `miles.api.calendar`. `refresh` returns at once and answers whether a pull started. Pulls run only on the coordinator's thread, one source after another, never in a request or on the event loop. A status holds codes and fixed names only |
 | Automatic calendar pulls (ML-07) | `miles.calendar.scheduler` wakes about once a minute, first as soon as the app starts, and calls `CalendarService.pull_due` in a worker thread. It compares clock times, so a computer that slept catches up. A configured source is due when it never succeeded or last did at least 1 hour ago, was last tried at least 15 minutes ago (`miles.calendar.due`), and its sign-in wasn't refused since MILES started. A manual refresh that gets past the sign-in ends that wait |
-| Building a real calendar provider (ML-07) | `build_providers` in `miles.calendar.providers`, which returns none yet. Build one only for a configured source, and import its module only then |
+| Building a real calendar provider (ML-07) | `build_providers` in `miles.calendar.providers`, which returns the Google provider when Google is configured; iCloud has none yet. Build one only for a configured source, and import its module only then |
 | Calendar local time and event text (ML-07) | `miles.calendar.localtime` for instants and the owner's wall clock; `miles.calendar.text` for the repairs made before event text is stored |
-| Google Calendar JSON to MILES's types (ML-07) | `map_event` and `map_calendar` in `miles.calendar.google.mapping`: pure functions that import no Google library. Nothing calls them yet (#167) |
-| Reading calendar events (ML-07) | `list_events` and `local_today` in `miles.calendar.events`. The order is fixed: by start, all-day before timed on the same day, then title, then `id` |
+| Google Calendar JSON to MILES's types (ML-07) | `map_event` and `map_calendar` in `miles.calendar.google.mapping`: pure functions that import no Google library. `GoogleProvider` in `miles.calendar.google.provider` calls them. One item that stays unreadable makes its calendar incomplete on every pull until it changes or leaves the window |
+| Reading calendar events (ML-07) | `list_events` and `local_today` in `miles.calendar.events`. Over HTTP: `GET /api/calendar/events` in `miles.api.calendar`. The order is fixed: by start, all-day before timed on the same day, then title, then `id` |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
 | Reading activity entries | `read_entries` in `miles.activity.reads`, or `GET /api/activity` in `miles.api.activity`; see [Activity history](#activity-history) |
@@ -89,7 +89,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
-| The shell (navigation, not-found page) | `frontend/src/shell/` |
+| The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
@@ -137,11 +137,11 @@ How the copies behave (`src/miles/db/upgrade_copy.py`):
 - If another program keeps the database locked, the copy gives up after about 13 seconds and MILES doesn't start.
 - If MILES is killed while copying, a `.partial.db` file can stay behind. It's never used as a copy and is gitignored, so delete it by hand.
 
-The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of the README's [Backend conventions](../README.md#backend-conventions).
+The rest (foreign keys off during migrations, `PRAGMA foreign_key_check`, bound values, `alembic.ini`) is in the "Migrations" and "Writing a migration" bullets of [Backend conventions](conventions/backend.md).
 
 ### API routes
 
-Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps`, or `EngineDep` when they call a service that opens its own session, and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. Details: the "API" and "Serving the UI" bullets in [Backend conventions](../README.md#backend-conventions).
+Build the app only with `create_app(settings)` from `miles.api`. A feature exposes an `APIRouter` and registers it in `src/miles/api/router.py`, nowhere else, without repeating `/api` in its paths. Routes that use the database take `SessionDep` from `miles.api.deps`, or `EngineDep` when they call a service that opens its own session, and are plain `def`; a route that needs a setting takes `SettingsDep`. Errors use the MILES body from `miles.api.errors` (`{detail, code, errors?}`), and a 422 never repeats what the client sent. FastAPI's `/docs` and `/redoc` pages are off. Sessions never commit by themselves, so a route commits explicitly; that keeps it visible where writes happen. A later epic can add commit-on-success on purpose. Never add a route outside `/api`: those paths belong to the frontend's router. Details: the "API" and "Serving the UI" bullets in [Backend conventions](conventions/backend.md).
 
 The routes so far:
 
@@ -151,7 +151,8 @@ The routes so far:
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
-- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data. Details: the "Calendar routes" bullet in [Backend conventions](../README.md#backend-conventions).
+- `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data.
+- `GET /api/calendar/events?start=YYYY-MM-DD&end=YYYY-MM-DD` returns the stored events of up to 62 local days. It is the only calendar route that returns event text. Details of all three: the "Calendar routes" bullet in [Backend conventions](conventions/backend.md).
 
 ### Settings
 
@@ -159,7 +160,7 @@ A new setting is a field on `Settings` plus a line in `.env.example`; a test fai
 
 `check_private_dir` lives in `miles.privatefiles`. Every reader or writer of `private_dir` must call it on the resolved path before opening or writing anything there (the desktop window doesn't yet; see [`TODO.md`](TODO.md)). It skips ancestors that are missing or sit under a file. The second case raises `NotADirectoryError` only on POSIX, so the test for it guards the rule only on Linux (CI).
 
-MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](../README.md#backend-conventions).
+MILES must run from a source checkout: the repo root is the nearest folder above the package that holds `pyproject.toml`. So in a git worktree, the default database is that worktree's own `private/miles.db`, not the owner's real one. Details: the "Settings are passed, never global" and "How settings resolve" bullets in [Backend conventions](conventions/backend.md).
 
 ### UI sections
 
@@ -177,7 +178,7 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](../README.md#backend-conventions), and "Tests" in [Frontend conventions](../README.md#frontend-conventions).
+An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](conventions/backend.md), and "Tests" in [Frontend conventions](conventions/frontend.md).
 
 Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
 
@@ -348,7 +349,7 @@ The database checks little, so these rules are the service's:
 
 ## Commands
 
-The first-time flow is in the README's [Local setup](../README.md#local-setup).
+The first-time flow is in [Local setup](setup/local-setup.md).
 
 | Command | What it does |
 |---|---|
@@ -363,8 +364,11 @@ The first-time flow is in the README's [Local setup](../README.md#local-setup).
 | `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
 | `npm run fake-claude -- <options>` | the real app with a fake Claude, on a new temporary database and an invented document, for checking Chat by hand |
+| `npm run fake-calendar -- --port <n>` | the real app with two invented calendars in the current week, for checking Calendar by hand. Needs `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to places in the temporary folder |
 
 `npm run fake-claude` runs `tests/fake_claude_server.py`; the product itself has no fake mode, and a test fails if anything under `src/` mentions the script. It passes every `Settings` field by hand so that no `MILES_*` variable can point it at real data or a real key. **When you add a setting, add it to `fake_settings` there too**, or the script will take it from the environment. Its options are in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
+
+`npm run fake-calendar` runs `tests/fake_calendar_server.py`, which reuses `fake_settings` and its temporary-folder checks and is kept out of `src/` in the same way. How to start it is in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#local-verification-setup).
 
 CI (`.github/workflows/ci.yml`) has two independent jobs, `backend` and `frontend`. Locally, `npm run …` is the interface; CI calls `uv` and the `frontend/` scripts directly.
 
@@ -376,7 +380,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 - **The window runs the server in the same process.** The server runs on a background thread and pywebview opens the local HTTP address, so the window behaves exactly like a browser tab and the later phone client. Rejected: the server as a child process (harder to stop cleanly on Windows, no gain for one user), and pywebview's built-in server or `file://` loading (the window would no longer be backed by the API).
 - **One console script, `miles`, with modes.** A new command belongs as another mode of `miles` rather than a separate script. The one-off import still runs as `python -m miles.extract`; see [`TODO.md`](TODO.md) for adding it as a mode.
-- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. Requests whose `Host` isn't `127.0.0.1` or `localhost` are refused before any route runs (`src/miles/api/host_check.py`), so a website can't point its own name at this computer and use the API (DNS rebinding). The check stops websites, not other programs on the computer. The owner approved it as the API's only protection for now, with no login or token (2026-12-22, PR #126). `[::1]` and `localhost.` are refused too, because the server listens on IPv4 only, and UI addresses get the same JSON refusal as the API. There is no host setting; the always-on box (ML-15) adds one when it needs it. The one thing MILES sends on its own at runtime is the calendar pull (ML-07): while a calendar source is configured and MILES runs, it pulls that source when it is due (`miles.calendar.scheduler`). No real calendar provider is built yet, so today nothing is sent. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type). The app builds a live client at start when a key is set, which sends nothing, and only the [conversation service](#conversation-service) calls the service. Only the two chat `POST` routes lead there.
+- **Local only.** The server binds to `127.0.0.1` and has no login, so it must not listen on other addresses until something adds auth. Requests whose `Host` isn't `127.0.0.1` or `localhost` are refused before any route runs (`src/miles/api/host_check.py`), so a website can't point its own name at this computer and use the API (DNS rebinding). The check stops websites, not other programs on the computer. The owner approved it as the API's only protection for now, with no login or token (2026-12-22, PR #126). `[::1]` and `localhost.` are refused too, because the server listens on IPv4 only, and UI addresses get the same JSON refusal as the API. There is no host setting; the always-on box (ML-15) adds one when it needs it. The one thing MILES sends on its own at runtime is the calendar pull (ML-07): while a calendar source is configured and MILES runs, it pulls that source when it is due (`miles.calendar.scheduler`). Apart from Claude, MILES's only outbound calls are the Google provider's: read-only `GET`s to the Calendar API and token refreshes, made only during a pull (automatic or asked for) with Google configured and a token file present. `miles.ai.client` can call Claude, and only `miles.ai.service` calls it (`miles.ai.context` imports just its `Turn` type). The app builds a live client at start when a key is set, which sends nothing, and only the [conversation service](#conversation-service) calls the service. Only the two chat `POST` routes lead there.
 - **A fixed port.** If `MILES_PORT` is taken, MILES stops with a message instead of picking another port, because the browser tab and later clients need a stable address.
 - **Integer ids.** Table ids are integers assigned by SQLite, not UUIDs: there is one user, one database and no sync. See the id-reuse item in [`TODO.md`](TODO.md).
 - **Relative `/api` URLs.** The frontend never has a base URL, so one build works in the window, a browser tab, the Vite dev proxy and, later, on another host (ML-14, ML-15).
@@ -384,7 +388,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 - **No frontend linter.** The TypeScript compiler is the only static check, so React mistakes such as wrong hook dependencies aren't caught.
 - **CI runs on Linux only.** Windows-only failures (paths, WebView2, file locks) show up only on the owner's machine. A test that uses a database in a temporary folder must dispose its engine before the folder is removed, or Windows can't delete the file.
 - **Python 3.15 is new.** Before adding a dependency, check that it installs on 3.15 on both Windows and Linux; compiled packages such as ctranslate2 (for faster-whisper) are the likely problems. If a stack dependency fails on 3.15, ask the owner rather than switch library or Python version.
-- **Calendar packages (ML-07).** `google-auth-oauthlib` (Google sign-in), `google-auth` (authorised calls to Google Calendar), `caldav` (iCloud), `icalendar` (parsing events), `recurring-ical-events` (expanding repeats) and `tzdata` (named time zones on Windows). They are additions to the original stack; the owner approved them, their licences and the `urllib3-future` source build on 2026-12-19 (#156). `recurring-ical-events` and its dependency `x-wr-timezone` are LGPL-3.0-or-later. `caldav`, `calendaring-config` and `icalendar-searcher` are GPL or Apache-2.0, and are used under Apache-2.0. Nothing imports any of them until the calendar package lands. `caldav` also brings `urllib3-future`, whose wheel copies itself over `urllib3` every time Python starts, so Google's sign-in traffic would silently run on that fork. `[tool.uv]` in `pyproject.toml` builds it from source with `URLLIB3_NO_OVERRIDE` set, which keeps the two apart, and `tests/test_calendar_packages.py` checks it.
+- **Calendar packages (ML-07).** `google-auth-oauthlib` (Google sign-in), `google-auth` (authorised calls to Google Calendar), `caldav` (iCloud), `icalendar` (parsing events), `recurring-ical-events` (expanding repeats) and `tzdata` (named time zones on Windows). They are additions to the original stack; the owner approved them, their licences and the `urllib3-future` source build on 2026-12-19 (#156). `recurring-ical-events` and its dependency `x-wr-timezone` are LGPL-3.0-or-later. `caldav`, `calendaring-config` and `icalendar-searcher` are GPL or Apache-2.0, and are used under Apache-2.0. Only `google-auth` is imported so far, by the Google provider. `caldav` also brings `urllib3-future`, whose wheel copies itself over `urllib3` every time Python starts, so Google's sign-in traffic would silently run on that fork. `[tool.uv]` in `pyproject.toml` builds it from source with `URLLIB3_NO_OVERRIDE` set, which keeps the two apart, and `tests/test_calendar_packages.py` checks it.
 
 Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, start-on-login, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
 
@@ -394,7 +398,7 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - `.gitignore` also ignores `*.db`, `*.sqlite`, `*.sqlite3`, `*-journal`, `*-wal`, `*-shm` and `coverage/` anywhere.
 - **A key in `.env` makes every caller of `AIService.call` spend real money.** The app builds the live client at start, so nothing else has to be switched on. With `MILES_AI_HARD_STOP` off, the default, the cap makes answers cheaper and shorter but stops no owner or essential call. The only hard limits are that setting and a spend limit set in the Claude Console.
 - Migrations run at every start. The copy made before an upgrade is on the same disk and unencrypted, so it is not a full backup (#40). See [Migrations](#migrations).
-- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](../README.md#backend-conventions).
+- `<MILES_PRIVATE_DIR>/webview` is deleted when the window closes, so never keep anything there. See the "Desktop window" bullet in [Backend conventions](conventions/backend.md).
 - **A calendar provider that never returns blocks every later pull.** One pull runs at a time, so until MILES restarts, `refresh` answers false and the status says a pull is running. Every network call in a provider needs a timeout.
 - **Claude prices go stale.** They are written in `src/miles/ai/pricing.py`, and `PRICES_AS_OF` records the day they were checked (2026-12-17). Nothing checks them. If Anthropic raised its prices, MILES would undercount spend and could pass the monthly cap unnoticed until someone edits the table.
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.

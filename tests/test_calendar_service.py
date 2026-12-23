@@ -267,15 +267,18 @@ def test_configured_google_without_a_token_needs_sign_in(settings: Settings) -> 
         }
     }
     _write(client_file_path(settings.private_dir), client_file)
-    app = create_app(settings)
+    app = create_app(settings, calendar_auto_pull=False)
 
     with _started(app):
         assert _states(app)[0] == "needs_sign_in"
         # A token written while MILES runs is seen without a restart.
         _write(token_file_path(settings.private_dir), {"scopes": [READONLY_SCOPE]})
         assert _states(app)[0] == "never_pulled"
-        # No real provider exists yet, so there is nothing to pull.
-        assert app.state.calendar.refresh() is False
+        # The token is unusable, so the real provider's pull ends before any call.
+        _write(token_file_path(settings.private_dir), {})
+        assert app.state.calendar.refresh() is True
+        assert app.state.calendar.wait(10)
+        assert _states(app)[0] == "needs_sign_in"
 
 
 def test_configured_icloud_has_no_provider_yet(settings: Settings) -> None:

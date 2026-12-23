@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 
+import Calendar from "./Calendar";
 import Chat from "./Chat";
 import Home from "./Home";
 
@@ -28,4 +29,5 @@ export interface Section {
 export const sections: readonly Section[] = [
   { id: "home", label: "Home", path: "/", component: Home },
   { id: "chat", label: "Chat", path: "/chat", component: Chat },
+  { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
 ];
