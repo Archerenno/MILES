@@ -28,7 +28,7 @@ Criticality: high
 
 **Failing quietly.** The history is an optional extra, so it must never get in the way. The request gives up after 5 seconds, and any failure is dropped, with no message on screen and none from MILES in the console. The browser still logs failed requests itself, which code can't prevent.
 
-**Against the plan.** Built as planned, with no divergence. The issue's "section 26" for the manual tests was taken, so they are section 44. Approved in one review round.
+**Against the plan.** Built as planned, with no divergence. The issue's "section 26" for the manual tests was taken, so they are section 52. Approved in one review round.
 
 ## 3. Design decisions
 
@@ -51,7 +51,7 @@ Both are small and only matter once there are several sections.
 - **Doubled entries.** React runs effects twice in development. The last recorded id is kept in a ref, so the second run sends nothing. If this broke, the history would overstate use. A test covers it.
 - **Lost entries go unnoticed.** Failures are silent by design, so if the backend is down, slow or refuses an id, the owner sees gaps in the history and no reason for them. The last id counts as recorded as soon as it is sent, so a failed open isn't retried.
 - **Section ids are now stored data.** Renaming one would split that section's history in two. Reusing one would mix two sections. An id in the wrong form would never be recorded. The rule is written where ids are defined, but no test enforces it.
-- **The dev server is kept off the real MILES.** It passes requests to its own setting, `MILES_DEV_API_PORT` (default `8775`), and refuses to start if that is `8765`. The guard goes by port only: a MILES with real data started on the dev port, or on another port the setting points at, would still be recorded. No automated test covers the proxy setting.
+- **The dev server is kept off the real MILES.** It passes requests to its own setting, `MILES_DEV_API_PORT` (default `8775`), and refuses to start if that is `8765`. The guard goes by port only: a MILES with real data started on the dev port, or on another port the setting points at, would still be recorded. `frontend/src/viteConfig.test.ts` covers the default, a set port and the refused values.
 - **Tests.** `App.test.tsx` now gives each request its own answer, because a page load makes two requests and an answer can be read only once.
 
 ## 5. Check before merging
@@ -61,7 +61,7 @@ Both are small and only matter once there are several sections.
 
 ## 6. Manual testing for this branch
 
-Run the setup block in section 44 of `docs/TESTING_AND_EVALUATION.md` first; it must end with `ready`. Use the same Git Bash terminal, from the worktree root, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`.
+Run the setup block in section 52 of `docs/TESTING_AND_EVALUATION.md` first; it must end with `ready`. Use the same Git Bash terminal, from the worktree root, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -78,7 +78,7 @@ Run the setup block in section 44 of `docs/TESTING_AND_EVALUATION.md` first; it 
 
 ## 7. Docs updated
 
-- `docs/TESTING_AND_EVALUATION.md`: section 44 is new, and section 43's "nothing calls the route yet" row is gone. The setup guide and sections 3, 9, 11 and 30 now expect the extra failed request when no backend runs. The setup guide warns about the dev server reaching real history.
+- `docs/TESTING_AND_EVALUATION.md`: section 52 is new, and section 43's "nothing calls the route yet" row is gone. The setup guide and sections 3, 9, 11 and 30 now expect the extra failed request when no backend runs. The setup guide warns about the dev server reaching real history.
 - `docs/architecture.md`: the rule for section ids, when an open is recorded, and where the recording code lives.
 - `README.md`: the short rule for section ids.
 - `docs/TODO.md`: removed the note for #230, which is done; added the two assumptions for the owner to confirm; noted that duplicate ids would share one history, and that no test checks the form of the real ids.
