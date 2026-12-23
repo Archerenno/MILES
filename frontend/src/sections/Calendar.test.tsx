@@ -301,6 +301,12 @@ describe("Calendar styles", () => {
     expect(styles).toMatch(/\[data-shows-as="free"\] \.calendar-title \{\s*color: var\(--color-muted\)/);
   });
 
+  it("gives the main action a highlight outline and text", () => {
+    const [, rule] = /\.button-main \{([^}]*)\}/.exec(styles) ?? [];
+    expect(rule).toMatch(/\bborder-color: var\(--color-highlight\);/);
+    expect(rule).toMatch(/(?<!-)\bcolor: var\(--color-highlight\);/);
+  });
+
   it("uses no raw colour outside the tokens", () => {
     const rules = styles.slice(styles.indexOf("*,"));
     expect(rules).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);

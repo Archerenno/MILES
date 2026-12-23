@@ -325,6 +325,7 @@ p {
 /* A screen's main action. */
 .button-main {
   border-color: var(--color-highlight);
+  color: var(--color-highlight);
 }
 
 .button-key {
