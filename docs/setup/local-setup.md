@@ -23,7 +23,7 @@ npm run check    # lint, test and build: the same checks as CI; run setup first
 npm run lint     # ruff check, ruff format check and the TypeScript typecheck
 npm run test     # pytest, then vitest
 npm run format   # apply ruff formatting
-npm run dev:ui   # Vite dev server for the UI; needs "uv run miles serve" running for /api calls
+npm run dev:ui   # Vite dev server for the UI; /api calls need a backend on port 8775 (see "Dev proxy" in docs/conventions/frontend.md)
 npm run fake-claude   # MILES with a fake Claude on a temporary database; add "-- --help" for the options
 npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH and MILES_PRIVATE_DIR to temporary paths
 ```

@@ -93,7 +93,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Calendar loading and source status in the UI (ML-07) | `frontend/src/calendar/useCalendar.ts` does all of Calendar's loading, polling and refreshing. Status answers are applied in the order they were asked for, so a slow old one can't hide a pull that has started. Events show only once a status has arrived, so an unconnected calendar never looks like a free week. `frontend/src/calendar/status.ts` turns the API's codes into words and decides the attention colour; the API never sends a message |
-| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), and the recording of section opens (`sectionOpens.ts`). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
@@ -165,7 +165,11 @@ MILES must run from a source checkout: the repo root is the nearest folder above
 
 ### UI sections
 
-One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. An optional `routes` list adds pages below the section's path (`{ path, component }`, with a relative path), and the section's link stays current on all paths below it, including unknown ones, which show the not-found page. Without `routes`, the path matches exactly. A section at `/` can't have `routes`. Neither that nor duplicate ids or paths are detected. `App` takes an optional `sections` prop, so tests can pass their own list. Look and feel: [`docs/design.md`](design.md).
+One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `path`, `component`) adds both the navigation link and the route. An optional `routes` list adds pages below the section's path (`{ path, component }`, with a relative path), and the section's link stays current on all paths below it, including unknown ones, which show the not-found page. Without `routes`, the path matches exactly. A section at `/` can't have `routes`. Neither that nor duplicate ids or paths are detected. `App` takes an optional `sections` prop, so tests can pass their own list.
+
+**A section `id` is stored data: never rename it, or reuse it for another section.** The shell records an open under it (see [Activity history](#activity-history)), so a new name would split that section's history. It must be 1 to 40 characters, each `a-z`, `0-9` or `-`, or its opens are refused and lost without a sign. A section needs no code of its own to be recorded.
+
+Look and feel: [`docs/design.md`](design.md).
 
 ### API client
 
@@ -214,7 +218,7 @@ The database checks little, so these rules are the service's:
 - **Privacy.** The package logs only one fixed line, when `record` stores nothing, and it names just the exception's class. No value, SQL or traceback is logged, and an `InvalidEntry` message is fixed text with no value in it and no chained exception. Never log a database exception from this table: its `params` can hold the note.
 - **Local days.** `miles.activity.localday` is private to the package. A time that daylight saving repeats means its first occurrence; a skipped one uses the offset from before the change. A day with no time gives no instant, never an invented one.
 - **Reading.** Use `read_entries(engine, ...)` in `miles.activity.reads`, or `GET /api/activity` (query: `kind`, repeatable; `from`; `to`; `before`). Both give up to 50 entries, highest id first, and the id to pass as `before` for the next page, or null. That is the order entries were stored in, not the order things happened: a back-dated lapse comes first. Days are inclusive and compare with `day` only, never with when the entry was logged. The access log prints URLs, so they carry only kinds, days and ids, never a reason or a note. Every route that answers with an entry builds it with `entry_response` in `miles.api.activity`, including the write routes to come (#227 and #228).
-- **Section opens.** `POST /api/activity/section-opens` takes `{section}`, stores one `section_opened` entry for now with the item `section` / the id, and answers 201 with `{id}`. The id is 1 to 40 characters, each `a-z`, `0-9` or `-`. The backend checks only that form, because the list of sections lives in the frontend's registry, so an unknown id is stored. Every call stores an entry; nothing is de-duplicated here. Nothing in the frontend calls it yet.
+- **Section opens.** `POST /api/activity/section-opens` takes `{section}`, stores one `section_opened` entry for now with the item `section` / the id, and answers 201 with `{id}`. The id is 1 to 40 characters, each `a-z`, `0-9` or `-`. The backend checks only that form, because the list of sections lives in the frontend's registry, so an unknown id is stored. Every call stores an entry; nothing is de-duplicated here. The shell is the one caller: `useRecordSectionOpens` in `frontend/src/activity/sectionOpens.ts` posts once whenever the section shown differs from the last one it recorded. So the first section shown after a start or reload counts (usually Home), a move between a section's sub-pages doesn't, and nor does the not-found page. The call gives up after 5 seconds and drops any failure without a sign.
 
 ### AI costs
 
@@ -356,7 +360,7 @@ The first-time flow is in [Local setup](setup/local-setup.md).
 | `npm run lint` | ruff check, ruff format check, TypeScript typecheck |
 | `npm run test` | pytest, then vitest |
 | `npm run format` | applies ruff formatting |
-| `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_PORT>` |
+| `npm run dev:ui` | Vite dev server, proxying `/api` to `127.0.0.1:<MILES_DEV_API_PORT>` (never the real MILES on 8765) |
 | `npm run alembic -- <args>` | the Alembic CLI, for example `current` or `revision --autogenerate -m "..."` |
 | `npm run fake-claude -- <options>` | the real app with a fake Claude, on a new temporary database and an invented document, for checking Chat by hand |
 | `npm run fake-calendar -- --port <n>` | the real app with two invented calendars in the current week, for checking Calendar by hand. Needs `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to places in the temporary folder |

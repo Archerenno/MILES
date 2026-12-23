@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router";
 
+import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
 
 interface ShellProps {
@@ -7,6 +8,8 @@ interface ShellProps {
 }
 
 export default function Shell({ sections }: ShellProps) {
+  useRecordSectionOpens(sections);
+
   return (
     <div className="shell">
       <header className="shell-header">
