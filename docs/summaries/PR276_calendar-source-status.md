@@ -56,7 +56,7 @@ Calendar is a core section, but each of these adds to it without changing its mo
 
 ## 5. Check before merging
 
-- **Verification is pending.** The rows in §7 haven't been run yet.
+- **Verification passed** on e230874: 13 rows passed. Row 14, the look, is the owner's to check.
 - The hover look of `refresh` isn't covered by an automated test, because the test environment applies no stylesheet. It follows from the CSS, and row 4 checks it.
 - The planner's assumptions in §3 are yours to confirm. They can wait until after the merge; the main ones are in `docs/TODO.md`.
 - **Remove `plan/issue-175-calendar-source-status-screenshots/` before the merge**, along with the plan and this summary.
@@ -111,4 +111,4 @@ window.fetch = async (u) => {
 
 ## 8. Ready to merge?
 
-Yes, once Verify has passed and the screenshots folder is removed. No further changes are suggested for this PR.
+Yes, once the screenshots folder is removed. Verify has passed. No further changes are suggested for this PR.
