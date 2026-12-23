@@ -57,7 +57,8 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
-- **Command line (#49):** a slim card along the bottom, with a green `>` prompt and a muted `Ctrl K` hint.
+- **Command line (#49):** a slim card along the bottom of every screen, 44px high, with a green `>` prompt and a muted `Ctrl K` hint. It stays in view over long content.
+- **Command palette and shortcut help (#49):** dialogs. The palette sits near the top: a `>` field over a list of 44px lower-case JetBrains Mono rows, each with its shortcut muted at the right, and the selected one outlined in highlight. The help is the same rows with dividers, and a `close` button.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 

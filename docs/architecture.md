@@ -91,10 +91,11 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/`, plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
+| A UI action or keyboard shortcut (#49) | one entry in `actions` in `frontend/src/actions/registry.ts`; see [Actions and shortcuts](#actions-and-shortcuts) |
 | API calls and response types | `frontend/src/api/` |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Calendar loading and source status in the UI (ML-07) | `frontend/src/calendar/useCalendar.ts` does all of Calendar's loading, polling and refreshing. Status answers are applied in the order they were asked for, so a slow old one can't hide a pull that has started. Events show only once a status has arrived, so an unconnected calendar never looks like a free week. `frontend/src/calendar/status.ts` turns the API's codes into words and decides the attention colour; the API never sends a message |
-| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), the recording of section opens (`sectionOpens.ts`), the lapse log (`LapseLog.tsx`, rendered by the shell; no other code opens it), and the reason prompt (`reason.ts` for its hook, `ReasonPrompt.tsx` for the strip the shell mounts). The list doesn't listen for digits: the parent attaches `digitHandler`. Until #49, any other plain-key handling checks `shouldIgnoreKey` first |
+| Parts of the activity history UI (#68) | `frontend/src/activity/`: the numbered choice list (`ChoiceList.tsx`) and its key helpers (`keys.ts`), the recording of section opens (`sectionOpens.ts`), the lapse log (`LapseLog.tsx`, rendered by the shell; no other code opens it), and the reason prompt (`reason.ts` for its hook, `ReasonPrompt.tsx` for the strip the shell mounts). The list doesn't listen for digits: the parent attaches `digitHandler`. A key handler that isn't a registry action checks `shouldIgnoreKey` from `frontend/src/actions/shortcuts.ts` first |
 | Styles | `frontend/src/styles.css`; the rules are in [`docs/design.md`](design.md) |
 | Frontend tests | next to the file, named `*.test.ts` or `*.test.tsx` |
 | CI | `.github/workflows/ci.yml` |
@@ -173,6 +174,18 @@ One entry in `sections` in `frontend/src/sections/registry.ts` (`id`, `label`, `
 **A section `id` is stored data: never rename it, or reuse it for another section.** The shell records an open under it (see [Activity history](#activity-history)), so a new name would split that section's history. It must be 1 to 40 characters, each `a-z`, `0-9` or `-`, or its opens are refused and lost without a sign. A section needs no code of its own to be recorded.
 
 Look and feel: [`docs/design.md`](design.md).
+
+### Actions and shortcuts
+
+`actions` in `frontend/src/actions/registry.ts` is the single source for the command palette (`Ctrl+K`, or the command line along the bottom), the shortcuts and the `?` shortcut help. Add an action by adding one entry: `id`, `label`, `run`, and optionally `keywords`, `shortcut` and `section`. `App` takes an optional `actions` prop, so tests can pass their own list.
+
+- Every section gets a "Go to ..." action from the section registry. Its sub-pages don't.
+- `run` gets `navigate`, `openPalette` and `openHelp`. An action that needs a component's state asks it through a window event, as `openLapseLog` in `frontend/src/activity/openLapseLog.ts` does.
+- An action with a `section` exists, in the palette, help and keyboard alike, only while that section is open. The component itself may not be ready yet (still loading), so `run` must cope with that.
+- A `shortcut` is `{ key, ctrl?, alt? }`, with a letter in lower case. Without `ctrl` or `alt` it is a plain key: it does nothing while typing in a text field, and a letter needs Shift up. Frequent actions get one.
+- Two actions on one shortcut in one scope fail `Commands.test.tsx`; a section's shortcut also clashes with a global one. The test sees only the registry, so check the section's own key handlers too: Calendar uses `D W P T N R`, and the reason prompt `1` to `4`, `N` and `Esc`.
+- Don't use what the browser reserves (`Ctrl+T`, `Ctrl+N`, `Ctrl+W`) or text editing uses (such as `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
+- One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone, and so is a held key. While a modal dialog is open nothing runs, so open dialogs with `showModal`.
 
 ### API client
 
