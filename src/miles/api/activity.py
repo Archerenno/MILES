@@ -8,22 +8,36 @@ import re
 from datetime import date, datetime, tzinfo
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import JSONResponse
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 from sqlmodel import Session
 
-from miles.activity.entries import KINDS, add_entry
-from miles.activity.errors import InvalidEntry
+from miles.activity.entries import (
+    KINDS,
+    NOTE_MAX_LENGTH,
+    REASONS,
+    add_entry,
+    clean_note,
+)
+from miles.activity.errors import AlreadyAnswered, EntryNotFound, InvalidEntry
 from miles.activity.lapses import add_lapse
 from miles.activity.reads import MAX_ID, read_entries
+from miles.activity.reasons import set_reason
 from miles.api.deps import EngineDep, SessionDep
 from miles.api.errors import (
     VALIDATION_DETAIL,
     VALIDATION_FAILED,
     ErrorItem,
     error_response,
+    not_found,
 )
 from miles.db.activity import ActivityEntry
 
@@ -83,7 +97,7 @@ class EntriesResponse(BaseModel):
 
 
 def entry_response(entry: ActivityEntry) -> EntryResponse:
-    """The answer for one stored entry. It must have its id, so commit first."""
+    """The answer for one stored entry. It needs its id, so flush or commit first."""
     item = None
     if entry.item_type is not None:
         item = ItemResponse(type=entry.item_type, id=entry.item_id)
@@ -213,3 +227,61 @@ def post_lapse(
         return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
     _commit(session)
     return entry_response(entry)
+
+
+def _known_reason(value: str) -> str:
+    if value not in REASONS:
+        raise PydanticCustomError("unknown_reason", "This isn't a known reason.")
+    return value
+
+
+def _checked_note(value: str) -> str | None:
+    try:
+        return clean_note(value)
+    except InvalidEntry:
+        pass
+    raise PydanticCustomError(
+        "invalid_note",
+        f"The note must be at most {NOTE_MAX_LENGTH} characters, "
+        "with none that can't be stored.",
+    )
+
+
+class ReasonRequest(BaseModel):
+    """Why the owner did it: a reason, a note or both."""
+
+    # An answer is given only once, so a misspelt field must not lose the note.
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[str, AfterValidator(_known_reason)] | None = None
+    note: Annotated[str, AfterValidator(_checked_note)] | None = None
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> ReasonRequest:
+        if self.reason is None and self.note is None:
+            raise PydanticCustomError("no_answer", "Give a reason or a note.")
+        return self
+
+
+@router.post("/{entry_id}/reason", response_model=EntryResponse)
+def post_reason(
+    entry_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    body: ReasonRequest,
+    session: SessionDep,
+) -> EntryResponse | JSONResponse:
+    try:
+        entry = set_reason(session, entry_id, reason=body.reason, note=body.note)
+    except EntryNotFound:
+        # Before answering: the update that matched nothing holds the write lock.
+        session.rollback()
+        return not_found("There is no such activity entry.")
+    except AlreadyAnswered:
+        session.rollback()
+        return error_response(
+            409, "already_answered", "This entry already has a reason or a note."
+        )
+    # Built before the commit, which would make it read the entry again. If that
+    # failed, the client would see an error for an answer it can't send twice.
+    answer = entry_response(entry)
+    _commit(session)
+    return answer

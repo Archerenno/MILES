@@ -2,6 +2,8 @@
 
 Running record of how each feature in MILES is verified by hand. Automated checks run with `npm run check` locally and in CI; the sections below cover what those can't (or what is worth confirming manually). Use synthetic data only.
 
+Newer features have a file each in `docs/manual-tests/`.
+
 ## Local verification setup
 
 Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current: a PR that changes how the app starts, or adds test data or accounts, updates this section too.
