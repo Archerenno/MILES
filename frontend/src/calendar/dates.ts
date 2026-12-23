@@ -143,6 +143,11 @@ export function dayHeading(date: CalendarDate): string {
   return `${WEEKDAYS[weekday(date)]} ${date.day} ${MONTHS[date.month - 1]} ${date.year}`;
 }
 
+/** "1 April 2031" */
+export function longDate({ year, month, day }: CalendarDate): string {
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 /** "31 March to 6 April 2031", for the week holding `date`. */
 export function weekHeading(date: CalendarDate): string {
   const days = weekOf(date);
@@ -170,15 +175,18 @@ export function readLocalTime(text: string): { date: CalendarDate; time: string 
   return date === null ? null : { date, time: match[2]! };
 }
 
-/** `view` and `date` from a query string; a missing or bad one gets the week, or `today`. */
-export function readQuery(
-  query: string | URLSearchParams,
-  today: CalendarDate,
-): { view: CalendarView; date: CalendarDate } {
+/**
+ * `view` and `date` from a query string. A missing or bad view is the week; a missing or bad date
+ * is null, for the caller to take the server's today.
+ */
+export function readQuery(query: string | URLSearchParams): {
+  view: CalendarView;
+  date: CalendarDate | null;
+} {
   const params = new URLSearchParams(query);
   return {
     view: params.get("view") === "day" ? "day" : "week",
-    date: parseDate(params.get("date") ?? "") ?? today,
+    date: parseDate(params.get("date") ?? ""),
   };
 }
 
@@ -186,6 +194,9 @@ export function readQuery(
 function entryOn(event: CalendarEvent, day: string): DayEntry | null {
   if (event.all_day) {
     // The end is exclusive.
+    if (parseDate(event.start) === null || parseDate(event.end) === null) {
+      return null;
+    }
     return event.start <= day && day < event.end ? { event, time: null, until: null } : null;
   }
   const start = readLocalTime(event.start);

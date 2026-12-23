@@ -31,7 +31,7 @@ Criticality: high
 
 **Developing while MILES is open.** The UI dev server used to pass its requests to the port the real MILES uses, so opening the dev UI with MILES running would have added false entries to the real history. It now looks for a backend on a port of its own and refuses to start on the real one, so both can be open at once (§4).
 
-**Against the plan.** Built as planned, plus one change the owner asked for afterwards: the UI dev server can't reach the real MILES (§4). The issue's "section 26" for the manual tests was taken, so they are section 52. A later review round asked for changes, which were made.
+**Against the plan.** Built as planned, plus one change the owner asked for afterwards: the UI dev server can't reach the real MILES (§4). The issue's "section 26" for the manual tests was taken, so they are section 58. A later review round asked for changes, which were made.
 
 ## 3. Design decisions
 
@@ -64,7 +64,7 @@ Both are small and only matter once there are several sections.
 
 ## 6. Manual testing for this branch
 
-Run the setup block in section 52 of `docs/TESTING_AND_EVALUATION.md` first; it must end with `ready`. Use the same Git Bash terminal, from the worktree root, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`. Rows 7 and 8 match rows in section 3 of the guide.
+Run the setup block in section 58 of `docs/TESTING_AND_EVALUATION.md` first; it must end with `ready`. Use the same Git Bash terminal, from the worktree root, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`. Rows 7 and 8 match rows in section 3 of the guide.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -84,7 +84,7 @@ Run the setup block in section 52 of `docs/TESTING_AND_EVALUATION.md` first; it 
 
 ## 7. Docs updated
 
-- `docs/TESTING_AND_EVALUATION.md`: section 52 is new, and section 43's "nothing calls the route yet" row is gone. The setup guide and sections 3, 9, 11 and 30 now expect the extra failed request when no backend runs. The setup guide and the manual rows that use the dev server now use port `8775`, and the guide says never to point the dev server at a MILES with real data. Section 3 has a row for the refused port, and no longer says that no automated test covers the proxy.
+- `docs/TESTING_AND_EVALUATION.md`: section 58 is new, and section 43's "nothing calls the route yet" row is gone. The setup guide and sections 3, 9, 11 and 30 now expect the extra failed request when no backend runs. The setup guide and the manual rows that use the dev server now use port `8775`, and the guide says never to point the dev server at a MILES with real data. Section 3 has a row for the refused port, and no longer says that no automated test covers the proxy.
 - `docs/architecture.md`: the rule for section ids, when an open is recorded, and where the recording code lives.
 - `docs/conventions/frontend.md`: the short rule for section ids and the dev proxy rule. `docs/setup/local-setup.md`: the port the dev server needs.
 - `docs/TODO.md`: removed the note for #230, which is done; added the two assumptions for the owner to confirm; noted that duplicate ids would share one history, and that no test checks the form of the real ids.

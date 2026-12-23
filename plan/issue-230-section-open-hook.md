@@ -22,7 +22,7 @@ Also delivered, as the issue lists: the id rule in the registry comment, `docs/a
 - `frontend/src/shell/Shell.tsx`: one hook call.
 - The last recorded id lives in a ref, so doubled effects and a visit to the not-found page don't post again.
 - `App.test.tsx` answers each `fetch` with its own `Response`, so it doesn't depend on which request reads first.
-- Docs: registry comment, `docs/architecture.md`, README, and `docs/TESTING_AND_EVALUATION.md` as a new section 52 (the issue's "section 26" number is taken). Section 43's "nothing calls the route yet" row goes.
+- Docs: registry comment, `docs/architecture.md`, README, and `docs/TESTING_AND_EVALUATION.md` as a new section 58 (the issue's "section 26" number is taken). Section 43's "nothing calls the route yet" row goes.
 - Owner's revision request: the dev server must never reach the real MILES; default `MILES_DEV_API_PORT` 8775; no opt-in for 8765.
 
 ## Assumptions
