@@ -105,7 +105,8 @@ const posts = () =>
     .map(([url, init]) => ({ url, body: JSON.parse(init?.body as string) }));
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to MILES" });
-const status = () => screen.getByRole("status");
+// The shell has a status region of its own.
+const status = () => within(screen.getByRole("main")).getByRole("status");
 const rows = () => within(screen.getByRole("region", { name: "Conversation" })).queryAllByRole("listitem");
 
 async function openChat() {

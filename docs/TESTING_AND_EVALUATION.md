@@ -2,6 +2,8 @@
 
 Running record of how each feature in MILES is verified by hand. Automated checks run with `npm run check` locally and in CI; the sections below cover what those can't (or what is worth confirming manually). Use synthetic data only.
 
+Newer features have a file each in `docs/manual-tests/`.
+
 ## Local verification setup
 
 Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current: a PR that changes how the app starts, or adds test data or accounts, updates this section too.
@@ -103,6 +105,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 56. [Manual Calendar Day View and Controls Testing (dev/test-only)](#56-manual-calendar-day-view-and-controls-testing-devtest-only)
 57. [Manual Calendar Source Status and Refresh Testing (dev/test-only)](#57-manual-calendar-source-status-and-refresh-testing-devtest-only)
 58. [Manual Section-Open Recording Testing (dev/test-only)](#58-manual-section-open-recording-testing-devtest-only)
+59. [Manual Lapse Route Testing (dev/test-only)](#59-manual-lapse-route-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -2324,7 +2327,7 @@ Run one row at a time. Each starts from an empty database, so the order doesn't 
 
 ## 30. Manual Choice List Testing (dev/test-only)
 
-The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. The failed `/api/health` and `/api/activity/section-opens` requests are expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
+The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. The failed `/api/health` and `/api/activity/section-opens` requests are expected. Every row except the last uses a helper that puts the list alone on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
 
 ```js
 const src = await (await fetch('/src/main.tsx')).text();
@@ -5290,7 +5293,7 @@ Set up, run things in the page and clean up as in section 55. "Press" means a re
 | 9 | A day opens from its heading with Tab and Enter, and the keys go on working | Open `/calendar?view=week&date=2031-04-01`. Press Tab until `Tuesday 1 April` has the focus outline, press Enter, then press `n` | The heading becomes `Tuesday 1 April 2031`, with the focus outline on `day`. After `n` it is `Wednesday 2 April 2031` | browser |
 | 10 | Moving across a month end and a year end | Open `/calendar?view=day&date=2031-04-30` and click `next`. Then open `/calendar?view=week&date=2031-12-31` and click `next`, then `previous` | `Thursday 1 May 2031`. Then `5 to 11 January 2032`, then `29 December 2031 to 4 January 2032` | browser |
 | 11 | Reloading, and the browser's Back, keep the view and date | Open `/calendar?view=day&date=2031-04-30`, click `next`, reload the page, then go back once in the browser | After the reload the address is `/calendar?view=day&date=2031-05-01` and the heading `Thursday 1 May 2031`. After Back, `Wednesday 30 April 2031` | browser |
-| 12 | The old range stays while the next loads, then the new one is announced | Open `/calendar?view=week&date=2031-04-01`. Run in the page: `window.real = window.fetch; window.fetch = (...a) => new Promise(r => setTimeout(r, 5000)).then(() => window.real(...a))`. Click `next`, and run `document.querySelector('[role=status]').textContent` at once and again after 6 seconds. Reload the page afterwards | At once: `Loading…` shows above the old days, the heading is still `31 March to 6 April 2031`, and the script returns `Loading…`. Later the heading is `7 to 13 April 2031`, no loading line shows, and the script returns `7 to 13 April 2031` | browser |
+| 12 | The old range stays while the next loads, then the new one is announced | Open `/calendar?view=week&date=2031-04-01`. Run in the page: `window.real = window.fetch; window.fetch = (...a) => new Promise(r => setTimeout(r, 5000)).then(() => window.real(...a))`. Click `next`, and run `document.querySelector('main [role=status]').textContent` at once and again after 6 seconds. Reload the page afterwards | At once: `Loading…` shows above the old days, the heading is still `31 March to 6 April 2031`, and the script returns `Loading…`. Later the heading is `7 to 13 April 2031`, no loading line shows, and the script returns `7 to 13 April 2031` | browser |
 | 13 | The buttons still work after data that can't be shown | Open `/`. Run in the page: `window.real = window.fetch; window.fetch = async () => new Response(JSON.stringify({ pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [{ source: 'google', workspace: 'work', state: 'ok', missing: [], last_success_at: null, covered_start: '2031-01-01', covered_end: '2032-01-01' }], today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: null }))`. Click `calendar`. Then run `window.fetch = window.real` and click `next` | First `Something went wrong` below the buttons. After `next`, the heading is `7 to 13 April 2031` and seven days say `No events` | browser |
 | 14 | The buttons are 52px high with 12px corners, and the day view never scrolls sideways | Open `/calendar`, then run in the page: `await (async () => { const out = []; for (const [w, h] of [[1280, 800], [800, 600]]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:' + w + 'px;height:' + h + 'px'; f.src = '/calendar?view=day'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 2000)); const d = f.contentDocument; const root = d.documentElement; const b = [...d.querySelectorAll('.calendar-controls button')]; out.push([w, b.length, b.every(x => x.offsetHeight === 52), f.contentWindow.getComputedStyle(b[0]).borderRadius, root.scrollWidth <= root.clientWidth].join(' ')); f.remove(); } return out.join(' ; '); })()` | Returns `1280 6 true 12px true ; 800 6 true 12px true` | browser |
 | 15 | The automated tests pass | `npm --prefix frontend run test -- src/sections/CalendarControls.test.tsx src/sections/Calendar.test.tsx src/calendar/dates.test.ts; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
@@ -5319,7 +5322,7 @@ window.fetch = async (u) => {
 |---|---|---|---|---|
 | 1 | Each source says when it was last updated | Open `/calendar` | Under the buttons, two small grey lines: `work · google · updated HH:MM` and `personal · icloud · updated HH:MM`, with the time of the last pull. No line contains `haven't been fetched` | browser |
 | 2 | `r` pulls again and the update time changes | Open `/calendar` and note the time on the two source lines. Wait until the clock shows a later minute. Click the `week` button, press `r` and wait 5 seconds | Both lines show the new time, the week's events are still there, and the focus stays on `week` | browser |
-| 3 | The `refresh` button does the same, and the result is there for a screen reader | Open `/calendar`. Press Tab until `refresh` has the focus outline, press Enter and wait 5 seconds. Then run in the page: `document.querySelector('[role=status]').textContent` | The focus outline is still on `refresh`. The script returns `Finished fetching. work · google: updated HH:MM. personal · icloud: updated HH:MM.` That sentence isn't visible on the page | browser |
+| 3 | The `refresh` button does the same, and the result is there for a screen reader | Open `/calendar`. Press Tab until `refresh` has the focus outline, press Enter and wait 5 seconds. Then run in the page: `document.querySelector('main [role=status]').textContent` | The focus outline is still on `refresh`. The script returns `Finished fetching. work · google: updated HH:MM. personal · icloud: updated HH:MM.` That sentence isn't visible on the page | browser |
 | 4 | `refresh` looks like the main action, also under the pointer | Open `/calendar`, look at the `refresh` button, then hold the pointer over it | Green outline and green text, with a grey `r`. Both stay green under the pointer | browser |
 | 5 | A source with a problem says so in orange, and dates an old update | Open `/`, run the stand-in script, then run in the page: `st.sources = [src('google', 'work', { state: 'partial' }), src('icloud', 'personal', { state: 'unreachable', last_success_at: '2031-03-31T23:50:00+13:00' })]`. Click `calendar` | Two orange lines: `work · google · some calendars couldn't be read · updated 08:12` and `personal · icloud · couldn't reach it · updated 31 March 23:50` | browser |
 | 6 | Waiting for a sign-in isn't a problem, but needing one is | Open `/`, run the stand-in script, then run in the page: `st.sources = [src('google', 'work', { state: 'signing_in' }), src('icloud', 'personal')]`. Click `calendar` and read the first line. Then run `st.sources[0] = src('google', 'work', { state: 'needs_sign_in', sign_in_failed: true })` and wait 5 seconds | First, in grey: `work · google · waiting for the Google sign-in · updated 08:12`. Then, in orange and without reloading: `work · google · needs a Google sign-in · the last sign-in didn't finish · updated 08:12` | browser |
@@ -5385,3 +5388,213 @@ EOF
 | 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser |
 | 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser |
 | 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home viteConfig` | Every test passes and none fail | cli |
+
+## 59. Manual Lapse Route Testing (dev/test-only)
+
+Covers `POST /api/activity/lapses` (PR #247, issue #227). Sections 32 and 35 cover `add_entry` and the read route themselves.
+
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own new database in `$TEMP/miles-pr247`, and stops it again. All data is invented. The scripts stop with `STOP:` if the database isn't inside that folder, so they can't reach a real one. Run this block once; it must end with `ready`.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-pr247"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV MILES_ANTHROPIC_API_KEY
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; exit 1; }
+# Until start runs, the database path is one that can't be opened.
+export MILES_DB_PATH="$W/no-such-folder/none.db" MILES_PRIVATE_DIR="$W/private"
+py() { .venv/Scripts/python "$@" | tr -d '\r'; }
+# start NAME: a new empty database, and the real app on it at a free port.
+start() {
+  export MILES_DB_PATH="${W:?}/${1:?}/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(py -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
+  export BASE_URL="http://127.0.0.1:$MILES_PORT"; LOG="$W/$1.log"
+  rm -rf "$W/$1"; mkdir -p "$W/$1"
+  .venv/Scripts/miles serve > "$LOG" 2>&1 & P=$!
+  for i in $(seq 60); do
+    kill -0 $P 2>/dev/null || break
+    curl -s -o /dev/null "$BASE_URL/api/health" && return
+    sleep 0.5
+  done
+  echo "did not start"; exit 1
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+EOF
+
+cat > "$W/common.py" <<'EOF'
+# Shared by the scripts. Stops unless the database is inside this test's folder.
+import json, os, sqlite3, sys
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+DB = Path(os.environ["MILES_DB_PATH"]).resolve()
+if HERE not in DB.parents or not DB.is_file():
+    sys.exit("STOP: MILES_DB_PATH isn't a database in this test's folder")
+BASE_URL = os.environ["BASE_URL"]
+
+def call(path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    request = Request(BASE_URL + path, data, {"Content-Type": "application/json"})
+    try:
+        with urlopen(request) as answer:
+            return answer.status, answer.read().decode()
+    except HTTPError as error:
+        return error.code, error.read().decode()
+
+def log(**body):
+    status, text = call("/api/activity/lapses", {"cause": "tired"} | body)
+    return status, json.loads(text)
+
+def query(sql):
+    db = sqlite3.connect(f"{DB.as_uri()}?mode=rw", uri=True)
+    try:
+        with db:
+            return db.execute(sql).fetchall()
+    finally:
+        db.close()
+
+def count():
+    return query("SELECT count(*) FROM activity_entry")[0][0]
+EOF
+
+cat > "$W/cases.py" <<'EOF'
+# Logs a lapse in each day and time form, and checks the answer and the read-back.
+from datetime import UTC, datetime, timedelta
+from common import call, json, log
+
+now = datetime.now().astimezone()
+today, earlier = now.date(), now.date() - timedelta(days=3)
+
+def at(day, hour, minute):
+    return datetime(day.year, day.month, day.day, hour, minute).astimezone(UTC)
+
+cases = [
+    ("cause alone", {}, today, "now"),
+    ("day and time null", {"day": None, "time": None}, today, "now"),
+    ("time only", {"time": "00:00"}, today, at(today, 0, 0)),
+    ("today and time", {"day": str(today), "time": "00:00"}, today, at(today, 0, 0)),
+    ("earlier day and time", {"day": str(earlier), "time": "21:05"}, earlier, at(earlier, 21, 5)),
+    ("earlier day only", {"day": str(earlier)}, earlier, None),
+    ("today only", {"day": str(today)}, today, "now"),
+]
+for name, body, day, expected in cases:
+    status, entry = log(**body)
+    got = entry["occurred_at"] and datetime.fromisoformat(entry["occurred_at"])
+    if expected == "now":
+        right = got is not None and abs(datetime.now(UTC) - got) < timedelta(seconds=10)
+    else:
+        right = got == expected
+    def listed(on):
+        return json.loads(call(f"/api/activity?kind=lapse&from={on}&to={on}")[1])["entries"]
+    reads = entry in listed(day) and (day == today or entry not in listed(today))
+    print(f"{name}: {status}, day right: {entry['day'] == str(day)}, "
+          f"time right: {right}, reads back on that day only: {reads}")
+EOF
+
+cat > "$W/notes.py" <<'EOF'
+# Sends notes and prints what was stored.
+from common import log
+for name, note in [("spaces around", "  Invented note \n"), ("empty", ""), ("blank", " \t "),
+                   ("500 and spaces", "  " + "n" * 500 + "  ")]:
+    status, entry = log(note=note)
+    stored = entry["note"]
+    print(f"{name}: {status}", repr(stored) if stored is None or len(stored) < 30 else f"{len(stored)} characters")
+EOF
+
+cat > "$W/bad.py" <<'EOF'
+# Sends refused requests, each with a marked note.
+from datetime import date, timedelta
+from common import call, count, json
+MARK = "zq_marker"
+tomorrow = str(date.today() + timedelta(days=1))
+cases = [
+    ("no cause", {"cause": ...}), ("unknown cause", {"cause": MARK}),
+    ("a skip reason as cause", {"cause": "no_time"}),
+    ("future day", {"day": tomorrow}), ("future day and time", {"day": tomorrow, "time": "00:00"}),
+    ("malformed day", {"day": MARK}), ("impossible day", {"day": "2026-02-30"}), ("empty day", {"day": ""}),
+    ("malformed time", {"time": MARK}), ("time 24:00", {"time": "24:00"}), ("empty time", {"time": ""}),
+    ("note of 501", {"note": MARK.ljust(501, "n")}), ("note with NUL", {"note": MARK + "\x00"}),
+    ("misspelt day", {"dya": "2026-01-01"}),
+]
+leaked = False
+for name, change in cases:
+    body = {"cause": "tired", "note": MARK} | change
+    body = {key: value for key, value in body.items() if value is not ...}
+    status, text = call("/api/activity/lapses", body)
+    answer = json.loads(text)
+    sent = [v for v in change.values() if isinstance(v, str) and len(v) > 3] + [MARK]
+    leaked = leaked or any(value in text for value in sent)
+    print(f"{name}: {status} {answer['code']} {[(e['loc'], e['msg']) for e in answer['errors']]}")
+print("repeated a sent value:", leaked)
+print("entries stored:", count())
+EOF
+
+cat > "$W/future.py" <<'EOF'
+# Sends the next whole minute today, which hasn't come yet.
+from datetime import datetime, timedelta
+import time
+from common import count, log
+now = datetime.now()
+if now.second > 50:
+    time.sleep(61 - now.second)
+    now = datetime.now()
+soon = now + timedelta(minutes=1)
+if soon.date() != now.date():
+    raise SystemExit("It's 23:59. Run this again after midnight.")
+status, answer = log(time=f"{soon:%H:%M}")
+print("next minute:", status, answer["errors"][0]["msg"] if status == 422 else answer)
+print("entries stored:", count())
+status, answer = log(time=f"{now:%H:%M}")
+print("this minute:", status)
+print("entries stored:", count())
+EOF
+
+cat > "$W/only.py" <<'EOF'
+# Logs the same lapse twice and compares every other table.
+from common import count, log, query
+def others():
+    names = [n for [n] in query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+    return {n: query(f'SELECT * FROM "{n}"') for n in names if n not in ("activity_entry", "sqlite_sequence")}
+before = others()
+print("other tables:", len(before))
+for _ in range(2):
+    print(log(note="Invented note")[0], "entries stored:", count())
+print("other tables unchanged:", others() == before)
+EOF
+
+cat > "$W/fail.py" <<'EOF'
+# Breaks this test's own database, then tries to log a lapse.
+from common import call, query
+query("DROP TABLE activity_entry")
+status, text = call("/api/activity/lapses", {"cause": "tired", "note": "zq_marker"})
+print(status, "note in the answer:", "zq_marker" in text)
+EOF
+
+. "$W/env.sh" && echo ready
+```
+
+- Each row makes its own database, so the rows can run in any order and be repeated.
+- Don't run rows 2, 4 and 5 within a minute of midnight.
+- When finished: `rm -rf "$TEMP/miles-pr247"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A cause alone logs a lapse for now | `. "$TEMP/miles-pr247/env.sh"; start plain; curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired"}' "$BASE_URL/api/activity/lapses"; date -u; stop` | One entry, then `201`: `id` 1, `kind` `lapse`, `reason` `tired`, `day` is the computer's date today, `occurred_at` and `logged_at` are within a few seconds of the UTC time printed below it, and the other five fields (`item`, `gear`, `note`, `duration_seconds`, `subsystem_uid`) are null | cli |
+| 2 | Every form of day and time is stored as meant, and reads back on the day meant and not on the day it was logged | `. "$TEMP/miles-pr247/env.sh"; start cases; py "$W/cases.py"; stop` | Exactly seven lines: `cause alone`, `day and time null`, `time only`, `today and time`, `earlier day and time`, `earlier day only`, `today only`. Each continues `: 201, day right: True, time right: True, reads back on that day only: True` | cli |
+| 3 | A note is trimmed, an empty one is stored as none, and 500 characters fit | `. "$TEMP/miles-pr247/env.sh"; start notes; py "$W/notes.py"; stop` | Exactly four lines: `spaces around: 201 'Invented note'`, `empty: 201 None`, `blank: 201 None`, `500 and spaces: 201 500 characters` | cli |
+| 4 | Wrong requests are refused, store nothing and never repeat what was sent | `. "$TEMP/miles-pr247/env.sh"; start bad; py "$W/bad.py"; stop` | 16 lines. The first 14 each contain `: 422 validation_failed` and one message. `future day` and `future day and time` say `A lapse can't be on a future day.`; `misspelt day` names `dya`. The last two are `repeated a sent value: False` and `entries stored: 0` | cli |
+| 5 | A time later today is refused, and the current minute is accepted | `. "$TEMP/miles-pr247/env.sh"; start future; py "$W/future.py"; stop` | Exactly four lines: `next minute: 422 A lapse can't be at a future time.`, `entries stored: 0`, `this minute: 201`, `entries stored: 1`. It may wait up to 11 seconds first | cli |
+| 6 | Each request stores one entry and changes nothing else; repeating it stores a second | `. "$TEMP/miles-pr247/env.sh"; start only; py "$W/only.py"; stop` | `other tables:` and a number above 0, then `201 entries stored: 1`, `201 entries stored: 2`, `other tables unchanged: True` | cli |
+| 7 | The app's log shows the requests but no note | `. "$TEMP/miles-pr247/env.sh"; start log; py "$W/notes.py" > /dev/null; stop; grep -c "POST /api/activity/lapses" "$LOG"; grep -c "Invented" "$LOG"` | `4`, then `0`. The exit code 1 comes from the last `grep` finding nothing, which is right | cli |
+| 8 | When saving fails, the sender is told, and the note reaches neither the answer nor the log | `. "$TEMP/miles-pr247/env.sh"; start fail; py "$W/fail.py"; stop; grep -c "no such table: activity_entry" "$LOG"; grep -c "zq_marker" "$LOG"` | `500 note in the answer: False`, then a number above 0 (the failure is in the log), then `0`. Exit code 1 is right here too | cli |
+| 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli |
+| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `124 passed`; none fail. One warning is normal | cli |
+| 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli |
