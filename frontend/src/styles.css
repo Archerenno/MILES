@@ -265,6 +265,70 @@ p {
   white-space: nowrap;
 }
 
+/* The reason prompt (frontend/src/activity/ReasonPrompt.tsx). The dock keeps it in view over
+   long content, with a strip of page between them, as cards have no borders. */
+.reason-dock {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--space-1);
+  background: var(--color-bg);
+}
+
+.reason-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+}
+
+.reason-note {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.reason-note input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+}
+
+/* The global rule would square the corners. */
+.reason-note input:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+.reason-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* As high as the choices beside them. */
+.reason-actions .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+}
+
+.reason-actions kbd {
+  font-family: inherit;
+  text-transform: none;
+}
+
 /* List rows with dividers between them. */
 .rows {
   margin: 0;
