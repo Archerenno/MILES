@@ -13,6 +13,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session, select
 
 from miles.calendar.coordinator import Coordinator
+from miles.calendar.due import is_due
 from miles.calendar.events import local_today
 from miles.calendar.localtime import to_local
 from miles.calendar.model import CalendarProvider, Source, Window, pull_window
@@ -20,6 +21,7 @@ from miles.calendar.providers import build_providers
 from miles.calendar.sources import Reason, SourceConfig, check_sources, has_usable_token
 from miles.calendar.store import WORKSPACE_BY_SOURCE
 from miles.config import Settings
+from miles.db import base
 from miles.db.calendar import SOURCES, CalendarSource
 
 State = Literal[
@@ -97,9 +99,38 @@ class CalendarService:
 
     def refresh(self) -> bool:
         """Pull every configured source now. Returns whether a pull started."""
-        return self._coordinator.start(
-            [source for source, config in self._configs.items() if config.configured]
-        )
+        return self._coordinator.start(self._configured())
+
+    @property
+    def has_configured_source(self) -> bool:
+        return bool(self._configured())
+
+    def pull_due(self, session: Session) -> bool:
+        """Pull the sources that are due. Returns whether a pull started.
+
+        A configured source is due by the times in :func:`miles.calendar.due.is_due`,
+        unless its sign-in was refused since MILES started.
+        """
+        rows = {row.source: row for row in session.exec(select(CalendarSource))}
+        now = base.utc_now()
+        due = []
+        for source in self._configured():
+            if self._coordinator.refused(source):
+                continue
+            row = rows.get(source)
+            # Read after the rows, so a run that has just ended is counted.
+            attempts = [
+                self._coordinator.last_attempt(source),
+                row.last_attempt_at if row else None,
+            ]
+            attempted = max((time for time in attempts if time), default=None)
+            if is_due(now, attempted, row.last_success_at if row else None):
+                due.append(source)
+        # Starts nothing while a run is already under way.
+        return self._coordinator.start(due)
+
+    def _configured(self) -> list[Source]:
+        return [source for source, config in self._configs.items() if config.configured]
 
     def wait(self, timeout: float | None = None) -> bool:
         """Wait for the pull under way. Returns ``False`` if it's still running."""

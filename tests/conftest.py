@@ -331,7 +331,11 @@ def calendar_app(
     settings: Settings, calendar_providers: dict[str, FakeCalendarProvider]
 ) -> FastAPI:
     """The MILES app with fake calendar providers. Not started."""
-    return create_app(settings, calendar_providers=list(calendar_providers.values()))
+    return create_app(
+        settings,
+        calendar_providers=list(calendar_providers.values()),
+        calendar_auto_pull=False,
+    )
 
 
 @pytest.fixture
