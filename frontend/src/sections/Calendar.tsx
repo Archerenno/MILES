@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { shouldIgnoreKey } from "../activity/keys";
+import { shouldIgnoreKey } from "../actions/shortcuts";
 import {
   addDays,
   dayHeading,

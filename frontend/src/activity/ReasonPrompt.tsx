@@ -9,7 +9,8 @@ import {
 } from "react";
 
 import { ChoiceList } from "./ChoiceList";
-import { digitHandler, shouldIgnoreKey } from "./keys";
+import { digitHandler } from "./keys";
+import { shouldIgnoreKey } from "../actions/shortcuts";
 import {
   AskReasonContext,
   postReason,
@@ -121,7 +122,7 @@ function ReasonStrip({ entryId, onClose }: ReasonStripProps) {
     noteField.current?.focus();
   }, []);
 
-  // The one page-level key listener, only while the prompt shows. #49 will take over these keys.
+  // The one page-level key listener, only while the prompt shows. These keys are the prompt's own, not registry actions (docs/architecture.md).
   useEffect(() => {
     const pickByDigit = digitHandler(REASON_OPTIONS, send);
     function onKeyDown(event: KeyboardEvent) {
