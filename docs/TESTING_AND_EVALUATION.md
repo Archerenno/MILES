@@ -160,7 +160,7 @@ It prints three lines: the private folder, the database path, and whether the pr
 
 ## 3. Manual Frontend Scaffold Testing (dev/test-only)
 
-Covers the `frontend/` toolchain, the root npm scripts that chain both halves, the dev-server proxy and the CI `frontend` job (PR #36, issue #28). No automated test covers the proxy, so only these rows prove it. CI only covers Linux, so the Windows rows must be run on Windows.
+Covers the `frontend/` toolchain, the root npm scripts that chain both halves, the dev-server proxy and the CI `frontend` job (PR #36, issue #28). `frontend/src/viteConfig.test.ts` covers which port the proxy targets and refuses. Only these rows prove that requests really reach it and that `.env` is read. CI only covers Linux, so the Windows rows must be run on Windows.
 
 Run these from the repo root after `npm run setup`. Some rows create and delete `.env` or edit a source file, so use a separate clean worktree, or move any real `.env` aside first and restore it afterwards.
 
@@ -4982,4 +4982,4 @@ EOF
 | 3 | The not-found page records nothing, and leaving it for a section records that section | `. "$TEMP/miles-issue230/env.sh"; start lost`. Open the address followed by `/zqnowhere`, run `list`. Click `Home`, run `list; stop` | `Page not found`, then `stored:` with nothing after it. After the click, `stored: 1=home` | browser |
 | 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser |
 | 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser |
-| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home` | Every test passes and none fail | cli |
+| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home viteConfig` | Every test passes and none fail | cli |
