@@ -52,7 +52,7 @@ Before, there were no controls. After, there are five buttons with keys. The iss
 ## 5. Check before merging
 
 1. **Screenshots:** `plan/issue-174-calendar-day-view-screenshots/` must be removed before the merge. The PR description links to them by commit.
-2. **Verification** is pending (§7).
+2. **Verification** passed on fd85c4f (§7). Only row 16, the owner's check of the look, is left.
 3. Known gaps, none blocking, all in `docs/TODO.md`:
    - The first range shown after a failed or interrupted first load isn't announced to screen readers.
    - `today` doesn't reload when the address has no date, so after midnight it stays on the old day and it doesn't retry a failed load. T21 is to cover this.
@@ -97,4 +97,4 @@ Start the UI dev server and the fake-calendar backend on port 8765, both as in "
 
 ## 8. Ready to merge?
 
-Yes, once Verify passes (rows 3 and 14 in particular) and the screenshots folder is removed. No further changes suggested for this PR; the gaps in §5 can wait for T21 and later work.
+Yes, once the screenshots folder is removed. Verify passed, including rows 3 and 14. No further changes suggested for this PR; the gaps in §5 can wait for T21 and later work.
