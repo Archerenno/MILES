@@ -11,7 +11,7 @@ or event text.
 import logging
 import threading
 from collections.abc import Collection, Iterable
-from datetime import tzinfo
+from datetime import datetime, tzinfo
 
 from sqlalchemy import Engine
 
@@ -46,12 +46,30 @@ class Coordinator:
         self._lock = threading.Lock()
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
+        # What this run of MILES has seen. A restart forgets it.
+        self._attempted: dict[Source, datetime] = {}
+        self._refused: set[Source] = set()
 
     @property
     def pulling(self) -> bool:
         """Whether the pull thread is running."""
         thread = self._thread
         return thread is not None and thread.is_alive()
+
+    def last_attempt(self, source: Source) -> datetime | None:
+        """When this run of MILES last began a pull of ``source``.
+
+        It is known even if the database couldn't be written.
+        """
+        return self._attempted.get(source)
+
+    def refused(self, source: Source) -> bool:
+        """Whether this run's last pull of ``source`` ended at its sign-in.
+
+        That is ``needs_sign_in`` or ``auth_failed``, which only the owner can
+        put right.
+        """
+        return source in self._refused
 
     def start(self, sources: Collection[Source]) -> bool:
         """Start pulling ``sources``, one after another, and return at once.
@@ -104,16 +122,23 @@ class Coordinator:
         """Pull one source. No error leaves here, so the next one still runs."""
         source = provider.source
         attempted = base.utc_now()
+        self._attempted[source] = attempted
+        refused = False
         try:
             window = pull_window(local_today(zone=self._zone))
-            pull_source(
+            result = pull_source(
                 self._engine,
                 provider,
                 window,
                 self._zone,
                 stopped=self._stopped.is_set,
             )
+            refused = result is not None and result.sign_in_refused
         except Exception as error:
             _LOG.warning("the %s pull failed: %s", source, type(error).__name__)
             if not self._stopped.is_set():
                 record_failure(self._engine, source, attempted, "rejected")
+        if refused:
+            self._refused.add(source)
+        else:
+            self._refused.discard(source)
