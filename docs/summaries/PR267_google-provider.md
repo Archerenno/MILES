@@ -62,12 +62,12 @@ None of these blocks the merge; all are in `docs/TODO.md`.
 
 - `docs/architecture.md`: the import rule, the provider factory, the event mapping's caller, outbound calls and the calendar packages.
 - `docs/TODO.md`: two finished entries removed, two narrowed to what is left, three added.
-- `docs/TESTING_AND_EVALUATION.md`: new section 49; stale rows and text in sections 42, 47 and 48 corrected.
+- `docs/TESTING_AND_EVALUATION.md`: new section 52; stale rows and text in sections 42, 47 and 48 corrected.
 - `README.md`: how the Google provider behaves, under "Calendar service".
 
 ## 7. Manual testing for this branch
 
-Run the setup block of section 49 in `docs/TESTING_AND_EVALUATION.md` first, in Git Bash from the worktree root. It also explains the output.
+Run the setup block of section 52 in `docs/TESTING_AND_EVALUATION.md` first, in Git Bash from the worktree root. It also explains the output.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|

@@ -172,7 +172,7 @@ def test_a_source_without_an_injected_provider_keeps_its_own_state(
     settings: Settings,
 ) -> None:
     google = FakeCalendarProvider("google")
-    app = create_app(settings, calendar_providers=[google])
+    app = create_app(settings, calendar_providers=[google], calendar_auto_pull=False)
 
     with _started(app):
         _pull(app)
@@ -230,7 +230,11 @@ def test_an_unexpected_error_is_logged_by_class_and_the_app_carries_on(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
     icloud = FakeCalendarProvider("icloud")
-    app = create_app(settings, calendar_providers=[_Broken("google"), icloud])
+    app = create_app(
+        settings,
+        calendar_providers=[_Broken("google"), icloud],
+        calendar_auto_pull=False,
+    )
     escaped = []
     hook, threading.excepthook = threading.excepthook, escaped.append
 
@@ -263,7 +267,7 @@ def test_configured_google_without_a_token_needs_sign_in(settings: Settings) -> 
         }
     }
     _write(client_file_path(settings.private_dir), client_file)
-    app = create_app(settings)
+    app = create_app(settings, calendar_auto_pull=False)
 
     with _started(app):
         assert _states(app)[0] == "needs_sign_in"
@@ -352,7 +356,9 @@ def test_shutdown_after_a_blocked_pull_raises_writes_nothing(
             release.wait(10)
             raise KeyError("marker")
 
-    app = create_app(settings, calendar_providers=[Broken("google")])
+    app = create_app(
+        settings, calendar_providers=[Broken("google")], calendar_auto_pull=False
+    )
     with _started(app):
         service: CalendarService = app.state.calendar
         assert service.refresh()
@@ -397,7 +403,7 @@ def test_the_pull_is_stopped_before_the_engine_is_disposed(
 
 
 def test_a_route_gets_the_service(settings: Settings, tmp_path: Path) -> None:
-    app = create_app(settings, calendar_providers=[])
+    app = create_app(settings, calendar_providers=[], calendar_auto_pull=False)
     seen = []
 
     @app.post("/api/probe")
