@@ -367,6 +367,8 @@ describe("Chat", () => {
     expect(styles).toMatch(/\.shell:has\(\.chat\) \{\n  height: 100vh;\n  min-height: 0;/);
     expect(styles).toMatch(/\.shell:has\(\.chat\) \.shell-main,\n\.chat \{\n  min-height: 0;/);
     expect(styles).toMatch(/\.chat-log \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
+    // Without it, each message's visually hidden text stretches the page.
+    expect(styles).toMatch(/\.chat-log \{[^}]*position: relative;/);
     expect(styles).toMatch(/\.card p\.message-text \{[^}]*white-space: pre-wrap;/);
   });
 });

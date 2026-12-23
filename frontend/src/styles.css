@@ -279,6 +279,8 @@ p {
 
 /* The negative margin keeps the text in line with the heading, with room for the focus outline. */
 .chat-log {
+  /* Holds each message's visually hidden text, which would otherwise stretch the page. */
+  position: relative;
   flex: 1;
   min-height: 0;
   margin-inline: calc(-1 * var(--space-1));
