@@ -35,6 +35,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from fake_calendar import FakeCalendarProvider
 from fake_claude import FakeClaudeClient
 from miles import config
 from miles.api import create_app, ui
@@ -311,4 +312,34 @@ def ai_app(settings: Settings, fake_claude: FakeClaudeClient) -> FastAPI:
 def ai_client(ai_app: FastAPI) -> Iterator[TestClient]:
     """A started ``ai_app``."""
     with TestClient(ai_app, base_url="http://127.0.0.1") as client:
+        yield client
+
+
+@pytest.fixture
+def calendar_providers() -> Iterator[dict[str, FakeCalendarProvider]]:
+    """The fake providers inside ``calendar_app``, by source."""
+    providers = {
+        source: FakeCalendarProvider(source) for source in ("google", "icloud")
+    }
+    yield providers
+    for provider in providers.values():
+        provider.release()
+
+
+@pytest.fixture
+def calendar_app(
+    settings: Settings, calendar_providers: dict[str, FakeCalendarProvider]
+) -> FastAPI:
+    """The MILES app with fake calendar providers. Not started."""
+    return create_app(
+        settings,
+        calendar_providers=list(calendar_providers.values()),
+        calendar_auto_pull=False,
+    )
+
+
+@pytest.fixture
+def calendar_client(calendar_app: FastAPI) -> Iterator[TestClient]:
+    """A started ``calendar_app``."""
+    with TestClient(calendar_app, base_url=BASE_URL) as client:
         yield client
