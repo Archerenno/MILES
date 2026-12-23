@@ -10,6 +10,7 @@
     "check": "npm run lint && npm run test && npm run build",
     "alembic": "uv run alembic",
     "dev:ui": "npm --prefix frontend run dev",
-    "fake-claude": "uv run python tests/fake_claude_server.py"
+    "fake-claude": "uv run python tests/fake_claude_server.py",
+    "fake-calendar": "uv run python tests/fake_calendar_server.py"
   }
 }

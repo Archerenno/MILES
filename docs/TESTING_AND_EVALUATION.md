@@ -29,6 +29,14 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 
 For Chat rows, start the fake-Claude backend on port 8765 instead, with `npm run fake-claude`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
+For Calendar rows and screenshots, start the fake-calendar backend on port 8765 instead, in Git Bash from the worktree root:
+
+```bash
+MILES_DB_PATH="$TEMP/miles-calendar/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar/private" npm run fake-calendar
+```
+
+It serves two invented calendars (work and personal) whose events all fall in the current week, pulls them at start, and needs no credentials. It refuses to start unless both variables are set to places inside the computer's temporary folder. `npm run fake-calendar -- --port <n>` picks another port.
+
 The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
 
 Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
