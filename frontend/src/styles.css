@@ -286,6 +286,29 @@ p {
   min-height: 0;
 }
 
+.chat-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Secondary buttons in the card: the height of the other controls. */
+.chat-header .button,
+.message-failed .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.message-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 /* The negative margin keeps the text in line with the heading, with room for the focus outline. */
 .chat-log {
   /* Holds each message's visually hidden text, which would otherwise stretch the page. */
@@ -295,6 +318,8 @@ p {
   margin-inline: calc(-1 * var(--space-1));
   padding: var(--space-1);
   overflow-y: auto;
+  /* Chat.tsx holds the position itself when an older page goes in. */
+  overflow-anchor: none;
 }
 
 .messages {
@@ -333,7 +358,8 @@ p {
 }
 
 .card p.message-failure,
-.card p.chat-error {
+.card p.chat-error,
+.card p.dialog-error {
   color: var(--color-attention);
 }
 

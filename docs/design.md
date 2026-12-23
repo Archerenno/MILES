@@ -71,6 +71,10 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
 - **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
 - **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field.
+- **Secondary buttons:** "try again" and "delete conversation" have the outline colour, 44px high, 15px.
+- **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
+- **Delete conversation:** to the right of the page heading, only when there are messages. Its dialog ("Dialog" above) has a line saying what goes, then "delete" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
+- **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 

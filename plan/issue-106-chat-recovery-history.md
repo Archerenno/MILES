@@ -17,7 +17,7 @@ Issue #106 (T21 of epic #17). Scope `plan/epics/issue-17-miles-chat-core/scope.m
 - `frontend/src/sections/Chat.tsx`: retry, delete, paging, re-reads. Styles in `styles.css`; `docs/design.md` and the testing doc extended.
 - Messages from every read are merged by id, so a page or a re-read never shows one twice.
 - The view follows the bottom only when the newest message changes, so a re-read or an older page doesn't move it.
-- Re-reads run only for a stored `pending` message while this view has no request of its own in flight: its own response already brings the result.
+- Re-reads run only for a stored `pending` message. A send of this view's own isn't stored in it yet, so it isn't read for: its response brings the result.
 - "Try again" and "Delete conversation" do nothing while this view's own request is in flight, like Send. The server refuses both while a reply is pending.
 - Nothing in the browser is cancelled for a send or retry on leaving the section.
 
