@@ -69,15 +69,19 @@ The one-time setup (the `check` script) is in section 49 of `docs/TESTING_AND_EV
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A source that never succeeded is pulled straight after start, then again once its last success is an hour old, not before | `. "$TEMP/miles-pr266/env.sh"; check hourly` | `+0 min, pulls: 1`, `+59 min, pulls: 1`, `+1 min, pulls: 2` | cli | pending |
-| 2 | A source that just failed is tried again after 15 minutes, not before | `. "$TEMP/miles-pr266/env.sh"; check failed` | `+0 min, pulls: 1`, `+14 min, pulls: 1`, `+1 min, pulls: 2` | cli | pending |
-| 3 | A refused password is tried once per start and once per manual refresh; a refresh that works brings automatic pulls back | `. "$TEMP/miles-pr266/env.sh"; check refused` | `+0 min, pulls: 1`, `+600 min, pulls: 1`, `refresh: True`, `+600 min, pulls: 2`, `restart`, `+600 min, pulls: 3`, `refresh: True`, `+0 min, pulls: 4`, `+60 min, pulls: 5` | cli | pending |
-| 4 | Restarting soon after a pull doesn't pull again; restarting with an hour-old success does | `. "$TEMP/miles-pr266/env.sh"; check restart` | `+0 min, pulls: 1`, `restart`, `+5 min, pulls: 1`, `restart`, `+60 min, pulls: 2` | cli | pending |
-| 5 | No second pull starts while one runs, however long it takes | `. "$TEMP/miles-pr266/env.sh"; check slow` | The first two lines are `+0 min, pulls: 1` and `+120 min, pulls: 1`. After the slow pull ends, the third is `+0 min, pulls: 2`, because its age counts from when it began | cli | pending |
-| 6 | An error in a check is logged by its class name only, and MILES and later checks carry on | `. "$TEMP/miles-pr266/env.sh"; check error` | `log: the calendar check failed: KeyError`, `+0 min, pulls: 1`, `health: 200`. `made-up-secret` appears nowhere | cli | pending |
-| 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli | pending |
-| 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli | pending |
-| 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | pending |
+| 1 | A source that never succeeded is pulled straight after start, then again once its last success is an hour old, not before | `. "$TEMP/miles-pr266/env.sh"; check hourly` | `+0 min, pulls: 1`, `+59 min, pulls: 1`, `+1 min, pulls: 2` | cli | ✅ auto: `+0 min, pulls: 1`, `+59 min, pulls: 1`, `+1 min, pulls: 2` |
+| 2 | A source that just failed is tried again after 15 minutes, not before | `. "$TEMP/miles-pr266/env.sh"; check failed` | `+0 min, pulls: 1`, `+14 min, pulls: 1`, `+1 min, pulls: 2` | cli | ✅ auto: `+0 min, pulls: 1`, `+14 min, pulls: 1`, `+1 min, pulls: 2` |
+| 3 | A refused password is tried once per start and once per manual refresh; a refresh that works brings automatic pulls back | `. "$TEMP/miles-pr266/env.sh"; check refused` | `+0 min, pulls: 1`, `+600 min, pulls: 1`, `refresh: True`, `+600 min, pulls: 2`, `restart`, `+600 min, pulls: 3`, `refresh: True`, `+0 min, pulls: 4`, `+60 min, pulls: 5` | cli | ✅ auto: all nine lines as expected, ending `+60 min, pulls: 5` |
+| 4 | Restarting soon after a pull doesn't pull again; restarting with an hour-old success does | `. "$TEMP/miles-pr266/env.sh"; check restart` | `+0 min, pulls: 1`, `restart`, `+5 min, pulls: 1`, `restart`, `+60 min, pulls: 2` | cli | ✅ auto: `pulls: 1`, restart, `+5 min, pulls: 1`, restart, `+60 min, pulls: 2` |
+| 5 | No second pull starts while one runs, however long it takes | `. "$TEMP/miles-pr266/env.sh"; check slow` | The first two lines are `+0 min, pulls: 1` and `+120 min, pulls: 1`. After the slow pull ends, the third is `+0 min, pulls: 2`, because its age counts from when it began | cli | ✅ auto: `+0 min, pulls: 1`, `+120 min, pulls: 1`, `+0 min, pulls: 2` |
+| 6 | An error in a check is logged by its class name only, and MILES and later checks carry on | `. "$TEMP/miles-pr266/env.sh"; check error` | `log: the calendar check failed: KeyError`, `+0 min, pulls: 1`, `health: 200`. `made-up-secret` appears nowhere | cli | ✅ auto: `log: the calendar check failed: KeyError`, `pulls: 1`, `health: 200`, no `made-up-secret` in output |
+| 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli | ✅ auto: `+600 min, pulls: 0` |
+| 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli | ✅ auto: `stopped within 3 seconds: True` |
+| 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | ✅ auto: 51 passed, `exit 0` |
+
+### Verification run
+- Commit: 5b98278 · Date: 2026-12-23 · Result: PASS
+- ✅ 9 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Recommendation
 Ready to merge once the rows in §7 are verified. No further changes suggested.
