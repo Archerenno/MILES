@@ -61,6 +61,16 @@ const sent = (text: string, id = 1, reply = "A made-up reply.") =>
 
 const fetchMock = vi.fn<typeof fetch>();
 
+/** The shell posts each section open; chat's own requests are the rest. */
+const isSectionOpen = (url: unknown) => url === "/api/activity/section-opens";
+
+/** Answers chat's requests with `answer`, and section opens apart from them. */
+function answerChat(answer: typeof fetch) {
+  fetchMock.mockImplementation((url, init) =>
+    isSectionOpen(url) ? Promise.resolve(json({ id: 1 }, 201)) : answer(url, init),
+  );
+}
+
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -74,7 +84,7 @@ afterEach(() => {
 function serve(messages: ChatMessage[] = []) {
   const answers: ((response: Response) => void)[] = [];
   const failures: ((reason: unknown) => void)[] = [];
-  fetchMock.mockImplementation((_url, init) => {
+  answerChat((_url, init) => {
     if (init?.method !== "POST") {
       return Promise.resolve(history(messages));
     }
@@ -91,7 +101,7 @@ function serve(messages: ChatMessage[] = []) {
 
 const posts = () =>
   fetchMock.mock.calls
-    .filter(([, init]) => init?.method === "POST")
+    .filter(([url, init]) => init?.method === "POST" && !isSectionOpen(url))
     .map(([url, init]) => ({ url, body: JSON.parse(init?.body as string) }));
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to MILES" });
@@ -241,7 +251,7 @@ describe("Chat", () => {
 
   it("holds the message back until the conversation has loaded", async () => {
     let load: (response: Response) => void = () => {};
-    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (load = resolve)));
+    answerChat(() => new Promise<Response>((resolve) => (load = resolve)));
     render(
       <MemoryRouter initialEntries={["/chat"]}>
         <App />
@@ -257,7 +267,7 @@ describe("Chat", () => {
   });
 
   it("says when the conversation can't be loaded, and can still send", async () => {
-    fetchMock.mockImplementation((_url, init) =>
+    answerChat((_url, init) =>
       Promise.resolve(init?.method === "POST" ? sent("hello") : json({}, 500)),
     );
     const user = await openChat();

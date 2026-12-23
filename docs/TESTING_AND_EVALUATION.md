@@ -15,24 +15,26 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8765. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. That is expected. Sections that need a backend say how to start it.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. That is expected. Sections that need a backend say how to start it.
 
 To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
 
 ```bash
-MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verify/private" MILES_PORT=8765 uv run miles serve
+MILES_DB_PATH="$TEMP/miles-verify/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-verify/private" MILES_PORT=8775 uv run miles serve
 ```
 
-It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it. **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout. Bare `miles` also opens a window.
+It's ready when `http://127.0.0.1:8775/api/health` returns 200. Ctrl+C stops it. **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them it creates or upgrades the checkout's own database, which is the owner's real one in the main checkout. Bare `miles` also opens a window.
+
+**The UI dev server doesn't reach the owner's own MILES.** It passes requests to `MILES_DEV_API_PORT` (default `8775`), not to `MILES_PORT`, and refuses to start if that is `8765`. So it can be used while the real MILES is running. Never point it at a port where a MILES with real data listens: opening a section would be recorded in that history, and no route removes it.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
-For Chat rows, start the fake-Claude backend on port 8765 instead, with `npm run fake-claude`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
+For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
-For Calendar rows and screenshots, start the fake-calendar backend on port 8765 instead, in Git Bash from the worktree root:
+For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:
 
 ```bash
-MILES_DB_PATH="$TEMP/miles-calendar/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar/private" npm run fake-calendar
+MILES_DB_PATH="$TEMP/miles-calendar/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar/private" npm run fake-calendar -- --port 8775
 ```
 
 It serves two invented calendars (work and personal) whose events all fall in the current week, pulls them at start, and needs no credentials. It refuses to start unless both variables are set to places inside the computer's temporary folder. `npm run fake-calendar -- --port <n>` picks another port (§54).
@@ -99,6 +101,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 54. [Manual Fake Calendar Start Testing (dev/test-only)](#54-manual-fake-calendar-start-testing-devtest-only)
 55. [Manual Calendar Week View Testing (dev/test-only)](#55-manual-calendar-week-view-testing-devtest-only)
 56. [Manual Calendar Day View and Controls Testing (dev/test-only)](#56-manual-calendar-day-view-and-controls-testing-devtest-only)
+57. [Manual Calendar Source Status and Refresh Testing (dev/test-only)](#57-manual-calendar-source-status-and-refresh-testing-devtest-only)
+58. [Manual Section-Open Recording Testing (dev/test-only)](#58-manual-section-open-recording-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -170,7 +174,7 @@ It prints three lines: the private folder, the database path, and whether the pr
 
 ## 3. Manual Frontend Scaffold Testing (dev/test-only)
 
-Covers the `frontend/` toolchain, the root npm scripts that chain both halves, the dev-server proxy and the CI `frontend` job (PR #36, issue #28). No automated test covers the proxy, so only these rows prove it. CI only covers Linux, so the Windows rows must be run on Windows.
+Covers the `frontend/` toolchain, the root npm scripts that chain both halves, the dev-server proxy and the CI `frontend` job (PR #36, issue #28). `frontend/src/viteConfig.test.ts` covers which port the proxy targets and refuses. Only these rows prove that requests really reach it and that `.env` is read. CI only covers Linux, so the Windows rows must be run on Windows.
 
 Run these from the repo root after `npm run setup`. Some rows create and delete `.env` or edit a source file, so use a separate clean worktree, or move any real `.env` aside first and restore it afterwards.
 
@@ -180,11 +184,12 @@ Run these from the repo root after `npm run setup`. Some rows create and delete 
 | Full check runs every step (Windows) | After setup, run `npm run check` in `cmd.exe` | In order: ruff prints `All checks passed!`, the format check reports everything already formatted, `tsc --noEmit` prints nothing, pytest and vitest each report that all tests passed, vitest exits by itself, and Vite reports a build into `dist/`. Exit code 0 | cli |
 | Production build has the MILES title | Run `npm run build`, then open `frontend\dist\index.html` in a text editor | The file exists and contains `<title>MILES</title>` and a `<script type="module" ... src="/assets/index-<hash>.js">` tag | cli |
 | Build clears stale output | Create `frontend\dist\stale.txt`, run `npm run build`, then list `frontend\dist` | `stale.txt` is gone | cli |
-| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console error is the 502 for `/api/health` (a first visit may also log a 404 for `/favicon.ico`) | browser |
-| Dev proxy targets the default port | With no `MILES_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8765 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
-| Dev proxy follows `MILES_PORT` from `.env` | Create a repo-root `.env` with `MILES_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
-| Process env overrides `.env` | Keep `.env` with `MILES_PORT=9001`, run `set MILES_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
-| Backend down doesn't break the UI | With nothing listening on 8765, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card, which shows `Can't reach the backend` and `The request to /api/health failed with status 502.` The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
+| Dev server renders MILES | Run `npm run dev:ui` and open the URL Vite prints (normally `http://localhost:5173/`) | The browser tab title is `MILES`. The page is dark, with `miles` and `home` along the top and a "Home" heading in a card. With no backend running, the card shows `Can't reach the backend`, and the only console errors are the 502s for `/api/health` and `/api/activity/section-opens` (a first visit may also log a 404 for `/favicon.ico`) | browser |
+| Dev proxy targets the default port | With no `MILES_DEV_API_PORT` set and no `.env`, start a dummy server with `uv run python -m http.server 8775 --bind 127.0.0.1`, run `npm run dev:ui`, then `curl -i http://localhost:5173/api/` | The dummy server logs `GET /api/` and curl gets its 404 response (Python's error page), not Vite's HTML | cli |
+| Dev proxy follows `MILES_DEV_API_PORT` from `.env` | Create a repo-root `.env` with `MILES_DEV_API_PORT=9001`, start the dummy server on port 9001 (as in the row above), restart `npm run dev:ui`, then `curl -i http://localhost:5173/api/`. Afterwards, delete `.env` | The request reaches the server on 9001. With nothing listening on 9001, the dev server logs an `http proxy error ... ECONNREFUSED 127.0.0.1:9001` instead | cli |
+| Process env overrides `.env` | Keep `.env` with `MILES_DEV_API_PORT=9001`, run `set MILES_DEV_API_PORT=9002` in the same `cmd.exe`, then `npm run dev:ui` and curl as above | Proxy errors (or hits) name port `9002`, not `9001` | cli |
+| Dev server refuses the real MILES port | In `cmd.exe`, run `set MILES_DEV_API_PORT=8765`, then `npm run dev:ui`. Afterwards, run `set MILES_DEV_API_PORT=` | Vite doesn't start. The error says `MILES_DEV_API_PORT must be a port from 1 to 65535 other than 8765` and the script exits non-zero | cli |
+| Backend down doesn't break the UI | With nothing listening on 8775, run `npm run dev:ui`, open the page, then `curl -i http://localhost:5173/api/x` | The page still renders the Home card, which shows `Can't reach the backend` and `The request to /api/health failed with status 502.` The curl gets an error status (500/502) and the terminal logs a proxy `ECONNREFUSED` | browser |
 | Typecheck catches errors | Add the line `const n: number = "x";` to the end of `frontend/src/App.tsx`, run `npm run lint`, then revert | ruff passes, then `tsc` reports a `TS2322` "Type 'string' is not assignable to type 'number'" error and the script exits non-zero | cli |
 | Failing UI test fails `npm run test` | In `frontend/src/sections/Home.tsx`, change `<h1>Home</h1>` to `<h1>Hom</h1>`, run `npm run test`, then revert | pytest passes, then vitest reports `4 failed`: `renders the MILES frame with Home in the navigation and the main area` in `App.test.tsx`, and the loading, no-answer and error-status tests in `Home.test.tsx`, and the script exits non-zero | cli |
 | Generated files stay untracked | After running setup, check and build, run `git status --porcelain` | No output: `frontend/node_modules` and `frontend/dist` are ignored | cli |
@@ -397,13 +402,13 @@ Unless a row says otherwise, `RLOAD` output also ends with `skipped=[]` and `war
 
 ## 9. Manual App Shell Testing (dev/test-only)
 
-Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, which is expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
+Covers the app frame, the section registry, Home, the not-found page and the visual design in `docs/design.md` (PR #52, issue #29). Home's backend status is in section 11 (PR #76, issue #30). Unless a row says otherwise, run these with no backend and no stub. Each time Home opens, the console then logs one 502 for `/api/health`, and each recorded section open logs one for `/api/activity/section-opens`. Both are expected. The automated tests don't load the stylesheet, so colours, fonts, contrast and layout are checked only here.
 
 Start the app as described in `Local verification setup`. `browser` rows use paths relative to the base URL. Where a row says "run in the page", run the JavaScript in the page's DevTools console or with the browser tool's JavaScript runner. Run `cli` rows in Git Bash from the worktree root. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline and `calendar` in grey. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502 for `/api/health` and, on a first visit, a 404 for `/favicon.ico` | browser |
+| Home opens in the dark MILES frame | Stub off. Open `/` | The tab title is `MILES`. The page is dark charcoal. Along the top are `miles` in bold monospace followed by a solid green block, then `home` in pale green with a green underline and `calendar` in grey. Below, a slightly lighter rounded card fills the rest of the window and holds the heading `Home` in wide, thin letters, with a status under it. `Welcome to MILES.` is not on the page. The only console errors are the 502s for `/api/health` and `/api/activity/section-opens` and, on a first visit, a 404 for `/favicon.ico` | browser |
 | The page has the right structure and loads nothing from the internet | Open `/`, then run in the page: `[document.querySelectorAll('header').length, document.querySelectorAll('main').length, document.querySelectorAll('h1').length, document.querySelectorAll('nav ul > li > a[href]').length, document.querySelectorAll('img,svg').length, document.querySelector('.wordmark').textContent, [...new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).host))].join()].join(' ; ')` | Returns `1 ; 1 ; 1 ; 2 ; 0 ; MILES ; localhost:5173` | browser |
 | Text and links have enough contrast | Stub off. Open `/` and run in the page: `(()=>{const p=c=>c.match(/[\d.]+/g).map(Number);const L=c=>{const[r,g,b]=p(c).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};const bg=e=>{for(;e;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(p(c)[3]!==0)return c}return 'rgb(255,255,255)'};return [...document.querySelectorAll('header p, nav a, main h1, main p, main dt, main dd')].map(e=>{const a=L(getComputedStyle(e).color),b=L(bg(e));return e.textContent+' '+((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toFixed(2)}).join(' ; ')})()`. Then open `/no-such-page` and run it again | On `/`: `MILES 14.55 ; Home 8.63 ; Calendar 6.79 ; Home 12.99 ; Can't reach the backend 6.18 ; The request to /api/health failed with status 502. 6.06`. On `/no-such-page`: `MILES 14.55 ; Home 6.79 ; Calendar 6.79 ; Page not found 12.99 ; There is nothing at this address. 6.06` | browser |
 | An unknown address shows a not-found page inside the frame, and survives a reload | Open `/no-such-page`, then reload the page | Both times, the card shows the heading `Page not found` and the text `There is nothing at this address.` The header is still there, and `home` is grey with no underline. The address is still `/no-such-page` | browser |
@@ -559,23 +564,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-http.server.ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+http.server.ThreadingHTTPServer(("127.0.0.1", 8775), Handler).serve_forever()
 EOF
 ```
 
-- **Start the stub:** `uv run python "$TEMP/miles-stub.py"`, in the background or a second terminal. It's ready when `curl -s http://127.0.0.1:8765/` prints `{"detail": "Not Found"}`.
+- **Start the stub:** `uv run python "$TEMP/miles-stub.py"`, in the background or a second terminal. It's ready when `curl -s http://127.0.0.1:8775/` prints `{"detail": "Not Found"}`.
 - **Start the slow stub:** `uv run python "$TEMP/miles-stub.py" 5`. It waits 5 seconds before each health answer.
-- **Stop either one:** `curl -s http://127.0.0.1:8765/stop` prints `{"stub": "stopped"}`, and the process ends by itself.
+- **Stop either one:** `curl -s http://127.0.0.1:8775/stop` prints `{"stub": "stopped"}`, and the process ends by itself.
 - **Ignore** a `ConnectionAbortedError` traceback in the stub's own output. It comes from the cancelled request described below.
 
-Run the rows in order. Where a row says the stub is off, nothing may listen on port 8765.
+Run the rows in order. Where a row says the stub is off, nothing may listen on port 8775.
 
 "Run in the page" means the DevTools console or the browser tool's JavaScript runner. Keep the leading `await` where there is one, because the browser tool doesn't wait for promises.
 
 **Expected in the console and network list:**
 
 - With the stub off, each time Home opens, the console logs one `Failed to load resource` error with status 502 for `/api/health`. This is not a failure.
-- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request.
+- In every state, one cancelled `/api/health` request beside the finished one is normal. React's StrictMode starts each screen twice in development; the built app sends one request. Opening a section also sends one `POST /api/activity/section-opens`. The stub doesn't support it, so it fails with status 501, or 502 with the stub off, and the console logs one `Failed to load resource` error for it. This is not a failure.
 - A browser that hasn't visited the app before may also log a 404 for `/favicon.ico`. This is harmless.
 - The Chrome extension doesn't list `Failed to load resource` entries. Check those parts of a row in DevTools or a separate headless Chrome.
 
@@ -595,7 +600,7 @@ Covers the app factory, startup and shutdown, the health check and Home on the r
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The rows run `miles serve` on a temporary database in `$TEMP/miles-pr79`. **Never run `miles serve` without loading `env.sh` first.** Without it, the command creates or upgrades the checkout's own database.
 
-Nothing else may use port 8765, so stop the stub from section 11 first. Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
+Nothing else may use port 8775, so stop the stub from section 11 first. Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
 
 ```bash
 W="$(cygpath -m "$TEMP")/miles-pr79"
@@ -607,17 +612,17 @@ W="$W"
 unset VIRTUAL_ENV
 export MILES_DB_PATH="\$W/data/miles.db"
 export MILES_PRIVATE_DIR="\$W/private"
-export MILES_PORT=8765
+export MILES_PORT=8775
 EOF
 
 cat >> "$W/env.sh" <<'EOF'
 serve() { uv run miles serve; }
-port() { netstat -ano | grep -E '127\.0\.0\.1:8765 .*LISTENING' || echo "port free"; }
+port() { netstat -ano | grep -E '127\.0\.0\.1:8775 .*LISTENING' || echo "port free"; }
 start() {
-  [ "$(port)" = "port free" ] || { echo "port 8765 is in use"; return 1; }
+  [ "$(port)" = "port free" ] || { echo "port 8775 is in use"; return 1; }
   uv run python "$W/run.py" > "$W/server.log" 2>&1 &
   for _ in $(seq 60); do
-    curl -s -o /dev/null http://127.0.0.1:8765/api/health && { echo started; return; }
+    curl -s -o /dev/null http://127.0.0.1:8775/api/health && { echo started; return; }
     sleep 0.5
   done
   echo "did not start"; cat "$W/server.log"; return 1
@@ -651,7 +656,7 @@ EOF
 cat > "$W/routes.py" <<'EOF'
 # Prints the app's title and every address in its API description.
 import json, urllib.request
-api = json.load(urllib.request.urlopen("http://127.0.0.1:8765/openapi.json"))
+api = json.load(urllib.request.urlopen("http://127.0.0.1:8775/openapi.json"))
 print(api["info"]["title"], list(api["paths"]))
 EOF
 
@@ -669,7 +674,7 @@ echo ready
 - **Every `cli` row starts by loading `env.sh`.** It goes to the worktree and points MILES at the temporary folder, so no row can touch a real database.
 - **`start`** runs the backend in the background and prints `started` when it answers. Its output goes to `server.log` in the temporary folder.
 - **`stop`** ends it the way Ctrl+C does, then prints `port free`.
-- **`port`** prints `port free`, or the line of whatever is using port 8765.
+- **`port`** prints `port free`, or the line of whatever is using port 8775.
 - **The `browser` rows** also need the UI dev server from `Local verification setup`, and the backend that the rows before them left running.
 - **When finished**, run `. "$TEMP/miles-pr79/env.sh"; stop; rm -rf "$W"`. It must print `port free`.
 
@@ -677,16 +682,16 @@ Run the rows in order.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
-| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8765 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
-| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"e21617475b99"}` | cli |
-| An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8765/api/nope; echo; curl -s -i http://127.0.0.1:8765/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
-| The API documentation pages are off | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8765/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health', '/api/ai/budget']`, in either order. (Changed by #109, which turned the pages off, and #93, which added the budget.) | cli |
+| The first start creates the missing folder and database, then serves | `. "$TEMP/miles-pr79/env.sh"; port; ls "$W/data"; start; ls "$W/data"; cat "$W/server.log"` | `port free`, then `ls` says `No such file or directory`, then `started`, then `miles.db`. The log contains `MILES is starting at http://127.0.0.1:8775 (press Ctrl+C to stop)` and `Application startup complete.` | cli |
+| The health check answers with exactly four values | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8775/api/health` | `HTTP/1.1 200 OK`, `content-type: application/json`, and the body `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"e21617475b99"}` | cli |
+| An unknown API address gets a JSON "Not Found" | `. "$TEMP/miles-pr79/env.sh"; curl -s -i http://127.0.0.1:8775/api/nope; echo; curl -s -i http://127.0.0.1:8775/api/health/extra` | Twice: `HTTP/1.1 404 Not Found`, `content-type: application/json` and the body `{"detail":"Not Found"}` | cli |
+| The API documentation pages are off | `. "$TEMP/miles-pr79/env.sh"; for p in docs redoc openapi.json; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8775/$p; done; uv run python "$W/routes.py"` | `docs` and `redoc` give the UI's answer, not FastAPI's pages: `503` with no UI build, `200` (the app's page) with one. Then `openapi.json 200`, then `MILES ['/api/health', '/api/ai/budget']`, in either order. (Changed by #109, which turned the pages off, and #93, which added the budget.) | cli |
 | Home shows the real backend's details | Backend running from the first row. Open `/` (reload it if it's already open) | Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `e21617475b99`. No orange text | browser |
 | Stopping shuts down cleanly and lets go of the database file | `. "$TEMP/miles-pr79/env.sh"; stop; tail -n 3 "$W/server.log"; mv "$W/data/miles.db" "$W/data/moved.db" && mv "$W/data/moved.db" "$W/data/miles.db" && echo released` | `port free`, then log lines that include `Application shutdown complete.`, then `released` (Windows refuses to move a file that is still open) | cli |
-| Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8765/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
-| Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8765/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
+| Starting again changes nothing in the database | `. "$TEMP/miles-pr79/env.sh"; cp "$MILES_DB_PATH" "$W/copy.db"; start; curl -s http://127.0.0.1:8775/api/health; echo; cmp "$MILES_DB_PATH" "$W/copy.db" && echo identical` | `started`, then the same body as in the row "The health check answers with exactly four values", then `identical` | cli |
+| Health reports an error when the database has no upgrade id | Backend running from the row above. `. "$TEMP/miles-pr79/env.sh"; uv run python "$W/unstamp.py"; curl -s -i http://127.0.0.1:8775/api/health` | `HTTP/1.1 503 Service Unavailable`, `content-type: application/json` and the body `{"detail":"The database is not migrated."}` | cli |
 | Home shows the backend's error status | Right after the row above, open `/` (reload it if it's already open) | Under `Home`: `Can't reach the backend` in orange, then `The request to /api/health failed with status 503.` in grey. No `Connected` | browser |
-| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8765/api/health; echo "curl exit $?"; port` | `port free`, then `MILES database:` and the folder's path, then `MILES could not start: Could not set up the MILES database at`, the same path and `the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `curl exit 7` (nothing is listening) and `port free` | cli |
+| A database that can't be set up stops the app from starting | `. "$TEMP/miles-pr79/env.sh"; stop; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" serve; echo "exit $?"; curl -s http://127.0.0.1:8775/api/health; echo "curl exit $?"; port` | `port free`, then `MILES database:` and the folder's path, then `MILES could not start: Could not set up the MILES database at`, the same path and `the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `curl exit 7` (nothing is listening) and `port free` | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-pr79/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, and the last line is `exit 0`. Deprecation warnings are fine | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-pr79/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
 
@@ -815,7 +820,7 @@ Covers the start command: what it prints, each way a start can fail, stopping it
 
 **Never run `miles` or `miles serve` without `MILES_DB_PATH` and `MILES_PRIVATE_DIR` set to a temporary folder.** Without them, the command creates or upgrades the checkout's own database. In the main checkout, that is the owner's real one.
 
-Run everything in Git Bash on Windows from the worktree root, after `npm run setup`, which installs the `miles` command. The rows use a temporary database in `$TEMP/miles-issue26` and port 8791. Only the `browser` row uses port 8765, because the UI dev server looks for the backend there.
+Run everything in Git Bash on Windows from the worktree root, after `npm run setup`, which installs the `miles` command. The rows use a temporary database in `$TEMP/miles-issue26` and port 8791. Only the `browser` row uses port 8775, because the UI dev server looks for the backend there.
 
 Run this block once. It must end with `ready`. To repeat any row, run `stop`, run the block again, then run every row in order.
 
@@ -940,7 +945,7 @@ Run the rows in order.
 | A database path that is a folder gives a short message | `. "$TEMP/miles-issue26/env.sh"; mkdir -p "$W/folder"; MILES_DB_PATH="$W/folder" uv run miles serve; echo "exit $?"; port; ls -A "$W/folder"; echo done` | `MILES database: <temp>\folder`, then `MILES could not start: Could not set up the MILES database at <temp>\folder: the path is a directory, not a file. Check MILES_DB_PATH.` No `Traceback`. Then `exit 1`, `port free` and `done`, with nothing listed before `done` | cli |
 | A file that isn't a database gives a short message and is left alone | `. "$TEMP/miles-issue26/env.sh"; echo "made-up text, not a database, long enough to be read as one" > "$W/notes.txt"; MILES_DB_PATH="$W/notes.txt" uv run miles serve; echo "exit $?"; cat "$W/notes.txt"` | `MILES database: <temp>\notes.txt`, then a message of about three lines that starts with `MILES could not start: Could not set up the MILES database at <temp>\notes.txt`, contains `file is not a database` and ends with `Check MILES_DB_PATH.` No `Traceback`. Then `exit 1` and the made-up text, unchanged | cli |
 | Ctrl+C stops it cleanly, also when it was started with `uv run` | `. "$TEMP/miles-issue26/env.sh"; uv run python "$W/ctrl_c.py" "$PWD/.venv/Scripts/miles.exe" serve; echo ---; uv run python "$W/ctrl_c.py" uv run miles serve; port` | Two logs with `---` between them. Each contains `Application startup complete.`, then `Application shutdown complete.`, then `Finished server process` with a number, and ends with `exited with 0`. No `Traceback`. Then `port free` | cli |
-| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8765; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `e21617475b99`. No orange text. Afterwards `port free` | browser |
+| Home shows the real backend, started by the real command | With the UI dev server from `Local verification setup` running, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8775; start` in Git Bash. Open `/` (reload it if it's already open). Afterwards, run `. "$TEMP/miles-issue26/env.sh"; export MILES_PORT=8775; stop` | `started`. Under `Home`: `Connected` in green, then `Name` `MILES`, `Version` `0.1.0` and `Database revision` `e21617475b99`. No orange text. Afterwards `port free` | browser |
 | The address it prints opens the built UI | `. "$TEMP/miles-issue26/env.sh"; npm run build; start; curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/; stop` | The build ends with `built in` and a time. Then `started`, `200 text/html; charset=utf-8` and `port free` | cli |
 | All automated checks pass on Windows | `. "$TEMP/miles-issue26/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-issue26/env.sh"; ls -d private .env; git status --short; echo done` | `ls` says `No such file or directory` for both `private` and `.env`. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
@@ -1356,7 +1361,7 @@ EOF
 
 ## 20. Manual API Foundations Testing (dev/test-only)
 
-Covers the API foundations (PR #149, issue #109). Start the backend as in [Local verification setup](#local-verification-setup), with the `MILES_DB_PATH=... MILES_PRIVATE_DIR=... MILES_PORT=8765 uv run miles serve` command from the worktree root and no UI build in `frontend/dist`. The rows call the backend directly at `http://127.0.0.1:8765`, not the dev server. The 422 body can't be checked by hand, because no real route takes a body or a parameter yet; `tests/test_api_errors.py` covers it.
+Covers the API foundations (PR #149, issue #109). Start the backend as in [Local verification setup](#local-verification-setup), with the `uv run miles serve` command there, changed to `MILES_PORT=8765`, from the worktree root and no UI build in `frontend/dist`. The rows call the backend directly at `http://127.0.0.1:8765`, not the dev server. The 422 body can't be checked by hand, because no real route takes a body or a parameter yet; `tests/test_api_errors.py` covers it.
 
 | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|
@@ -2319,7 +2324,7 @@ Run one row at a time. Each starts from an empty database, so the order doesn't 
 
 ## 30. Manual Choice List Testing (dev/test-only)
 
-The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. Home's failed `/api/health` request is expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
+The numbered one-key choice list in `frontend/src/activity/` (#231). Start the app as in "Local verification setup", with no backend. The failed `/api/health` and `/api/activity/section-opens` requests are expected. No screen shows the list, so every row except the last uses a helper that puts it on the page with invented text. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after a reload. It should return `ready`:
 
 ```js
 const src = await (await fetch('/src/main.tsx')).text();
@@ -3308,6 +3313,7 @@ cd "$(cygpath -m "$PWD")"
 W="$W"
 unset VIRTUAL_ENV
 export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=$API
+export MILES_DEV_API_PORT=$API
 A=http://127.0.0.1:$API
 D=http://localhost:$UI
 EOF
@@ -4009,8 +4015,7 @@ EOF
 | 6 | A storage failure is an error, not a false success, and the route works again afterwards | `. "$TEMP/miles-pr246/env.sh"; start locked; py "$W/locked.py" "$BASE_URL"; open home; list; stop; grep -c zqlocked "$LOG"` | After about 5 seconds, `while locked: 500`. Then `{"id":1} 201`, `stored: 1=home`, and `0` (the id that wasn't stored isn't in the app's log) | cli |
 | 7 | A request sent as plain text, as another website could send it, is refused and stores nothing | `. "$TEMP/miles-pr246/env.sh"; start plain; curl -s -o "$W/plain.json" -w "%{http_code}\n" -H "Content-Type: text/plain" -d '{"section": "zqmarker"}' "$BASE_URL/api/activity/section-opens"; grep -c '"code":"validation_failed"' "$W/plain.json"; grep -c zqmarker "$W/plain.json"; list; stop` | Four lines: `422`, `1`, `0`, then `stored:` with nothing after it | cli |
 | 8 | The section's id doesn't reach the app's log | `. "$TEMP/miles-pr246/env.sh"; start log; open zqsection; stop; grep -c "POST /api/activity/section-opens" "$LOG"; grep -c zqsection "$LOG"` | `{"id":1} 201`, then `1`, then `0` | cli |
-| 9 | Nothing in the UI calls the route yet, so using MILES still records nothing (remove this row when #230 merges) | `git grep -n "section-opens" -- frontend/src; echo done` | Only `done` | cli |
-| 10 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
+| 9 | The automated cases pass | `. "$TEMP/miles-pr246/env.sh"; uv run pytest -q tests/test_api_activity_section_opens.py tests/test_api_activity.py` | Every test passes and none fail. One warning is normal | cli |
 
 ## 44. Manual Calendar Source Check Testing (dev/test-only)
 
@@ -4757,7 +4762,7 @@ echo ready
 
 `GET /api/calendar/status` and `POST /api/calendar/refresh`, from #164 (PR #265). The automated tests are in `tests/test_api_calendar.py`. No network or calendar account is needed, and all data is made up.
 
-Rows 1 to 3 need the real backend on port 8765 with no calendar set up: start it as "Local verification setup" says, from a checkout with no `.env`, and stop it afterwards. The other rows run the real app in-process with fake providers. For those, run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+Rows 1 to 3 need the real backend on port 8775 with no calendar set up: start it as "Local verification setup" says, from a checkout with no `.env`, and stop it afterwards. The other rows run the real app in-process with fake providers. For those, run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
 ```bash
 mkdir -p "$TEMP/miles-pr265"
@@ -4840,9 +4845,9 @@ echo ready
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| 1 | With nothing set up, the status lists Google then iCloud and names what is missing | `curl -s -w " %{http_code}\n" http://127.0.0.1:8765/api/calendar/status` | One line ending `200`, with `"pulling":false`. In `sources`, `google` (`work`) comes first with `"missing":["google_oauth_client.json"]`, then `icloud` (`personal`) with `"missing":["MILES_ICLOUD_USERNAME","MILES_ICLOUD_APP_PASSWORD"]`. Both have `"state":"not_configured"` and `"reason":"missing"` | cli |
-| 2 | With nothing set up, a refresh is accepted but starts nothing | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8765/api/calendar/refresh` | The status body plus `"started":false`, with `"pulling":false`, ending `202` | cli |
-| 3 | A plain form post and a post with no body are refused with the MILES error body | `curl -s -w " %{http_code}\n" -d "ZQ=ZQ" http://127.0.0.1:8765/api/calendar/refresh; curl -s -w " %{http_code}\n" -X POST http://127.0.0.1:8765/api/calendar/refresh` | Two lines, each with `"detail":"The request isn't valid."` and `"code":"validation_failed"`, ending `422`. No `ZQ` | cli |
+| 1 | With nothing set up, the status lists Google then iCloud and names what is missing | `curl -s -w " %{http_code}\n" http://127.0.0.1:8775/api/calendar/status` | One line ending `200`, with `"pulling":false`. In `sources`, `google` (`work`) comes first with `"missing":["google_oauth_client.json"]`, then `icloud` (`personal`) with `"missing":["MILES_ICLOUD_USERNAME","MILES_ICLOUD_APP_PASSWORD"]`. Both have `"state":"not_configured"` and `"reason":"missing"` | cli |
+| 2 | With nothing set up, a refresh is accepted but starts nothing | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8775/api/calendar/refresh` | The status body plus `"started":false`, with `"pulling":false`, ending `202` | cli |
+| 3 | A plain form post and a post with no body are refused with the MILES error body | `curl -s -w " %{http_code}\n" -d "ZQ=ZQ" http://127.0.0.1:8775/api/calendar/refresh; curl -s -w " %{http_code}\n" -X POST http://127.0.0.1:8775/api/calendar/refresh` | Two lines, each with `"detail":"The request isn't valid."` and `"code":"validation_failed"`, ending `422`. No `ZQ` | cli |
 | 4 | A second refresh during a pull starts nothing, and the status shows the result afterwards | `. "$TEMP/miles-pr265/env.sh"; check twice` | `202 started=True pulling=True google=never_pulled icloud=never_pulled`, `202 started=False pulling=True google=never_pulled icloud=never_pulled`, `200 started=None pulling=False google=ok icloud=ok`, `asked: 1 1` | cli |
 | 5 | With both sources ready to pull, anything but an empty JSON object is refused, isn't repeated and starts nothing | `. "$TEMP/miles-pr265/env.sh"; check refused` | Eight lines (`no body`, `form`, `object as form`, `plain text`, `no content type`, `extra field`, `list`, `null`), each ending `422 validation_failed ZQ=False`, then `asked: 0 0` | cli |
 | 6 | No answer holds the Apple ID, the password, a calendar's name or a provider's detail | `. "$TEMP/miles-pr265/env.sh"; check private` | `200 started=None pulling=False google=ok icloud=auth_failed`, `leaked: False` | cli |
@@ -4852,7 +4857,7 @@ echo ready
 
 Covers Chat over the API with a fake Claude (issue #103). `tests/fake_claude_server.py` runs the real app on a new temporary database and an invented system document, and answers every message with the same canned reply. Nothing is sent or billed. The screen's rows follow the API ones ("The Chat screen").
 
-Start it from the worktree root, after `npm run setup`. It works in `cmd.exe`, PowerShell and Git Bash, serves `http://127.0.0.1:8765` and stops with Ctrl+C:
+Start it from the worktree root, after `npm run setup`. It works in `cmd.exe`, PowerShell and Git Bash, serves `http://127.0.0.1:8765` (the UI dev server needs `--port 8775`) and stops with Ctrl+C:
 
 ```bash
 npm run fake-claude
@@ -5249,7 +5254,7 @@ Run everything in Git Bash from the worktree root, after `npm run setup`. All pa
 
 The Calendar section at `/calendar`, from #173 (PR #274). The automated tests are in `frontend/src/sections/Calendar.test.tsx`; they don't apply the stylesheet, so layout is checked only here. What Calendar shows with no backend is in section 9.
 
-Start the UI dev server and the fake-calendar backend on port 8765, both as in [Local verification setup](#local-verification-setup). All events are invented and fall in the current week. "Run in the page" means the DevTools console or the browser tool's JavaScript runner. Rows 6 to 9 replace `fetch` in the page; reload the page after each to undo it. When finished, stop both and delete the `miles-calendar` folder in the temporary folder.
+Start the UI dev server and the fake-calendar backend on port 8775, both as in [Local verification setup](#local-verification-setup). All events are invented and fall in the current week. "Run in the page" means the DevTools console or the browser tool's JavaScript runner. Rows 6 to 9 replace `fetch` in the page; reload the page after each to undo it. When finished, stop both and delete the `miles-calendar` folder in the temporary folder.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -5260,8 +5265,8 @@ Start the UI dev server and the fake-calendar backend on port 8765, both as in [
 | 5 | A date that isn't real, or a view that doesn't exist, shows a week | Open `/calendar?date=2031-02-30`, then `/calendar?view=month&date=2031-04-01` | First this week, as in row 1. Then the week `31 March to 6 April 2031` | browser |
 | 6 | A failed reload keeps the events | Open `/calendar?date=YYYY-MM-DD` with today's date. Run in the page: `window.fetch = () => Promise.reject(new TypeError('offline'))`. Click `calendar` | The heading and events stay. Above them is the orange line `Couldn't refresh the events. These are the last ones loaded.` | browser |
 | 7 | The first load says it is loading | Open `/`. Run in the page: `window.fetch = () => new Promise(() => {})`. Click `calendar` | The heading `Calendar` and the text `Loading the calendar…`, with no days | browser |
-| 8 | Data that can't be shown gives a message, not a blank app | Open `/`. Run in the page: `window.fetch = async () => new Response(JSON.stringify({ today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: null }))`. Click `calendar`, then click `Reload the page` | First the heading `Something went wrong`, the text `This page couldn't be shown.` and the link `Reload the page`, below the heading `31 March to 6 April 2031` and Calendar's buttons, with the navigation still at the top. After the link, this week's events show as in row 1 | browser |
-| 9 | Event text is never treated as HTML | Open `/`. Run in the page: `window.fetch = async () => new Response(JSON.stringify({ today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: [{ id: 'x', workspace: 'work', title: '<b>bold</b>', all_day: true, start: '2031-04-01', end: '2031-04-02', shows_as: 'busy', response: 'none' }] }))`. Click `calendar` | Under `Tuesday 1 April · today`, the title reads `<b>bold</b>` with the tags visible, not in bold | browser |
+| 8 | Data that can't be shown gives a message, not a blank app | Open `/`. Run in the page: `window.fetch = async () => new Response(JSON.stringify({ pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [{ source: 'google', workspace: 'work', state: 'ok', missing: [], last_success_at: null, covered_start: '2031-01-01', covered_end: '2032-01-01' }], today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: null }))`. Click `calendar`, then click `Reload the page` | First the heading `Something went wrong`, the text `This page couldn't be shown.` and the link `Reload the page`, below the heading `31 March to 6 April 2031` and Calendar's buttons, with the navigation still at the top. After the link, this week's events show as in row 1 | browser |
+| 9 | Event text is never treated as HTML | Open `/`. Run in the page: `window.fetch = async () => new Response(JSON.stringify({ pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [{ source: 'google', workspace: 'work', state: 'ok', missing: [], last_success_at: null, covered_start: '2031-01-01', covered_end: '2032-01-01' }], today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: [{ id: 'x', workspace: 'work', title: '<b>bold</b>', all_day: true, start: '2031-04-01', end: '2031-04-02', shows_as: 'busy', response: 'none' }] }))`. Click `calendar` | Under `Tuesday 1 April · today`, the title reads `<b>bold</b>` with the tags visible, not in bold | browser |
 | 10 | Seven columns from 1100px, stacked below, and never a sideways scroll | Open `/calendar`, then run in the page: `await (async () => { const out = []; for (const [w, h] of [[1280, 800], [1100, 800], [1099, 800], [800, 600]]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:' + w + 'px;height:' + h + 'px'; f.src = '/calendar'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 2000)); const d = f.contentDocument; const root = d.documentElement; const columns = f.contentWindow.getComputedStyle(d.querySelector('.calendar-week')).gridTemplateColumns.split(' ').length; out.push([w, columns, root.scrollWidth <= root.clientWidth].join(' ')); f.remove(); } return out.join(' ; '); })()` | Returns `1280 7 true ; 1100 7 true ; 1099 1 true ; 800 1 true` | browser |
 | 11 | The automated tests pass | `npm --prefix frontend run test -- src/sections/Calendar.test.tsx src/App.test.tsx; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 | 12 | The look suits the owner | Open `/calendar` at your usual window size, then in a window narrower than 1100px | You're happy with the columns, the headings that wrap, the marks and the spacing | human |
@@ -5274,11 +5279,11 @@ Set up, run things in the page and clean up as in section 55. "Press" means a re
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| 1 | The five buttons show, with the current view marked | Open `/calendar` | Under the heading, one row of outlined buttons: `day d`, `week w`, `previous p`, `today t`, `next n`. Only `week` has a green outline and green text | browser |
+| 1 | The six buttons show, with the current view marked | Open `/calendar` | Under the heading, one row of outlined buttons: `day d`, `week w`, `previous p`, `today t`, `next n`, `refresh r`. Only `week` and `refresh` have a green outline and green text | browser |
 | 2 | The day view shows one day in full | Open `/calendar?view=week`, then click the heading of today's column (it ends in `· today`) | The page heading is today's full date with the year, `day` is the green button, and `today` stands above a single list. The all-day events come first. `Lamp room stand-up` shows `09:00 to 09:30`, `Invented work` and `work`. `Tide table planning` shows `11:00 to 12:30` and `tentative` | browser |
 | 3 | Nothing is cut off in the day view | Open `/calendar`, click the heading of the Wednesday column, then run in the page: `[...document.querySelectorAll('.calendar-title')].every(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1)` | `Quarterly review of the lighthouse lamp polishing rota` shows its whole title, ending in `while the keeper is away`, with no ellipsis. The script returns `true` | browser |
 | 4 | An event that runs past midnight names the other day | Open `/calendar`, click the heading of the Friday column, then press `n` | On Friday, `Overnight storm watch` shows `22:00 to 01:30 on Saturday` and that Saturday's day and month. On Saturday it shows `until 01:30`, and `from 22:00 on Friday` with that Friday's day and month | browser |
-| 5 | A middle day of a long event names the day it ends, and location shows | Open `/`. Run in the page: `window.fetch = async (u) => { const q = new URL(u, location.origin).searchParams; return new Response(JSON.stringify({ today: '2031-04-02', start: q.get('start'), end: q.get('end'), events: [{ id: 1, workspace: 'work', calendar_name: 'Made-up team', title: 'Retreat', location: 'Made-up hall', all_day: false, start: '2031-04-01T10:00:00+13:00', end: '2031-04-03T14:00:00+13:00', shows_as: 'busy', response: 'none' }] })) }`. Click `calendar`, click the `day` button, then press `n`. Reload the page afterwards | On `Wednesday 2 April 2031`: `until 14:00 on Thursday 3 April`, `Retreat`, `from 10:00 on Tuesday 1 April`, `Made-up hall`, `Made-up team` and `work`. After `n`, on `Thursday 3 April 2031`: `until 14:00` with no date after it | browser |
+| 5 | A middle day of a long event names the day it ends, and location shows | Open `/`. Run in the page: `window.fetch = async (u) => { const q = new URL(u, location.origin).searchParams; return new Response(JSON.stringify({ pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [{ source: 'google', workspace: 'work', state: 'ok', missing: [], last_success_at: null, covered_start: '2031-01-01', covered_end: '2032-01-01' }], today: '2031-04-02', start: q.get('start'), end: q.get('end'), events: [{ id: 1, workspace: 'work', calendar_name: 'Made-up team', title: 'Retreat', location: 'Made-up hall', all_day: false, start: '2031-04-01T10:00:00+13:00', end: '2031-04-03T14:00:00+13:00', shows_as: 'busy', response: 'none' }] })) }`. Click `calendar`, click the `day` button, then press `n`. Reload the page afterwards | On `Wednesday 2 April 2031`: `until 14:00 on Thursday 3 April`, `Retreat`, `from 10:00 on Tuesday 1 April`, `Made-up hall`, `Made-up team` and `work`. After `n`, on `Thursday 3 April 2031`: `until 14:00` with no date after it | browser |
 | 6 | Every button works from the keyboard | Open `/calendar?view=week&date=2031-04-16`. Press Tab until `next` has the focus outline and press Enter. Then use Tab or Shift+Tab to reach `previous` and press Space, `day` and Enter, `week` and Space, `today` and Enter | The headings are, in order: `21 to 27 April 2031`, `14 to 20 April 2031`, `Wednesday 16 April 2031`, `14 to 20 April 2031`, then this week. The focus outline stays on the button just pressed | browser |
 | 7 | The single keys work inside Calendar | Open `/calendar?view=week&date=2031-04-16` and click the `week` button. Press `d`, `n`, `p`, `w`, `t`, one at a time | The headings are, in order: `Wednesday 16 April 2031`, `Thursday 17 April 2031`, `Wednesday 16 April 2031`, `14 to 20 April 2031`, then this week | browser |
 | 8 | A key with a modifier, or pressed outside Calendar's card, does nothing | Open `/calendar?view=week&date=2031-04-16`, click the `week` button and press Alt+N, then Shift+N. Then press Shift+Tab until the `calendar` link at the top has the focus outline, and press `n` | The heading stays `14 to 20 April 2031` and the address doesn't change | browser |
@@ -5286,7 +5291,97 @@ Set up, run things in the page and clean up as in section 55. "Press" means a re
 | 10 | Moving across a month end and a year end | Open `/calendar?view=day&date=2031-04-30` and click `next`. Then open `/calendar?view=week&date=2031-12-31` and click `next`, then `previous` | `Thursday 1 May 2031`. Then `5 to 11 January 2032`, then `29 December 2031 to 4 January 2032` | browser |
 | 11 | Reloading, and the browser's Back, keep the view and date | Open `/calendar?view=day&date=2031-04-30`, click `next`, reload the page, then go back once in the browser | After the reload the address is `/calendar?view=day&date=2031-05-01` and the heading `Thursday 1 May 2031`. After Back, `Wednesday 30 April 2031` | browser |
 | 12 | The old range stays while the next loads, then the new one is announced | Open `/calendar?view=week&date=2031-04-01`. Run in the page: `window.real = window.fetch; window.fetch = (...a) => new Promise(r => setTimeout(r, 5000)).then(() => window.real(...a))`. Click `next`, and run `document.querySelector('[role=status]').textContent` at once and again after 6 seconds. Reload the page afterwards | At once: `Loading…` shows above the old days, the heading is still `31 March to 6 April 2031`, and the script returns `Loading…`. Later the heading is `7 to 13 April 2031`, no loading line shows, and the script returns `7 to 13 April 2031` | browser |
-| 13 | The buttons still work after data that can't be shown | Open `/`. Run in the page: `window.real = window.fetch; window.fetch = async () => new Response(JSON.stringify({ today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: null }))`. Click `calendar`. Then run `window.fetch = window.real` and click `next` | First `Something went wrong` below the buttons. After `next`, the heading is `7 to 13 April 2031` and seven days say `No events` | browser |
-| 14 | The buttons are 52px high with 12px corners, and the day view never scrolls sideways | Open `/calendar`, then run in the page: `await (async () => { const out = []; for (const [w, h] of [[1280, 800], [800, 600]]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:' + w + 'px;height:' + h + 'px'; f.src = '/calendar?view=day'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 2000)); const d = f.contentDocument; const root = d.documentElement; const b = [...d.querySelectorAll('.calendar-controls button')]; out.push([w, b.length, b.every(x => x.offsetHeight === 52), f.contentWindow.getComputedStyle(b[0]).borderRadius, root.scrollWidth <= root.clientWidth].join(' ')); f.remove(); } return out.join(' ; '); })()` | Returns `1280 5 true 12px true ; 800 5 true 12px true` | browser |
+| 13 | The buttons still work after data that can't be shown | Open `/`. Run in the page: `window.real = window.fetch; window.fetch = async () => new Response(JSON.stringify({ pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [{ source: 'google', workspace: 'work', state: 'ok', missing: [], last_success_at: null, covered_start: '2031-01-01', covered_end: '2032-01-01' }], today: '2031-04-01', start: '2031-03-31', end: '2031-04-07', events: null }))`. Click `calendar`. Then run `window.fetch = window.real` and click `next` | First `Something went wrong` below the buttons. After `next`, the heading is `7 to 13 April 2031` and seven days say `No events` | browser |
+| 14 | The buttons are 52px high with 12px corners, and the day view never scrolls sideways | Open `/calendar`, then run in the page: `await (async () => { const out = []; for (const [w, h] of [[1280, 800], [800, 600]]) { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;border:0;width:' + w + 'px;height:' + h + 'px'; f.src = '/calendar?view=day'; document.body.append(f); await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 2000)); const d = f.contentDocument; const root = d.documentElement; const b = [...d.querySelectorAll('.calendar-controls button')]; out.push([w, b.length, b.every(x => x.offsetHeight === 52), f.contentWindow.getComputedStyle(b[0]).borderRadius, root.scrollWidth <= root.clientWidth].join(' ')); f.remove(); } return out.join(' ; '); })()` | Returns `1280 6 true 12px true ; 800 6 true 12px true` | browser |
 | 15 | The automated tests pass | `npm --prefix frontend run test -- src/sections/CalendarControls.test.tsx src/sections/Calendar.test.tsx src/calendar/dates.test.ts; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 | 16 | The look suits the owner | Open `/calendar` and `/calendar?view=day` at your usual window size | You're happy with the buttons, the key hints, the wide time column and the spacing | human |
+
+## 57. Manual Calendar Source Status and Refresh Testing (dev/test-only)
+
+The source lines, `refresh`, polling and freshness messages in Calendar, from #175 (PR #276). The automated tests are in `frontend/src/sections/CalendarSources.test.tsx`; they cover every source state and the 5-minute reload.
+
+Set up, run things in the page and clean up as in section 55. Rows 5 to 8 use this stand-in script, which answers Calendar's requests with invented data and counts them. Rows 5 to 8, 10 and 11 replace `fetch`, so reload the page after each.
+
+```js
+window.hits = { status: 0, events: 0, refresh: 0 };
+window.src = (source, workspace, more) => ({ source, workspace, state: 'ok', sign_in_failed: false, missing: [], reason: null, last_attempt_at: '2031-04-01T08:12:00+13:00', last_success_at: '2031-04-01T08:12:00+13:00', covered_start: '2031-03-01', covered_end: '2031-10-01', ...more });
+window.st = { today: '2031-04-01', pulling: false, window: { start: '2031-03-01', end: '2031-10-01' }, sources: [src('google', 'work'), src('icloud', 'personal')] };
+window.fetch = async (u) => {
+  const url = new URL(u, location.origin);
+  const kind = url.pathname.split('/').pop();
+  const q = url.searchParams;
+  hits[kind]++;
+  return new Response(JSON.stringify(kind === 'events' ? { today: st.today, start: q.get('start'), end: q.get('end'), events: [] } : st));
+};
+```
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Each source says when it was last updated | Open `/calendar` | Under the buttons, two small grey lines: `work · google · updated HH:MM` and `personal · icloud · updated HH:MM`, with the time of the last pull. No line contains `haven't been fetched` | browser |
+| 2 | `r` pulls again and the update time changes | Open `/calendar` and note the time on the two source lines. Wait until the clock shows a later minute. Click the `week` button, press `r` and wait 5 seconds | Both lines show the new time, the week's events are still there, and the focus stays on `week` | browser |
+| 3 | The `refresh` button does the same, and the result is there for a screen reader | Open `/calendar`. Press Tab until `refresh` has the focus outline, press Enter and wait 5 seconds. Then run in the page: `document.querySelector('[role=status]').textContent` | The focus outline is still on `refresh`. The script returns `Finished fetching. work · google: updated HH:MM. personal · icloud: updated HH:MM.` That sentence isn't visible on the page | browser |
+| 4 | `refresh` looks like the main action, also under the pointer | Open `/calendar`, look at the `refresh` button, then hold the pointer over it | Green outline and green text, with a grey `r`. Both stay green under the pointer | browser |
+| 5 | A source with a problem says so in orange, and dates an old update | Open `/`, run the stand-in script, then run in the page: `st.sources = [src('google', 'work', { state: 'partial' }), src('icloud', 'personal', { state: 'unreachable', last_success_at: '2031-03-31T23:50:00+13:00' })]`. Click `calendar` | Two orange lines: `work · google · some calendars couldn't be read · updated 08:12` and `personal · icloud · couldn't reach it · updated 31 March 23:50` | browser |
+| 6 | Waiting for a sign-in isn't a problem, but needing one is | Open `/`, run the stand-in script, then run in the page: `st.sources = [src('google', 'work', { state: 'signing_in' }), src('icloud', 'personal')]`. Click `calendar` and read the first line. Then run `st.sources[0] = src('google', 'work', { state: 'needs_sign_in', sign_in_failed: true })` and wait 5 seconds | First, in grey: `work · google · waiting for the Google sign-in · updated 08:12`. Then, in orange and without reloading: `work · google · needs a Google sign-in · the last sign-in didn't finish · updated 08:12` | browser |
+| 7 | Polling runs about every 2 seconds, and stops while the tab is hidden | Open `/`, run the stand-in script, then run in the page: `st.sources[0] = src('google', 'work', { state: 'signing_in' })`. Click `calendar`, then run: `await (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const a = hits.status; await wait(7000); const b = hits.status; Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); await wait(100); const c = hits.status; await wait(7000); return (b - a) + ' ' + (hits.status - c); })()` | Returns `3 0` or `4 0` | browser |
+| 8 | Coming back to the window loads again, and a new day moves the default week | Open `/`, run the stand-in script and click `calendar`. Then run in the page: `await (async () => { const a = { ...hits }; st.today = '2031-04-08'; window.dispatchEvent(new Event('focus')); await new Promise(r => setTimeout(r, 1000)); return (hits.status - a.status) + ' ' + (hits.events - a.events); })()` | The heading is `31 March to 6 April 2031` at first. The script returns `1 1`, and the heading becomes `7 to 13 April 2031` | browser |
+| 9 | Dates that were never fetched are marked | Open `/calendar?view=week&date=2031-04-01`, then click `today` | Under the source lines, a grey line starts `Some of these dates haven't been fetched. MILES pulls ` and names a first and last date, with today between them. After `today` the line is gone | browser |
+| 10 | A refresh that can't start says so and can be tried again | Open `/calendar`. Run in the page: `window.real = window.fetch; window.fetch = (u, i) => i && i.method === 'POST' ? Promise.reject(new TypeError('offline')) : window.real(u, i)`. Click `refresh`. Then run `window.fetch = window.real` and click `refresh` again | First the orange line `Couldn't start a refresh.`, with the events still there. After the second click it is gone | browser |
+| 11 | `today` retries a failed load when the address has no date | Open `/calendar`. Run in the page: `window.real = window.fetch; window.fetch = () => Promise.reject(new TypeError('offline'))`. Click `today`. Then run `window.fetch = window.real` and click `today` again | First the orange line `Couldn't refresh the events. These are the last ones loaded.` above the events. After the second click it is gone | browser |
+| 12 | With nothing set up, Calendar says so and shows no empty days | Stop the fake-calendar backend and start the real one with the `miles serve` command in Local verification setup. Open `/calendar`. Afterwards stop it and delete the `miles-verify` folder in the temporary folder | `No calendar is connected`, then in orange `work · google · not set up: google_oauth_client.json missing` and `personal · icloud · not set up: MILES_ICLOUD_USERNAME and MILES_ICLOUD_APP_PASSWORD missing`, then `To connect one, follow docs/setup/calendar-credentials.md, then restart MILES.` There are no day headings and no `No events` | browser |
+| 13 | The automated tests pass | `npm --prefix frontend run test -- src/sections/CalendarSources.test.tsx src/sections/Calendar.test.tsx src/sections/CalendarControls.test.tsx; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 14 | The look suits the owner | Open `/calendar` at your usual window size | You're happy with the green `refresh` button beside the green current view, and with the source lines | human |
+
+## 58. Manual Section-Open Recording Testing (dev/test-only)
+
+Covers the shell recording which section is opened (PR #259, issue #230). Extends section 43 and replaces none of its rows.
+
+Run everything in one Git Bash terminal on Windows from the worktree root, after `npm run setup` and `npm run build`, with a browser beside it. Never run these rows against a plain `miles` or `miles serve`: that records into the owner's real history, which can't be removed. All data is invented and lives in `$TEMP/miles-issue230`. Run this block once; it must end with `ready`. If it doesn't, don't run any row.
+
+```bash
+W="$(cygpath -m "$TEMP")/miles-issue230"
+rm -rf "$W" && mkdir -p "$W"
+
+cat > "$W/env.sh" <<EOF
+cd "$(cygpath -m "$PWD")"
+W="$W"
+EOF
+
+cat >> "$W/env.sh" <<'EOF'
+unset VIRTUAL_ENV
+[ ! -e .env ] || { echo "STOP: this checkout has a .env file"; return 1; }
+# start NAME: a new empty database, and the app on it until stop.
+start() {
+  export MILES_DB_PATH="$W/$1/miles.db" MILES_PRIVATE_DIR="$W/$1/private"
+  export MILES_PORT="$(.venv/Scripts/python -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])" | tr -d '\r')"
+  BASE_URL="http://127.0.0.1:$MILES_PORT"
+  rm -rf "$W/$1"
+  .venv/Scripts/miles serve > "$W/$1.log" 2>&1 & P=$!
+  for i in $(seq 60); do curl -s -o /dev/null "$BASE_URL/api/health" && { echo "$BASE_URL"; return; }; sleep 0.5; done
+  echo "did not start"
+}
+stop() { kill $P; wait $P 2>/dev/null; true; }
+# list: every stored section open, last stored first.
+list() { curl -s "$BASE_URL/api/activity?kind=section_opened" | .venv/Scripts/python "$W/list.py" | tr -d '\r'; }
+EOF
+
+cat > "$W/list.py" <<'EOF'
+import json, sys
+entries = json.load(sys.stdin)["entries"]
+print("stored:", *[f"{e['id']}={e['item']['id']}" for e in entries])
+EOF
+
+( . "$W/env.sh" ) && echo ready
+```
+
+- `start` prints the address to open in the browser. These rows use only Home and the not-found page, so moves between sections rest on the automated tests.
+- When finished: `rm -rf "$TEMP/miles-issue230"`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Showing the first section records it once, and the screen looks as before | `. "$TEMP/miles-issue230/env.sh"; start first; list`. Open the printed address, wait for `Connected`, then run `list; stop` | The first `list` prints `stored:` with nothing after it. Home shows as usual, with no new text or control. The second prints `stored: 1=home` | browser |
+| 2 | A reload records it again, and following the current section's link doesn't | `. "$TEMP/miles-issue230/env.sh"; start reload`. Open the address, click `Home` in the navigation twice, run `list`. Reload the page, run `list; stop` | First `stored: 1=home`, then `stored: 2=home 1=home` | browser |
+| 3 | The not-found page records nothing, and leaving it for a section records that section | `. "$TEMP/miles-issue230/env.sh"; start lost`. Open the address followed by `/zqnowhere`, run `list`. Click `Home`, run `list; stop` | `Page not found`, then `stored:` with nothing after it. After the click, `stored: 1=home` | browser |
+| 4 | Under the dev server, where React runs effects twice, one load records once | `. "$TEMP/miles-issue230/env.sh"; start dev; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints and wait for `Connected`. Press Ctrl+C, then run `list; stop` | `stored: 1=home`, not two entries | browser |
+| 5 | A backend that can't be reached changes nothing else on screen | `. "$TEMP/miles-issue230/env.sh"; start gone; stop; MILES_DEV_API_PORT=$MILES_PORT npm run dev:ui`. Open the address Vite prints, then press Ctrl+C | Home shows `Can't reach the backend` and nothing about recording. The browser console shows only the failed requests the browser logs itself, and no message from MILES | browser |
+| 6 | The automated cases pass | `npm --prefix frontend run test -- sectionOpens App Home viteConfig` | Every test passes and none fail | cli |

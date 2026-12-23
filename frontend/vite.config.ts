@@ -9,7 +9,15 @@ const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export default defineConfig(({ mode }) => {
   // Same rule as the backend: process environment first, then the repo-root .env.
-  const port = loadEnv(mode, repoRoot, "MILES_").MILES_PORT || "8765";
+  // Deliberately not MILES_PORT: the dev server must never reach the real MILES.
+  const port = Number(loadEnv(mode, repoRoot, "MILES_").MILES_DEV_API_PORT || "8775");
+  // A whole number only, so nothing else can be slipped into the target URL.
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === 8765) {
+    throw new Error(
+      "MILES_DEV_API_PORT must be a port from 1 to 65535 other than 8765, " +
+        "which is the real MILES: the dev server would write to its database.",
+    );
+  }
 
   return {
     plugins: [react()],
