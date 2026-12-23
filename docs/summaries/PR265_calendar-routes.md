@@ -5,7 +5,7 @@ Issue: #164 (T10 of epic #5). Plan: `plan/issue-164-calendar-routes.md`.
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is normal feature work: two new addresses, one of which starts a background calendar pull. The risk to name is a private value (Apple ID, password, event text) reaching an answer; the answers are built from a fixed list of fields, and a test plants marker values and finds none. Nothing is stored in a new format, and no real calendar provider exists yet, so no outside service can be contacted. Reverting the PR would put things right.
+- Technical risk: med. This is normal feature work: two new addresses, one of which starts a background calendar pull. The risk to name is a private value (Apple ID, password, event text) reaching an answer; the answers are built from a fixed list of fields, and a test plants marker values and finds none. Nothing is stored in a new format, and no real calendar provider exists yet, so no outside service can be contacted. More than one review round was needed (§5.3). Reverting the PR would put things right.
 - Design decisions: low. No screen uses these addresses yet, so the owner sees no change (§3).
 - Considered higher: high, for privacy, because the routes sit next to credentials and calendar data. It doesn't apply: the answers go only to this computer, hold codes and fixed names, and leave nothing behind after a revert.
 - Criteria resting only on testing-table rows: none
@@ -37,15 +37,16 @@ None: nothing the owner sees or does changes until a calendar screen uses these 
 
 ## 5. Anything the human should check
 
-- **5.1 A small test gap, not blocking.** The reviewer noted that the automated `null` case may repeat the bodiless case. Confirmed: the test client sends no body for it. The route itself does refuse a real JSON `null`, seen when row 5 was tried out while writing this summary. The test fix is in `docs/TODO.md`.
+- **5.1 The `null` test gap is closed.** The automated `null` case used to repeat the bodiless case, because the test client sent no body for it. It now sends a real JSON `null`, which the route refuses.
 - **5.2 The three assumptions** in §4.1 to §4.3.
+- **5.3 Review history: three rounds.** Round 1 approved. The thorough review then declined, for two reasons: the branch conflicted with `main` once automatic pulls (PR #266) had merged, and in the privacy test an automatic pull could race with the pulls the test asks for. The revision merged `main` in and switched automatic pulls off in that test. Round 3 approved it.
 
 ## 6. Docs updated
 
 - `README.md`: "Calendar routes", and the rule for a `POST` with nothing to send.
 - `docs/architecture.md`: the two routes in the route list, and a pointer from the calendar service row.
 - `docs/TESTING_AND_EVALUATION.md`: new §50; §47 no longer says that no route uses the service.
-- `docs/TODO.md`: the test gap (§5.1), and how far the frontend's calendar types have been compared with the routes.
+- `docs/TODO.md`: how far the frontend's calendar types have been compared with the routes.
 
 ## 7. Manual testing for this branch
 
@@ -53,17 +54,18 @@ Setup: see `docs/TESTING_AND_EVALUATION.md` §50. Rows 1 to 3 need the backend o
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | With nothing set up, the status lists Google then iCloud and names what is missing | `curl -s -w " %{http_code}\n" http://127.0.0.1:8765/api/calendar/status` | One line ending `200`, with `"pulling":false`. In `sources`, `google` (`work`) comes first with `"missing":["google_oauth_client.json"]`, then `icloud` (`personal`) with `"missing":["MILES_ICLOUD_USERNAME","MILES_ICLOUD_APP_PASSWORD"]`. Both have `"state":"not_configured"` and `"reason":"missing"` | cli | ✅ auto: 200, pulling false, google (work) then icloud (personal) with the named missing items, both not_configured/missing |
-| 2 | With nothing set up, a refresh is accepted but starts nothing | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8765/api/calendar/refresh` | The status body plus `"started":false`, with `"pulling":false`, ending `202` | cli | ✅ auto: 202, started false, pulling false |
-| 3 | A plain form post and a post with no body are refused with the MILES error body | `curl -s -w " %{http_code}\n" -d "ZQ=ZQ" http://127.0.0.1:8765/api/calendar/refresh; curl -s -w " %{http_code}\n" -X POST http://127.0.0.1:8765/api/calendar/refresh` | Two lines, each with `"detail":"The request isn't valid."` and `"code":"validation_failed"`, ending `422`. No `ZQ` | cli | ✅ auto: both 422 with validation_failed and the detail text, no ZQ |
-| 4 | A second refresh during a pull starts nothing, and the status shows the result afterwards | `. "$TEMP/miles-pr265/env.sh"; check twice` | `202 started=True pulling=True google=never_pulled icloud=never_pulled`, `202 started=False pulling=True google=never_pulled icloud=never_pulled`, `200 started=None pulling=False google=ok icloud=ok`, `asked: 1 1` | cli | ✅ auto: all four lines matched, asked: 1 1 |
-| 5 | With both sources ready to pull, anything but an empty JSON object is refused, isn't repeated and starts nothing | `. "$TEMP/miles-pr265/env.sh"; check refused` | Eight lines (`no body`, `form`, `object as form`, `plain text`, `no content type`, `extra field`, `list`, `null`), each ending `422 validation_failed ZQ=False`, then `asked: 0 0` | cli | ✅ auto: eight lines each 422 validation_failed ZQ=False, asked: 0 0 |
-| 6 | No answer holds the Apple ID, the password, a calendar's name or a provider's detail | `. "$TEMP/miles-pr265/env.sh"; check private` | `200 started=None pulling=False google=ok icloud=auth_failed`, `leaked: False` | cli | ✅ auto: google=ok icloud=auth_failed, leaked: False |
-| 7 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (37 at the time of writing) and the last line is `exit 0` | cli | ✅ auto: 37 passed, exit 0 |
+| 1 | With nothing set up, the status lists Google then iCloud and names what is missing | `curl -s -w " %{http_code}\n" http://127.0.0.1:8765/api/calendar/status` | One line ending `200`, with `"pulling":false`. In `sources`, `google` (`work`) comes first with `"missing":["google_oauth_client.json"]`, then `icloud` (`personal`) with `"missing":["MILES_ICLOUD_USERNAME","MILES_ICLOUD_APP_PASSWORD"]`. Both have `"state":"not_configured"` and `"reason":"missing"` | cli | pending |
+| 2 | With nothing set up, a refresh is accepted but starts nothing | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8765/api/calendar/refresh` | The status body plus `"started":false`, with `"pulling":false`, ending `202` | cli | pending |
+| 3 | A plain form post and a post with no body are refused with the MILES error body | `curl -s -w " %{http_code}\n" -d "ZQ=ZQ" http://127.0.0.1:8765/api/calendar/refresh; curl -s -w " %{http_code}\n" -X POST http://127.0.0.1:8765/api/calendar/refresh` | Two lines, each with `"detail":"The request isn't valid."` and `"code":"validation_failed"`, ending `422`. No `ZQ` | cli | pending |
+| 4 | A second refresh during a pull starts nothing, and the status shows the result afterwards | `. "$TEMP/miles-pr265/env.sh"; check twice` | `202 started=True pulling=True google=never_pulled icloud=never_pulled`, `202 started=False pulling=True google=never_pulled icloud=never_pulled`, `200 started=None pulling=False google=ok icloud=ok`, `asked: 1 1` | cli | pending |
+| 5 | With both sources ready to pull, anything but an empty JSON object is refused, isn't repeated and starts nothing | `. "$TEMP/miles-pr265/env.sh"; check refused` | Eight lines (`no body`, `form`, `object as form`, `plain text`, `no content type`, `extra field`, `list`, `null`), each ending `422 validation_failed ZQ=False`, then `asked: 0 0` | cli | pending |
+| 6 | No answer holds the Apple ID, the password, a calendar's name or a provider's detail | `. "$TEMP/miles-pr265/env.sh"; check private` | `200 started=None pulling=False google=ok icloud=auth_failed`, `leaked: False` | cli | pending |
+| 7 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (37 at the time of writing) and the last line is `exit 0` | cli | pending |
 
 ### Verification run
-- Commit: 126f058 · Date: 2026-12-23 · Result: PASS
-- ✅ 7 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+- Pending for the revised branch. The earlier run (commit 126f058, 2026-12-23) was made before `main` was merged in, so it is out of date and doesn't count as a pass for the current code.
 
 ## 8. Ready to merge?
-Yes, once Verify has run the table. The reviewer approved in round 1. Suggested further change, not needed for the merge: the test fix in §5.1.
+Yes. After PR #266 (automatic pulls) was merged in, the privacy test was changed to switch automatic pulls off, so they can't race with it. The reviewer approved the result.
+
+Still to do before the merge: Verify has to run the table in §7 on the revised branch.
