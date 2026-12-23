@@ -65,7 +65,7 @@ npm run build    # build the UI
 uv run miles     # open MILES
 ```
 
-It's early, so for now the window shows only a simple Home page. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
+It's early, so for now the window shows only a simple Home page and a first week view of the calendar. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
 
 ## For contributors and agents
 
