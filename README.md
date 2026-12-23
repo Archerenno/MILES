@@ -45,7 +45,7 @@ My data is stored on my computer. When I chat, MILES sends the Claude API my mes
 
 ## How it's built
 
-Most of MILES is written by a pipeline of AI agents that I direct. I write a GitHub issue and run `/autoship <issue>`. Separate agents then plan it, build it, review it and test it in the running app. Low and medium-risk changes merge on their own once they pass. High-risk changes wait for my review.
+Most of MILES is written by a pipeline of AI agents that I direct. I write a GitHub issue and run `/autoship <issue>`. Separate agents then plan it, build it, review it and test it in the running app. Low and medium-risk changes merge on their own once they pass. High-risk changes wait for my review. My development process, named Conductor is currently a private repo but keep an eye out for a public release. In the meantime, flick me a DM if you want access.
 
 <details>
 <summary><b>See my original sketch of how the agents interact</b></summary>
