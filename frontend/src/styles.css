@@ -9,6 +9,7 @@
   --color-highlight: #8cc4a0;
   --color-attention: #f08a4b;
   --color-outline: #62676b;
+  --color-line: #3a3d40;
 
   --space-1: 0.5rem;
   --space-2: 1rem;
@@ -262,4 +263,249 @@ p {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* List rows with dividers between them. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  padding-block: var(--space-1);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-line);
+}
+
+.reload-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 2.75rem;
+  color: var(--color-text);
+}
+
+/* The outlined button (docs/design.md). */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+  text-transform: lowercase;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: currentcolor;
+}
+
+/* The border grows inwards, so nothing shifts. */
+.button[aria-pressed="true"] {
+  padding-inline: calc(1.25rem - 1px);
+  border: 2px solid var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+/* The global rule would square the corners. */
+.button:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+/* A screen's main action. */
+.button-main {
+  border-color: var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+.button-key {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The Calendar section (frontend/src/sections/Calendar.tsx). */
+.calendar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Keeps its line while empty, so the days don't move when a message appears. */
+.calendar-status {
+  position: relative;
+  min-height: calc(var(--line-height) * 1em);
+}
+
+/* The days' error message sits in the section's card, not in a second one. */
+.card .card {
+  padding: 0;
+}
+
+.card .calendar-failed {
+  color: var(--color-attention);
+}
+
+.calendar-sources {
+  margin: 0;
+  padding: 0;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.calendar-sources [data-attention] {
+  color: var(--color-attention);
+}
+
+.card .calendar-uncovered {
+  font-size: var(--font-size-small);
+}
+
+.calendar-unconnected {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.calendar-unconnected h2 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 400;
+}
+
+.calendar-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.calendar-day h2 {
+  margin: 0 0 var(--space-1);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-muted);
+  font-size: var(--font-size-base);
+  font-weight: 400;
+}
+
+.calendar-day h2 a {
+  display: flex;
+  align-items: flex-start;
+  min-height: 2.75rem;
+  padding-bottom: var(--space-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+.calendar-day h2 a:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.calendar-day[data-today] h2 {
+  color: var(--color-text);
+}
+
+.calendar-day > p {
+  font-size: var(--font-size-small);
+}
+
+.calendar-event {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+
+.calendar-time,
+.calendar-marks {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.card .calendar-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.card .calendar-event[data-shows-as="free"] .calendar-title {
+  color: var(--color-muted);
+}
+
+.calendar-marks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+
+/* The day view: a wider time column, and nothing cut. */
+.calendar-day-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.calendar-day-view .calendar-event {
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+
+.card .calendar-day-view .calendar-title {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+.calendar-since,
+.calendar-location {
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.calendar-marks span {
+  overflow-wrap: anywhere;
+}
+
+/* Seven columns from 1100px. A column is too narrow for the time beside the title. */
+@media (min-width: 68.75rem) {
+  .calendar-week {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  /* The columns share two rows, so the headings' dividers line up when some headings wrap. */
+  .calendar-day {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .calendar-event {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

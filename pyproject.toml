@@ -11,6 +11,12 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "pywebview>=6.2.1",
     "anthropic>=2.22.0",
+    "google-auth-oauthlib>=1.6.0",
+    "google-auth>=2.63.7",
+    "caldav>=3.7.0",
+    "icalendar>=7.3.3",
+    "recurring-ical-events>=3.10.3",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]
@@ -27,6 +33,12 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+# urllib3-future's wheel carries a start-up hook that copies itself over the
+# urllib3 package. Building it from source with this variable keeps both apart.
+no-binary-package = ["urllib3-future"]
+extra-build-variables = { "urllib3-future" = { URLLIB3_NO_OVERRIDE = "1" } }
 
 [tool.ruff]
 src = ["src", "tests"]

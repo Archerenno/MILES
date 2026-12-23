@@ -1,6 +1,7 @@
 """The app factory."""
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,11 +9,15 @@ from fastapi import FastAPI
 
 from miles import __version__
 from miles.ai.client import ClaudeClient
+from miles.ai.conversation import sweep_pending_messages
 from miles.ai.service import build_ai_service, sweep_started_calls
 from miles.api import ui
 from miles.api.errors import install_error_handlers
 from miles.api.host_check import HostCheckMiddleware
 from miles.api.router import api_router
+from miles.calendar import scheduler
+from miles.calendar.model import CalendarProvider
+from miles.calendar.service import build_calendar_service
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
@@ -23,6 +28,8 @@ def create_app(
     *,
     ui_dir: Path | None = None,
     claude_client: ClaudeClient | None = None,
+    calendar_providers: Sequence[CalendarProvider] | None = None,
+    calendar_auto_pull: bool = True,
 ) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
@@ -32,6 +39,14 @@ def create_app(
     ``claude_client`` is for tests only, which pass a fake. Leave it out and the
     real client is built at start if a usable key is set. With no key there is
     none, and the app runs without it.
+
+    ``calendar_providers`` is for tests only, which pass fakes. Leave it out and
+    the providers of the configured calendar sources are built at start.
+
+    While a calendar source is configured, a task pulls each source when it is
+    due (:mod:`miles.calendar.scheduler`). ``calendar_auto_pull`` is for tests
+    only, which switch that off. When the app stops, the task is cancelled, and
+    then a calendar pull gets a moment to end before the engine is disposed.
 
     A request for any host but this computer is refused before any route runs
     (:mod:`miles.api.host_check`).
@@ -51,8 +66,20 @@ def create_app(
         app.state.engine = engine
         try:
             sweep_started_calls(engine)
+            sweep_pending_messages(engine)
             app.state.ai_service = build_ai_service(settings, engine, claude_client)
-            yield
+            calendar = build_calendar_service(settings, engine, calendar_providers)
+            app.state.calendar = calendar
+            task = None
+            if calendar_auto_pull and calendar.has_configured_source:
+                task = asyncio.create_task(scheduler.run(calendar, engine))
+            try:
+                yield
+            finally:
+                if task is not None:
+                    task.cancel()
+                    await asyncio.wait([task])
+                calendar.stop()
         finally:
             engine.dispose()
 

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 
+import Calendar from "./Calendar";
 import Home from "./Home";
 
 export interface SectionRoute {
@@ -9,7 +10,11 @@ export interface SectionRoute {
 }
 
 export interface Section {
-  /** Stable, unique key. */
+  /**
+   * Unique key. It's stored in the activity history, so never rename it or reuse it for another
+   * section. Lowercase letters, digits and hyphens, at most 40 characters: the backend refuses
+   * anything else, and the open goes unrecorded.
+   */
   id: string;
   /** Text shown in the navigation. */
   label: string;
@@ -26,4 +31,5 @@ export interface Section {
 // The single source for the navigation and the routes: add a section by adding an entry.
 export const sections: readonly Section[] = [
   { id: "home", label: "Home", path: "/", component: Home },
+  { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
 ];
