@@ -165,7 +165,9 @@ class AIService:
         client: ClaudeClient | None = None,
         *,
         zone: tzinfo | None = None,
+        key_unusable: bool = False,
     ) -> None:
+        self._key_unusable = key_unusable
         self._settings = settings
         self._engine = engine
         self._client = client
@@ -175,6 +177,11 @@ class AIService:
     def has_client(self) -> bool:
         """Whether there is a Claude client, which needs an API key."""
         return self._client is not None
+
+    @property
+    def key_unusable(self) -> bool:
+        """Whether a key is set but malformed, so there is no client."""
+        return self._key_unusable
 
     def call(self, request: AIRequest) -> AIResult:
         """Send one request to Claude, at most once, and log what it cost.
@@ -302,16 +309,17 @@ def build_ai_service(
     if client is not None or settings.anthropic_api_key is None:
         return AIService(settings, engine, client)
     failure: ClientBuildFailed | None = None
+    key_unusable = False
     try:
         client = AnthropicClaudeClient(settings.anthropic_api_key)
     except InvalidApiKey:
-        pass
+        key_unusable = True
     except Exception as error:
         failure = ClientBuildFailed(type(error).__name__)
     # Outside the except block, so the SDK's error isn't kept on __context__.
     if failure is not None:
         raise failure
-    return AIService(settings, engine, client)
+    return AIService(settings, engine, client, key_unusable=key_unusable)
 
 
 def sweep_started_calls(engine: Engine) -> int:

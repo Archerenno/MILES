@@ -70,7 +70,10 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Headings used:** one muted line under a reply, "from: ...".
 - **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
 - **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
-- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field.
+- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field. Disabled, it has a line-colour outline and muted text.
+- **Spend line:** to the right of the heading, small muted Geist: "NZ$4.10 of NZ$30 this month (estimated)". From 80% the text is in the attention colour and says so in words. At the cap it says replies are shorter, or that MILES is paused until next month.
+- **Meter:** 4px high and 12rem wide under the spend line, highlight for the used part and line colour for the rest, with an accessible name and value.
+- **Notices:** plain lines in main text above the text field, not pop-ups: no key, a key that looks wrong, and a system document MILES can't use.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 

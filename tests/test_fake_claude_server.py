@@ -148,6 +148,13 @@ def test_without_options_nothing_waits_and_nothing_is_spent(run: Run) -> None:
     assert run([], use) == 0
 
 
+def test_bad_key(run: Run) -> None:
+    def use(client: TestClient) -> None:
+        assert _status(client)["ai"] == "bad_key"
+
+    assert run(["--bad-key"], use) == 0
+
+
 def test_no_key(run: Run) -> None:
     def use(client: TestClient) -> None:
         assert _status(client)["ai"] == "no_key"

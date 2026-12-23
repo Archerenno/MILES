@@ -4871,6 +4871,7 @@ npm run fake-claude -- --questions --spend 80
 |---|---|
 | (none) | A key and an empty conversation; nothing waiting, nothing spent |
 | `--no-key` | As if no Claude key is set |
+| `--bad-key` | As if the Claude key is malformed. Not with `--no-key` |
 | `--questions` | Three waiting questions: a choice, a free-text one, and a choice that takes its default after 60 seconds |
 | `--spend 14`, `--spend 80`, `--spend 100` | This month's spend at that percentage of the NZ$30 cap |
 | `--hard-stop` | The hard stop on |
@@ -4947,6 +4948,23 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 | S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
 | S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser |
 | S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
+
+### The spend line and notices
+
+Build the UI (`npm run build`), then start the script with the options in each row and open `http://127.0.0.1:8765/chat` (issue #105). Stop it with Ctrl+C. Rows N6 to N8 use a folder of their own, so the invented document can be changed: the page reads it again on reload.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| N1 | The spend line when little is spent | `npm run fake-claude -- --spend 14` | To the right of `Chat`: `NZ$4.20 of NZ$30 this month (estimated)` in muted text, over a thin bar with a short green part. No notice above the text box | browser |
+| N2 | The warning from 80% | `npm run fake-claude -- --spend 80` | The line reads `NZ$24.00 of NZ$30 this month (estimated). Close to the cap: 80% used.` in orange. The meter is named `Claude spend this month` with the value 80 | browser |
+| N3 | The cap, then the hard stop | `npm run fake-claude -- --spend 100`, then again with `--hard-stop` added | Orange, with a full bar: first ending `Cap reached: replies are shorter.`, then `Cap reached: MILES is paused until next month.` | browser |
+| N4 | No key | `npm run fake-claude -- --no-key`. Type `hello` and press Enter | A notice above the box says MILES has no Claude key, names `MILES_ANTHROPIC_API_KEY`, says to restart and points to `docs/setup/claude-api-key.md`. `send` is greyed out, nothing is sent and `hello` stays in the box | browser |
+| N5 | A key that looks wrong | `npm run fake-claude -- --bad-key`. Type `hello` and press Enter | As N4, but the notice starts `The Claude key looks wrong`. No part of any key shows | browser |
+| N6 | No document, or an empty one | `npm run fake-claude -- --folder "$TEMP/miles-doc"` (the folder must not exist yet). In a second window delete `$TEMP/miles-doc/private/systems/active-system.md` and reload. Then `touch` it and reload | First `MILES has no system document`, then `Your system document is empty`. Both name `active-system.md` and the `systems` folder, with no path. A message still gets the canned reply | browser |
+| N7 | A document that is too large, or can't be read | With N6's script running: `head -c 1048577 /dev/zero > "$TEMP/miles-doc/private/systems/active-system.md"` and reload. Then `rm` it, `mkdir` a folder with that name and reload | First `Your system document is too large`, then `MILES can't read your system document` | browser |
+| N8 | The automated cases pass | `npm --prefix frontend test -- Chat` and `uv run pytest -q tests/test_api_chat.py tests/test_fake_claude_server.py` | Both end with everything passed and nothing failed | cli |
+
+The `unsafe_location` notice needs a private folder inside the checkout, which the script refuses. The automated cases cover it.
 
 ### Owner-run rows: they need the real key
 

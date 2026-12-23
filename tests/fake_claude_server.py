@@ -39,6 +39,8 @@ CAP_NZD = Decimal("30")
 NZD_PER_USD = Decimal("1.90")
 SPEND_PERCENTS = (14, 80, 100)
 SHORT_TIMEOUT = timedelta(seconds=60)
+BAD_KEY = "invented key with spaces"
+"""Malformed on purpose: MILES builds no client from it, so it goes nowhere."""
 
 DOCUMENT = """\
 # The lighthouse keeper's handbook (invented)
@@ -102,7 +104,12 @@ def check_temporary(path: Path) -> None:
 
 
 def fake_settings(
-    db_path: Path, private_dir: Path, *, port: int, hard_stop: bool = False
+    db_path: Path,
+    private_dir: Path,
+    *,
+    port: int,
+    hard_stop: bool = False,
+    bad_key: bool = False,
 ) -> Settings:
     """Settings that take nothing about data, keys or spend from the environment.
 
@@ -115,7 +122,7 @@ def fake_settings(
         db_path=db_path,
         private_dir=private_dir,
         port=port,
-        anthropic_api_key=None,
+        anthropic_api_key=BAD_KEY if bad_key else None,
         ai_monthly_cap_nzd=CAP_NZD,
         ai_hard_stop=hard_stop,
         ai_nzd_per_usd=NZD_PER_USD,
@@ -199,8 +206,14 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="a new or empty folder inside the temporary folder (default: a new one)",
     )
-    parser.add_argument(
+    keys = parser.add_mutually_exclusive_group()
+    keys.add_argument(
         "--no-key", action="store_true", help="start as if no Claude key is set"
+    )
+    keys.add_argument(
+        "--bad-key",
+        action="store_true",
+        help="start as if the Claude key is malformed",
     )
     parser.add_argument(
         "--questions",
@@ -246,11 +259,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             folder / "private",
             port=args.port,
             hard_stop=args.hard_stop,
+            bad_key=args.bad_key,
         )
         # The port comes before the database, as in "miles serve".
         with bind_socket(settings.port) as sock:
             prepare(settings, questions=args.questions, spend=args.spend)
-            claude = None if args.no_key else CannedClaude(args.delay)
+            no_client = args.no_key or args.bad_key
+            claude = None if no_client else CannedClaude(args.delay)
             app = create_app(settings, claude_client=claude)
             config = uvicorn.Config(
                 app,
