@@ -20,6 +20,9 @@
   --radius-control: 0.75rem;
 
   --font-display: "Michroma", system-ui, "Segoe UI", sans-serif;
+  /* The command line's height with the space around it. */
+  --command-dock-height: calc(2.75rem + var(--space-1) + var(--space-3));
+
   --font-sans: "Geist", system-ui, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
   --font-size-small: 0.9375rem;
@@ -33,6 +36,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Keeps a focused control out from under the command line. */
+html {
+  scroll-padding-bottom: var(--command-dock-height);
 }
 
 body {
@@ -67,7 +75,8 @@ p {
   flex-direction: column;
   gap: var(--space-2);
   min-height: 100vh;
-  padding: var(--space-3);
+  /* The command dock is the space at the bottom. */
+  padding: var(--space-3) var(--space-3) 0;
 }
 
 .shell-header {
@@ -269,7 +278,7 @@ p {
    long content, with a strip of page between them, as cards have no borders. */
 .reason-dock {
   position: sticky;
-  bottom: 0;
+  bottom: var(--command-dock-height);
   padding-block: var(--space-1);
   background: var(--color-bg);
 }
@@ -324,6 +333,7 @@ p {
   font-size: var(--font-size-small);
 }
 
+.dialog-actions kbd,
 .reason-actions kbd {
   font-family: inherit;
   text-transform: none;
@@ -668,4 +678,124 @@ p {
   .calendar-event {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The command line, palette and shortcut help (frontend/src/actions/Commands.tsx). The dock pulls
+   up into the gap above it, so that nothing shows through while the page scrolls under it. */
+.command-dock {
+  position: sticky;
+  bottom: 0;
+  margin-top: calc(-1 * var(--space-1));
+  padding-block: var(--space-1) var(--space-3);
+  background: var(--color-bg);
+}
+
+.command-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  cursor: text;
+}
+
+/* The global rule would square the corners. */
+.command-line:focus-visible {
+  border-radius: var(--radius-card);
+}
+
+.command-prompt {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.command-hint,
+.key {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+/* Near the top, so that the field stays put while the list changes. */
+.palette {
+  margin-top: 12vh;
+}
+
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.palette-input:focus-within {
+  border-bottom-color: var(--color-highlight);
+}
+
+/* The line under the field shows the focus, which never leaves it. */
+.palette-input input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+}
+
+.palette-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-option,
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.palette-option {
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.palette-option[aria-selected="true"] {
+  border-color: var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+/* Key names keep their capitals. */
+.key {
+  text-transform: none;
+}
+
+.palette-empty:empty {
+  position: absolute;
+}
+
+.palette-empty {
+  color: var(--color-muted);
 }
