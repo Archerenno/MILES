@@ -3074,7 +3074,7 @@ elif mode == "timeout":
     attempt("2")
 elif mode == "overlap":
     try:
-        raise_break(("2", "4", "6"))
+        raise_break(("Yes", "yes", "none"))
     except ask.InvalidQuestion as error:
         print(error)
     print("stored questions:", len(ask.pending_questions(engine)))
@@ -3146,7 +3146,7 @@ A shown question is its status, answer value, typed text and who answered. When 
 | The answer is still there after a restart | Right after the first row: `uv run --frozen python "$TEMP/miles-issue100/probe.py" read` | `answered 1h 2 owner` | cli |
 | Text that names no choice leaves the question open | `uv run --frozen python "$TEMP/miles-issue100/probe.py" wrong` | `AnswerRefused question 1: no_matching_choice`, `pending None None None`, `stored`, `answered none  NONE  owner` (the typed text keeps its spaces) | cli |
 | After its timeout a question has its default, and a late answer is refused | `uv run --frozen python "$TEMP/miles-issue100/probe.py" timeout` | `pending None None None`, then about a second later `timed_out none None default` and `AnswerRefused question 1: already_resolved` | cli |
-| Choices that overlap are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
+| Two equal labels are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
 | A choice can be named by number, label or value in any case, but not loosely | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" names` | Five lines: `[1] -> [2h]`, `[ONE HOUR] -> [1h]`, `[ 2H ] -> [2h]`, `[02] -> AnswerRefused question 4: no_matching_choice`, `[one] -> AnswerRefused question 5: no_matching_choice` | cli |
 | A free-text question refuses a blank answer, stays open, and trims the next one | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" free` | Two lines: `[   ] -> InvalidAnswer the answer is not valid: empty`, `[  Invented answer  ] -> [Invented answer]` | cli |
 | Open questions, and all recent questions, are listed oldest first | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" lists` | Three lines: `[done] -> [done]`, `pending: [2, 3]`, `all: [(1, 'answered'), (2, 'pending'), (3, 'pending')]` | cli |
@@ -4947,6 +4947,28 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 | S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
 | S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser |
 | S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
+
+### Questions in Chat
+
+Build the UI (`npm run build`), then start `npm run fake-claude -- --questions` afresh for each row and open `http://127.0.0.1:8765/chat` (issue #107). The third question takes its default 60 seconds after the start. Use only invented text.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| Q1 | A waiting choice question | Open `/chat` | Three rows marked `waiting for your answer` in green. The first lists `[1] Two hours`, `[2] One hour`, `[3] No break`. The label above the focused box reads `Answering: How long a break before polishing the lamp?` | browser |
+| Q2 | One digit and Enter answers | Type `2`, press Enter | The first row shows `Your answer: [2] One hour`. The box empties and its label names the tide log question | browser |
+| Q3 | A mismatch shows the choices | Type `9`, press Enter | Above the box, `That isn't one of the choices.` in orange and the three numbered choices. The question is still waiting, and `9` is selected in the box | browser |
+| Q4 | Esc leaves answer mode and returns | Press Esc, then Esc again | The label reads `Message to MILES`, then `Answering: ...` again. The question stays waiting | browser |
+| Q5 | A message after Esc goes to MILES | Press Esc, type `hello`, press Enter | A `you` row and the canned reply appear. The box then answers the waiting question again | browser |
+| Q6 | A timeout shows the default | Wait 75 seconds with the page open and visible | The third row shows `Timed out, so the default was used: [2] No` | browser |
+| Q7 | A new question appears without a reload | Start with `--folder "$TEMP/miles-q7"` (new or empty) and without `--questions`, open `/chat`, then run the command below this table. Wait 15 seconds | The question appears in the conversation as waiting, with no reload | browser |
+| Q8 | Answering needs no key | Start with `--no-key --questions`, type `1`, press Enter | The first row shows `Your answer: [1] Two hours` | browser |
+| Q9 | A new question is announced | With a screen reader on, repeat Q7 | It reads `MILES is waiting for your answer:` and the question | human |
+
+For Q7, from the worktree root in Git Bash:
+
+```bash
+MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db" uv run python -c "from miles.ai.ask import raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?')"
+```
 
 ### Owner-run rows: they need the real key
 

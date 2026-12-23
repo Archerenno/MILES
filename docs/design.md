@@ -71,6 +71,8 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
 - **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
 - **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field.
+- **Question (#107):** a row among the messages: "miles", the time and "waiting for your answer" in the highlight colour, then the prompt in Geist. Choices are a plain list, each led by its position in square brackets, such as `[1] 2 blocks`, and written the same way wherever valid choices are shown. A resolved question shows "Your answer: ..." or "Timed out, so the default was used: ...".
+- **Answer mode (#107):** the text field's label reads "Answering: " and the question, in the highlight colour, cut to one line. A refused answer is a line in the attention colour above the box, with the choices under it.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
