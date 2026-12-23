@@ -29,6 +29,14 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 
 For Chat rows, start the fake-Claude backend on port 8765 instead, with `npm run fake-claude`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
+For Calendar rows and screenshots, start the fake-calendar backend on port 8765 instead, in Git Bash from the worktree root:
+
+```bash
+MILES_DB_PATH="$TEMP/miles-calendar/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar/private" npm run fake-calendar
+```
+
+It serves two invented calendars (work and personal) whose events all fall in the current week, pulls them at start, and needs no credentials. It refuses to start unless both variables are set to places inside the computer's temporary folder. `npm run fake-calendar -- --port <n>` picks another port (§54).
+
 The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
 
 Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
@@ -88,6 +96,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 51. [Chat (dev/test-only)](#51-chat-devtest-only)
 52. [Manual Google Calendar Provider Testing (dev/test-only)](#52-manual-google-calendar-provider-testing-devtest-only)
 53. [Manual Calendar Events Route Testing (dev/test-only)](#53-manual-calendar-events-route-testing-devtest-only)
+54. [Manual Fake Calendar Start Testing (dev/test-only)](#54-manual-fake-calendar-start-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -5197,3 +5206,22 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 | 9 | A stored value the database code can't read gives a plain error that shows and logs nothing of it | `. "$TEMP/miles-pr271/env.sh"; week 2032-03-01 2032-03-08; grep "get_events failed" "$TEMP/miles-pr271/server.log"; grep -c ZQ "$TEMP/miles-pr271/server.log"` | `{"detail":"Something went wrong. Try again.","code":"internal_error"} 500`, then at least one line `get_events failed: ` followed only by a class name, then `0` | cli |
 | 10 | Known defect on Windows (`docs/TODO.md`): an event ending near year 9999 makes every week from its start onwards fail, and nothing leaks | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | On Windows, the same `internal_error` body ending `500` with no `ZQ`, then `"events":[]` ending `200`. Once the defect is fixed, the first line lists `ZQ far` and ends `200` | cli |
 | 11 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar_events.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+
+## 54. Manual Fake Calendar Start Testing (dev/test-only)
+
+The start script for checking the calendar without an account, `tests/fake_calendar_server.py`, from #171 (PR #273). The automated tests are in `tests/test_fake_calendar_server.py`.
+
+Run everything in Git Bash from the worktree root, after `npm run setup`. All paths are temporary and all events invented. Port 8765 must be free before row 1. Leave row 1's server running for rows 2 to 8, then stop it with Ctrl+C and delete the `miles-calendar` folder in the temporary folder. In rows 2 and 3, type `\|` as a plain pipe.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The documented command starts MILES on a temporary folder | In one terminal: `MILES_DB_PATH="$TEMP/miles-calendar/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar/private" npm run fake-calendar`. In another, once it is up: `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/api/health` | The first prints `Invented calendars only. Database: ` with a path ending `miles-calendar\miles.db` inside the computer's temporary folder, then `MILES is at http://127.0.0.1:8765 (Ctrl+C to stop)`. The second prints `200` | cli |
+| 2 | After a refresh, this week holds all the invented events from both workspaces | `curl -s -w " %{http_code}\n" --json "{}" http://127.0.0.1:8765/api/calendar/refresh; sleep 3; MON=$(date -d "-$(( $(date +%u) - 1 )) days" +%F); END=$(date -d "$MON +7 days" +%F); curl -s "http://127.0.0.1:8765/api/calendar/events?start=$MON&end=$END" > "$TEMP/miles-calendar/week.json"; grep -o '"workspace":"[a-z]*"' "$TEMP/miles-calendar/week.json" \| sort \| uniq -c` | A status body ending `202`, then `7 "workspace":"personal"` and `7 "workspace":"work"` | cli |
+| 3 | The awkward kinds of event are there | After row 2: `for t in '"title":""' '"shows_as":"free"' '"response":"tentative"' '"response":"needs_action"' '"all_day":true' 'Overnight storm watch' 'while the keeper is away'; do echo "$t $(grep -oF "$t" "$TEMP/miles-calendar/week.json" \| wc -l)"; done` | Seven lines ending `1`, `1`, `1`, `1`, `4`, `1`, `1` in that order | cli |
+| 4 | A second refresh keeps the events | Run row 2's command again | The same output as row 2 | cli |
+| 5 | Without the variables it refuses and names both | `env -u MILES_DB_PATH -u MILES_PRIVATE_DIR npm run fake-calendar; echo "exit $?"` | `error: set MILES_DB_PATH and MILES_PRIVATE_DIR to a place in the temporary folder first`, then a last line `exit 2` | cli |
+| 6 | With one missing, only that one is named | `env -u MILES_PRIVATE_DIR MILES_DB_PATH="$TEMP/miles-calendar-b/miles.db" npm run fake-calendar; echo "exit $?"; ls -d "$TEMP/miles-calendar-b"` | `error: set MILES_PRIVATE_DIR to a place in the temporary folder first`, then `exit 2`, then `ls` reports no such folder | cli |
+| 7 | A port in use is reported and nothing is written | With row 1 running: `MILES_DB_PATH="$TEMP/miles-calendar-b/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar-b/private" npm run fake-calendar; echo "exit $?"; ls -d "$TEMP/miles-calendar-b"` | `error: port 8765 on 127.0.0.1 is not available`, then `exit 2`, then `ls` reports no such folder | cli |
+| 8 | `--port` picks another port | In a third terminal: `MILES_DB_PATH="$TEMP/miles-calendar-c/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-calendar-c/private" npm run fake-calendar -- --port 8799`, then elsewhere `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8799/api/health`. Stop it with Ctrl+C and delete the `miles-calendar-c` folder | `MILES is at http://127.0.0.1:8799 (Ctrl+C to stop)`, then `200` | cli |
+| 9 | The product has no trace of the script | `git grep -n -i -e fake_calendar -e fake-calendar -- src frontend/src; echo "exit $?"` | Only `exit 1` | cli |
+| 10 | The automated tests pass, including refusal of a path outside the temporary folder | `uv run --frozen pytest -q tests/test_fake_calendar_server.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
