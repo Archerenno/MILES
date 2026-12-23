@@ -1,11 +1,11 @@
 # PR #247: the lapse route
 
-Issue #227 (T5 of epic #68). Plan: `plan/issue-227-lapse-route.md`. Approved in review after a fix for failed commits. CI is green on `20bf259`.
+Issue #227 (T5 of epic #68). Plan: `plan/issue-227-lapse-route.md`. Approved in review after a fix for failed commits, and again after `main` was merged in. CI is green on `a1fbbed`.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first route that writes the owner's own history, and an entry can't be corrected or deleted from the app. A lapse stored on the wrong day would stay wrong after a revert. The change adds one service function and one route, has no migration, and automated tests cover every rule. It took two review rounds. Reverting puts things right today, because no screen calls the route yet, so no real lapses exist. Both merge conditions are met (§5.1).
+- Technical risk: med. This is the first route that writes the owner's own history, and an entry can't be corrected or deleted from the app. A lapse stored on the wrong day would stay wrong after a revert. The change adds one service function and one route, has no migration, and automated tests cover every rule. It took more than one review round: earlier runs led to the fix for failed commits, and in this run the first round was declined for merge conflicts with `main` and the second approved the merge. Reverting puts things right today, because no screen calls the route yet, so no real lapses exist. Both merge conditions are met (§5.1).
 - Design decisions: low. The owner can't see or reach any of this until the dialog (T11) exists. The choices in §3 are details of the request.
 - Considered higher: high, for storing real data for the first time and for privacy. The first doesn't apply because the table's format was settled in #223 and holds no real entries until T11. The second doesn't apply because the notes can already be read through `GET /api/activity`, and #126, now merged, closes the remaining exposure.
 - Criteria resting only on testing-table rows: none
@@ -68,18 +68,18 @@ Errors about the cause, note, time format or a future date carry the rule that w
 ### 5.1 Merge conditions, both met
 #126 (the Host check) is merged, and #218 (copy the database before an upgrade) is closed as completed.
 
-### 5.2 Conflicts with PRs #246 and #248
-Expect them in `src/miles/api/activity.py`, `docs/architecture.md` and `docs/TODO.md`. Keep every block. Once this PR and #248 are on one branch, run #248's `tests/test_activity_append_only.py` again, because it will then also cover `lapses.py`.
+### 5.2 Conflicts with PR #248
+The conflict with #246 is resolved on this branch. For #248, expect them in `src/miles/api/activity.py`, `docs/architecture.md` and `docs/TODO.md`. Keep every block. Once this PR and #248 are on one branch, run #248's `tests/test_activity_append_only.py` again, because it will then also cover `lapses.py`.
 
 ### 5.3 Anything else the human should check
-Nothing beyond §5.1.
+The table in §7 hasn't been run since `main` was merged in, so every row is pending. All 11 rows passed on 2026-12-22 on the earlier commit `d5bdfd5`.
 
 ## 6. Docs updated
 
 - `docs/architecture.md`, "Activity history": the route, and what happens when a commit fails.
-- `README.md`, "Activity route": how to call the route and set the test time zone.
+- `docs/conventions/backend.md`, "Activity route": how to call the route and set the test time zone.
 - `docs/TODO.md`: the two #227 notes are gone, the failed-commit entry names what already rolls back, and there are new entries for T11 and the time zone test gap.
-- `docs/TESTING_AND_EVALUATION.md`: new section 40, from §7. PRs #246 and #248 add sections too, so whichever merges later renumbers its own.
+- `docs/TESTING_AND_EVALUATION.md`: new section 59, from §7. PR #248 may add a section too, so whichever merges later renumbers its own.
 
 ## 7. Manual testing for this branch
 
@@ -277,22 +277,18 @@ EOF
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A cause alone logs a lapse for now | `. "$TEMP/miles-pr247/env.sh"; start plain; curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired"}' "$BASE_URL/api/activity/lapses"; date -u; stop` | One entry, then `201`: `id` 1, `kind` `lapse`, `reason` `tired`, `day` is the computer's date today, `occurred_at` and `logged_at` are within a few seconds of the UTC time printed below it, and the other five fields (`item`, `gear`, `note`, `duration_seconds`, `subsystem_uid`) are null | cli | ✅ auto: 201, id 1, lapse/tired, day 2026-12-22, times match `date -u`, other five fields null |
-| 2 | Every form of day and time is stored as meant, and reads back on the day meant and not on the day it was logged | `. "$TEMP/miles-pr247/env.sh"; start cases; py "$W/cases.py"; stop` | Exactly seven lines: `cause alone`, `day and time null`, `time only`, `today and time`, `earlier day and time`, `earlier day only`, `today only`. Each continues `: 201, day right: True, time right: True, reads back on that day only: True` | cli | ✅ auto: all seven lines 201 with day, time and read-back True |
-| 3 | A note is trimmed, an empty one is stored as none, and 500 characters fit | `. "$TEMP/miles-pr247/env.sh"; start notes; py "$W/notes.py"; stop` | Exactly four lines: `spaces around: 201 'Invented note'`, `empty: 201 None`, `blank: 201 None`, `500 and spaces: 201 500 characters` | cli | ✅ auto: the four expected lines |
-| 4 | Wrong requests are refused, store nothing and never repeat what was sent | `. "$TEMP/miles-pr247/env.sh"; start bad; py "$W/bad.py"; stop` | 16 lines. The first 14 each contain `: 422 validation_failed` and one message. `future day` and `future day and time` say `A lapse can't be on a future day.`; `misspelt day` names `dya`. The last two are `repeated a sent value: False` and `entries stored: 0` | cli | ✅ auto: 16 lines, 14 x 422 validation_failed, `repeated a sent value: False`, `entries stored: 0` |
-| 5 | A time later today is refused, and the current minute is accepted | `. "$TEMP/miles-pr247/env.sh"; start future; py "$W/future.py"; stop` | Exactly four lines: `next minute: 422 A lapse can't be at a future time.`, `entries stored: 0`, `this minute: 201`, `entries stored: 1`. It may wait up to 11 seconds first | cli | ✅ auto: the four expected lines |
-| 6 | Each request stores one entry and changes nothing else; repeating it stores a second | `. "$TEMP/miles-pr247/env.sh"; start only; py "$W/only.py"; stop` | `other tables:` and a number above 0, then `201 entries stored: 1`, `201 entries stored: 2`, `other tables unchanged: True` | cli | ✅ auto: `other tables: 12`, entries 1 then 2, unchanged True |
-| 7 | The app's log shows the requests but no note | `. "$TEMP/miles-pr247/env.sh"; start log; py "$W/notes.py" > /dev/null; stop; grep -c "POST /api/activity/lapses" "$LOG"; grep -c "Invented" "$LOG"` | `4`, then `0`. The exit code 1 comes from the last `grep` finding nothing, which is right | cli | ✅ auto: `4` then `0`, exit 1 |
-| 8 | When saving fails, the sender is told, and the note reaches neither the answer nor the log | `. "$TEMP/miles-pr247/env.sh"; start fail; py "$W/fail.py"; stop; grep -c "no such table: activity_entry" "$LOG"; grep -c "zq_marker" "$LOG"` | `500 note in the answer: False`, then a number above 0 (the failure is in the log), then `0`. Exit code 1 is right here too | cli | ✅ auto: `500 note in the answer: False`, then `2`, then `0`, exit 1 |
-| 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli | ✅ auto: STOP line twice and nothing else |
-| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `121 passed`; none fail. One warning is normal | cli | ✅ auto: 121 passed, 1 warning |
-| 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli | ✅ auto: 1 passed, 49 deselected |
-
-### Verification run
-- Commit: d5bdfd5 · Date: 2026-12-22 · Result: PASS
-- ✅ 11 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+| 1 | A cause alone logs a lapse for now | `. "$TEMP/miles-pr247/env.sh"; start plain; curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired"}' "$BASE_URL/api/activity/lapses"; date -u; stop` | One entry, then `201`: `id` 1, `kind` `lapse`, `reason` `tired`, `day` is the computer's date today, `occurred_at` and `logged_at` are within a few seconds of the UTC time printed below it, and the other five fields (`item`, `gear`, `note`, `duration_seconds`, `subsystem_uid`) are null | cli | pending |
+| 2 | Every form of day and time is stored as meant, and reads back on the day meant and not on the day it was logged | `. "$TEMP/miles-pr247/env.sh"; start cases; py "$W/cases.py"; stop` | Exactly seven lines: `cause alone`, `day and time null`, `time only`, `today and time`, `earlier day and time`, `earlier day only`, `today only`. Each continues `: 201, day right: True, time right: True, reads back on that day only: True` | cli | pending |
+| 3 | A note is trimmed, an empty one is stored as none, and 500 characters fit | `. "$TEMP/miles-pr247/env.sh"; start notes; py "$W/notes.py"; stop` | Exactly four lines: `spaces around: 201 'Invented note'`, `empty: 201 None`, `blank: 201 None`, `500 and spaces: 201 500 characters` | cli | pending |
+| 4 | Wrong requests are refused, store nothing and never repeat what was sent | `. "$TEMP/miles-pr247/env.sh"; start bad; py "$W/bad.py"; stop` | 16 lines. The first 14 each contain `: 422 validation_failed` and one message. `future day` and `future day and time` say `A lapse can't be on a future day.`; `misspelt day` names `dya`. The last two are `repeated a sent value: False` and `entries stored: 0` | cli | pending |
+| 5 | A time later today is refused, and the current minute is accepted | `. "$TEMP/miles-pr247/env.sh"; start future; py "$W/future.py"; stop` | Exactly four lines: `next minute: 422 A lapse can't be at a future time.`, `entries stored: 0`, `this minute: 201`, `entries stored: 1`. It may wait up to 11 seconds first | cli | pending |
+| 6 | Each request stores one entry and changes nothing else; repeating it stores a second | `. "$TEMP/miles-pr247/env.sh"; start only; py "$W/only.py"; stop` | `other tables:` and a number above 0, then `201 entries stored: 1`, `201 entries stored: 2`, `other tables unchanged: True` | cli | pending |
+| 7 | The app's log shows the requests but no note | `. "$TEMP/miles-pr247/env.sh"; start log; py "$W/notes.py" > /dev/null; stop; grep -c "POST /api/activity/lapses" "$LOG"; grep -c "Invented" "$LOG"` | `4`, then `0`. The exit code 1 comes from the last `grep` finding nothing, which is right | cli | pending |
+| 8 | When saving fails, the sender is told, and the note reaches neither the answer nor the log | `. "$TEMP/miles-pr247/env.sh"; start fail; py "$W/fail.py"; stop; grep -c "no such table: activity_entry" "$LOG"; grep -c "zq_marker" "$LOG"` | `500 note in the answer: False`, then a number above 0 (the failure is in the log), then `0`. Exit code 1 is right here too | cli | pending |
+| 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli | pending |
+| 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `124 passed`; none fail. One warning is normal | cli | pending |
+| 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli | pending |
 
 ## 8. Ready to merge?
 
-**Yes.** Both conditions in §5.1 are met. No further changes to this branch are suggested.
+**Yes, once the rows in §7 pass.** Both conditions in §5.1 are met. No further changes to this branch are suggested.
