@@ -1,13 +1,13 @@
 # PR #248: answer why, once, on a stored activity entry
 
-[PR #248](https://github.com/Archerenno/My-Life---A-personal-system-manager/pull/248), issue #228 (T6 of epic #68). Branch `feat/issue-228-reason-route`, base `main`. One review round, approved.
+[PR #248](https://github.com/Archerenno/My-Life---A-personal-system-manager/pull/248), issue #228 (T6 of epic #68). Branch `feat/issue-228-reason-route`, base `main`. One review round on the current head (`3d105d2`), approved. An earlier thorough review declined the PR for merge conflicts and CI only.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first code that changes a stored activity entry, and an answer can be given only once. If it were wrong, the owner could lose an answer, or an entry's only answer could be used up (§4.2). The update can fill only an empty reason and note, so it can't overwrite anything the owner wrote. Nothing creates entries in the running app yet, so no real data is at stake, and reverting the PR would put things right. There is no migration, dependency or setting.
-- Design decisions: low. Nothing the owner can see uses this yet: there is no prompt (T10) and no entry to answer. The rules it fixes for later are in §3.
-- Considered higher: high on technical risk, because the notes are private and an answer can't be corrected. It didn't apply: no entries exist yet, the note stays out of URLs, logs and errors (tested), and a revert leaves no damage. Med on design, for the "only once" rule (§3.1). It didn't apply, because the epic's scope already set that rule and nobody experiences it until T10.
+- Technical risk: med. This is the first code that changes a stored activity entry, and an answer can be given only once. If it were wrong, the owner could lose an answer, or an entry's only answer could be used up (§4.2). The update can fill only an empty reason and note, so it can't overwrite anything the owner wrote. `main` now stores an entry each time a section is opened (#229, #230), so real entries exist, but nothing in the app sends an answer yet. Reverting the PR would put things right. There is no migration, dependency or setting.
+- Design decisions: low. Nothing the owner can see uses this yet: there is no prompt (T10, #232). The rules it fixes for later are in §3.
+- Considered higher: high on technical risk, because the notes are private and an answer can't be corrected. It didn't apply: nothing sends answers yet, the update can't overwrite an answer, the note stays out of URLs, logs and errors (tested), and a revert leaves no damage. Med on design, for the "only once" rule (§3.1). It didn't apply, because the epic's scope already set that rule and nobody experiences it until T10.
 - Criteria resting only on testing-table rows: none
 
 ## 2. What was built
@@ -55,22 +55,29 @@ All of these concern the activity history, which later features build on. None i
 - `_clean_note` is now `clean_note`, so adding and answering share one rule for notes.
 
 ### 4.2 Risks
-- **An answer saved, but reported as failed.** The owner would see an error and couldn't send the answer again. To avoid this, the route builds its reply before it commits. No test covers that order; the reviewer found the code right and commented.
-- **A malicious website.** #126 (the Host check) has merged, so once this branch includes `main`, a request that names a foreign host is refused before it reaches this route.
+- **An answer saved, but reported as failed.** The owner would see an error and couldn't send the answer again. To avoid this, the route builds its reply before it commits. No test covers that order (recorded in `docs/TODO.md`); a comment in the code explains it.
+- **A malicious website.** #126 (the Host check) is in this branch, so a request that names a foreign host is refused before it reaches this route.
 - **A locked database.** A save that fails because another connection is reading can leave a connection locked. This is an existing limit (`docs/TODO.md`, from #225), unchanged here.
 
 ## 5. Check before merging
 
-1. Merge `main` into this branch first. It conflicts in `README.md` and `docs/TODO.md` only.
-2. Expect conflicts with #246 and #247 in `src/miles/api/activity.py`, `README.md`, `docs/architecture.md` and `docs/TODO.md`. Keep every block.
-3. Once #227 and this branch are together, run `tests/test_activity_append_only.py` again, because it will also cover `lapses.py`.
+1. Merge `main` into this branch first. It conflicts in `README.md`, `docs/architecture.md` and `src/miles/api/activity.py`; keep both sides' blocks.
+2. **`README.md` needs more than that.** `main` moved the backend conventions out of it, into `docs/conventions/backend.md`. Take `main`'s `README.md`, and carry this branch's changes to two bullets over to `docs/conventions/backend.md`:
+   - "Activity history": replace "Entries are only ever added." with this branch's text on `set_reason`, from "Entries are only added and never deleted." to "holds no other update."
+   - "Activity route": add this branch's two sentences on `POST /api/activity/{id}/reason`.
+3. In `docs/architecture.md`, keep `main`'s "How to record" guide and add this branch's sentence on `set_reason`. Drop this branch's "Nothing calls either yet", which is out of date. For "Reading", keep this branch's line, and keep `main`'s "Section opens" bullet after it.
+4. Step 6 of "How to record" says the route that stores the prompt's answer isn't built. Correct that half, and shorten the matching `docs/TODO.md` item ("For #228 and #232: update the recording guide") to #232.
+5. In `src/miles/api/activity.py`, merge the imports too.
+6. After the merge, run `npm run check`. CI is green on `3d105d2`, but that commit doesn't include the latest `main`.
+7. #247 (#227, the lapse route) is still open and touches the same files. Whichever merges second must run `tests/test_activity_append_only.py` again, because it will also cover `lapses.py`.
 
-## 6. Proposed doc changes
+## 6. Docs updated
 
-- `docs/TODO.md`: delete the whole entry starting "**Merge #126 before #227 and #229.**". It is out of date, because #126 has merged and `main` removed it. Deleting it resolves the conflict in favour of `main`.
-- `docs/architecture.md` and `README.md` are already updated in this PR. Nothing more is proposed for them, beyond resolving the `README.md` conflict (§5.1).
-- `docs/TESTING_AND_EVALUATION.md`: add section 7 as "Manual Activity Reason Testing (dev/test-only)", at the next free number, with a Contents entry. It extends the "Manual Activity Reading Testing" section and replaces none of its rows. The "Local verification setup" needs no change.
-- Delete `plan/issue-228-reason-route.md` and this summary at cleanup.
+- `docs/architecture.md`: the route, `set_reason`, and the one exception to add-only. "Reading" now names only #227 as still to come.
+- `README.md`: the two activity bullets (they move at the merge, §5.2).
+- `docs/TODO.md`: two follow-ups, one for the prompt (#232) and one on the missing test (§4.2).
+- `docs/manual-tests/activity-reason.md`: new, the table in §7 with its setup.
+- `docs/TESTING_AND_EVALUATION.md`: one line pointing to `docs/manual-tests/`. The local setup needs no change.
 
 ## 7. Manual testing for this branch
 
@@ -238,25 +245,23 @@ EOF
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A reason alone is stored, returned and read back | `. "$TEMP/miles-pr248/env.sh"; start reason; answer 3 '{"reason":"no_time"}'; curl -s "$BASE_URL/api/activity?before=4" \| py -c "import json, sys; e = json.load(sys.stdin)['entries'][0]; print(e['id'], e['reason'], e['note'])"; stop` | One JSON entry with `"id":3`, `"kind":"section_opened"`, `"reason":"no_time"` and `"note":null`, followed by ` 200`. Then `3 no_time None` | cli | ✅ auto: JSON id 3, reason no_time, note null, 200; then "3 no_time None" |
-| 2 | A note alone is stored, without the spaces around it | `. "$TEMP/miles-pr248/env.sh"; start note; answer 3 '{"note":"  Invented note  "}'; rows \| tail -1 \| grep -o "note=.*"; stop` | JSON with `"reason":null` and `"note":"Invented note"`, followed by ` 200`. Then `note=Invented note` | cli | ✅ auto: reason null, note "Invented note", 200; then note=Invented note |
-| 3 | Answering changes only the reason, the note and the update time, and no other entry | `. "$TEMP/miles-pr248/env.sh"; start both; rows > "$W/before.txt"; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; rows > "$W/after.txt"; diff <(tr ' ' '\n' < "$W/before.txt") <(tr ' ' '\n' < "$W/after.txt"); stop` | The only `<` line is `< updated_at=same`. The only `>` lines are `> updated_at=MOVED`, `> reason=rule_wrong`, `> note=Invented` and `> note` (the note's two words) | cli | ✅ auto: only "<" line updated_at=same; ">" lines updated_at=MOVED, reason=rule_wrong, note=Invented, note |
-| 4 | A blank note sent with a reason is stored as no note | `. "$TEMP/miles-pr248/env.sh"; start blank; answer 3 '{"reason":"wrong_timing","note":"   "}'; stop` | JSON with `"reason":"wrong_timing"` and `"note":null`, followed by ` 200` | cli | ✅ auto: reason wrong_timing, note null, 200 |
-| 5 | A note of exactly 500 characters, with spaces around it, is accepted | `. "$TEMP/miles-pr248/env.sh"; start long; answer 3 "{\"note\":\" $(printf 'x%.0s' $(seq 500)) \"}" \| grep -o '"note":"x*"' \| tr -cd x \| wc -c; stop` | `500` | cli | ✅ auto: 500 |
-| 6 | A second answer is refused and changes nothing, even when it's the same one or only adds the missing note | `. "$TEMP/miles-pr248/env.sh"; start twice; answer 1 '{"reason":"no_time"}' > /dev/null; rows > "$W/before.txt"; answer 1 '{"reason":"no_time"}'; answer 1 '{"note":"Invented note"}'; answer 1 '{"reason":"rule_wrong"}'; rows \| diff "$W/before.txt" - && echo unchanged; stop` | Three times `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409`, then `unchanged` | cli | ✅ auto: three 409 already_answered, then "unchanged" |
-| 7 | A lapse can't be answered | `. "$TEMP/miles-pr248/env.sh"; start lapse; answer 2 '{"note":"Invented note"}'; rows \| sed -n 2p; stop` | `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409`. Then the lapse, with `reason=tired`, `updated_at=same` and no `note=` | cli | ✅ auto: 409 already_answered; lapse reason=tired, updated_at=same, no note |
-| 8 | An unknown entry is a 404 | `. "$TEMP/miles-pr248/env.sh"; start unknown; answer 99 '{"reason":"no_time"}'; stop` | `{"detail":"There is no such activity entry.","code":"not_found"} 404` | cli | ✅ auto: 404 not_found with the expected detail |
-| 9 | Wrong bodies and ids are refused, no reply repeats what was sent, and nothing is stored | `. "$TEMP/miles-pr248/env.sh"; start bad; py "$W/bad.py" bad "$BASE_URL"; rows \| grep -c "updated_at=same"; stop` | 16 lines. The first 14 each contain `-> 422 validation_failed`. `unknown reason` and `lapse cause` say `This isn't a known reason.`; `empty body`, `both null` and `blank note` say `Give a reason or a note.`; `misspelt note` names `notes`. Then `repeated a sent value: False` and `3` | cli | ✅ auto: 14 cases all 422 validation_failed with expected messages; repeated a sent value: False; 3 |
-| 10 | Of eight answers sent at the same moment, exactly one is stored | `. "$TEMP/miles-pr248/env.sh"; start race; py "$W/race.py" race "$BASE_URL"; stop` | `statuses: 200 409 409 409 409 409 409 409`, then `the stored note is the winner's: True` | cli | ✅ auto: one 200, seven 409; stored note is the winner's: True |
-| 11 | A refused answer doesn't keep the database locked | `. "$TEMP/miles-pr248/env.sh"; start lock; answer 99 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; answer 2 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; stop` | `another program can write`, twice | cli | ✅ auto: "another program can write" twice |
-| 12 | An answer survives a restart and still can't be changed | `. "$TEMP/miles-pr248/env.sh"; start restart; answer 1 '{"note":"Invented note"}' > /dev/null; stop; serve; curl -s "$BASE_URL/api/activity" \| grep -c "Invented note"; answer 1 '{"reason":"no_time"}'; stop` | `1`, then `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409` | cli | ✅ auto: 1, then 409 already_answered |
-| 13 | The app's log shows the request, but no reason or note | `. "$TEMP/miles-pr248/env.sh"; rm -f "$W/log.log"; start log; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; answer 1 '{"note":"Invented note"}' > /dev/null; answer 1 '{"notes":"Invented note"}' > /dev/null; stop; grep -c "POST /api/activity/1/reason" "$LOG"; grep -cE "Invented\|rule_wrong" "$LOG"` | `3`, then `0` | cli | ✅ auto: 3, then 0 |
-| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `151 passed`; none fail. One warning is normal | cli | ✅ auto: 151 passed, 1 warning |
+| 1 | A reason alone is stored, returned and read back | `. "$TEMP/miles-pr248/env.sh"; start reason; answer 3 '{"reason":"no_time"}'; curl -s "$BASE_URL/api/activity?before=4" \| py -c "import json, sys; e = json.load(sys.stdin)['entries'][0]; print(e['id'], e['reason'], e['note'])"; stop` | One JSON entry with `"id":3`, `"kind":"section_opened"`, `"reason":"no_time"` and `"note":null`, followed by ` 200`. Then `3 no_time None` | cli | pending |
+| 2 | A note alone is stored, without the spaces around it | `. "$TEMP/miles-pr248/env.sh"; start note; answer 3 '{"note":"  Invented note  "}'; rows \| tail -1 \| grep -o "note=.*"; stop` | JSON with `"reason":null` and `"note":"Invented note"`, followed by ` 200`. Then `note=Invented note` | cli | pending |
+| 3 | Answering changes only the reason, the note and the update time, and no other entry | `. "$TEMP/miles-pr248/env.sh"; start both; rows > "$W/before.txt"; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; rows > "$W/after.txt"; diff <(tr ' ' '\n' < "$W/before.txt") <(tr ' ' '\n' < "$W/after.txt"); stop` | The only `<` line is `< updated_at=same`. The only `>` lines are `> updated_at=MOVED`, `> reason=rule_wrong`, `> note=Invented` and `> note` (the note's two words) | cli | pending |
+| 4 | A blank note sent with a reason is stored as no note | `. "$TEMP/miles-pr248/env.sh"; start blank; answer 3 '{"reason":"wrong_timing","note":"   "}'; stop` | JSON with `"reason":"wrong_timing"` and `"note":null`, followed by ` 200` | cli | pending |
+| 5 | A note of exactly 500 characters, with spaces around it, is accepted | `. "$TEMP/miles-pr248/env.sh"; start long; answer 3 "{\"note\":\" $(printf 'x%.0s' $(seq 500)) \"}" \| grep -o '"note":"x*"' \| tr -cd x \| wc -c; stop` | `500` | cli | pending |
+| 6 | A second answer is refused and changes nothing, even when it's the same one or only adds the missing note | `. "$TEMP/miles-pr248/env.sh"; start twice; answer 1 '{"reason":"no_time"}' > /dev/null; rows > "$W/before.txt"; answer 1 '{"reason":"no_time"}'; answer 1 '{"note":"Invented note"}'; answer 1 '{"reason":"rule_wrong"}'; rows \| diff "$W/before.txt" - && echo unchanged; stop` | Three times `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409`, then `unchanged` | cli | pending |
+| 7 | A lapse can't be answered | `. "$TEMP/miles-pr248/env.sh"; start lapse; answer 2 '{"note":"Invented note"}'; rows \| sed -n 2p; stop` | `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409`. Then the lapse, with `reason=tired`, `updated_at=same` and no `note=` | cli | pending |
+| 8 | An unknown entry is a 404 | `. "$TEMP/miles-pr248/env.sh"; start unknown; answer 99 '{"reason":"no_time"}'; stop` | `{"detail":"There is no such activity entry.","code":"not_found"} 404` | cli | pending |
+| 9 | Wrong bodies and ids are refused, no reply repeats what was sent, and nothing is stored | `. "$TEMP/miles-pr248/env.sh"; start bad; py "$W/bad.py" bad "$BASE_URL"; rows \| grep -c "updated_at=same"; stop` | 16 lines. The first 14 each contain `-> 422 validation_failed`. `unknown reason` and `lapse cause` say `This isn't a known reason.`; `empty body`, `both null` and `blank note` say `Give a reason or a note.`; `misspelt note` names `notes`. Then `repeated a sent value: False` and `3` | cli | pending |
+| 10 | Of eight answers sent at the same moment, exactly one is stored | `. "$TEMP/miles-pr248/env.sh"; start race; py "$W/race.py" race "$BASE_URL"; stop` | `statuses: 200 409 409 409 409 409 409 409`, then `the stored note is the winner's: True` | cli | pending |
+| 11 | A refused answer doesn't keep the database locked | `. "$TEMP/miles-pr248/env.sh"; start lock; answer 99 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; answer 2 '{"reason":"no_time"}' > /dev/null; py "$W/lock.py" lock; stop` | `another program can write`, twice | cli | pending |
+| 12 | An answer survives a restart and still can't be changed | `. "$TEMP/miles-pr248/env.sh"; start restart; answer 1 '{"note":"Invented note"}' > /dev/null; stop; serve; curl -s "$BASE_URL/api/activity" \| grep -c "Invented note"; answer 1 '{"reason":"no_time"}'; stop` | `1`, then `{"detail":"This entry already has a reason or a note.","code":"already_answered"} 409` | cli | pending |
+| 13 | The app's log shows the request, but no reason or note | `. "$TEMP/miles-pr248/env.sh"; rm -f "$W/log.log"; start log; answer 1 '{"reason":"rule_wrong","note":"Invented note"}' > /dev/null; answer 1 '{"note":"Invented note"}' > /dev/null; answer 1 '{"notes":"Invented note"}' > /dev/null; stop; grep -c "POST /api/activity/1/reason" "$LOG"; grep -cE "Invented\|rule_wrong" "$LOG"` | `3`, then `0` | cli | pending |
+| 14 | The automated cases pass, including the guard that allows no other update and no delete | `. "$TEMP/miles-pr248/env.sh"; uv run pytest -q tests/test_activity_reasons.py tests/test_api_activity_reason.py tests/test_activity_append_only.py` | `151 passed`; none fail. One warning is normal | cli | pending |
 
-### Verification run
-- Commit: 34a4536 · Date: 2026-12-22 · Result: PASS
-- ✅ 14 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+Verify has not run on the current head. An earlier run passed all 14 rows on `34a4536`.
 
 ## 8. Ready to merge? / Suggested further changes?
 
-**Ready to merge** once `main` is merged in (§5.1), the `docs/TODO.md` entry is deleted (§6) and Verify has run the table above. CI is green on the branch as it stands, without `main`. No code change is needed first. One optional follow-up: a test that the reply is built before the commit (§4.2).
+**Ready to merge** once `main` is merged in (§5), checks pass on the result and Verify has run the table above. No code change is needed first. One optional follow-up: a test that the reply is built before the commit (§4.2).
