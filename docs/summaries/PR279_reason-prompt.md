@@ -73,22 +73,27 @@ Setup, including the console snippet that defines `ask`, is in `docs/manual-test
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Automated tests | `npm --prefix frontend test -- --run src/activity/ReasonPrompt.test.tsx` | Exit code 0, and every test passes | cli | pending |
-| 2 | Nothing shows until asked | Load `/`, wait for the page, then press `1` and `n` | No "Why?" strip appears, and no reason request is sent | browser | pending |
-| 3 | The prompt appears without taking focus | Click into **Test box**, then run `setTimeout(() => ask(7), 3000)` in the console and click back into **Test box** within 3 seconds | A strip appears at the bottom: "Why?", options 1 no time, 2 not feeling it, 3 wrong timing, 4 the rule is wrong, then the buttons "add a note" and "dismiss". **Test box** still has focus | browser | pending |
-| 4 | A digit answers at once | Run `ask(7)`, click an empty part of the page, press `2` | The strip closes. Exactly one reason request, to `/api/activity/7/reason`, with body `{"reason":"not_feeling_it"}` | browser | pending |
-| 5 | A failed send is silent | Look at the page and console after row 4 | The request failed with 502. The page shows no error, and the console holds only the browser's own network error, with no reason in it | browser | pending |
-| 6 | Typing is left alone | Run `ask(7)`, click into **Test box**, type `12n` | **Test box** holds `12n`, the strip stays, and no reason request is sent | browser | pending |
-| 7 | Modifiers are left alone | Run `ask(7)`, click an empty part of the page, press `Alt+1` | The strip stays, and no reason request is sent | browser | pending |
-| 8 | A note alone | Run `ask(7)`, click an empty part of the page, press `n`, type `Too tired`, press Enter | `n` opens an empty **Note** field with focus. Enter closes the strip and sends one reason request with body `{"note":"Too tired"}` | browser | pending |
-| 9 | Arrow keys choose but don't send | Run `ask(7)`, click into **Test box**, press Tab until an option has focus, press the right arrow, then Enter | The arrow outlines an option and shows the "send" button, with no request yet. Enter closes the strip and sends one reason request with the outlined reason | browser | pending |
-| 10 | `Esc` dismisses | Run `ask(7)`, click an empty part of the page, press `Esc`. Repeat, but press `n` and type `x` before `Esc` | The strip closes both times, and no reason request is sent | browser | pending |
-| 11 | The 30-second limit | Run `ask(7)`, click an empty part of the page and wait 31 seconds | The strip disappears by itself, and no reason request is sent | browser | pending |
-| 12 | The time stops while focus is inside | Run `ask(7)`, click an empty part of the page, press `n` and wait 40 seconds | The strip is still there | browser | pending |
-| 13 | A newer prompt replaces the old one | Run `ask(7)`, click **add a note**, type `old`, then run `ask(8)`, click an empty part of the page and press `1` | One strip shows, with no note field. One reason request, to `/api/activity/8/reason`, with body `{"reason":"no_time"}` | browser | pending |
-| 14 | No id, no prompt | Run `ask(null)` | No strip appears | browser | pending |
-| 15 | It outlives a section change | Run `ask(7)`, then click **Calendar** in the navigation | Calendar opens, and the strip is still at the bottom | browser | pending |
+| 1 | Automated tests | `npm --prefix frontend test -- --run src/activity/ReasonPrompt.test.tsx` | Exit code 0, and every test passes | cli | ✅ auto: exit 0, 1 file and 39 tests passed |
+| 2 | Nothing shows until asked | Load `/`, wait for the page, then press `1` and `n` | No "Why?" strip appears, and no reason request is sent | browser | ✅ auto: no strip after `1` and `n`, no reason request |
+| 3 | The prompt appears without taking focus | Click into **Test box**, then run `setTimeout(() => ask(7), 3000)` in the console and click back into **Test box** within 3 seconds | A strip appears at the bottom: "Why?", options 1 no time, 2 not feeling it, 3 wrong timing, 4 the rule is wrong, then the buttons "add a note" and "dismiss". **Test box** still has focus | browser | ✅ auto: strip with "Why?", the four options, "add a note" and "dismiss"; focus stayed on Test box |
+| 4 | A digit answers at once | Run `ask(7)`, click an empty part of the page, press `2` | The strip closes. Exactly one reason request, to `/api/activity/7/reason`, with body `{"reason":"not_feeling_it"}` | browser | ✅ auto: strip closed; one POST `/api/activity/7/reason` with `{"reason":"not_feeling_it"}` |
+| 5 | A failed send is silent | Look at the page and console after row 4 | The request failed with 502. The page shows no error, and the console holds only the browser's own network error, with no reason in it | browser | ✅ auto: request got 502; no error on the page, and no app console messages |
+| 6 | Typing is left alone | Run `ask(7)`, click into **Test box**, type `12n` | **Test box** holds `12n`, the strip stays, and no reason request is sent | browser | ✅ auto: Test box held `12n`, strip stayed, no reason request |
+| 7 | Modifiers are left alone | Run `ask(7)`, click an empty part of the page, press `Alt+1` | The strip stays, and no reason request is sent | browser | ✅ auto: Alt+1 reached the page, strip stayed, no reason request |
+| 8 | A note alone | Run `ask(7)`, click an empty part of the page, press `n`, type `Too tired`, press Enter | `n` opens an empty **Note** field with focus. Enter closes the strip and sends one reason request with body `{"note":"Too tired"}` | browser | ✅ auto: `n` focused an empty Note field; Enter closed the strip; one request with `{"note":"Too tired"}` |
+| 9 | Arrow keys choose but don't send | Run `ask(7)`, click into **Test box**, press Tab until an option has focus, press the right arrow, then Enter | The arrow outlines an option and shows the "send" button, with no request yet. Enter closes the strip and sends one reason request with the outlined reason | browser | ✅ auto: right arrow outlined "not feeling it" and showed "send" with no request; Enter closed the strip and sent `not_feeling_it` |
+| 10 | `Esc` dismisses | Run `ask(7)`, click an empty part of the page, press `Esc`. Repeat, but press `n` and type `x` before `Esc` | The strip closes both times, and no reason request is sent | browser | ✅ auto: strip closed both times, no reason request |
+| 11 | The 30-second limit | Run `ask(7)`, click an empty part of the page and wait 31 seconds | The strip disappears by itself, and no reason request is sent | browser | ✅ auto: strip removed itself after 30.0 s, no reason request |
+| 12 | The time stops while focus is inside | Run `ask(7)`, click an empty part of the page, press `n` and wait 40 seconds | The strip is still there | browser | ✅ auto: strip and Note field still there after 40 s |
+| 13 | A newer prompt replaces the old one | Run `ask(7)`, click **add a note**, type `old`, then run `ask(8)`, click an empty part of the page and press `1` | One strip shows, with no note field. One reason request, to `/api/activity/8/reason`, with body `{"reason":"no_time"}` | browser | ✅ auto: one strip, no note field; one POST `/api/activity/8/reason` with `{"reason":"no_time"}` |
+| 14 | No id, no prompt | Run `ask(null)` | No strip appears | browser | ✅ auto: no strip after `ask(null)` |
+| 15 | It outlives a section change | Run `ask(7)`, then click **Calendar** in the navigation | Calendar opens, and the strip is still at the bottom | browser | ✅ auto: Calendar opened and the strip stayed at the bottom |
 | 16 | The look | Run `ask(7)` at 1280 x 800 and 800 x 600, then press `n` | The strip fits the MILES style in `docs/design.md` and looks clean, with and without the note | human | 👤 human |
+
+### Verification run
+- Commit: 1f9d246 · Date: 2026-12-24 · Result: PASS
+- ✅ 15 · ❌ 0 · 👤 1 (of which 0 were automatable rows that could not run)
+- No GIFs were exported: that downloads files through the browser. Request bodies were read by wrapping `fetch` in the page, after running the setup snippet.
 
 ## 8. Recommendation
 
