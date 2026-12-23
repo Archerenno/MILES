@@ -198,6 +198,25 @@ def test_spend(
     assert run(args, use) == 0
 
 
+@pytest.mark.parametrize(
+    ("args", "waited"), [([], 0), (["--delay", "2.5"], 2.5)], ids=["default", "set"]
+)
+def test_delay_waits_before_each_canned_reply(
+    run: Run, monkeypatch: pytest.MonkeyPatch, args: list[str], waited: float
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(script.time, "sleep", waits.append)
+
+    def use(client: TestClient) -> None:
+        for token in ("t1", "t2"):
+            waits.clear()
+            sent = _send(client, "hello", token).json()
+            assert sent["reply"]["text"] == script.CANNED_REPLY
+            assert waits.count(waited) == 1
+
+    assert run(args, use) == 0
+
+
 def test_a_please_fail_message_fails_and_its_retry_succeeds(run: Run) -> None:
     def use(client: TestClient) -> None:
         for token in ("t1", "t2"):

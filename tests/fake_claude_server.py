@@ -9,6 +9,7 @@ sent to Claude or billed.
 import argparse
 import sys
 import tempfile
+import time
 from collections.abc import Sequence
 from datetime import timedelta
 from decimal import Decimal
@@ -67,8 +68,9 @@ class UnsafeFolder(Exception):
 class CannedClaude(FakeClaudeClient):
     """Answers every message with the same reply."""
 
-    def __init__(self) -> None:
+    def __init__(self, delay: float = 0) -> None:
         super().__init__()
+        self._delay = delay
         self._marked_calls = 0
 
     def send(
@@ -81,6 +83,7 @@ class CannedClaude(FakeClaudeClient):
             self._marked_calls += 1
             if self._marked_calls % 2:
                 raise AIUnavailable("unreachable", "MadeUpFailure", may_be_billed=False)
+        time.sleep(self._delay)
         return make_reply(CANNED_REPLY)
 
 
@@ -213,6 +216,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--hard-stop", action="store_true", help="turn the hard stop on"
     )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0,
+        metavar="SECONDS",
+        help="delay each canned reply by that many seconds (default: 0)",
+    )
     return parser
 
 
@@ -240,9 +250,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The port comes before the database, as in "miles serve".
         with bind_socket(settings.port) as sock:
             prepare(settings, questions=args.questions, spend=args.spend)
-            app = create_app(
-                settings, claude_client=None if args.no_key else CannedClaude()
-            )
+            claude = None if args.no_key else CannedClaude(args.delay)
+            app = create_app(settings, claude_client=claude)
             config = uvicorn.Config(
                 app,
                 host=HOST,
