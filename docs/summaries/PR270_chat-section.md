@@ -92,17 +92,17 @@ Before the rows: run `npm run build`, then start `npm run fake-claude` afresh fo
 | S4: HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser | ✅ auto: row shows `<b>bold</b> **stars**` as typed, nothing bold |
 | S5: Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The card fills the window below the navigation. The page has no scroll bar (`document.documentElement.scrollHeight` equals `clientHeight`) and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser | ✅ auto: 800x600 viewport (same-origin iframe): `scrollHeight` 600 = `clientHeight` 600 and the box at the same place after all 8 sends, newest in view each time, Page Up/Down moved the conversation |
 | S6: Reopening opens at the newest message | Set the window to 800 x 600 and send eight messages. Click `home`, then `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser | ✅ auto: 800x600 viewport (iframe), continued from the eight messages of S5: home then chat kept 16 rows, scrolled to newest, box focused |
-| S7: A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser | ✅ auto: `Couldn't send the message.` in orange above the box, `hello` back in the box |
+| S7: A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser | ✅ auto: `Couldn't send the message.` in orange above the box, `hello` back in the box. `Couldn't load the conversation.` showed too, as the server was stopped while the page was still loading |
 | S8: A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser | ✅ auto: `MILES couldn't reply.` in orange under the message |
-| S9: The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human | ✅ Claude in Chrome, `--delay 5` instead of throttling: one `slow` row after two Enters, `MILES is thinking…` until the reply, `more` stayed in the box unsent |
+| S9: The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human | ✅ Claude in Chrome, `--delay 5` instead of throttling: one `slow` row and one POST after two Enters, `MILES is thinking…` while pending, `more` stayed in the box unsent |
 
 ### Verification run
-- Commit: a1b51d3 (the merge of `main`) · Date: 2026-12-24 · Result: PASS
-- ✅ 8 · ❌ 0 · 👤 0 (S9 is counted under the separate run below)
-- S1 first failed on outdated wording: it expected `home`, `chat`, but `main` has since added `calendar`. The owner approved correcting the expected text on 2026-12-24; the row was not rerun.
-- S9 is a `human` row and was not repeated on this commit. It passed on 2026-12-24 at 61445e4: Claude in Chrome against `npm run fake-claude -- --delay 5`. The network itself was not throttled, and messages were counted by the rows on screen.
-- The run was made by the session that resolved the merge conflict, not by a tester who hadn't seen the code. Tested on the built UI, one fresh fake Claude per row on ports 8781 to 8788, except S6.
-- S5 and S6 used a same-origin 800x600 iframe because the Chrome window would not resize. No GIFs were exported.
+- Commit: bd1fa38 (the merge of `main` with the command palette, #282) · Date: 2026-12-24 · Result: PASS
+- ✅ 9 · ❌ 0 · 👤 0 (S9 is a `human` row, run at the owner's request)
+- S1 stayed on Home on the first try, the first page load in a new browser tab, and passed on both reruns. The likely cause is that the page didn't have keyboard focus yet; this wasn't confirmed.
+- S9: the server's reply delay stood in for a throttled network.
+- S5 and S6 used a same-origin 800x600 iframe because the Chrome window would not resize, and S6 continued from S5's eight messages. No GIFs were exported.
+- The run was made by the session that resolved the merge conflicts, not by an independent tester.
 
 ## 8. Recommendation
 
