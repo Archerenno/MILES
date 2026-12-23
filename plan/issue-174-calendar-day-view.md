@@ -42,6 +42,6 @@ Added:
 
 - ASSUMED: after Enter on a day heading (or `d`/`w` while on one) focus goes to the `day`/`week` button (because the focused heading no longer exists).
 - ASSUMED: the current view button has a 2px highlight outline and text (because the chosen choice-list option already looks like that).
-- ASSUMED: the day view says when a timed event starts or ends on another day, such as "22:00 to 01:30 on Saturday 5 April", keeping "until 01:30" on later days (because "01:30" alone would mislead).
+- ASSUMED: the day view says when a timed event starts or ends on another day, such as "22:00 to 01:30 on Saturday 5 April", and on later days "until 01:30" on the last day, with the end's date before it (because "01:30" alone would mislead).
 - ASSUMED: each button press adds a history entry, the router's default (because nothing asks otherwise).
 - ASSUMED: the range is announced only after a change, not when the section opens (because the page heading already says it).

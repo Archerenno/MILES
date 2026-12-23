@@ -76,7 +76,7 @@ function Marks({ entry, calendar }: { entry: DayEntry; calendar?: string }) {
   );
 }
 
-function EventRow({ entry }: { entry: DayEntry }) {
+function EventRow({ entry }: { entry: DayEntry; day?: string }) {
   const { event } = entry;
   return (
     <li className="row calendar-event" data-shows-as={event.shows_as}>
@@ -90,17 +90,19 @@ function EventRow({ entry }: { entry: DayEntry }) {
 }
 
 /** The day view's row: the start and the end, and every detail in full. */
-function DetailRow({ entry }: { entry: DayEntry }) {
+function DetailRow({ entry, day }: { entry: DayEntry; day?: string }) {
   const { event, time, until } = entry;
   const start = event.all_day ? null : readLocalTime(event.start);
   const end = event.all_day ? null : readLocalTime(event.end);
   let label = timeLabel(entry);
-  if (time !== null && end !== null && start !== null) {
-    const first = formatDate(start.date);
-    // An end at midnight belongs to the day before it, so it needs no date.
-    const lastDay = end.time === "00:00" ? addDays(end.date, -1) : end.date;
-    label = `${time} to ${end.time}`;
-    if (formatDate(lastDay) > first) {
+  if (end !== null && start !== null) {
+    // An end at midnight belongs to the day before it, so on that day it needs no date.
+    const lastDay = formatDate(end.time === "00:00" ? addDays(end.date, -1) : end.date);
+    if (time !== null) {
+      label = `${time} to ${end.time}`;
+    }
+    // `day` is the day shown: the start's on the first day, a later one after it.
+    if (day !== undefined && lastDay > day) {
       label += ` on ${shortDay(end.date)}`;
     }
   }
@@ -121,14 +123,22 @@ function DetailRow({ entry }: { entry: DayEntry }) {
   );
 }
 
-function EventList({ entries, Row }: { entries: DayEntry[]; Row: typeof EventRow }) {
+function EventList({
+  entries,
+  Row,
+  day,
+}: {
+  entries: DayEntry[];
+  Row: typeof EventRow;
+  day?: string;
+}) {
   if (entries.length === 0) {
     return <p>No events</p>;
   }
   return (
     <ul className="rows">
       {ordered(entries).map((entry) => (
-        <Row key={entry.event.id} entry={entry} />
+        <Row key={entry.event.id} entry={entry} day={day} />
       ))}
     </ul>
   );
@@ -166,7 +176,7 @@ function Days({ shown, onOpen }: { shown: Shown; onOpen: (event: MouseEvent) => 
     return (
       <section className="calendar-day-view" aria-label={dayHeading(first)}>
         {events.start === events.today && <p>today</p>}
-        <EventList entries={day!.entries} Row={DetailRow} />
+        <EventList entries={day!.entries} Row={DetailRow} day={events.start} />
       </section>
     );
   }

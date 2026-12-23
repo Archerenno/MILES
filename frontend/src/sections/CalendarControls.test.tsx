@@ -328,6 +328,21 @@ describe("Calendar day", () => {
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["a middle day", "2031-04-02", "2031-04-03T14:00", "until 14:00 on Thursday 3 April"],
+    ["the last day", "2031-04-03", "2031-04-03T14:00", "until 14:00"],
+    ["a middle day before a midnight end", "2031-04-02", "2031-04-04T00:00", "until 00:00 on Friday 4 April"],
+    ["the last day before a midnight end", "2031-04-03", "2031-04-04T00:00", "until 00:00"],
+  ])("says when a long event ends, on %s", async (_, date, end, label) => {
+    serve([
+      event({ title: "Retreat", start: "2031-04-01T10:00:00+13:00", end: `${end}:00+13:00` }),
+    ]);
+    open(`/calendar?view=day&date=${date}`);
+    await screen.findByText("Retreat");
+    const row = screen.getByText("Retreat").closest("li")!;
+    expect(row.textContent).toBe(`${label}Retreatfrom 10:00 on Tuesday 1 AprilInvented teamwork`);
+  });
+
   it("says when a day is empty, and doesn't call another day today", async () => {
     serve([]);
     open("/calendar?view=day&date=2031-04-02");
