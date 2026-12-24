@@ -34,7 +34,7 @@ This task adds the shared parts once, in `frontend/src/forms/`, so that:
 11. **Move by Alt+Up and Alt+Down.** While focus is anywhere inside a row (a field, or one of its buttons), Alt+Up moves the row up and Alt+Down moves it down. Focus stays on the same element, in the moved row. At the edge nothing moves. The keys are only handled with Alt alone (no Ctrl, Shift or Meta).
 12. **Nesting.** `renderItem` may render another `ListEditor`. The keys act on the innermost row that holds focus and go no further: that row handles the key, calls `preventDefault()` and `stopPropagation()`, also at the edge, so an outer row never moves because of a key pressed in an inner one. Focus rules apply within each list on its own.
 13. **Accessible names.** The list is a group named by its label. Row buttons are named from `itemLabel` and the row's position, for example "Move item 2 up", "Move item 2 down", "Remove item 2"; the add button is "Add item". The visible text ("up", "down", "remove", "add item") is part of each name.
-14. **Tokens.** `styles.css` gains `--color-outline: #62676b` and `--color-line: #3a3d40` in `:root`, and a control radius token (12px).
+14. **Tokens.** `styles.css` gains `--color-outline: #62676b` and `--color-line: #3a3d40` in `:root`, and a control radius token (12px). (All three reached `main` first; the merge keeps one copy.)
 15. **Form styles.** `styles.css` gains the styles for all parts, as in "Look" below.
 16. **`docs/design.md`.** The two "(later)" rows of the colour table get their token names, and a new part, "Forms", describes the look. It's marked as a first draft the owner hasn't seen.
 17. **Preview.** A dev-only page shows every part in every state with invented text, for the screenshots and for reworking the look later. It isn't in the production build, the registry or the navigation.
@@ -64,7 +64,7 @@ This task adds the shared parts once, in `frontend/src/forms/`, so that:
 | `frontend/src/forms/preview/FormsPreview.tsx`, `frontend/src/forms/preview/main.tsx`, `frontend/forms-preview.html` | New. The dev-only preview. |
 | `frontend/src/forms/preview/FormsPreview.test.tsx` | New. One smoke test, so the preview can't rot. |
 | `frontend/src/styles.test.ts` | New. Reads `styles.css` as text and checks the design rules a text check can hold. |
-| `frontend/src/styles.css` | Tokens and form styles, added after the existing rules. Existing rules aren't changed. |
+| `frontend/src/styles.css` | Form styles, added after the existing rules. The tokens and the base `.button` rules are now `main`'s (merged from #68 and others); `.button` gained only the `Button` part's selectors. `main`'s `.field` is a page's own labelled field, so the parts use `.field-box`. |
 | `docs/design.md` | Colour table rows, the "Buttons" bullet, the new "Forms" part. |
 | `docs/TODO.md` | New entries under a `## Systems framework (ML-02)` heading (created before "Chat core (ML-16)" if `main` doesn't have it by then). |
 | `plan/issue-116-form-parts-screenshots/*.png` | Screenshots for the PR. Disposable, like this plan. |
@@ -88,7 +88,7 @@ type TextFieldProps = FieldProps & { value: string; onChange: (value: string) =>
 ```
 
 - One private `Field` wrapper lays out label, control and error line, so the structure exists once. It makes the two ids with `useId()`.
-- Markup for a field: a `div.field` holding `label.field-label`, the control with class `field-control`, then `div.field-error`. The checkbox differs: `div.field.checkbox` holds the input, then the label beside it, then the error line.
+- Markup for a field: a `div.field-box` holding `label.field-label`, the control with class `field-control`, then `div.field-error`. The checkbox differs: `div.field-box.checkbox` holds the input, then the label beside it, then the error line.
 - The error line is a `<div>`, not a `<p>`: the existing rule `.card p` would turn a `<p>` muted. The same goes for `FormError`.
 - `NumberField` reads `event.target.valueAsNumber` and passes `null` when it's `NaN`. It shows `""` for `null`. A half-typed number such as `-` reports an empty value, so the field passes `null` and React leaves the typed text alone.
 - React 19 passes `ref` as an ordinary prop, so no `forwardRef`.
@@ -157,11 +157,11 @@ All values are tokens or `rem`. The owner hasn't seen any of this.
 | Error | The line is `--color-attention`, Geist 15px, 8px below the control. The control's border is `--color-attention`. |
 | Form error line | `--color-attention`, Geist 16px. |
 | Disabled | Muted text, `--color-line` border. Also for a move button marked `aria-disabled`. |
-| Button | As `docs/design.md`: 1px outline, no fill, 12px radius, 52px high, lower-case JetBrains Mono 16px, 24px padding left and right. Main: highlight outline and text. Other: `--color-outline` outline, main text. Hover: pointer cursor, and an "other" button's outline turns the main text colour. |
+| Button | As `docs/design.md`: 1px outline, no fill, 12px radius, 52px high, lower-case JetBrains Mono 16px, 20px padding left and right (as `main`'s `.button`). Main: highlight outline and text. Other: `--color-outline` outline, main text. Hover: pointer cursor, and an "other" button's outline turns the main text colour. |
 | Small button | The same at 44px high, 15px, 16px padding. Used by the list editor. |
 | List editor | The label as a field label. Rows are divided by a 1px `--color-line` line, with 16px above and below. The item's fields fill the row; the three buttons sit to the right at the top and wrap below the fields when the row is narrow. The add button is below the last row. A nested list is inset by 24px, with no box around it. |
 
-New class names start with `field`, `checkbox`, `form-error`, `button` or `list-editor`.
+New class names start with `field` (the wrapper is `field-box`), `checkbox`, `form-error`, `button` or `list-editor`.
 
 ### Tests
 
@@ -227,7 +227,7 @@ On the preview, in a real Chromium browser:
 - **A throwaway preview that isn't committed.** The look is expected to be reworked after the owner sees it (§6.7 item 46), and T9 to T26 each need the parts shown; rebuilding a harness each time costs more than one small dev-only file.
 - **A preview section in the registry.** That would put a developer page in the owner's navigation and in the build.
 - **Uploading screenshots as PR attachments.** The `gh` CLI can't attach images.
-- **A README bullet and an `architecture.md` paragraph.** #115 edits both places at the same time. `docs/design.md` is the permanent home for this, and holds the "use these parts" rule.
+- **A frontend-conventions bullet and an `architecture.md` paragraph.** #115 was editing both at the same time (the conventions have since moved to `docs/conventions/frontend.md`). `docs/design.md` is the permanent home for this, and holds the "use these parts" rule.
 
 ## Acceptance criteria
 
@@ -253,7 +253,8 @@ On the preview, in a real Chromium browser:
 
 `docs/design.md`:
 
-- Colour table: "Outline (later)" becomes `--color-outline` and "Line (later)" becomes `--color-line`. The uses gain "field borders" and "dividers between list rows, disabled controls".
+- Colour table: `main` now has the `--color-outline` and `--color-line` rows. The uses gain "field borders" and "dividers between list rows, disabled controls".
+- `main`'s "Fields (#68)" bullet and the `--color-line` row ("the border of a text field") describe the Lapse log and Chat fields, which differ from these parts (48px, filled, outline border). The "Forms" part has to say which is which.
 - "Parts for later screens", "Buttons": add that it's built as `Button` in `frontend/src/forms/`, and the small size.
 - New part "Forms", placed before "Don't", opening with: "First draft, built without a mockup. The owner hasn't seen it yet (see the screenshots in PR #<n>)." It holds the "Look" table above in the document's own style, plus three rules: use the parts in `frontend/src/forms/` and don't style a control anywhere else; reordering is by the move buttons and Alt+Up and Alt+Down inside a row; the preview's address, and that a screen with a new control adds it there.
 
@@ -287,7 +288,7 @@ No stored data and no API shape. The only contracts are the component props abov
 - **jsdom isn't a browser.** jsdom loads no stylesheet and may keep focus where a browser drops it when a DOM node moves. Hand checks 2 to 5 cover the browser; the layout effect restores focus whenever the active element differs.
 - **`.card p` is muted.** Any `<p>` inside a card takes the muted colour. The parts use `<div>`, `<label>` and `<li>` for their text.
 - **The global focus rule sets a radius.** See "Focus" in the look table.
-- **`tests/test_api_ui.py`** requires the "UI not built" page's colours to be in `styles.css`. Adding two colours keeps it passing; don't rename or remove the existing six.
+- **`tests/test_api_ui.py`** requires the "UI not built" page's colours to be in `styles.css`. Don't rename or remove them.
 - **A directory named `state`** is ignored by git anywhere in the tree, so nothing under `frontend/src/forms/` is called that.
 
 ## Open Questions
@@ -307,5 +308,5 @@ None block the work. Decisions the owner can overturn:
 - ASSUMED: `NumberField` gives `number | null` and leaves `min`, `max` and `step` to each editor (because the definitions hold JSON numbers and the scope doesn't fix one number format for every kind).
 - ASSUMED: text fields default to `autoComplete="off"` (because system and rule names are private and shouldn't land in the browser's form history).
 - ASSUMED: screenshots are committed under `plan/issue-116-form-parts-screenshots/` and removed at merge together with this plan (because `gh` can't attach images to a PR, and links pinned to a commit keep working). The merge step's list of disposable files names only the plan file, so it has to be told about this folder.
-- ASSUMED: `README.md` and `docs/architecture.md` aren't changed, and the "use these parts" rule lives in `docs/design.md` (because #115 edits the same places in both files at the same time).
+- ASSUMED: the frontend conventions (now `docs/conventions/frontend.md`) and `docs/architecture.md` aren't changed by the build, and the "use these parts" rule lives in `docs/design.md` (because #115 was editing the same places at the same time).
 - ASSUMED: the outline colour `#62676b` is used as the field border as the scope says, although it's close to the 3:1 line (because the owner approved the palette, and the label and darker fill also mark a field). It's listed in `docs/TODO.md` for the look review.

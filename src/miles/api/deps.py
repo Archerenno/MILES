@@ -7,6 +7,9 @@ from fastapi import Depends, Request
 from sqlalchemy import Engine
 from sqlmodel import Session
 
+from miles.ai.service import AIService
+from miles.calendar.service import CalendarService
+from miles.config import Settings
 from miles.db import iter_session
 
 
@@ -16,6 +19,30 @@ def get_engine(request: Request) -> Engine:
 
 
 EngineDep = Annotated[Engine, Depends(get_engine)]
+
+
+def get_settings(request: Request) -> Settings:
+    """Return the settings the app was built with."""
+    return request.app.state.settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_ai_service(request: Request) -> AIService:
+    """Return the app's one AI service, built when the app started."""
+    return request.app.state.ai_service
+
+
+AIServiceDep = Annotated[AIService, Depends(get_ai_service)]
+
+
+def get_calendar_service(request: Request) -> CalendarService:
+    """Return the app's one calendar service, built when the app started."""
+    return request.app.state.calendar
+
+
+CalendarDep = Annotated[CalendarService, Depends(get_calendar_service)]
 
 
 def get_session(engine: EngineDep) -> Iterator[Session]:

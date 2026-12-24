@@ -230,3 +230,18 @@ describe("native attributes", () => {
     expect(screen.getByLabelText("Remembered")).toHaveAttribute("autocomplete", "on");
   });
 });
+
+// styles.css styles `.field` for a page's own labelled field, which would restyle these parts.
+it("no part takes the class of a page's own field", () => {
+  const { container } = render(
+    <>
+      <TextField label="Name" value="" onChange={ignore} />
+      <TextArea label="Notes" value="" onChange={ignore} />
+      <NumberField label="Minutes" value={null} onChange={ignore} />
+      <SelectField label="Room" options={rooms} value="kitchen" onChange={ignore} />
+      <Checkbox label="Done" checked={false} onChange={ignore} />
+    </>,
+  );
+
+  expect(container.querySelector(".field")).toBeNull();
+});

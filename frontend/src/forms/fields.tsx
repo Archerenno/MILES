@@ -73,7 +73,7 @@ type TextFieldProps = FieldProps &
 
 export function TextField({ label, error, value, onChange, ...rest }: TextFieldProps) {
   return (
-    <Field label={label} error={error} className="field">
+    <Field label={label} error={error} className="field-box">
       {(attributes) => (
         // Names are private, so the browser doesn't keep them in its form history.
         <input
@@ -95,7 +95,7 @@ type TextAreaProps = FieldProps &
 
 export function TextArea({ label, error, value, onChange, ...rest }: TextAreaProps) {
   return (
-    <Field label={label} error={error} className="field">
+    <Field label={label} error={error} className="field-box">
       {(attributes) => (
         <textarea
           autoComplete="off"
@@ -136,7 +136,7 @@ export function NumberField({ label, error, value, onChange, ref, ...rest }: Num
   }, []);
 
   return (
-    <Field label={label} error={error} className="field">
+    <Field label={label} error={error} className="field-box">
       {(attributes) => (
         <input
           autoComplete="off"
@@ -172,7 +172,7 @@ export function SelectField({
   ...rest
 }: SelectFieldProps) {
   return (
-    <Field label={label} error={error} className="field">
+    <Field label={label} error={error} className="field-box">
       {(attributes) => (
         <div className="field-select">
           <select
@@ -199,7 +199,7 @@ type CheckboxProps = FieldProps &
 
 export function Checkbox({ label, error, checked, onChange, ...rest }: CheckboxProps) {
   return (
-    <Field label={label} error={error} className="field checkbox" controlFirst>
+    <Field label={label} error={error} className="field-box checkbox" controlFirst>
       {(attributes) => (
         <input
           {...rest}

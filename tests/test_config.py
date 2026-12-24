@@ -13,6 +13,9 @@ from miles.config import Settings, find_repo_root, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FAKE_KEY = "sk-ant-invented-000"
+FAKE_APPLE_ID = "someone@example.invalid"
+FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop"
+SECRET_FIELDS = ["anthropic_api_key", "icloud_username", "icloud_app_password"]
 
 
 def _write_env(path: Path, lines: list[str]) -> Path:
@@ -29,6 +32,8 @@ def test_settings_has_exactly_expected_fields() -> None:
         "ai_monthly_cap_nzd",
         "ai_hard_stop",
         "ai_nzd_per_usd",
+        "icloud_username",
+        "icloud_app_password",
     }
 
 
@@ -244,8 +249,12 @@ def test_env_example_matches_settings_defaults(
         "MILES_AI_MONTHLY_CAP_NZD",
         "MILES_AI_HARD_STOP",
         "MILES_AI_NZD_PER_USD",
+        "MILES_ICLOUD_USERNAME",
+        "MILES_ICLOUD_APP_PASSWORD",
     }
     assert values["MILES_ANTHROPIC_API_KEY"] == ""
+    assert values["MILES_ICLOUD_USERNAME"] == ""
+    assert values["MILES_ICLOUD_APP_PASSWORD"] == ""
 
     monkeypatch.delenv("MILES_DB_PATH")
     monkeypatch.delenv("MILES_PRIVATE_DIR")
@@ -259,28 +268,36 @@ def test_ai_defaults() -> None:
     assert settings.anthropic_api_key is None
     assert settings.ai_monthly_cap_nzd == Decimal("30")
     assert settings.ai_hard_stop is False
-    assert settings.ai_nzd_per_usd == Decimal("1.80")
+    assert settings.ai_nzd_per_usd == Decimal("1.90")
 
 
+@pytest.mark.parametrize("field", SECRET_FIELDS)
 @pytest.mark.parametrize("blank", ["", "   ", "\t"])
-def test_blank_key_in_environment_is_no_key(
-    monkeypatch: pytest.MonkeyPatch, blank: str
+def test_blank_secret_in_environment_is_unset(
+    monkeypatch: pytest.MonkeyPatch, field: str, blank: str
 ) -> None:
     defaults = load_settings()
-    monkeypatch.setenv("MILES_ANTHROPIC_API_KEY", blank)
+    monkeypatch.setenv(f"MILES_{field.upper()}", blank)
     settings = load_settings()
-    assert settings.anthropic_api_key is None
+    assert getattr(settings, field) is None
     assert settings == defaults
 
 
-@pytest.mark.parametrize(
-    "line", ["MILES_ANTHROPIC_API_KEY=", 'MILES_ANTHROPIC_API_KEY="  "']
-)
-def test_blank_key_in_env_file_is_no_key(tmp_path: Path, line: str) -> None:
-    env_file = _write_env(tmp_path / ".env", [line])
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+@pytest.mark.parametrize("value", ["", '"  "'])
+def test_blank_secret_in_env_file_is_unset(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    env_file = _write_env(tmp_path / ".env", [f"MILES_{field.upper()}={value}"])
     settings = load_settings(env_file=env_file)
-    assert settings.anthropic_api_key is None
+    assert getattr(settings, field) is None
     assert settings == load_settings(env_file=None)
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_secret_init_argument_is_unset(field: str, blank: str) -> None:
+    assert getattr(Settings(**{field: blank}), field) is None
 
 
 def test_key_is_kept_as_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -317,6 +334,65 @@ def test_bad_cap_or_rate_is_rejected_without_showing_the_key(
     assert [error["loc"] for error in errors] == [(field,)]
     assert FAKE_KEY not in str(caught.value)
     assert FAKE_KEY not in repr(errors)
+
+
+def test_icloud_defaults() -> None:
+    settings = load_settings(env_file=None)
+    assert settings.icloud_username is None
+    assert settings.icloud_app_password is None
+
+
+def test_icloud_values_are_kept_as_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    settings = load_settings()
+    assert settings.icloud_username is not None
+    assert settings.icloud_username.get_secret_value() == FAKE_APPLE_ID
+    assert settings.icloud_app_password is not None
+    assert settings.icloud_app_password.get_secret_value() == FAKE_APP_PASSWORD
+    for shown in (repr(settings), str(settings)):
+        assert FAKE_APPLE_ID not in shown
+        assert FAKE_APP_PASSWORD not in shown
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+def test_secret_is_kept_exactly_as_typed(
+    monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    monkeypatch.setenv(f"MILES_{field.upper()}", "  made-up value ")
+    assert getattr(load_settings(), field).get_secret_value() == "  made-up value "
+
+
+@pytest.mark.parametrize("field", ["icloud_username", "icloud_app_password"])
+def test_environment_icloud_value_overrides_env_file_value(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, field: str
+) -> None:
+    variable = f"MILES_{field.upper()}"
+    env_file = _write_env(tmp_path / ".env", [f"{variable}=from-dotenv"])
+    assert (
+        getattr(load_settings(env_file=env_file), field).get_secret_value()
+        == "from-dotenv"
+    )
+    monkeypatch.setenv(variable, "from-environment")
+    assert (
+        getattr(load_settings(env_file=env_file), field).get_secret_value()
+        == "from-environment"
+    )
+
+
+def test_bad_cap_is_rejected_without_showing_the_icloud_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MILES_ICLOUD_USERNAME", FAKE_APPLE_ID)
+    monkeypatch.setenv("MILES_ICLOUD_APP_PASSWORD", FAKE_APP_PASSWORD)
+    monkeypatch.setenv("MILES_AI_MONTHLY_CAP_NZD", "0")
+    with pytest.raises(ValidationError) as caught:
+        load_settings()
+    errors = caught.value.errors()
+    assert [error["loc"] for error in errors] == [("ai_monthly_cap_nzd",)]
+    for shown in (str(caught.value), repr(errors)):
+        assert FAKE_APPLE_ID not in shown
+        assert FAKE_APP_PASSWORD not in shown
 
 
 @pytest.mark.parametrize(

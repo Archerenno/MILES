@@ -253,7 +253,8 @@ function Lists() {
 /** Every form part in every state, for screenshots and for reworking the look. Dev only. */
 export function FormsPreview() {
   return (
-    <main className="shell">
+    // The shell has no bottom padding, because in the app the command dock is there.
+    <main className="shell" style={{ paddingBottom: "var(--space-3)" }}>
       <FieldStates />
 
       <Section title="Form error">

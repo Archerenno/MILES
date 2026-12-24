@@ -169,12 +169,15 @@ def test_iter_session_closes_on_error(db: Engine) -> None:
     assert list(session) == []
 
 
-def test_registry_registers_the_systems_tables() -> None:
+def test_registry_registers_exactly_the_known_tables() -> None:
     # A subprocess, because the test models here share the same metadata.
     code = (
         "import miles.db.models\n"
         "from miles.db import metadata\n"
-        "expected = {'system', 'system_primitive', 'ledger_entry', 'active_system'}\n"
+        "expected = {'ai_call', 'system', 'system_primitive', 'ledger_entry',"
+        " 'active_system', 'calendar', 'calendar_event', 'calendar_source',"
+        " 'conversation', 'message', 'activity_entry', 'question',"
+        " 'work_run', 'work_pause', 'day_off', 'presession_item'}\n"
         "assert set(metadata.tables) == expected, sorted(metadata.tables)\n"
     )
     result = subprocess.run(
