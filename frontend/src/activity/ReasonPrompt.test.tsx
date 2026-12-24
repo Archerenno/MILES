@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { Section } from "../sections/registry";
 import { useAskReason } from "./reason";
+import { stubFetchBesideTimer } from "../test-timer";
 
 /** Stands for a later feature. Its buttons "skip" something and ask why. */
 function SyntheticSection() {
@@ -109,7 +110,7 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(async () => new Response('{"id":1}'));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {

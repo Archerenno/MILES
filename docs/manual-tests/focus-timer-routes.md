@@ -1,6 +1,6 @@
 # Manual Focus Timer Routes Testing (dev/test-only)
 
-Covers `/api/timer` and the activity entry for a finished run (PR #307, issue #289). No screen uses the routes yet. The timer's own rules are in [`focus-timer-runs.md`](focus-timer-runs.md), and the commit guard in [`commit-guard.md`](commit-guard.md).
+Covers `/api/timer` and the activity entry for a finished run (PR #307, issue #289). The screens only read the state so far ([`focus-timer-readout.md`](focus-timer-readout.md)); nothing on screen calls the actions yet. The timer's own rules are in [`focus-timer-runs.md`](focus-timer-runs.md), and the commit guard in [`commit-guard.md`](commit-guard.md).
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each row starts the real app on a free port with its own new database in `$TEMP/miles-pr307`, and stops it again. All data is invented. Run this block once; it must end with `ready`.
 
