@@ -12,8 +12,8 @@ from sqlmodel import Session
 
 from miles.config import Settings
 from miles.db import base
-from miles.db.systems import System
 from miles.db.migrate import migrate_to_head
+from miles.db.systems import System
 from miles.systems import service
 from miles.systems.errors import SystemsError
 
