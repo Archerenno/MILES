@@ -78,3 +78,12 @@ Built as planned, with no divergence. The review added one correction to a code 
 
 ## 8. Ready to merge?
 Yes. The review approved it after one round, and `npm run check` passes with the comment fix in place. No further changes suggested.
+
+## Cloud handoff
+Issue: #316
+PR: #334
+Branch: feat/issue-316-average-without-today
+Base: main
+Plan: plan/issue-316-average-without-today.md
+Reviewed: 23dc354b02a241126fe3510280f7825189ef6f59
+Needs Verify: none
