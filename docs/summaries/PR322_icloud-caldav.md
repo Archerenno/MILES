@@ -102,7 +102,7 @@ If iCloud's list request fails with a 5xx answer that claims to be XML but is br
 
 ### 4.6 An event file with an unusual name is skipped
 
-iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. The thorough review confirmed this by running it against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
+iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. The thorough review found this by reading, and the cloud orchestrator confirmed it by running it against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
 
 ### 4.7 The timeout is per network wait
 
@@ -151,3 +151,12 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first; the fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
+
+## Cloud handoff
+Issue: #169
+PR: #322
+Branch: feat/issue-169-icloud-caldav
+Base: main
+Plan: plan/issue-169-icloud-caldav.md
+Reviewed: 443c80f61d7c89fffc39b4bafe3144bdc81b7d6e
+Needs Verify: none
