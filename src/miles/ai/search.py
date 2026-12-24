@@ -59,10 +59,16 @@ _MAX_FUZZY_CHARS = 40
 _PHRASE_TOKENS = 8
 _PHRASE_CHARS = 4
 
-# Words that ask for something without saying what about.
+# Words that ask for something without saying what about. They are dropped as
+# written, so "shows", "things" and "items" still find a title that says so.
 _FILLER = frozenset(
-    "after before came come tell show give please there one thing item what".split()
+    "after before came come comes tell show give please there one ones thing item "
+    "what".split()
 )
+
+_NEXT = "next"
+_FOLLOWS = frozenset({"after", "before", "following"})
+"""Words that say a line of the tickets is about to be named."""
 
 _EXTRA_TITLE_WORDS = {
     Source.TICKETS: frozenset({"arro", "orbit", "ticket", "work"}),
@@ -79,7 +85,9 @@ _KINDS = {
 }
 
 _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
-_COMPOUND = re.compile(r"[^\W_]+(?:[-.][^\W_]+)+")
+# Starts only where a word does, and never backtracks: without both, one long run
+# of letters takes quadratic time.
+_COMPOUND = re.compile(r"(?<![^\W_])[^\W_]++(?:[-.][^\W_]++)++")
 _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+")
 _MARKER = re.compile(r"^\s*(?:#{1,6}|[-*+•–⁃◦✓]|[0-9]{1,9}[.)])[ \t]+(?:\[[ xX]\] )?")
 _DIGITS = re.compile(r"[0-9]+")
@@ -150,7 +158,10 @@ def _fold(text: str) -> str:
 def _words(text: str) -> frozenset[str]:
     folded = _fold(text)
     joined = " ".join(re.sub(r"[-.]", "", word) for word in _COMPOUND.findall(folded))
-    return words_of(f"{folded} {joined}") - _FILLER
+    said = _TOKEN.sub(
+        lambda m: " " if m[0].removesuffix("'s") in _FILLER else m[0], folded
+    )
+    return words_of(f"{said} {joined}")
 
 
 def _tokens(text: str) -> list[str]:
@@ -163,6 +174,7 @@ class _Query:
     def __init__(self, message: str) -> None:
         tokens = _tokens(message)
         self.words = _words(message)
+        self.follows = not _FOLLOWS.isdisjoint(tokens)
         # "deep work" also finds "deepwork", but only spelled exactly.
         self.joined = {a + b for a, b in zip(tokens, tokens[1:], strict=False)}
         self.phrases = {
@@ -340,22 +352,49 @@ def _score(
     item.cover = value(title_hits | {w: 1.0 for w in lines_with})
 
     # Where to cut a long file. A word on many of its lines says little, and the
-    # title's words say which file, not where in it.
-    def anchor_scores(skip: dict[str, float]) -> list[float]:
+    # title's words say which file, not where in it. Nor does "next", once the
+    # title or a heading has said which list, or the message which ticket.
+    next_part = None
+    if item.file.source is Source.TICKETS and _NEXT in query.words:
+        if not _names_a_line(query, per_line, named, title_hits.keys() | {_NEXT}):
+            next_part = next(
+                (
+                    i
+                    for i, line in enumerate(item.file.lines)
+                    if _MARKER.sub("", line).strip().lower().startswith(_NEXT)
+                ),
+                None,
+            )
+        drop_next = True
+    else:
+        drop_next = bool(title_hits.keys() - {_NEXT}) or any(
+            heading and found.keys() - {_NEXT}
+            for heading, found in zip(headings, per_line, strict=True)
+        )
+    # The tickets are already in order: "next" is answered from their Next part.
+    if next_part is not None:
+        item.anchors, item.forward_only = (next_part,), True
+        return
+    dropped = {_NEXT} if drop_next else set()
+
+    def anchor_scores(skip: set[str]) -> list[float]:
         return [
             sum(
                 rarity[w] * found[w] / lines_with[w]
                 for w in sorted(found)
-                if w not in skip
+                if w not in skip and w not in dropped
             )
             * (2 if headings[i] else 1)
-            + named[i] * _NAMED_WEIGHT * named_rarity
+            # A line that only says "Next" isn't named by asking what's next.
+            + (named[i] and not (found and found.keys() <= dropped))
+            * _NAMED_WEIGHT
+            * named_rarity
             for i, found in enumerate(per_line)
         ]
 
-    scores = anchor_scores(title_hits)
+    scores = anchor_scores(set(title_hits))
     if not any(scores):
-        scores = anchor_scores({})
+        scores = anchor_scores(set())
     top = max(scores, default=0.0)
     ranked = sorted(
         (i for i, score in enumerate(scores) if top and score >= top / 2),
@@ -363,12 +402,29 @@ def _score(
     )
     item.anchors = tuple(ranked[:_ANCHORS])
 
-    # The tickets are already in order: "next" is answered from their Next part.
-    if item.file.source is Source.TICKETS and "next" in query.words:
-        for i, line in enumerate(item.file.lines):
-            if _MARKER.sub("", line).strip().lower().startswith("next"):
-                item.anchors, item.forward_only = (i,), True
-                break
+
+def _names_a_line(
+    query: _Query,
+    per_line: list[dict[str, float]],
+    named: list[bool],
+    general: set[str],
+) -> bool:
+    """Whether the message points at one line: by its number, as the whole line,
+    by two of its words, or by a word of it after "after" and the like.
+
+    ``general`` words say nothing about which line.
+    """
+    for found, whole in zip(per_line, named, strict=True):
+        words = found.keys() - general
+        if words and (
+            whole
+            or query.follows
+            or len(words) >= 2
+            # A ticket's number, not a count such as "the next 3".
+            or any(len(w) >= 3 and _DIGITS.search(w) for w in words)
+        ):
+            return True
+    return False
 
 
 def _label(title: str, file: OwnerFile, now: datetime) -> str:

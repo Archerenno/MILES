@@ -295,7 +295,118 @@ def test_long_tickets_are_answered_from_their_next_part(owner: Owner) -> None:
     assert "old ticket" not in text
 
 
+# "Next" and the words that ask
+
+LIMITS = [12_000, 3_000]
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize("extra", ["- The Next Big Thing", "- Next"])
+def test_next_in_a_list_item_doesnt_move_the_cut(
+    owner: Owner, limit: int, extra: str
+) -> None:
+    lines = [f"- Invented volume {n:03d} of the long saga" for n in range(600)]
+    lines[400] = extra
+    owner.note("one", "Reading list", "\n".join(lines))
+    (match,) = find(owner, "What's the next item on my reading list?", limit)
+    assert match.section.text.startswith(f"{lines[0]}\n{lines[1]}\n")
+
+
+def long_tickets() -> str:
+    return "\n".join(
+        ["Copied 2031-06-03", "## Done"]
+        + [f"- ORB-{n} routine entry" for n in range(1_490)]
+        + [f"- ORB-{n} routine entry" for n in range(1_490, 1_500)]
+        + ["- ORB-1500 Grease the winch", "- ORB-1501 Sand the keel", "- Recalibrate"]
+        + [f"- ORB-{n} routine entry" for n in range(1_502, 2_500)]
+        + ["## Next", "- Fix the gantry"]
+        + [f"- ORB-{n} later entry" for n in range(3_000, 4_000)]
+    )
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What comes next after ORB-1500?",
+        "Is ORB-1500 next?",
+        "what's next, Grease the winch?",
+        "which is next: grease or winch",
+        "what is next after the winch one",
+        "what's next, 1500?",
+        "is recalibrate next?",
+    ],
+)
+def test_a_named_ticket_is_sent_although_the_message_says_next(
+    owner: Owner, limit: int, question: str
+) -> None:
+    owner.write("orbit/tickets.md", long_tickets())
+    (match,) = find(owner, question, limit)
+    assert "- ORB-1500 Grease the winch\n- ORB-1501" in match.section.text
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize(
+    "question",
+    [
+        "what's next at ARRO?",
+        "what are my next 3 tickets?",
+        "what's the next routine at work?",
+        "what comes next after lunch at ARRO?",
+    ],
+)
+def test_no_named_ticket_is_answered_from_the_next_part(
+    owner: Owner, limit: int, question: str
+) -> None:
+    owner.write("orbit/tickets.md", long_tickets())
+    (match,) = find(owner, question, limit)
+    assert match.section.text.startswith("[...]\n## Next\n- Fix the gantry\n")
+
+
+@pytest.mark.parametrize("word", ["shows", "things", "items"])
+def test_a_plural_filler_word_still_finds_its_title(owner: Owner, word: str) -> None:
+    owner.note("one", f"TV {word}", "- alpha")
+    owner.note("two", "Unrelated", "- the next beta")
+    found = find(owner, f"What's next on my {word} list?")
+    assert found[0].title == f"TV {word}"
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize("asked", ["shows list", "shows"])
+def test_a_heading_with_a_plural_filler_word_is_where_the_cut_is(
+    owner: Owner, limit: int, asked: str
+) -> None:
+    owner.write(
+        "onenote/lists.md",
+        "## Hangar\n- The next beta\n"
+        + "- filler entry here\n" * 1_000
+        + "## TV shows\n- Alpha hour\n- Beta hour\n"
+        + "## Pantry\n"
+        + "- flour\n" * 2_000,
+    )
+    (match,) = find(owner, f"What's next on my {asked}?", limit)
+    assert "## TV shows\n- Alpha hour\n- Beta hour\n" in match.section.text
+    assert "The next beta" not in match.section.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Show me my packing list", "what comes after that", "which ones are there"],
+)
+def test_asking_words_match_nothing(owner: Owner, question: str) -> None:
+    owner.note("one", "TV shows", "- alpha")
+    owner.note("two", "Unrelated", "- the show comes first, one or two ones")
+    assert find(owner, question) == []
+
+
 # Size and speed
+
+
+def test_one_long_run_of_letters_is_searched_quickly(owner: Owner) -> None:
+    owner.write("goals.txt", "a1" * (MAX_DOCUMENT_BYTES // 2 - 8) + " walrus")
+    started = time.perf_counter()
+    assert find(owner, "walrus")
+    assert time.perf_counter() - started < 5
 
 
 @pytest.mark.parametrize(("spent", "limit"), [(0, 12_000), (30_000_000, 3_000)])
