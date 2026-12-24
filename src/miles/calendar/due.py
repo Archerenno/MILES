@@ -11,7 +11,16 @@ ATTEMPT_GAP = timedelta(minutes=15)
 def is_due(
     now: datetime, last_attempt_at: datetime | None, last_success_at: datetime | None
 ) -> bool:
-    """Whether the times alone allow an automatic pull."""
-    if last_success_at is not None and now - last_success_at < SUCCESS_AGE:
-        return False
-    return last_attempt_at is None or now - last_attempt_at >= ATTEMPT_GAP
+    """Whether the times alone allow an automatic pull.
+
+    A time later than ``now`` can't be right (the clock was set back since), so
+    it holds nothing back.
+    """
+    return not (
+        _within(now, last_success_at, SUCCESS_AGE)
+        or _within(now, last_attempt_at, ATTEMPT_GAP)
+    )
+
+
+def _within(now: datetime, then: datetime | None, limit: timedelta) -> bool:
+    return then is not None and timedelta(0) <= now - then < limit
