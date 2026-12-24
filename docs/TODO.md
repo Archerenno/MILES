@@ -229,3 +229,8 @@ Open follow-ups that were deferred rather than fixed.
 - **For T9 (#294): an open Hours page doesn't notice a start, pause or stop.** `useHours` reloads only on opening, on focus and every 60 seconds, so its tiles can be up to a minute behind the readout. Decide whether an action should also reload them. (From PR #317.)
 - **Owner to confirm the look of the timer line.** It was merged as a proposal: beside the command line in the bar along the bottom, "timer idle" when nothing runs, and "left going since" with the weekday, date and time for a flagged run. (From PR #318.)
 - **The timer line can be slightly wrong until its next load.** If the PC's clock is set forward, the time shown is too high for up to about a minute. After that, or if a reload lands within milliseconds of 15:00, it can step back below 15:00, and the mark is then announced twice. The stored time is never affected. (From PR #318's review.)
+
+## Tasks (ML-05)
+
+- **Gaps in the tasks time guard.** `tests/test_tasks_time_guard.py` doesn't report `time.time()`, `date.fromtimestamp(...)` or names brought in with `from datetime import *`. Nothing in `miles.tasks` uses them. Add them when the guard is next changed. (From PR #214's review.)
+- **The conversion to local time is repeated in five service packages:** `miles.ai.budget`, `miles.activity.localday`, `miles.calendar.localtime`, `miles.timer.localday` and `miles.tasks.clock`. A service package can't import a sibling, so sharing it needs a module below the service layer. Decide whether to add one, so that they can't come to disagree about which day it is. (From PR #214.)
