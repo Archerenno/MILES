@@ -82,6 +82,8 @@ None that change how the product works. These planner assumptions (`ASSUMED:`) w
 3. **Screen reader announcements.** The links between errors and fields are tested, but nobody has listened to them with a screen reader.
 4. **Menus on screen.** That Alt+Down leaves the menu closed and Space opens it (row 15) couldn't be confirmed here, because a headless browser doesn't show the menu.
 5. **The reason prompt and the running timer.** Neither was looked at in a browser after the merge (§4.11).
+6. **One screenshot shows as text in the PR description.** The cloud session's connection to GitHub changes that line each time it's saved. In GitHub's editor, replace the "Field with an error and focus" line with:
+   `![Field with an error and focus](https://raw.githubusercontent.com/Archerenno/MILES/9761b14fbdc466968b98199a46f838a1f0bf6c16/plan/issue-116-form-parts-screenshots/focus-field-error.png)`
 
 What has been checked, and on which commit:
 
@@ -128,7 +130,7 @@ Open `http://localhost:5186/forms-preview.html`. If port 5186 is taken, use anot
 | 11 | Nothing overflows at the window's smallest size | Set the page to 800 x 600 and run: `document.documentElement.scrollWidth <= document.documentElement.clientWidth` | Returns `true` | browser | pending |
 | 12 | The preview isn't in the built app | `npm run build >/dev/null 2>&1; echo "exit=$?"; ls frontend/dist; grep -rl "Sample household" frontend/dist \| wc -l` | Prints `exit=0`, then `assets` and `index.html`, then `0` | cli | pending |
 | 13 | Dependencies and the files other tasks own are unchanged (this branch only) | `git fetch -q origin; git diff --exit-code --stat origin/main...HEAD -- frontend/package.json frontend/package-lock.json README.md frontend/src/api frontend/src/sections frontend/src/shell frontend/src/App.tsx; echo "exit=$?"` | Prints only `exit=0` | cli | pending |
-| 14 | The PR shows the screenshots (this branch only) | `gh pr view 154 --json body --jq .body \| grep -o 'https://raw[^)]*png' \| while read u; do curl -s -o /dev/null -w '%{http_code}\n' "$u"; done` | Prints `200` seven times | cli | pending |
+| 14 | The PR shows the screenshots (this branch only) | `gh pr view 154 --json body --jq .body \| grep -oE '^!\[[^]]*\]\(https://raw[^)]*png\)' \| grep -o 'https://raw[^)]*png' \| while read u; do curl -s -o /dev/null -w '%{http_code}\n' "$u"; done` | Prints `200` seven times | cli | pending |
 | 15 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human | 👤 human |
 | 16 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in the PR | The owner approves it or lists changes. This doesn't block the merge | human | 👤 human |
 | 17 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser | pending |
@@ -137,12 +139,23 @@ Open `http://localhost:5186/forms-preview.html`. If port 5186 is taken, use anot
 
 - Skipped (cloud run: Verify runs only on the laptop)
 
-The commands of rows 12, 13 and 14 were run by hand while this summary was written, on the merged code, and printed what the table expects. They stay `pending`, because that wasn't a Verify run.
+The commands of rows 12 and 13 were run by hand while this summary was written, on the merged code, and printed what the table expects. The thorough review found that six of row 14's seven images show in the PR description. All three rows stay `pending`, because that wasn't a Verify run.
 
 Row 13 no longer lists `docs/architecture.md`, because this PR now changes it on purpose (§2.4). The other expected values still fit: the preview page has 69 controls, 62 of them enabled, counted from its code.
 
+**Thorough review on `cb18b34`:** the reviewer ran rows 1 to 13 and 17 on the merged code, the browser rows in headless Chromium, and all gave the expected result. Row 14 prints `200` six times, not seven, until the line in §5 item 6 is fixed by hand. The reviewer judged that this doesn't block the merge, because the issue's own criterion (screenshots of the parts for the owner) is met. Rows 15 and 16 are still for the human.
+
 ## 8. Recommendation
 
-**Ready to merge?** The code is approved and the docs are done. What's missing is a check in a real browser of the merged code: row 1 is the only check of control and text sizes, and rows 4, 5, 6, 9 and 17 the only real check of focus and the wheel. Run those on the laptop, or have the thorough reviewer check them, before merging. The look (row 16) doesn't block the merge.
+**Ready to merge?** Yes. The code is approved, the docs are done, and the thorough review checked the browser rows on the merged code (§7). The look (row 16) and the one screenshot line in the PR description (§5 item 6) don't block the merge.
 
 **Suggested further changes?** None needed on this branch. The held Enter key (§4.2) and the cut-off outline (§4.10) are small fixes that could go in with T10. T10 also has to handle half-typed numbers (§4.1) and values missing from a menu (§4.9).
+
+## Cloud handoff
+Issue: #116
+PR: #154
+Branch: feat/issue-116-form-parts
+Base: main
+Plan: plan/issue-116-form-parts.md
+Reviewed: cb18b342e73dec4962dd88ad9d5b72b304b4eadb
+Needs Verify: none
