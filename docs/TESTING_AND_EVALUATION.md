@@ -5662,7 +5662,7 @@ EOF
 
 ## 60. Manual iCloud Parsing Testing (dev/test-only)
 
-Turning the text of an iCloud calendar event into the events MILES stores (`parse_events` in `src/miles/calendar/icloud/parse.py`), from #168 (PR #264). Nothing in the app calls it yet, so these rows call the real code from a script. No backend, network or Apple account is needed, and all calendar text is made up.
+Turning the text of an iCloud calendar event into the events MILES stores (`parse_events` in `src/miles/calendar/icloud/parse.py`), from #168 (PR #264). In the app, the iCloud provider calls it ([`icloud-provider.md`](manual-tests/icloud-provider.md)). These rows call the real code directly from a script. No backend, network or Apple account is needed, and all calendar text is made up.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
