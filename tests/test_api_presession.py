@@ -88,12 +88,13 @@ def test_reorder_sets_the_order_and_a_later_item_still_goes_last(
 def test_a_new_item_goes_last_after_a_delete(client: TestClient) -> None:
     first, second, third = (_add(client, f"Synthetic {n}") for n in range(3))
 
-    response = client.delete(f"{URL}/{second}")
+    for item_id in (first, second):
+        response = client.delete(f"{URL}/{item_id}")
+        assert response.status_code == 200
+        assert response.json() == {"deleted": True}
 
-    assert response.status_code == 200
-    assert response.json() == {"deleted": True}
     fourth = _add(client, "Synthetic 3")
-    assert [item_id for item_id, _ in _list(client)] == [first, third, fourth]
+    assert [item_id for item_id, _ in _list(client)] == [third, fourth]
 
 
 def test_the_last_item_can_be_deleted_and_an_empty_order_sent(
