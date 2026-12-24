@@ -207,8 +207,8 @@ def test_an_open_needs_pause_is_not_off_task(world: World) -> None:
 def test_a_flagged_run_adds_nothing(world: World, paused: bool) -> None:
     at = world.at
     world.run(at(MONDAY, 9), at(MONDAY, 10))
-    stretch = at(WEDNESDAY, 14)
-    pause = ("off_task", stretch, None if paused else at(WEDNESDAY, 14, 30))
+    stretch = at(WEDNESDAY, 13)
+    pause = ("off_task", stretch, None if paused else at(WEDNESDAY, 13, 30))
     world.run(at(WEDNESDAY, 12), None, pause)
 
     answer = world.hours()
@@ -220,11 +220,14 @@ def test_a_flagged_run_adds_nothing(world: World, paused: bool) -> None:
 
 
 def test_a_stretch_of_exactly_the_cap_is_not_flagged(world: World) -> None:
-    world.run(world.at(WEDNESDAY, 15), None)
+    world.run(world.at(WEDNESDAY, 14), None)
 
     answer = world.hours()
 
-    assert (answer["flagged"], answer["today_seconds"]) == (False, 3 * HOUR)
+    assert (answer["flagged"], answer["today_seconds"]) == (False, 4 * HOUR)
+
+    world.now += timedelta(microseconds=1)
+    assert world.hours()["flagged"] is True
 
 
 def test_a_flagged_run_from_an_earlier_week_is_still_reported(world: World) -> None:

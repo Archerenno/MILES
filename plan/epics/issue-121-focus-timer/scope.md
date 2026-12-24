@@ -168,8 +168,8 @@ States, all derived from the rows and the current time: **idle** (no open run), 
 
 - An action in any other state is refused with a 409 and a fixed code (such as `timer_not_running`); nothing is stored. This is what makes a double press or a second window harmless: the client reloads the state and shows it, with no error message. Each change is a guarded write (`UPDATE ... WHERE ended_at IS NULL`, checked by row count), so only one of two racing requests wins.
 - "Now" is `base.utc_now()` on the server, never a time sent by the client. If the clock went backwards, an end is stored as equal to its start, never before it.
-- A **stretch** is the time since the last start, pause or resume. A run is **flagged** when its current stretch is older than the cap, 3 hours (A1), whether it is running or paused (A2). While flagged: the run adds nothing to any total, its earlier stretches included; it has no activity entry; start, pause, resume and stop are refused with `timer_needs_fix`.
-- **Fix** takes whole minutes from 0 to 180, default 0 (A3). The stretch ends at its start plus those minutes: for a running stretch that is the run's end; for a paused one the pause and the run both end there. The run then counts like any other.
+- A **stretch** is the time since the last start, pause or resume. A run is **flagged** when its current stretch is older than the cap, 4 hours (A1), whether it is running or paused (A2). While flagged: the run adds nothing to any total, its earlier stretches included; it has no activity entry; start, pause, resume and stop are refused with `timer_needs_fix`.
+- **Fix** takes whole minutes from 0 to 240, default 0 (A3). The stretch ends at its start plus those minutes: for a running stretch that is the run's end; for a paused one the pause and the run both end there. The run then counts like any other.
 - **The interval** is on-task time since the latest of: the run's start, and the end of the run's last pause whose kind resets it. `off_task` resets it and `needs` doesn't (A4). The set of resetting kinds is one constant in the service so that #122 can add a served-break kind. The 15-minute mark is `interval >= 900` seconds.
 - For #122 the service exposes, as plain functions: the interval, whether a run has just started, pause and resume, and the length of a finished off-task pause. No route or UI is built for #122 here.
 
@@ -235,7 +235,7 @@ Paths are relative to `/api`. Every answer is JSON. Bodies forbid extra fields. 
 |---|---|---|
 | Flag worked out on read | A job that caps at a set time | Nothing runs while MILES is closed or asleep (hazard 3) |
 | Fix by minutes after a known instant | Typing a clock time | No midnight or daylight-saving ambiguity, and one key accepts the default |
-| Default of 0 minutes | Ending at the cap | The cap would add up to 3 hours nobody worked to the main measure |
+| Default of 0 minutes | Ending at the cap | The cap would add up to 4 hours nobody worked to the main measure |
 | A section for the hours | A dialog | No registry shortcut runs while a dialog is open, so pause and stop would stop working while it shows |
 | Alt chords | Plain letters | Hazard 14. Few letters are free and clashes with section handlers aren't checked (hazard 15) |
 | One row per day off | A start and end pair | Overlaps and removing part of a range need no logic, and the average is one count |
@@ -316,7 +316,7 @@ Paths are relative to `/api`. Every answer is JSON. Bodies forbid extra fields. 
 ### 6.6 Risks the design adds
 
 27. **First partial unique index.** Autogenerate may not write the `WHERE` clause for SQLite, and `alembic check` may not compare it. Check the generated migration by hand and test the invariant by plain SQL insert. If it can't be made reliable, the fallback is a write that takes the lock first; say so in the plan rather than drop the invariant.
-28. **The cap can flag real work.** A stretch of more than 3 hours with no pause loses what is past the cap and ends the run. A pause of more than 3 hours (a long lunch) is flagged as well.
+28. **The cap can flag real work.** A stretch of more than 4 hours with no pause loses what is past the cap and ends the run. A pause of more than 4 hours (a long lunch) is flagged as well.
 29. **Default of 0 minutes undercounts** when the owner presses `Enter` without thinking. It is the safer direction for the main measure, but it is a loss.
 30. **A flagged run hides its earlier, good stretches** from today's total until it is fixed, so the total can drop when the flag appears.
 31. **Alt chords and the host.** Checked against Chrome, Edge and the pywebview window only in principle: `Alt D`, `Alt E` and `Alt F` are avoided. Firefox uses `Alt S` and `Alt H` for menus. The handler must call `preventDefault` on a chord it runs; confirm `Commands.tsx` does, and that Calendar's own handler ignores keys with `Alt` held.
@@ -333,9 +333,9 @@ Marks: **[data]** changes what is stored or counted, **[behaviour]** changes wha
 
 Run lifecycle:
 
-- A1. ASSUMED: a run is flagged when its current stretch (time since the last start, pause or resume) is over 3 hours, a constant (because an unbroken 3 hours is very unlikely with a break allowed every 15 minutes, and a lower cap catches a forgotten stop sooner). **[data]**
+- A1. DECIDED (owner, 2026-12-24, #321): a run is flagged when its current stretch (time since the last start, pause or resume) is over 4 hours, a constant (because that is the longest the owner normally works without a break). **[data]**
 - A2. ASSUMED: the same cap applies to a pause left open (because an off-task pause left overnight would otherwise record hours of off-task time for #122 to turn into debt). **[data]**
-- A3. ASSUMED: the one-key fix ends the run at the start of the stretch that was left going, the last moment MILES knows the owner was there. Before pressing `Enter` the owner may enter 0 to 180 minutes to keep instead (because ending at the cap would add up to 3 unworked hours to the main measure, and minutes avoid midnight and daylight-saving ambiguity). **[data]**
+- A3. ASSUMED: the one-key fix ends the run at the start of the stretch that was left going, the last moment MILES knows the owner was there. Before pressing `Enter` the owner may enter 0 to 240 minutes to keep instead (because ending at the cap would add up to 4 unworked hours to the main measure, and minutes avoid midnight and daylight-saving ambiguity). **[data]**
 - A4. ASSUMED: an off-task pause resets the 15-minute interval, a needs pause doesn't, and a new run starts it from zero (because a needs pause is "free", while counting an off-task pause as the break is the stricter reading and stops a break being taken straight after one). #122 adds its own served-break kind. **[behaviour]**
 - A16. ASSUMED: a pause keeps the kind it started with; pressing the other pause key while paused does nothing (because the ticket doesn't ask for switching). **[data]**
 - A17. ASSUMED: stop while paused ends the pause and the run at that moment, and the pause's length counts (because the owner was off task until then). **[data]**
@@ -362,7 +362,7 @@ Interface:
 
 Open questions for the owner (none blocks the breakdown):
 
-1. Is 3 hours the right cap, and is 0 minutes the right default for the fix (A1, A3)?
+1. Answered 2026-12-24: the cap is 4 hours, and a fix keeps 0 minutes unless the owner enters more (A1, A3).
 2. Should an off-task pause reset the 15 minutes (A4)?
 3. Should today count in the weekly average (A7)?
 4. Are the five chords acceptable (A10), and which browser, if any, is used besides the MILES window (risk 31)?
