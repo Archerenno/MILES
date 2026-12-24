@@ -3,12 +3,12 @@
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The loading code behind the four tiles was rewritten into a shared helper (§4.1), so a mistake there could leave the hours out of date. The change needed two review rounds, and two criteria are only partly covered by automated tests (last line). Reverting the PR puts the screen right. Days marked by mistake would stay stored, but each can be unmarked at any time, here or through the existing routes, and the averages are worked out again from what is stored.
+- Technical risk: med. The loading code behind the four tiles was rewritten into a shared helper (§4.1), so a mistake there could leave the hours out of date. The change needed three review rounds, and two criteria are only partly covered by automated tests (last line). Reverting the PR puts the screen right. Days marked by mistake would stay stored, but each can be unmarked at any time, here or through the existing routes, and the averages are worked out again from what is stored.
 - Design decisions: med. The owner gets a new control that changes a figure on the Hours page (§3.1), and a second button beside the one the issue asked for (§3.2). What a day off means was settled in earlier tasks.
 - Considered higher: high on both axes. Technical: real days off can now be stored from the app for the first time, but the format is simply one row per day, and no wrong mark is permanent. Design: days off affect the average, a core figure, but the rule for counting them doesn't change, and the owner's picture of the timer stays right without reading this.
 - Criteria resting only on testing-table rows: 1 (the real `Enter` key in the start field) and 12 (it works at 800 x 600)
 
-The automated tests press the form's first button, because the test environment doesn't turn `Enter` into a submit. The builder checked `Enter` in Chromium and took the 800 x 600 screenshots, but no automated test repeats either.
+The automated tests press the form's first button, because the test environment doesn't turn `Enter` into a submit. The thorough review checked both in Chromium before the buttons changed (§2.4), and the builder checked both again afterwards. No automated test repeats either.
 
 ## 2. What was built
 
@@ -30,7 +30,7 @@ After every mark or removal the tiles load again, so the average changes without
 
 ### 2.4 Compared with the plan
 
-Built as planned. Review round 1 found one bug: holding `Enter` on the last `remove` moved focus to the start day, where the repeating key marked days off again. The form now ignores a held `Enter` too (0cc4fed).
+Built as planned. Review round 1 found one bug: holding `Enter` on the last `remove` moved focus to the start day, where the repeating key marked days off again. The form now ignores a held `Enter` too (0cc4fed). After round 2, `main` was merged in and the three buttons moved to the shared `Button` from `frontend/src/forms/`. They look and work as described above. A new test covers holding `Enter` on `remove` itself, and the screenshots were retaken.
 
 ## 3. Design decisions
 
@@ -66,25 +66,29 @@ Built as planned. Review round 1 found one bug: holding `Enter` on the last `rem
 - **One shared loader.** The tiles' own loading code became `useReloaded`, used by the tiles and the list. If it were wrong, the owner would see old figures or a list that doesn't recover from a failure. The tiles' existing tests still pass on it.
 - **The list is one open-ended request.** `GET /api/days-off` may now leave out `end`, and then gives every marked day from the start day onwards. The planner chose this (`ASSUMED:`), because asking in 62-day steps would need a limit past which days are hidden. Requests with an `end` work as before.
 - **Days are handled as year, month and day numbers**, never as moments in time, so a clock change can't shift one. Working out the computer's own "today" moved out of the lapse log into `frontend/src/localToday.ts`, so there is one copy.
+- **The buttons are the shared `Button`, but the date fields are not shared parts.** `frontend/src/forms/` has no date field, so they stay native inputs with the lapse log's look.
 - No new dependency, migration or setting.
 
 ### 4.2 Risks and gotchas
 
 - **Focus can move late.** If a removal and the list reload after it both fail, a later successful reload may put focus on a `remove` button, though only if nothing else has focus. The reviewer didn't require a fix. It is in `docs/TODO.md`.
 - **A long removal can stop halfway.** Some days would stay marked. The card says it failed and shows what is left, and pressing `remove` again finishes it.
+- **`main` has moved on.** PR #216 merged after this branch last took in `main`. The round 3 reviewer merged it in as a trial: no conflicts, and the typecheck, the build and all frontend tests passed. It adds a shared status message and a short date format that this card doesn't use. The reviewer judged that a follow-up, and it is in `docs/TODO.md`.
 
 ## 5. Check before merging
 
 - **The look has no approved design.** The owner needs to review the card: row 13, and the screenshots in `plan/issue-297-days-off-controls-screenshots/`.
 - **The three planner choices the owner will notice:** §3.2, §3.3 and §3.4.
-- **Verify was skipped**, so nobody has run the table in §7. Rows 1 and 12 matter most.
+- **Verify was skipped**, so nobody has run the full table in §7. The thorough review checked the real Enter key and the 800 x 600 layout in Chromium. That was before the move to the shared `Button`; the builder checked both again after it.
 - **The screenshots aren't shown in the PR description**, because a cloud session can't save image links there. Open them under "Files changed".
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the Hours section's parts, and the route without `end`.
 - `docs/conventions/backend.md`: the same route rule.
-- `docs/TODO.md`: removed the note for this task; added the owner's review and the late focus; corrected the loader's name.
+- `docs/TODO.md`: removed the note for this task; added the owner's review, the late focus and the shared status message; corrected the loader's name; named the card among the older field looks.
+- `docs/design.md`: the days off card uses the lapse log's fields, and small buttons also sit beside fields.
+- `docs/conventions/frontend.md`: `.field` belongs to the days off card too.
 - `docs/manual-tests/days-off-controls.md`: new, the table in §7.
 - `docs/manual-tests/days-off-routes.md`: says which screen uses the routes, and has a new row 10.
 - `docs/manual-tests/hours-section.md`: row 9 covers the new card, and there is a link to its tests.
@@ -116,4 +120,4 @@ Set up as in [`hours-section.md`](../manual-tests/hours-section.md): start the U
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge: review round 2 approved it, and no acceptance criterion is missing. No change is needed first. The late focus (§4.2) is a small follow-up.
+Ready to merge: review round 3 approved it, `main` is merged in (up to edef14f), the shared `Button` is used, and CI is green on 9af4466. No acceptance criterion is missing. Another thorough review follows this summary. The late focus and the shared status message (§4.2) are small follow-ups.
