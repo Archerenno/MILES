@@ -5791,7 +5791,7 @@ echo ready
 
 ## 61. Manual Form Parts Testing (dev/test-only)
 
-Covers the shared form parts in `frontend/src/forms/` (PR #154, issue #116), on a preview page that only the UI dev server serves.
+Covers the shared form parts in `frontend/src/forms/` (PR #154, issue #116) and the date field (PR #348, issue #196), on a preview page that only the UI dev server serves.
 
 Start the UI as in "Local verification setup" and open `/forms-preview.html`. No backend is needed. `cli` rows run in Git Bash from the worktree root.
 
@@ -5799,7 +5799,7 @@ Start the UI as in "Local verification setup" and open `/forms-preview.html`. No
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| 1 | Controls are at least 44px high and text at least 15px | Open `/forms-preview.html` at 1280 x 800 and run in the page: `(()=>{const c=[...document.querySelectorAll('input:not([type=checkbox]),select,textarea,button,.checkbox')].map(e=>e.getBoundingClientRect().height);const f=[...document.querySelectorAll('body *')].filter(e=>!['SCRIPT','STYLE'].includes(e.tagName)).map(e=>parseFloat(getComputedStyle(e).fontSize));return JSON.stringify({controls:c.length,minHeight:Math.min(...c),minFont:Math.min(...f)})})()` | Returns `{"controls":69,"minHeight":44,"minFont":15}` | browser |
+| 1 | Controls are at least 44px high and text at least 15px | Open `/forms-preview.html` at 1280 x 800 and run in the page: `(()=>{const c=[...document.querySelectorAll('input:not([type=checkbox]),select,textarea,button,.checkbox')].map(e=>e.getBoundingClientRect().height);const f=[...document.querySelectorAll('body *')].filter(e=>!['SCRIPT','STYLE'].includes(e.tagName)).map(e=>parseFloat(getComputedStyle(e).fontSize));return JSON.stringify({controls:c.length,minHeight:Math.min(...c),minFont:Math.min(...f)})})()` | Returns `{"controls":73,"minHeight":44,"minFont":15}` | browser |
 | 2 | Tab reaches every control in order, with a visible outline | Press Tab from the top of the page to the last button | Focus goes through each card in turn, top to bottom, skipping disabled controls, and ends on `add area`. Each focused control has a green outline. On fields and buttons it has rounded corners | browser |
 | 3 | A field's error is tied to it | Run in the page: `(()=>{const i=document.querySelector('#text-field-error input');return i.getAttribute('aria-invalid')+' '+document.getElementById(i.getAttribute('aria-describedby')).textContent})()` | Returns `true Another household already has this name.` On the page that text is orange, under the field, and the field's border is orange | browser |
 | 4 | Alt+Down moves the row while typing, and stops at the end | In the **List** card, click at the end of the text in the first **Name** field. Press Alt+Down twice, type `X`, then press Alt+Down again | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floorX`. The cursor is still in that field and the field is on screen. The last Alt+Down changes nothing | browser |
@@ -5814,3 +5814,5 @@ Start the UI as in "Local verification setup" and open `/forms-preview.html`. No
 | 13 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human |
 | 14 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in PR #154 | The owner approves it or lists changes | human |
 | 15 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser |
+| 16 | A date can be typed, and is kept as year, month, day | Open `/forms-preview.html`. In the **Date field** card, click the first part of the **Filled** field and type the digits of 31 December 2031 in the order the field shows (`12312031` for month, day, year). Run in the page: `document.querySelector('#date-field input').value` | The field shows 31 December 2031, and the script returns `2031-12-31` | browser |
+| 17 | A date field's error is tied to it, and the field is no wider than a number field | Open `/forms-preview.html` and run in the page: `(()=>{const i=document.querySelector('#date-field-error input');return i.getAttribute('aria-invalid')+' '+document.getElementById(i.getAttribute('aria-describedby')).textContent+' '+(i.getBoundingClientRect().width<=192)})()` | Returns `true Pick a date after 1 April. true` | browser |
