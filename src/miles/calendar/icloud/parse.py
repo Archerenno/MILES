@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 import recurring_ical_events
 from icalendar import Calendar, Component
+from icalendar.parser import Contentlines
 from icalendar.timezone import tzp
 
 from miles.calendar.localtime import to_instant, to_local
@@ -54,12 +55,17 @@ def parse_events(
 def _parse(
     text: str, window: Window, apple_id: str, zone: tzinfo | None
 ) -> list[PulledEvent]:
+    # Before parsing, which drops the parts of a rule it can't read and can
+    # itself hang on a zone definition's rule.
+    _check_rules(text)
     with _PARSE_LOCK:
         tzp.use_default()  # Forgets the definitions of earlier texts.
         calendar = Calendar.from_ical(text)
     if calendar.name != "VCALENDAR":
         raise ValueError("not a calendar")
 
+    # The library would read floating and unknown-zone times in this zone.
+    calendar.pop("X-WR-TIMEZONE", None)
     repeating = _prepare(calendar.walk("VEVENT"), zone)
     query = recurring_ical_events.of(calendar, components=["VEVENT"])
     events = []
@@ -68,6 +74,23 @@ def _parse(
         if event is not None and _overlaps(event, window, zone):
             events.append(event)
     return events
+
+
+def _check_rules(text: str) -> None:
+    """Refuse a repeat rule that would be misread or would never end."""
+    for line in Contentlines.from_ical(text):
+        if not line.upper().startswith(("RRULE:", "RRULE;")):
+            continue
+        names = set()
+        for part in line.parts()[2].split(";"):
+            if not part:  # A stray semicolon.
+                continue
+            name, value = part.split("=")  # Raises unless there is one "=".
+            names.add(name.upper())
+            if name.upper() == "INTERVAL" and int(value) < 1:
+                raise ValueError("a repeat interval must be at least 1")
+        if "FREQ" not in names:
+            raise ValueError("a repeat rule needs a frequency")
 
 
 def _prepare(components: list[Component], zone: tzinfo | None) -> set[str]:

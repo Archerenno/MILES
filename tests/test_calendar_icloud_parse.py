@@ -334,6 +334,38 @@ def test_an_unknown_zone_uses_the_files_definition_and_only_that_files() -> None
     assert start(lines) == utc(3, 31, 20)
 
 
+@pytest.mark.parametrize("start", ["DTSTART", "DTSTART;TZID=Invented Standard Time"])
+def test_the_calendars_own_default_zone_is_ignored(start) -> None:
+    events = parse(
+        "X-WR-TIMEZONE:Europe/Berlin\r\n",
+        vevent(f"{start}:20310401T090000", "RRULE:FREQ=DAILY;COUNT=2"),
+    )
+    assert starts(events) == [utc(3, 31, 20), utc(4, 1, 20)]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "freq=daily;interval=1;count=2",
+        "FREQ=DAILY;;COUNT=2;",
+        "FREQ=DAILY;CO\r\n UNT=2",
+    ],
+)
+def test_harmless_variations_of_a_repeat_rule_are_read(rule) -> None:
+    events = parse(vevent("DTSTART:20310401T090000", f"RRULE:{rule}"))
+    assert starts(events) == [utc(3, 31, 20), utc(4, 1, 20)]
+
+
+@pytest.mark.parametrize("interval", ["0", "-1", "1,0"])
+def test_a_zone_definition_with_a_bad_interval_is_unreadable(interval) -> None:
+    zone = vtimezone("Custom Zone", "+0300").replace(
+        "END:STANDARD",
+        f"RRULE:FREQ=YEARLY;INTERVAL={interval}\r\nEND:STANDARD",
+    )
+    with pytest.raises(UnreadableCalendarText):
+        parse(zone, vevent("DTSTART;TZID=Custom Zone:20310401T090000"))
+
+
 @pytest.mark.parametrize(
     ("line", "shows_as"),
     [("TRANSP:TRANSPARENT", "free"), ("TRANSP:OPAQUE", "busy")],
@@ -414,6 +446,17 @@ GOOD = vevent("DTSTART:20310401T090000", "SUMMARY:Secret title", uid="ok")
         vcalendar(vevent("DTSTART:20310401T090000", uid=None)),
         vcalendar(vevent("DTSTART:20310401T090000", uid="")),
         vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=NOPE")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:nonsense")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:INTERVAL=2")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=WEEKLY COUNT=3")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=WEEKLY;nonsense")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=WEEKLY;=3")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=WEEKLY;BYDAY=")),
+        vcalendar(vevent("DTSTART:20310401T090000", "rrule;X-A=b:nonsense")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=DAILY;INTERVAL=0")),
+        vcalendar(vevent("DTSTART:20310401T090000", "RRULE:FREQ=DAILY;INTERVAL=-1")),
         vcalendar(vevent("DTSTART:20310401T090000", "EXDATE:nonsense")),
         vcalendar(vevent("DTSTART:20310401T090000", "RDATE:nonsense")),
         vcalendar(vevent("DTSTART:20310401T090000", "RECURRENCE-ID:nonsense")),
