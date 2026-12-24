@@ -110,6 +110,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 59. [Manual Lapse Route Testing (dev/test-only)](#59-manual-lapse-route-testing-devtest-only)
 60. [Manual iCloud Parsing Testing (dev/test-only)](#60-manual-icloud-parsing-testing-devtest-only)
 61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
+62. [Manual Folder Settings Testing (dev/test-only)](#62-manual-folder-settings-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -5814,3 +5815,26 @@ Start the UI as in "Local verification setup" and open `/forms-preview.html`. No
 | 13 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human |
 | 14 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in PR #154 | The owner approves it or lists changes | human |
 | 15 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser |
+
+## 62. Manual Folder Settings Testing (dev/test-only)
+
+Covers what happens when `MILES_DB_PATH` or `MILES_PRIVATE_DIR` is empty, blank or unsafe (PR #350, issue #310). `Settings` refuses only a blank value: it still accepts `.`, because someone typed it on purpose, and the window's folder check then refuses it as a private folder. The window with a private folder outside the repo is covered in §15.
+
+Run every `cli` row in one Git Bash window (or any bash shell) from the root of a clean worktree, after `npm run setup`. Run this first:
+
+```bash
+W="${TEMP:-/tmp}/miles-pr350"; rm -rf "$W"; mkdir -p "$W"
+export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=8793
+```
+
+The exports keep every row away from a real database. A `warning:` line from uv can be ignored. When finished, run `rm -rf "$W"; unset MILES_DB_PATH MILES_PRIVATE_DIR MILES_PORT`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | An empty or blank database path stops both commands | `for v in "" "  "; do MILES_DB_PATH="$v" uv run miles; echo "exit $?"; MILES_DB_PATH="$v" uv run miles serve; echo "exit $?"; done; ls -A "$W"` | Four times the same three lines: `MILES could not start: MILES_DB_PATH is empty or blank. Give it a path, or remove it to use the default.`, `Fix it in .env or in the environment.` and `exit 1`. `ls` prints nothing. No window opens | cli |
+| 2 | An empty or blank private folder stops both commands | `for v in "" "  "; do MILES_PRIVATE_DIR="$v" uv run miles; echo "exit $?"; MILES_PRIVATE_DIR="$v" uv run miles serve; echo "exit $?"; done; ls -A "$W"` | As in row 1, but the message names `MILES_PRIVATE_DIR` | cli |
+| 3 | An empty line in the real `.env` is refused too | `[ -e .env ] && echo "STOP: .env exists" \|\| { echo 'MILES_PRIVATE_DIR=' > .env; env -u MILES_PRIVATE_DIR uv run miles serve; echo "exit $?"; rm .env; }` | `MILES could not start: MILES_PRIVATE_DIR is empty or blank. Give it a path, or remove it to use the default.`, `Fix it in .env or in the environment.` and `exit 1` | cli |
+| 4 | The window doesn't open, and nothing is written, with a private folder that Git doesn't ignore | `for v in data/exports . private/../data; do MILES_PRIVATE_DIR="$v" uv run miles; echo "exit $?"; done; ls -d data webview; ls -A "$W"; git status --short` | Three times a line that starts with `MILES could not start: private folder`, gives the full path and ends with `is inside the repository but not under a folder named "private"; nothing was read or written. Change MILES_PRIVATE_DIR.`, each followed by `exit 1`. No `MILES database:` line and no window. `ls -d` says `No such file or directory` for `data` and `webview`. The last two commands print nothing (`git status` may list a PR summary that Verify has edited) | cli |
+| 5 | `miles serve` still starts with that folder, and doesn't create it | `MILES_PRIVATE_DIR=data/exports uv run miles serve > "$W/serve.log" 2>&1 & P=$!; for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8793/api/health && break; sleep 0.5; done; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8793/api/health; kill $P; sleep 2; curl -s http://127.0.0.1:8793/api/health \|\| echo stopped; ls -d data` | `200`, then `stopped`, then `ls` says `No such file or directory`. A shell message about the ended job is fine | cli |
+| 6 | The import command refuses an empty private folder | `MILES_PRIVATE_DIR= uv run python -m miles.extract notes; echo "exit $?"` | `error: invalid setting MILES_PRIVATE_DIR (check the environment and .env)`, then `exit 2` | cli |
+| 7 | The window still opens with an ignored private folder inside the repo | On Windows, open PowerShell in the worktree folder and paste: `$env:MILES_DB_PATH="$env:TEMP\miles-pr350-human\miles.db"; $env:MILES_PRIVATE_DIR="private\pr350"; $env:MILES_PORT="8793"; uv run miles`. When the window shows Home, close it with the X, then run `$LASTEXITCODE; Test-Path private\pr350\webview`. Close the terminal afterwards, so the settings are gone | A window titled `MILES` opens and shows Home (or `The UI isn't built yet` without a build). After closing it: `0`, then `False` | human |
