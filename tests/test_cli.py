@@ -3,9 +3,11 @@
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -14,8 +16,10 @@ import pytest
 
 from conftest import SlowServer
 from miles import cli, config, desktop
+from miles.api import app as app_module
 from miles.cli import main
 from miles.config import Settings
+from miles.db.migrate import migrate_to_head
 from miles.server import HOST, bind_socket
 
 FAKE_KEY = "sk-ant-invented-000"
@@ -227,6 +231,99 @@ def test_any_other_upgrade_error_shows_only_its_type(
     _assert_port_is_free(port)
 
 
+BOTH_COMMANDS = pytest.mark.parametrize("argv", [["serve"], []])
+# uvicorn ends its thread with SystemExit, which Python ignores but pytest reports.
+IN_A_THREAD = pytest.mark.filterwarnings(
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning"
+)
+
+
+def _locked_message(db_path: Path) -> str:
+    return (
+        f"MILES could not start: The MILES database at {db_path} is locked, so close "
+        "the other program that is using it, or the other copy of MILES, and start "
+        "MILES again.\n"
+    )
+
+
+def _assert_one_message(capsys, message: str) -> None:
+    out, err = capsys.readouterr()
+    assert err.endswith(message)
+    assert err.count("MILES could not start: ") == 1
+    for unwanted in ("Traceback", "http://sqlalche", "https://", "sqlite3."):
+        assert unwanted not in out + err
+
+
+@BOTH_COMMANDS
+def test_a_file_that_is_not_a_database_gets_one_sentence(
+    port: int, settings: Settings, window: list, capsys, argv: list[str]
+) -> None:
+    content = b"made-up text, not a database\n" * 50
+    settings.db_path.write_bytes(content)
+    assert main(argv) == 1
+    out, err = capsys.readouterr()
+    assert err == (
+        f"MILES could not start: The file at {settings.db_path} is not a database, "
+        "so set MILES_DB_PATH to your MILES database or move that file away.\n"
+    )
+    assert out == f"MILES database: {settings.db_path}\n"
+    assert window == []
+    assert settings.db_path.read_bytes() == content
+    _assert_port_is_free(port)
+
+
+@BOTH_COMMANDS
+def test_a_locked_database_gets_one_sentence(
+    port: int, settings: Settings, window: list, capsys, argv: list[str]
+) -> None:
+    migrate_to_head(settings)
+    with closing(sqlite3.connect(settings.db_path, isolation_level=None)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        assert main(argv) == 1
+    _assert_one_message(capsys, _locked_message(settings.db_path))
+    assert window == []
+    _assert_port_is_free(port)
+
+
+@IN_A_THREAD
+@BOTH_COMMANDS
+def test_a_database_another_program_is_writing_to_fails_inside_the_server(
+    port: int, settings: Settings, window: list, capsys, argv: list[str]
+) -> None:
+    # A write lock lets the upgrade check read, so the app's own start hits it.
+    migrate_to_head(settings)
+    with closing(sqlite3.connect(settings.db_path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        assert main(argv) == 1
+    _assert_one_message(capsys, _locked_message(settings.db_path))
+    assert window == []
+    _assert_port_is_free(port)
+
+
+@IN_A_THREAD
+@BOTH_COMMANDS
+def test_an_unexpected_error_inside_the_server_shows_only_its_type(
+    monkeypatch: pytest.MonkeyPatch,
+    port: int,
+    window: list,
+    capsys,
+    argv: list[str],
+) -> None:
+    def fail(engine: object) -> None:
+        raise ValueError("made-up-secret")
+
+    monkeypatch.setattr(app_module, "sweep_pending_messages", fail)
+    assert main(argv) == 1
+    out, err = capsys.readouterr()
+    assert err.endswith(
+        "MILES could not start: the server failed during startup (ValueError).\n"
+    )
+    assert "made-up-secret" not in out + err
+    assert "Traceback" not in out + err
+    assert window == []
+    _assert_port_is_free(port)
+
+
 def test_a_startup_failure_inside_uvicorn_is_reported(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, port: int, capsys
 ) -> None:
@@ -234,7 +331,12 @@ def test_a_startup_failure_inside_uvicorn_is_reported(
     monkeypatch.setattr(cli, "migrate_to_head", lambda settings: None)
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path))
     assert main(["serve"]) == 1
-    assert "MILES could not start: the server failed" in capsys.readouterr().err
+    out, err = capsys.readouterr()
+    assert (
+        f"MILES could not start: Could not set up the MILES database at {tmp_path}: "
+        "the path is a directory, not a file. Check MILES_DB_PATH.\n"
+    ) in err
+    assert "Traceback" not in out + err
     _assert_port_is_free(port)
 
 
@@ -481,9 +583,12 @@ def test_desktop_mode_reports_a_startup_failure_inside_uvicorn(
     monkeypatch.setattr(cli, "migrate_to_head", lambda settings: None)
     monkeypatch.setenv("MILES_DB_PATH", str(tmp_path))
     assert main([]) == 1
-    assert capsys.readouterr().err.endswith(
-        "MILES could not start: the server failed during startup. The error is above.\n"
+    out, err = capsys.readouterr()
+    assert err.endswith(
+        f"MILES could not start: Could not set up the MILES database at {tmp_path}: "
+        "the path is a directory, not a file. Check MILES_DB_PATH.\n"
     )
+    assert "Traceback" not in out + err
     assert window == []
     _assert_port_is_free(port)
 
