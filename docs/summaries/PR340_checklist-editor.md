@@ -84,7 +84,7 @@ The reviewers found the first four and didn't require a fix. All are in `docs/TO
 
 - **The look has no approved design**, so the owner settles it: row 24, and the screenshots in `plan/issue-298-checklist-editor-screenshots/`.
 - **The planner choices the owner will notice:** §3.2, §3.3 and §3.4.
-- **Verify was skipped**, so the results in §7 are pending. Reviewers did check some of it in headless Chromium: focus stays on a moved item (row 5), and at 800 x 600 the add field, the messages and the Tab order stay visible (rows 16 to 18). The thorough review is still to run again on the revised code.
+- **Verify was skipped**, so the results in §7 are pending. Reviewers did check some of it in headless Chromium: focus stays on a moved item (row 5), and at 800 x 600 the add field, the messages and the Tab order stay visible (rows 16 to 18). The thorough review repeated these checks on the revised code at 800 x 600 and 1280 x 800, except the message for a failed removal (row 18d), and they passed.
 - **Decide whether the hidden "Not saved" line (§4.2, row 22) should be fixed first.** It breaks no acceptance criterion, but it weakens the choice in §3.2.
 - **The screenshots aren't shown in the PR description**, because this cloud session can't save image links there. It links to their folder instead.
 - **PR #333 (days off) changes the same lines.** Whichever merges second has a small conflict in `Hours.tsx`: keep both components. In `docs/manual-tests/hours-section.md`, row 9, keep both sentences about the cards. PR #333 also leaves a note in `docs/TODO.md` asking this task about the shared status message; §4.1 answers it for this card.
@@ -136,4 +136,13 @@ The setup is in `docs/manual-tests/checklist-editor.md`: run its block first. `E
 
 ## 8. Ready to merge?
 
-Yes, once the thorough review has checked rows 5, 16, 17 and 18 on the revised code. No acceptance criterion needs a further change. Suggested, now or later: scroll the "Not saved" line into view as the errors are, which is small, then correct the message for an item that is already gone (§4.2).
+Yes. The thorough review checked rows 5, 16, 17 and 18 on the revised code in headless Chromium, except row 18d, which the automated tests cover. No acceptance criterion needs a further change. Suggested, now or later: scroll the "Not saved" line into view as the errors are, which is small, then correct the message for an item that is already gone (§4.2).
+
+## Cloud handoff
+Issue: #298
+PR: #340
+Branch: feat/issue-298-checklist-editor
+Base: main
+Plan: plan/issue-298-checklist-editor.md
+Reviewed: 6c1699e7e03c0b453e59440787c051cab0113169
+Needs Verify: none
