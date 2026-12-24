@@ -23,6 +23,8 @@ A taskbar pin you made yourself stays; right-click it and choose "Unpin from tas
 
 The shortcuts point at this checkout. If you move the folder, run `add` again. They use your `.env` and your data where they are. A `MILES_` variable set only in one terminal doesn't apply to them.
 
+Run `remove` before going back to a version of MILES from before the shortcuts existed. Otherwise they stay behind and open nothing.
+
 ## Updating MILES
 
 The shortcuts open whatever is on disk, including the UI as last built. Close MILES, then from the repo root:
