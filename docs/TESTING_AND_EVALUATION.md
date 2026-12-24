@@ -4629,7 +4629,7 @@ echo ready
 
 ## 49. Manual Calendar Scheduler Testing (dev/test-only)
 
-Covers automatic calendar pulls, `miles.calendar.scheduler`, from #163 (PR #266): when MILES pulls a calendar source by itself. A script starts the real app in-process with a fake Google, a clock it moves by hand and a check every 0.05 seconds instead of every minute. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
+Covers automatic calendar pulls, `miles.calendar.scheduler`, from #163 (PR #266) and #277 (PR #315): when MILES pulls a calendar source by itself. A script starts the real app in-process with a fake Google, a clock it moves by hand and a check every 0.05 seconds instead of every minute. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4658,6 +4658,7 @@ logging.basicConfig(format="log: %(message)s")
 now = datetime(2031, 3, 14, 12, 0, tzinfo=UTC)
 base.utc_now = lambda: now
 scheduler.INTERVAL = 0.05
+MONTH = 30 * 24 * 60  # minutes
 
 
 def start(app):
@@ -4669,10 +4670,11 @@ def after(minutes, google):
     global now
     now += timedelta(minutes=minutes)
     time.sleep(0.5)
-    print(f"+{minutes} min, pulls: {len(google.windows)}")
+    print(f"{minutes:+} min, pulls: {len(google.windows)}")
 
 
 def main(what, settings):
+    global now
     google = FakeCalendarProvider("google")
     app = create_app(settings, calendar_providers=[google])
     if what == "hourly":
@@ -4729,6 +4731,34 @@ def main(what, settings):
     elif what == "off":
         with start(create_app(settings, calendar_providers=[google], calendar_auto_pull=False)):
             after(600, google)
+    elif what == "back":
+        with start(app):
+            for minutes in (0, -MONTH, 59, 1):
+                after(minutes, google)
+    elif what == "back-restart":
+        with start(app):
+            after(0, google)
+        now -= timedelta(minutes=MONTH)
+        print(f"restart, {-MONTH} min")
+        with start(create_app(settings, calendar_providers=[google])):
+            after(0, google)
+    elif what == "back-success":
+        with start(app):
+            after(0, google)
+            google.queue(ProviderError("unreachable", "SomeError"))
+            for minutes in (MONTH, 30 - MONTH, 29, 1):
+                after(minutes, google)
+    elif what == "back-attempt":
+        with start(app):
+            after(0, google)
+            google.queue(ProviderError("unreachable", "SomeError"))
+            for minutes in (-MONTH, 14, 1):
+                after(minutes, google)
+    elif what == "back-refused":
+        google.queue(ProviderError("auth_failed", "SomeError"))
+        with start(app):
+            for minutes in (0, -MONTH):
+                after(minutes, google)
     elif what == "stop":
         google.hold()
         with start(app):
@@ -4747,7 +4777,7 @@ EOF
 echo ready
 ```
 
-- **How to read the output.** `+N min` means the clock moved on N minutes; `pulls` is the total number of times the fake Google has been asked. `log:` lines may appear before or after the others.
+- **How to read the output.** `+N min` means the clock moved on N minutes, and `-N min` that it was set back; `pulls` is the total number of times the fake Google has been asked. `log:` lines may appear before or after the others.
 - **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
 - **When finished,** delete the `miles-pr266` folder in the temporary folder.
 
@@ -4762,6 +4792,11 @@ echo ready
 | 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli |
 | 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli |
 | 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 10 | After the clock is set back 30 days while MILES runs, the source is pulled at once, and then hourly again | `. "$TEMP/miles-pr266/env.sh"; check back` | `+0 min, pulls: 1`, `-43200 min, pulls: 2`, `+59 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 11 | The same when MILES was closed while the clock was set back | `. "$TEMP/miles-pr266/env.sh"; check back-restart` | `+0 min, pulls: 1`, `restart, -43200 min`, `+0 min, pulls: 2` | cli |
+| 12 | When only the last attempt is in the future, a real success less than an hour old still holds the pull back | `. "$TEMP/miles-pr266/env.sh"; check back-success` | `+0 min, pulls: 1`, `+43200 min, pulls: 2` (this one fails), `-43170 min, pulls: 2`, `+29 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 13 | When only the last success is in the future, a failed attempt still holds the pull back for 15 minutes | `. "$TEMP/miles-pr266/env.sh"; check back-attempt` | `+0 min, pulls: 1`, `-43200 min, pulls: 2` (this one fails), `+14 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 14 | A refused password still stops automatic pulls after the clock is set back | `. "$TEMP/miles-pr266/env.sh"; check back-refused` | `+0 min, pulls: 1`, `-43200 min, pulls: 1` | cli |
 
 ## 50. Manual Calendar Routes Testing (dev/test-only)
 
