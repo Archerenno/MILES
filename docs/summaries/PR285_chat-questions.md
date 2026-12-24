@@ -180,3 +180,12 @@ Setup for Q rows: "Questions in Chat" in §51 of `docs/TESTING_AND_EVALUATION.md
 ## 8. Ready to merge?
 
 Not yet: Verify still has to pass on the laptop, and you have the formal review in §1.1 to do. No further code changes are needed first. Suggested change, if you want it: the neutral loading label in §4.2. It and the other gaps there are small enough for a follow-up.
+
+## Cloud handoff
+Issue: #107
+PR: #285
+Branch: feat/issue-107-chat-questions
+Base: main
+Plan: plan/issue-107-chat-questions.md
+Reviewed: dd797b0e16b8f4054cf80c66070667b41080ee1b
+Needs Verify: Q8, Q16, Q19
