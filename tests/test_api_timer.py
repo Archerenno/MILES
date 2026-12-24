@@ -18,6 +18,7 @@ from miles.api.deps import get_session
 from miles.config import Settings
 from miles.db import base
 from miles.db.timer import WorkPause, WorkRun
+from miles.timer import rules
 
 # 20:00 UTC, which is the next day in AHEAD.
 T0 = datetime(2030, 1, 2, 20, 0, tzinfo=UTC)
@@ -32,6 +33,7 @@ IDLE_FIELDS = {
     "stretch_started_at": None,
     "on_task_seconds": None,
     "interval_seconds": None,
+    "fix_max_minutes": rules.FIX_MAX_MINUTES,
 }
 # Every write, with a body it accepts.
 WRITES = {
@@ -108,7 +110,11 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
 
     started = post(client, "start")
     run_id = started["run_id"]
-    open_run = {"run_id": run_id, "started_at": T0}
+    open_run = {
+        "run_id": run_id,
+        "started_at": T0,
+        "fix_max_minutes": rules.FIX_MAX_MINUTES,
+    }
     assert times(started) == {
         "state": "running",
         "as_of": T0,

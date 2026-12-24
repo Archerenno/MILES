@@ -902,6 +902,14 @@ p {
   color: var(--color-attention);
 }
 
+.timer-key {
+  font-family: inherit;
+}
+
+.timer-failed {
+  color: var(--color-muted);
+}
+
 /* Near the top, so that the field stays put while the list changes. */
 .palette {
   margin-top: 12vh;

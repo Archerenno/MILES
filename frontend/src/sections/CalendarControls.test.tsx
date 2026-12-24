@@ -67,6 +67,20 @@ afterEach(() => {
 });
 
 describe("Calendar controls", () => {
+  // Alt N is the timer's, and N is also Calendar's key for the next range.
+  it("leaves the timer's Alt chords alone", async () => {
+    serve();
+    const { user } = open("/calendar?date=2031-04-16");
+    await title("14 to 20 April 2031");
+    button("Next").focus();
+
+    for (const key of ["s", "n", "o", "x"]) {
+      await user.keyboard(`{Alt>}${key}{/Alt}`);
+    }
+
+    expect(search).toBe("?date=2031-04-16");
+  });
+
   it("reaches every control by Tab, in order, with its key beside the label", async () => {
     serve();
     const { user } = open();

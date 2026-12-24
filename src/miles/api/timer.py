@@ -54,6 +54,8 @@ class TimerResponse(BaseModel):
     stretch_started_at: datetime | None
     on_task_seconds: int | None
     interval_seconds: int | None
+    fix_max_minutes: int = rules.FIX_MAX_MINUTES
+    """The most minutes a fix accepts, so that the UI holds no copy of it."""
 
 
 class _Body(BaseModel):

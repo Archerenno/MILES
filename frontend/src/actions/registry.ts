@@ -1,5 +1,6 @@
 import { openLapseLog } from "../activity/openLapseLog";
 import type { Section } from "../sections/registry";
+import { sendTimerCommand } from "../timer/commands";
 import type { Shortcut } from "./shortcuts";
 
 /** What an action's `run` can use. */
@@ -33,6 +34,34 @@ export const actions: readonly Action[] = [
     keywords: ["slip"],
     shortcut: { key: "l" },
     run: () => openLapseLog(),
+  },
+  {
+    id: "timer-start",
+    label: "Start or resume the timer",
+    keywords: ["focus", "work"],
+    shortcut: { key: "s", alt: true },
+    run: () => sendTimerCommand("start"),
+  },
+  {
+    id: "timer-need",
+    label: "Pause the timer for a need",
+    keywords: ["focus", "break"],
+    shortcut: { key: "n", alt: true },
+    run: () => sendTimerCommand("need"),
+  },
+  {
+    id: "timer-off-task",
+    label: "Pause the timer off task",
+    keywords: ["focus", "break"],
+    shortcut: { key: "o", alt: true },
+    run: () => sendTimerCommand("off_task"),
+  },
+  {
+    id: "timer-stop",
+    label: "Stop the timer",
+    keywords: ["focus", "end"],
+    shortcut: { key: "x", alt: true },
+    run: () => sendTimerCommand("stop"),
   },
   {
     id: OPEN_PALETTE,

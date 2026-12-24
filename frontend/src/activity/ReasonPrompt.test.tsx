@@ -363,6 +363,21 @@ describe("reason prompt", () => {
     expect(noteField()).toHaveValue("");
   });
 
+  it("leaves the timer's Alt chords alone, also from inside", async () => {
+    const user = setup();
+    await press(user, "Skip");
+
+    // Alt N is the timer's, and N alone opens the note.
+    await user.keyboard("{Alt>}n{/Alt}{Alt>}s{/Alt}");
+    expect(screen.queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+    await user.tab({ shift: true });
+    await user.keyboard("{Alt>}n{/Alt}{Alt>}o{/Alt}{Alt>}x{/Alt}");
+
+    expect(screen.queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+    expect(prompt()).toBeInTheDocument();
+    expect(answers()).toHaveLength(0);
+  });
+
   it("is dismissed by Esc, sending nothing", async () => {
     const user = setup();
     await press(user, "Skip");
