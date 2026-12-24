@@ -52,9 +52,10 @@ export const actions: readonly Action[] = [
 /** Every action: one "Go to" for each section, then `others`. */
 export function allActions(sections: readonly Section[], others: readonly Action[]): Action[] {
   const goTo = sections.map(
-    ({ id, label, path }): Action => ({
+    ({ id, label, path, shortcut }): Action => ({
       id: `go-to-${id}`,
       label: `Go to ${label}`,
+      shortcut,
       run: (context) => context.navigate(path),
     }),
   );

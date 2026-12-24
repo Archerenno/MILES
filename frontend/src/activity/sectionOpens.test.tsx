@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import type { Section } from "../sections/registry";
+import { stubFetchBesideTimer } from "../test-timer";
 
-// Synthetic sections that make no requests of their own, so every `fetch` is a section open.
+// Synthetic sections that make no requests of their own, so every call to `fetchMock` is a section
+// open. The timer readout's request is kept apart.
 const sections: readonly Section[] = [
   {
     id: "start",
@@ -74,7 +76,7 @@ const accepted = async () => new Response('{"id":1}', { status: 201 });
 beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(accepted);
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {
@@ -212,6 +214,7 @@ describe("section opens", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    expect(vi.getTimerCount()).toBe(0);
+    // The one left is the timer readout's minute reload.
+    expect(vi.getTimerCount()).toBe(1);
   });
 });

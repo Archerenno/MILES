@@ -169,6 +169,21 @@ p {
   color: var(--color-attention);
 }
 
+/* One line is reserved, so the content below doesn't jump when a message comes or goes. */
+.status-message {
+  min-height: calc(var(--font-size-base) * var(--line-height));
+  font-size: var(--font-size-base);
+  overflow-wrap: anywhere;
+}
+
+.status-message p[data-tone="info"] {
+  color: var(--color-muted);
+}
+
+.status-message p[data-tone="error"] {
+  color: var(--color-attention);
+}
+
 .status-details {
   display: grid;
   gap: var(--space-1);
@@ -519,6 +534,17 @@ p {
   border-color: currentcolor;
 }
 
+/* The Button part (src/forms) keeps its own width in a column. Pages' buttons set theirs. */
+.button[data-size] {
+  align-self: flex-start;
+}
+
+.button[data-size="small"] {
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-small);
+}
+
 /* The border grows inwards, so nothing shifts. */
 .button[aria-pressed="true"] {
   padding-inline: calc(1.25rem - 1px);
@@ -532,12 +558,14 @@ p {
 }
 
 /* A screen's main action. */
+.button[data-variant="main"],
 .button-main {
   border-color: var(--color-highlight);
   color: var(--color-highlight);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   border-color: var(--color-line);
   color: var(--color-muted);
   cursor: default;
@@ -825,6 +853,8 @@ p {
 /* The command line, palette and shortcut help (frontend/src/actions/Commands.tsx). The dock pulls
    up into the gap above it, so that nothing shows through while the page scrolls under it. */
 .command-dock {
+  display: flex;
+  gap: var(--space-2);
   position: sticky;
   bottom: 0;
   margin-top: calc(-1 * var(--space-1));
@@ -833,10 +863,11 @@ p {
 }
 
 .command-line {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
+  min-width: 10rem;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
   border: none;
@@ -865,6 +896,38 @@ p {
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
   white-space: nowrap;
+}
+
+/* The focus timer's line (frontend/src/timer/TimerReadout.tsx), beside the command line. One
+   line, so that the dock keeps the height in --command-dock-height. */
+.timer-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.timer-value {
+  color: var(--color-text);
+}
+
+.timer-readout[data-mark] .timer-value,
+.timer-mark {
+  color: var(--color-highlight);
+}
+
+.timer-readout[data-state="flagged"] {
+  color: var(--color-attention);
 }
 
 /* Near the top, so that the field stays put while the list changes. */
@@ -940,4 +1003,233 @@ p {
 
 .palette-empty {
   color: var(--color-muted);
+}
+
+/* The Hours section (frontend/src/timer/Hours.tsx). */
+.hours {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hours > h1,
+.hours-note,
+.hours-flagged {
+  padding-inline: var(--space-1);
+}
+
+.hours-note {
+  color: var(--color-muted);
+}
+
+.hours-flagged {
+  color: var(--color-attention);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  padding: var(--space-3);
+}
+
+.tile-label {
+  margin: 0;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.card p.tile-number {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+  line-height: 1.25;
+}
+
+/* Form parts (src/forms). Style a control here, never on a page. */
+
+/* Not .field: that is a page's own labelled native field, above. */
+.field-box {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.field-control {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.field-control[type="number"] {
+  max-width: 12rem;
+}
+
+textarea.field-control {
+  padding-block: 0.75rem;
+  resize: vertical;
+}
+
+/* The browser's own arrow sits hard against the rounded edge, so this draws one further in. */
+.field-select {
+  position: relative;
+}
+
+.field-select .field-control {
+  padding-inline-end: 2.75rem;
+  appearance: none;
+}
+
+.field-select::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.375rem);
+  right: 1.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--color-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.field-control::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.field-control[aria-invalid="true"] {
+  border-color: var(--color-attention);
+}
+
+.field-control:disabled {
+  border-color: var(--color-line);
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+/* The global focus rule would flatten the corners. */
+.field-control:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+.field-error {
+  color: var(--color-attention);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.field-error:not(:empty) {
+  margin-top: var(--space-1);
+}
+
+.checkbox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.checkbox-control {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  font: inherit;
+  accent-color: var(--color-highlight);
+}
+
+/* The padding is part of the label, so the whole row can be clicked. */
+.checkbox .field-label {
+  margin: 0;
+  padding: 0.625rem 0 0.625rem 0.75rem;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+}
+
+.checkbox-control:disabled + .field-label {
+  color: var(--color-muted);
+}
+
+.checkbox .field-error {
+  grid-column: 1 / -1;
+}
+
+.checkbox .field-error:not(:empty) {
+  margin-top: 0;
+}
+
+.form-error {
+  color: var(--color-attention);
+  overflow-wrap: anywhere;
+}
+
+/* Out of the flow, so that the mounted but empty region adds no gap. */
+.form-error:empty {
+  position: absolute;
+}
+
+.form-error ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.list-editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.list-editor-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.list-editor-row + .list-editor-row {
+  border-top: 1px solid var(--color-line);
+}
+
+.list-editor-item {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.list-editor-controls {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.list-editor > .button {
+  margin-top: var(--space-1);
+}
+
+.list-editor .list-editor {
+  padding-inline-start: var(--space-3);
 }
