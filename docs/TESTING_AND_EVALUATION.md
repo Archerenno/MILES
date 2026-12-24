@@ -5713,6 +5713,17 @@ elif what == "unreadable":
             show(good, bad)
         except UnreadableCalendarText:
             traceback.print_exc(file=sys.stdout)
+elif what == "duration":
+    show(event("DTSTART:20310406T010000", "DURATION:PT3H"))
+    show(event("DTSTART:20310405T090000", "DURATION:P1D"))
+elif what == "default-zone":
+    show(["X-WR-TIMEZONE:America/New_York"], event(AT_NINE))
+elif what == "bad-rules":
+    for rule in ("COUNT=2", "FREQ=DAILY;COUNT", "FREQ=DAILY;INTERVAL=0"):
+        try:
+            show(event(AT_NINE, f"RRULE:{rule}"))
+        except UnreadableCalendarText:
+            print("refused")
 EOF
 cat > "$TEMP/miles-pr264/env.sh" <<'EOF'
 check() { uv run --frozen python "$TEMP/miles-pr264/check.py" "$@"; }
@@ -5738,3 +5749,6 @@ echo ready
 | 10 | A file with one unreadable event is refused as a whole, with an error that shows none of its text | `. "$TEMP/miles-pr264/env.sh"; check unreadable` | Three tracebacks, each ending `UnreadableCalendarText: calendar text can't be read`. `Secret title` and `During handling` appear nowhere, and no event line is printed | cli |
 | 11 | The automated tests for the parser pass | `uv run --frozen pytest -q tests/test_calendar_icloud_parse.py; echo "exit $?"` | Every test passes (95 at the time of writing) and the last line is `exit 0` | cli |
 | 12 | Only the parser module imports the two calendar parsing libraries | `uv run --frozen pytest -q tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 13 | A length given as a `DURATION` is right over the clock change on 6 April: hours are elapsed time, and days keep the local time | `. "$TEMP/miles-pr264/env.sh"; check duration` | Two lines. The first runs from `2031-04-05 12:00:00+00:00` to `2031-04-05 15:00:00+00:00`, the second from `2031-04-04 20:00:00+00:00` to `2031-04-05 21:00:00+00:00` | cli |
+| 14 | A default zone named by the calendar itself (`X-WR-TIMEZONE`) is ignored, so a time with no zone stays in the owner's zone | `. "$TEMP/miles-pr264/env.sh"; check default-zone` | One line, starting at `2031-03-31 20:00:00+00:00` | cli |
+| 15 | A repeat rule with no frequency, a part with no value, or an interval of 0 is refused, without hanging | `. "$TEMP/miles-pr264/env.sh"; check bad-rules` | `refused`, three times, within a few seconds | cli |
