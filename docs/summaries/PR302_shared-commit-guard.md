@@ -48,11 +48,15 @@ Run in Git Bash from the worktree root, after `npm run setup`. One pytest warnin
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | The guard stores a good commit. After a failed one, nothing is stored and another connection can write | `uv run pytest -q tests/test_api_commit.py` | `6 passed`, and none fail | cli | pending |
-| 2 | A lapse or a reason answer that got a 500 because something was reading the database is never stored later | `uv run pytest -q tests/test_api_activity_lapses.py tests/test_api_activity_reason.py -k never_stored` | `2 passed`, and none fail | cli | pending |
-| 3 | The API has one copy of the guard | `git grep -nE "\b_commit\(\|driver\.rollback\(\)" -- src/miles/api` | One line only, in `src/miles/api/commit.py` | cli | pending |
-| 4 | The docs name the shared helper | `git grep -c guarded_commit -- docs/TODO.md docs/conventions/backend.md docs/architecture.md` | `docs/TODO.md:1`, `docs/architecture.md:2` and `docs/conventions/backend.md:1` | cli | pending |
-| 5 | In the running app, an answer that got a 500 isn't stored by a later save and can be sent again | Run the setup block in `docs/manual-tests/activity-reason.md` until it prints `ready`, then its row 15: `. "$TEMP/miles-pr248/env.sh"; start busy; py "$W/busy.py" busy "$BASE_URL"; stop` (about 5 seconds). Afterwards `rm -rf "$TEMP/miles-pr248"` | `while reading: 500`, then `another save: 201 stored: (None, None)`, then `sent again: 200 stored: ('no_time', 'Invented note')` | cli | pending |
+| 1 | The guard stores a good commit. After a failed one, nothing is stored and another connection can write | `uv run pytest -q tests/test_api_commit.py` | `6 passed`, and none fail | cli | ✅ auto: `6 passed, 1 warning` |
+| 2 | A lapse or a reason answer that got a 500 because something was reading the database is never stored later | `uv run pytest -q tests/test_api_activity_lapses.py tests/test_api_activity_reason.py -k never_stored` | `2 passed`, and none fail | cli | ✅ auto: `2 passed, 95 deselected, 1 warning` |
+| 3 | The API has one copy of the guard | `git grep -nE "\b_commit\(\|driver\.rollback\(\)" -- src/miles/api` | One line only, in `src/miles/api/commit.py` | cli | ✅ auto: one line, `src/miles/api/commit.py:20` |
+| 4 | The docs name the shared helper | `git grep -c guarded_commit -- docs/TODO.md docs/conventions/backend.md docs/architecture.md` | `docs/TODO.md:1`, `docs/architecture.md:2` and `docs/conventions/backend.md:1` | cli | ✅ auto: TODO.md:1, architecture.md:2, backend.md:1 |
+| 5 | In the running app, an answer that got a 500 isn't stored by a later save and can be sent again | Run the setup block in `docs/manual-tests/activity-reason.md` until it prints `ready`, then its row 15: `. "$TEMP/miles-pr248/env.sh"; start busy; py "$W/busy.py" busy "$BASE_URL"; stop` (about 5 seconds). Afterwards `rm -rf "$TEMP/miles-pr248"` | `while reading: 500`, then `another save: 201 stored: (None, None)`, then `sent again: 200 stored: ('no_time', 'Invented note')` | cli | ✅ auto: `while reading: 500`, `another save: 201 stored: (None, None)`, `sent again: 200 stored: ('no_time', 'Invented note')` |
+
+### Verification run
+- Commit: a9bbd7e · Date: 2026-12-24 · Result: PASS
+- ✅ 5 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Recommendation
 
