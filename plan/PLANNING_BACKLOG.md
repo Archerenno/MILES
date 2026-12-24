@@ -5,15 +5,15 @@
 
 ## ▶ Resume here (as of 2026-12-24, session 12)
 
-0. **Lead time (2026-12-24, second check):** about 7.5 days of work ready to build (74 issues at 9.9 closed a day over 7 days; 8 days earlier the same day). Including the 29 features not yet split, about 9 weeks, as a rough guess (18 to 19 tasks per split feature on average). **But only 11 issues can start now:** 43 of the 74 wait on the four stalled PRs in point 3. Every session opens with this number, and the skill says how to work it out.
-1. **State of the builds:** activity history (#68) and the command palette (#49) are finished. The chat (#17) has two screen tasks left, #106 and #107, both being built. The focus timer (#121) is split into 16 tasks, 6 of them merged. Calendar (#5) has 4 of 23 left. #106 is now blocked: its PR (#300) reached the limit of 3 review rounds, and the last review names the exact fix. #17 can't close without it, and #220, #260, #219 and #146 wait on #17.
+0. **Lead time (2026-12-24, new way of counting):** about 2.3 days of work that isn't stuck (23 issues at 10 closed a day over 7 days), under the 5-day minimum. Another 51 tasks are stuck: almost all of them wait on the four stalled PRs in point 3, and the rest on #106 or the Google sign-in hold. Including the 28 features not yet split, about 8.5 weeks, as a rough guess, which is over the 6-week maximum. **So new feature planning is paused, and the job is unblocking.**
+1. **State of the builds:** activity history (#68) and the command palette (#49) are finished. The chat (#17) has two screen tasks left, #106 and #107, both being built. The focus timer (#121) is split into 16 tasks, 6 of them merged. Calendar (#5) has 4 of 23 left. #106 was blocked after 3 review rounds, and Archie approved one more on 2026-12-24. #17 can't close without it, and #220, #260, #219 and #146 wait on #17.
 2. **`/work-backlog` (new):** Archie will test it. It starts issues that are labelled `status:brief`, aren't labelled `later`, and have every dependency closed, in this order: `next`, `bug`, epic tasks, then the oldest. 12 were ready on 2026-12-24 (3 before the setup). It runs only from a checkout of `main`, because this planning branch doesn't have it.
-3. **The biggest blocker:** four finished PRs from 2026-12-18 (#154, #214, #216, #217) are stalled on conflicts with `main`. All the remaining tasks work (#6) waits on three of them, and the Systems screens (#3) wait on #154. Each issue now says what's left. Waiting on Archie: let `/work-backlog` finish them, which means removing their four local worktrees first.
+3. **Unblocking (2026-12-24):** the four stalled PRs (#154, #214, #216, #217) and the chat extras (PR #300) are ready for `/work-backlog` again. Their local worktrees are deleted, and #116, #179, #180, #194 and #106 are `status:brief` with `next`, because 43 tasks and four features wait on them. Next session: check that they merged. If they did, the lead time jumps back over 5 days.
 4. **On hold at Archie's request (2026-12-24):** Google sign-in (#170, PR #272). Leave it alone and don't ask again until Archie raises it. #176 and #177 wait on it. **Waiting on Archie:** the open questions in the session 12 handoff.
-5. **Build order:** chat (#17), then designing a system in chat (#220), Orbit in the chat (#260), the focus timer (#121), learning mode (#261), calendar (#5), then the rest, with tasks (#6) later. The `next` label carries it: it's on #220, #260 and the focus timer tasks. Move it when the order changes.
-6. **Found 2026-12-24:** the chat can leave out the rules a question needs, because it picks parts of the system document by matching words. Sending the whole document fixes it and costs about NZ$0.002 a message. The issue is drafted in `private/planning/2026-12-24-chat-document-issue-draft.md` and waits for Archie's yes.
+5. **Build order:** chat (#17), then designing a system in chat (#220), Orbit in the chat (#260), the focus timer (#121), learning mode (#261), calendar (#5), then the rest, with tasks (#6) later. The `next` label carries it: it's on #220, #260, #324, the five unblocked tasks in point 3 and the focus timer tasks. Move it when the order changes.
+6. **Chat rules fix:** #324 sends the whole system document when it fits, because matching words can leave out the rule a question needs. Labelled `next`.
 7. **Orbit token:** the read-only token ticket in Orbit is finished (2026-12-24), so #260 can use the real connection once Archie puts a token in `.env`.
-8. **Next agenda items:** 16 (is Workspaces still needed?), 14 (learning audit, last part) and 10 (OneNote). Items 11 and 12 wait for data. 8 is parked, and 6 is deprioritised.
+8. **Next agenda items:** 14 (done, apart from Archie's edits in OneNote) and 10 (OneNote). Items 11 and 12 wait for data. 8 is parked, and 6 is deprioritised.
 
 ## How to resume a planning session
 
@@ -29,7 +29,7 @@
   - Closed epics: check the next issues in the launch order are still accurate against what was actually built (data model, API conventions, naming). Refresh their bodies **before** they're launched.
 - Executor questions or blocked issues (`status:blocked` labels, PR comments) that need a scope decision.
 - Milestone dates vs progress. Flag slippage early.
-- **Planning buffer (Archie, 2026-12-23):** planned features stay at least a week ahead of what's being built. Compare open split tasks and scoped features with the last 7 days' merges. If the gap would close within a week, keep planning. On 2026-12-23: 71 split tasks open, 46 issues closed in 7 days (about 11 days of work), plus 31 scoped features not yet split. On 2026-12-24: 67 split tasks open and about 12 issues closed a day since 12-22, so about 6 days of split work at that pace, plus 30 scoped features. Keep planning.
+- **Planning buffer (Archie, 2026-12-24, replaces the 7-day rule):** at least 5 days of work that isn't stuck, and at most 14 days, or 6 weeks including features not yet split. Under the minimum, unblock stuck work before planning more. Over the maximum, pause new feature planning and tell Archie. The `miles-planning` skill says how to count.
 - **`/work-backlog` supply (2026-12-24):** count the issues it could start now (see "Resume here"). If there are fewer than about 8, find what's blocking the rest first, then write up clear fixes from `docs/TODO.md`. Put `next` on whatever the build order says comes first, and never give `status:brief` to an issue that needs Archie or `private/`.
 
 ## Agenda (in priority order)
@@ -122,8 +122,8 @@ Archie's due dates all live in Orbit, so MILES can't answer "what's next?" witho
 - ✅ **Decided 2026-12-23:** Orbit tickets aren't copied into the Deadlines list. Its marker tasks ("due today", "in the next 3 days", "in the next week") cover them.
 - **Decided 2026-12-23:** a repeating ticket counts towards the gear earlier the less often it repeats, and moving it on stops it counting until its next turn. The numbers are in the private design. Added to #7 and #38.
 
-### 16. 🗣 Is Workspaces (#8) still needed? (added 2026-12-24)
-#8 separates work and personal tasks completely. Since it was written, ARRO work turned out to live in Orbit and isn't copied into MILES, and the work-priority list, the daily plan and the "Now" card all need to see both sides at once. So a full split may hide things from the features that matter most. The first suggestion, marking whole lists as work or personal, doesn't fit: Archie's Deadlines and Recurring lists each hold both kinds. **Revised suggestion:** drop #8 and use an ordinary tag on each task. The tag filter in Tasks core (#206) already covers it, so nothing extra is built. It would also unblock #10, #11 and #38 sooner. Waiting for Archie.
+### 16. ✅ Is Workspaces (#8) still needed? Dropped 2026-12-24
+ARRO tasks get an `arro` tag instead, and the tag filter in #206 covers finding them. #8 is closed as not planned, and #10, #11 and #38 no longer depend on it.
 
 ## Watch list (events that should trigger a planning session)
 
