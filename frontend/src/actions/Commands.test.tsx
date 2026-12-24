@@ -93,6 +93,19 @@ describe("command palette", () => {
     ]);
   });
 
+  it("lists the real sections and actions, with one row for Hours", async () => {
+    const user = renderApp("/", realActions, realSections);
+    await user.keyboard("{Control>}k{/Control}");
+    expect(options()).toEqual([
+      "Go to Home",
+      "Go to Chat",
+      "Go to Calendar",
+      "Go to HoursAlt H",
+      "Log a lapseL",
+      "Show keyboard shortcuts?",
+    ]);
+  });
+
   it("lists a section's action only in that section", async () => {
     const user = renderApp("/notes");
     await user.keyboard("{Control>}k{/Control}");
