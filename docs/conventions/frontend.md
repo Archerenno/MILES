@@ -12,9 +12,9 @@
 - **Sub-pages.** A section's optional `routes` in `frontend/src/sections/registry.ts` lists pages below its path, as `{ path, component }` with a relative path such as `":systemId"`. The section's link stays current on them, and on an unknown path below the section. A section at `/` can't have `routes`.
 - **`build` doesn't typecheck.** `npm run build` on its own can succeed with type errors. `npm run check` and CI run the typecheck separately.
 - **Tests.** Vitest runs in jsdom with globals off, so import `describe`, `it` and `expect` from `vitest`. `src/test-setup.ts` loads the jest-dom matchers and unmounts after each test. jsdom never loads `index.html`, so the title test reads that file as text; a title set at runtime needs its own test.
-- **Shared UI pieces.** Parts that more than one section uses live in `frontend/src/ui/` (form parts go in `frontend/src/forms/` once #116 lands). Check there before building one.
+- **Shared UI pieces.** Parts that more than one section uses go in `frontend/src/ui/` (form parts go in `frontend/src/forms/` once #116 lands). Check there before building one.
   - `useRowGrid` makes a set of rows one `Tab` stop, with the arrow keys, `Home` and `End` inside, and moves focus to a neighbour when the focused row disappears. Give the grid and each control an accessible name. Use `aria-disabled`, never `disabled`, on a control in a grid, because a disabled control can't take focus.
   - `StatusMessage` with `useStatusMessage` is a screen's one status region, for confirmations and errors. Render it always, also with no message, or a screen reader misses the first one.
-  - `dates.ts` shows and compares dates. Dates stay `YYYY-MM-DD` strings, today comes from the server, and no date string is passed to `new Date(...)`.
+  - `dates.ts` holds all the calendar-day arithmetic and the month and weekday names; `calendar/dates.ts` builds on it. To show a date from the server use `shortDate(date, today)`, and to compare two use `daysBetween`. Dates stay `YYYY-MM-DD` strings, today comes from the server, and no date string is passed to `new Date(...)`.
 - **CI actions.** `actions/setup-node` is pinned to major `v7`. `.node-version` holds only the major, so CI uses the newest 26.x.
 - **No directory named `state`.** `.gitignore` ignores `state/` anywhere in the tree, so never name a directory under `frontend/` `state`.

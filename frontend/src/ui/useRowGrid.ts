@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from "react";
 
+import { shouldIgnoreKey } from "../actions/shortcuts";
+
 interface RowGridOptions {
   /** Keys of the visible rows, top to bottom. Stable and unique, never an index. */
   rowKeys: readonly string[];
@@ -19,8 +21,6 @@ interface Position {
   rowKey: string;
   column: number;
 }
-
-const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset", "image"];
 
 const columnOf = (control: HTMLElement) => Number(control.dataset.gridColumn);
 
@@ -51,17 +51,6 @@ function locate(grid: HTMLElement | null, target: EventTarget | null) {
     return null;
   }
   return { row, control: target, rowKey: row.dataset.gridRow ?? "", column: columnOf(target) };
-}
-
-function isTextEntry(control: HTMLElement): boolean {
-  if (control instanceof HTMLInputElement) {
-    return !NON_TEXT_INPUTS.includes(control.type);
-  }
-  return (
-    control instanceof HTMLTextAreaElement ||
-    control instanceof HTMLSelectElement ||
-    control.isContentEditable
-  );
 }
 
 /** Of the rows that are still there, the next one after `rowKey`, else the nearest earlier one. */
@@ -176,11 +165,11 @@ export function useRowGrid({ rowKeys, fallbackRef }: RowGridOptions) {
     if (
       !current ||
       event.defaultPrevented ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
       event.shiftKey ||
-      isTextEntry(current.control)
+      // A modifier is held, or the control takes typing.
+      shouldIgnoreKey(event) ||
+      // A slider's arrows are its own.
+      current.control.matches('input[type="range"]')
     ) {
       return;
     }

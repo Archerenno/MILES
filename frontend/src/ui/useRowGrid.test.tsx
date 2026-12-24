@@ -8,7 +8,7 @@ import source from "./useRowGrid.ts?raw";
 
 interface Row {
   name: string;
-  /** The controls after the "Done" checkbox. "Note" is a text field, the others are buttons. */
+  /** The controls after the "Done" checkbox. "Note" is a text field, "Level" a slider, the others are buttons. */
   controls: string[];
 }
 
@@ -50,6 +50,8 @@ function TestList({ rows, onPress, onToggle, onControlKeyDown }: TestListProps) 
                 <div key={control} {...grid.cellProps}>
                   {control === "Note" ? (
                     <input {...props} defaultValue="text" />
+                  ) : control === "Level" ? (
+                    <input type="range" {...props} />
                   ) : (
                     <button
                       type="button"
@@ -290,6 +292,15 @@ describe("useRowGrid", () => {
     ]);
     await user.keyboard("x");
     expect(control("Note Bravo")).toHaveValue("txext");
+  });
+
+  it("leaves a slider's arrow keys to the slider", async () => {
+    const { user, walk } = setup([alpha, { name: "Bravo", controls: ["Level"] }, delta]);
+    await user.click(control("Level Bravo"));
+    await walk([
+      ["ArrowLeft", "Level Bravo"],
+      ["ArrowDown", "Level Bravo"],
+    ]);
   });
 
   it("ignores keys pressed outside the grid", async () => {

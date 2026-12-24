@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { daysBetween, formatDate } from "./dates";
+import { daysBetween, shortDate } from "./dates";
 import source from "./dates.ts?raw";
 
 const differences: [from: string, to: string, days: number][] = [
@@ -39,7 +39,7 @@ function expectAllCases() {
     expect(daysBetween(from, to), `${from} to ${to}`).toBe(days);
   }
   for (const [date, today, text] of displays) {
-    expect(formatDate(date, today)).toBe(text);
+    expect(shortDate(date, today)).toBe(text);
   }
 }
 
@@ -49,13 +49,13 @@ describe("dates", () => {
   });
 
   it.each(displays)("shows %s, when today is %s, as %s", (date, today, text) => {
-    expect(formatDate(date, today)).toBe(text);
+    expect(shortDate(date, today)).toBe(text);
   });
 
   it("names every month", () => {
     const names = Array.from({ length: 12 }, (_, index) => {
       const month = String(index + 1).padStart(2, "0");
-      return formatDate(`2026-${month}-01`, "2026-01-01").split(" ")[2];
+      return shortDate(`2026-${month}-01`, "2026-01-01").split(" ")[2];
     });
     expect(names.join(" ")).toBe("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec");
   });
@@ -76,8 +76,8 @@ describe("dates", () => {
   ])("rejects %j, naming it", (bad) => {
     const good = "2026-12-18";
     for (const call of [
-      () => formatDate(bad, good),
-      () => formatDate(good, bad),
+      () => shortDate(bad, good),
+      () => shortDate(good, bad),
       () => daysBetween(bad, good),
       () => daysBetween(good, bad),
     ]) {
@@ -110,7 +110,8 @@ describe("dates", () => {
   });
 
   it("uses no time-zone-aware API", () => {
-    expect(source).toContain("export function formatDate");
+    expect(source).toContain("export function shortDate");
+    expect(source).toContain("function fromDayNumber");
     expect(source).not.toMatch(/\bDate\b/);
     expect(source).not.toMatch(/\bIntl\b/);
   });

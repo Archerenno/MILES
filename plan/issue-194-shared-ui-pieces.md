@@ -25,7 +25,7 @@ This PR builds the three pieces once, in a new folder `frontend/src/ui/`, each w
    - the event target is one of the grid's controls;
    - no `Alt`, `Ctrl`, `Meta` or `Shift` is held;
    - the event wasn't already `defaultPrevented` (so T22's move mode can take `Up`/`Down` on its control first);
-   - the target isn't a text-entry control (`textarea`, `select`, a content-editable element, or an `input` other than a checkbox, radio or button type).
+   - the target isn't a text-entry control (`textarea`, `select`, a content-editable element, or an `input` that takes typing, or a range slider). The modifier and typing checks are `shouldIgnoreKey` from `frontend/src/actions/shortcuts.ts`.
    For a key it does act on, it calls `preventDefault` (also at an edge, so the page doesn't scroll).
 9. It handles no letter key, no modifier combination, nothing on `Ctrl+K` or `?`, and `Esc` is left alone.
 10. Focusing a control by any other means (a click, a script) makes that control the tab stop.
@@ -51,7 +51,7 @@ This PR builds the three pieces once, in a new folder `frontend/src/ui/`, each w
 
 **Date helpers (`dates.ts`)**
 
-22. `formatDate(date, today)` returns the display text for a `YYYY-MM-DD` string: weekday, day and month, such as `Fri 18 Dec`, with the year added (`Fri 18 Dec 2027`) only when it differs from the year of `today`. `today` is the server's `today` string. Names are fixed English, written with capitals in the string (lower case, where wanted, is CSS only, per `docs/design.md`).
+22. `shortDate(date, today)` returns the display text for a `YYYY-MM-DD` string: weekday, day and month, such as `Fri 18 Dec`, with the year added (`Fri 18 Dec 2027`) only when it differs from the year of `today`. `today` is the server's `today` string. Names are fixed English, written with capitals in the string (lower case, where wanted, is CSS only, per `docs/design.md`).
 23. `daysBetween(from, to)` returns the whole number of days from `from` to `to`: positive when `to` is later, 0 when equal, negative when earlier. Days overdue is `daysBetween(due, today)`.
 24. Both throw a `RangeError` naming the value when a string isn't a real date in the form `YYYY-MM-DD` (`2026-02-30`, `2026-2-3`, `""`, a date with a time).
 25. No time zone is involved: the module never uses `Date` or `Intl` at all, only integer arithmetic on the three numbers.
@@ -76,10 +76,11 @@ This PR builds the three pieces once, in a new folder `frontend/src/ui/`, each w
 | `frontend/src/ui/useRowGrid.test.tsx` | New. Drives a small test list with `user-event`. |
 | `frontend/src/ui/StatusMessage.tsx` | New. The component and `useStatusMessage`. |
 | `frontend/src/ui/StatusMessage.test.tsx` | New. |
-| `frontend/src/ui/dates.ts` | New. `formatDate`, `daysBetween`. |
+| `frontend/src/ui/dates.ts` | New. The calendar-day arithmetic and names, `shortDate`, `daysBetween`. |
+| `frontend/src/calendar/dates.ts` | Takes the day arithmetic and names from `ui/dates.ts` (see "Revision after merging `main`"). |
 | `frontend/src/ui/dates.test.ts` | New. Values, bad input, `TZ` runs and the source scan. |
 | `frontend/src/styles.css` | Add `.status-message` rules **directly after the `.status-line[data-state="error"]` rule**, not at the end of the file: #154 appends at the end and adds tokens in `:root`, so this keeps the two PRs in separate hunks. |
-| `README.md` | "Frontend conventions" gains one bullet, "Shared UI pieces", naming `frontend/src/ui/` and the three pieces, with the rules a caller must follow (see "Docs"). |
+| `docs/conventions/frontend.md` | Gains one bullet, "Shared UI pieces", naming `frontend/src/ui/` and the three pieces, with the rules a caller must follow (see "Docs"). |
 | `docs/architecture.md` | The "where things live" table gains a row for `frontend/src/ui/`. |
 | `docs/design.md` | A new heading before "Don't": "Proposed in #6, not yet confirmed by the owner", with one entry for the status message. If the heading already exists when this is built, add the entry under it. |
 
@@ -146,11 +147,18 @@ Style (`.status-message`): one line of height is reserved (`min-height` of one l
 ### Date helpers
 
 ```ts
-function formatDate(date: string, today: string): string;
+function shortDate(date: string, today: string): string;
 function daysBetween(from: string, to: string): number;
 ```
 
-One private parser checks the form with `/^(\d{4})-(\d{2})-(\d{2})$/`, then the month (1 to 12) and the day against the month's length with the Gregorian leap rule, and throws `RangeError` otherwise. One private function turns year, month and day into a day number (the standard "days from civil" integer formula). `daysBetween` subtracts two day numbers. The weekday is the day number modulo 7, looked up in a fixed array of names; months likewise.
+`parseDate` checks the form with `/^(\d{4})-(\d{2})-(\d{2})$/`, then the month (1 to 12) and the day against the month's length with the Gregorian leap rule; `shortDate` and `daysBetween` throw `RangeError` when it returns null. `toDayNumber` turns year, month and day into a day number (the "days from civil" integer formula), and `daysBetween` subtracts two of them. The weekday is the day number modulo 7. The short names are the first three letters of the full ones.
+
+## Revision after merging `main` (2026-12-24)
+
+- **One date implementation, in `ui/dates.ts`.** `main` had gained `calendar/dates.ts` with its own parsing, month lengths, day numbers, weekdays and month names. All of the arithmetic (`parseDate`, `isRealDate`, `addDays`, `weekday`, the two day-number conversions) and the names now live in `ui/dates.ts`, and `calendar/dates.ts` imports them and re-exports what its callers used. Reason: shared code mustn't depend on a feature folder, and the calendar's code already had the inverse conversion `addDays` needs, so it was the version kept. The calendar's behaviour and tests are unchanged.
+- **`formatDate` renamed to `shortDate`** in `ui/dates.ts`, because the calendar's exported `formatDate` means the `YYYY-MM-DD` form.
+- **The grid uses `shouldIgnoreKey`** (#49, `actions/shortcuts.ts`) for modifiers and typing targets, as `docs/architecture.md` asks of a key handler that isn't a registry action, instead of its own copy. Range sliders are still left alone. One difference: the arrows now move on from a colour or file input, where they did nothing before.
+- **No equivalent of `StatusMessage` or `useRowGrid` on `main`.** The `role="status"` regions of Calendar, Chat, Home, Hours, the lapse log, the choice list and the command palette are each written into their screen, and the palette's arrow keys move a selection in a listbox, not focus in rows. Left as they are; no screen is migrated.
 
 ### Tests
 
@@ -178,14 +186,14 @@ All with vitest, globals off (`describe`, `it`, `expect` imported), queries by r
 `dates.test.ts`:
 
 - `daysBetween`: same day, one day, across a month end, a year end, 29 February in 2028, 2100 (not a leap year) and 2000 (a leap year), negative when `to` is earlier, and across the US and EU clock changes of 2026;
-- `formatDate`: known weekdays (2026-12-18 is a Friday), the year shown only when it differs from `today`'s, 1 January and 31 December;
+- `shortDate`: known weekdays (2026-12-18 is a Friday), the year shown only when it differs from `today`'s, 1 January and 31 December;
 - bad input throws `RangeError` for each kind in requirement 24, in either argument;
 - `TZ`: the same table of cases runs under `UTC`, `Pacific/Kiritimati`, `Pacific/Pago_Pago` and `America/New_York` by setting `process.env.TZ` in the test and restoring it. The test first checks, with a `Date` of its own, that the zones give different offsets, so that it can't pass on a platform that ignores `TZ`;
-- scan: the source of `dates.ts` (imported with `?raw`, comments included) has no match for `/\bDate\b/` and none for `/\bIntl\b/`.
+- scan: the source of `ui/dates.ts`, which holds all the arithmetic (imported with `?raw`, comments included) has no match for `/\bDate\b/` and none for `/\bIntl\b/`.
 
 ### Docs
 
-- **README, "Frontend conventions":** a bullet "Shared UI pieces" saying: parts that more than one section uses live in `frontend/src/ui/` (form parts in `frontend/src/forms/` once #116 lands); check there before building one. `useRowGrid`: one `Tab` stop for a set of rows, arrows, `Home`/`End`, focus repair; give the grid a name; use `aria-disabled`, never `disabled`, on a control in a grid, because a disabled control can't take focus. `StatusMessage` with `useStatusMessage`: the one status region of a screen, always mounted. `dates.ts`: dates stay `YYYY-MM-DD` strings, today comes from the server, and no date string is passed to `new Date(...)`.
+- **`docs/conventions/frontend.md`:** a bullet "Shared UI pieces" saying: parts that more than one section uses live in `frontend/src/ui/` (form parts in `frontend/src/forms/` once #116 lands); check there before building one. `useRowGrid`: one `Tab` stop for a set of rows, arrows, `Home`/`End`, focus repair; give the grid a name; use `aria-disabled`, never `disabled`, on a control in a grid, because a disabled control can't take focus. `StatusMessage` with `useStatusMessage`: the one status region of a screen, always mounted. `dates.ts`: dates stay `YYYY-MM-DD` strings, today comes from the server, and no date string is passed to `new Date(...)`.
 - **`docs/architecture.md`:** the table row.
 - **`docs/design.md`:** the proposed status message look, under the "proposed in #6" heading. No sentence may say the owner approved it.
 - `docs/TESTING_AND_EVALUATION.md`: no new manual section. Nothing in this PR is on a screen; T20 adds the browser rows for the grid, scrolling and the status region.
@@ -214,11 +222,11 @@ All with vitest, globals off (`describe`, `it`, `expect` imported), queries by r
 - [ ] `Enter` toggles a checkbox control; a button's handler runs once per `Enter` or `Space`.
 - [ ] `scrollIntoView` is called with `{ block: "nearest" }` when the hook moves focus, and the hook works where `scrollIntoView` doesn't exist.
 - [ ] `StatusMessage` keeps the same `role="status"` element mounted with and without a message, and a repeated text produces a new node.
-- [ ] `formatDate` and `daysBetween` give the expected values, throw `RangeError` on bad input, and give the same results under four different `TZ` values.
+- [ ] `shortDate` and `daysBetween` give the expected values, throw `RangeError` on bad input, and give the same results under four different `TZ` values.
 - [ ] The source of `dates.ts` contains neither `Date` nor `Intl` as a word.
 - [ ] `styles.css` gains only `.status-message` rules, placed after the `.status-line` rules, using existing tokens only.
 - [ ] `frontend/package.json` and `frontend/package-lock.json` are unchanged.
-- [ ] README "Frontend conventions" names the folder and the three pieces; `docs/architecture.md` and `docs/design.md` are updated as listed, and no document says the owner approved the look.
+- [ ] `docs/conventions/frontend.md` (which replaced README "Frontend conventions") names the folder and the three pieces; `docs/architecture.md` and `docs/design.md` are updated as listed, and no document says the owner approved the look.
 - [ ] Tests are written and pass; `npm run check` passes locally; CI is green.
 
 ## Design notes
@@ -269,7 +277,7 @@ Known edge: after the owner clicks an empty part of the page (focus on the body,
 
 **Dates.** Years 0001 to 9999 in the proleptic Gregorian calendar. The weekday formula must be checked against known dates in the tests, including one before 1970 and one after 2038.
 
-**Work in flight.** #153 (issue #115) touches `App.tsx`, `registry.ts`, `Shell.tsx`, `client.ts`; this PR touches none of them. #154 (issue #116) adds `frontend/src/forms/`, appends to the end of `styles.css`, adds `styles.test.ts`, and still owes `docs/design.md` a "Forms" part. This PR depends on neither. Possible small merge conflicts: `docs/design.md` near "Don't", and README "Frontend conventions" if both add a bullet at the same place. Both are resolved by keeping both texts.
+**Work in flight.** #153 (issue #115) touches `App.tsx`, `registry.ts`, `Shell.tsx`, `client.ts`; this PR touches none of them. #154 (issue #116) adds `frontend/src/forms/`, appends to the end of `styles.css`, adds `styles.test.ts`, and still owes `docs/design.md` a "Forms" part. This PR depends on neither. Possible small merge conflicts: `docs/design.md` near "Don't", and `docs/conventions/frontend.md` if both add a bullet at the same place. Both are resolved by keeping both texts.
 
 ## Open Questions
 
@@ -285,8 +293,8 @@ None block the work. Assumptions made in place of questions (pipeline mode); **[
 - ASSUMED: the hook skips events that are already `defaultPrevented` (because T22's move mode "builds on the grid" and must be able to take `Up`/`Down` without changing the hook).
 - ASSUMED: the grid uses the ARIA roles `grid`, `row` and `gridcell`, and the caller supplies the names (because that is the standard pattern for two-way arrow navigation and satisfies §4.4 item 1; a view's heading is the natural name and only the caller knows it).
 - ASSUMED: grid controls use `aria-disabled` instead of `disabled`, as a documented rule the hook doesn't enforce (because a disabled control can't hold focus, and #154 made the same choice).
-- ASSUMED: `formatDate` shows `Fri 18 Dec`, adding the year only when it differs from today's, in fixed English (because the scope gives no format, a due list reads fastest with the weekday, and a fixed format doesn't depend on the machine's locale). **[BEHAVIOUR]**
-- ASSUMED: `formatDate` takes the server's `today` as its second argument (because the frontend never works out today, and the year rule needs it).
+- ASSUMED: `shortDate` shows `Fri 18 Dec`, adding the year only when it differs from today's, in fixed English (because the scope gives no format, a due list reads fastest with the weekday, and a fixed format doesn't depend on the machine's locale). **[BEHAVIOUR]**
+- ASSUMED: `shortDate` takes the server's `today` as its second argument (because the frontend never works out today, and the year rule needs it).
 - ASSUMED: a string that isn't a real `YYYY-MM-DD` date throws `RangeError` (because the server types these fields as dates, so a bad one is a bug that should be loud; until T18's `ErrorBoundary` exists such a throw during render blanks the page).
 - ASSUMED: the date module uses no `Date` at all, which is stricter than "no date string passed to `new Date(...)`" (because it is simpler to scan for and makes the time-zone guarantee hold by construction).
 - ASSUMED: a status message stays until replaced or cleared, with no timer (because nothing in the scope asks for it to disappear, and timed messages can be missed). **[BEHAVIOUR]**
