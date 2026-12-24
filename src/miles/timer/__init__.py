@@ -1,7 +1,9 @@
 """The focus timer's service: the rules for a work run.
 
 ``rules`` holds the constants and the arithmetic over a run and its pauses,
-``runs`` the state read and the actions, and ``errors`` what they refuse.
+``runs`` the state read and the actions, ``totals`` the hours by local day,
+``days_off`` the days that aren't working days, and ``errors`` what the actions
+refuse.
 
 Nothing runs in the background and nothing derived is stored: the state, the flag
 and every length are worked out from stored instants each time they are asked for.

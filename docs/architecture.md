@@ -70,7 +70,8 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. Over HTTP: `miles.api.timer` |
+| Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days. The run lifecycle is over HTTP: `miles.api.timer` |
+| Productive hours (ML-38) | `read_hours` in `miles.timer.totals`: on-task and off-task time cut at local midnight (`miles.timer.localday`, private to the package), with the week's total and the average per working day. It reads one week's runs, never the activity history. Over HTTP: `miles.api.hours` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
 | Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
@@ -154,6 +155,7 @@ The routes so far:
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - The six under `/api/chat`. Sending and retrying a message can each make one paid call.
 - `GET /api/timer` gives the focus timer's state, and `POST /api/timer/start`, `/pause` (`{kind}`), `/resume`, `/stop` and `/fix` (`{minutes}`) change it; the others take `{}`. Each answers with the state, which always has every field (null where it doesn't apply) and leaves out the pause's id. `minutes` is required and must be a JSON whole number from 0 to 180, because a fix is permanent. Stop and fix answer an idle state without reading again, so a failed read can't report a stored action as failed. A refused action is a 409 with a `timer_` code and stores nothing.
+- `GET /api/hours` returns today's and this week's on-task time, the average per working day and today's off-task time, for the computer's local today.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/lapses` logs a lapse; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
@@ -161,6 +163,7 @@ The routes so far:
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
 - `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data.
 - `GET /api/calendar/events?start=YYYY-MM-DD&end=YYYY-MM-DD` returns the stored events of up to 62 local days. It is the only calendar route that returns event text. Details of all three: the "Calendar routes" bullet in [Backend conventions](conventions/backend.md).
+- `GET /api/days-off?start=YYYY-MM-DD&end=YYYY-MM-DD` gives the marked days off in a range of up to 62 days, both ends included. `POST /api/days-off` marks a range and `POST /api/days-off/remove` unmarks one; each takes `{start, end}`, is safe to repeat, and answers with every marked day from today onwards.
 
 ### Settings
 
