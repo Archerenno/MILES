@@ -58,6 +58,7 @@ def _is_allowed(name: str) -> bool:
             "miles.activity",
             "miles.ai",
             "miles.calendar",
+            "miles.systems",
             "miles.timer",
             "miles.api",
         )
@@ -105,6 +106,9 @@ import miles.api.router
         ("miles.ai.pricing.cost", True),
         ("miles.calendar", True),
         ("miles.calendar.model.ProviderError", True),
+        ("miles.systems", True),
+        ("miles.systems.service.create_system", True),
+        ("miles.systemsx", False),
         ("miles.timer", True),
         ("miles.timer.runs.start", True),
         ("miles.config.Settings", True),
