@@ -1037,6 +1037,49 @@ p {
   line-height: 1.25;
 }
 
+/* The feedback dialog and section (frontend/src/feedback). */
+.dialog.feedback-dialog {
+  /* The text box's own width, with the dialog's padding. */
+  width: min(39rem, calc(100vw - 2 * var(--space-3)));
+}
+
+.feedback-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.card p.feedback-text {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.feedback-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+/* Words for the owner, not labels: they keep their capitals. */
+.feedback-meta .feedback-attention {
+  text-transform: none;
+}
+
+.card p.feedback-attention,
+.card .feedback-attention {
+  color: var(--color-attention);
+}
+
+.feedback-link {
+  color: var(--color-highlight);
+}
+
 /* Form parts (src/forms). Style a control here, never on a page. */
 
 /* Not .field: that is a page's own labelled native field, above. */

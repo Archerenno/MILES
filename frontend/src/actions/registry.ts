@@ -1,4 +1,5 @@
 import { openLapseLog } from "../activity/openLapseLog";
+import { openFeedback } from "../feedback/events";
 import type { Section } from "../sections/registry";
 import type { Shortcut } from "./shortcuts";
 
@@ -33,6 +34,13 @@ export const actions: readonly Action[] = [
     keywords: ["slip"],
     shortcut: { key: "l" },
     run: () => openLapseLog(),
+  },
+  {
+    id: "send-feedback",
+    label: "Send feedback",
+    keywords: ["bug", "idea", "issue", "note"],
+    shortcut: { key: "f", alt: true },
+    run: () => openFeedback(),
   },
   {
     id: OPEN_PALETTE,

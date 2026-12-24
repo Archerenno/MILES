@@ -5,6 +5,7 @@ import type { Action } from "../actions/registry";
 import { LapseLog } from "../activity/LapseLog";
 import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
+import { FeedbackDialog } from "../feedback/FeedbackDialog";
 import type { Section } from "../sections/registry";
 import TimerReadout from "../timer/TimerReadout";
 
@@ -39,6 +40,7 @@ export default function Shell({ sections, actions }: ShellProps) {
           <Outlet />
         </main>
       </ReasonPromptProvider>
+      <FeedbackDialog sections={sections} />
       <Commands sections={sections} actions={actions} beside={<TimerReadout />} />
     </div>
   );

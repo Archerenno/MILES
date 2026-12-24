@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import type { Shortcut } from "../actions/shortcuts";
+import Feedback from "../feedback/Feedback";
 import Hours from "../timer/Hours";
 import Calendar from "./Calendar";
 import Chat from "./Chat";
@@ -39,4 +40,5 @@ export const sections: readonly Section[] = [
   { id: "chat", label: "Chat", path: "/chat", component: Chat },
   { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
   { id: "hours", label: "Hours", path: "/hours", component: Hours, shortcut: { key: "h", alt: true } },
+  { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback },
 ];

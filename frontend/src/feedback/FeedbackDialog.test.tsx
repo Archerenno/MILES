@@ -1,0 +1,311 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+import type { FeedbackNote } from "../api/feedback";
+import type { Section } from "../sections/registry";
+import { standInForModalDialogs } from "../test-dialogs";
+import { stubFetchBesideTimer } from "../test-timer";
+import Feedback from "./Feedback";
+
+const sections: readonly Section[] = [
+  { id: "start", label: "Start", path: "/", component: () => <h1>Start</h1> },
+  {
+    id: "notes",
+    label: "Notes",
+    path: "/notes",
+    component: () => (
+      <>
+        <h1>Notes page</h1>
+        <input aria-label="Scratch" />
+      </>
+    ),
+  },
+  { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback },
+];
+
+function note(changes: Partial<FeedbackNote> = {}): FeedbackNote {
+  return {
+    id: 1,
+    text: "An invented note",
+    section: "notes",
+    created_at: "2031-01-02T03:04:00Z",
+    sent_at: null,
+    issue_number: null,
+    issue_url: null,
+    failure_code: null,
+    ...changes,
+  };
+}
+
+const SENT = note({
+  sent_at: "2031-01-02T03:05:00Z",
+  issue_number: 101,
+  issue_url: "https://github.com/example/repo/issues/101",
+});
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+/** What the stand-in backend answers. Each test sets the parts it cares about. */
+let calls: Call[];
+let onSave: () => Promise<Response>;
+let onSend: () => Promise<Response>;
+let onList: () => Promise<Response>;
+let restoreDialogs: () => void;
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+function held() {
+  let answer!: (body: unknown) => void;
+  const promise = new Promise<Response>((resolve) => {
+    answer = (body) => resolve(new Response(JSON.stringify(body)));
+  });
+  return { promise, answer };
+}
+
+beforeEach(() => {
+  restoreDialogs = standInForModalDialogs();
+  calls = [];
+  onSave = () => json(note());
+  onSend = () => json(SENT);
+  onList = () => json({ notes: [] });
+  stubFetchBesideTimer((input, init) => {
+    const path = String(input);
+    if (!path.startsWith("/api/feedback")) {
+      return new Promise<Response>(() => {});
+    }
+    const method = init?.method ?? "GET";
+    calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (method === "GET") {
+      return onList();
+    }
+    return path.endsWith("/send") ? onSend() : onSave();
+  });
+});
+
+afterEach(() => {
+  restoreDialogs();
+  vi.unstubAllGlobals();
+});
+
+function renderApp(path = "/notes") {
+  const user = userEvent.setup();
+  render(
+    <StrictMode>
+      <MemoryRouter initialEntries={[path]}>
+        <App sections={sections} />
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  return user;
+}
+
+const dialog = () => screen.queryByRole("dialog", { name: "Send feedback" });
+const box = () => screen.getByRole("textbox", { name: /Note/ });
+const button = (name: RegExp) => within(dialog()!).getByRole("button", { name });
+const saves = () => calls.filter((c) => c.method === "POST" && c.path === "/api/feedback");
+const sends = () => calls.filter((c) => c.path.endsWith("/send"));
+
+describe("the feedback dialog", () => {
+  it.each([
+    ["/", null],
+    ["/notes", "notes"],
+    ["/feedback", "feedback"],
+  ])("opens with Alt F on %s, and sends that section", async (path, typing) => {
+    const user = renderApp(path);
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveFocus();
+    await user.keyboard("A title{Enter}and more{Control>}{Enter}{/Control}");
+    await screen.findByRole("link", { name: "issue #101" });
+    expect(saves()).toEqual([
+      expect.objectContaining({
+        body: {
+          text: "A title\nand more",
+          section: typing ?? "start",
+          client_token: expect.any(String),
+        },
+      }),
+    ]);
+    expect(sends()).toEqual([{ method: "POST", path: "/api/feedback/1/send", body: {} }]);
+  });
+
+  it("works while typing, and gives focus back with the keyboard alone", async () => {
+    const user = renderApp();
+    await user.click(screen.getByRole("textbox", { name: "Scratch" }));
+    await user.keyboard("{Alt>}f{/Alt}something{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(button(/Close/)).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Scratch" })).toHaveFocus();
+  });
+
+  it("opens from the command palette", async () => {
+    const user = renderApp();
+    await user.keyboard("{Control>}k{/Control}send feedback{Enter}");
+    expect(box()).toHaveFocus();
+  });
+
+  it("says the issue is public, and Esc cancels without sending anything", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}secret thought");
+    expect(dialog()).toHaveTextContent("public issue on GitHub");
+    await user.keyboard("{Escape}");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(calls).toEqual([]);
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+  });
+
+  it("sends nothing for an empty note", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}   {Control>}{Enter}{/Control}");
+    expect(screen.getByRole("alert")).toHaveTextContent("Write something first.");
+    expect(calls).toEqual([]);
+  });
+
+  it("saves before it sends, and once however often the key is pressed", async () => {
+    const saving = held();
+    const sending = held();
+    onSave = () => saving.promise;
+    onSend = () => sending.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}twice");
+    await user.keyboard("{Control>}{Enter}{Enter}{/Control}");
+    await user.click(button(/Send/));
+    expect(saves()).toHaveLength(1);
+    expect(sends()).toHaveLength(0);
+    await act(async () => saving.answer(note()));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(sends()).toHaveLength(1);
+    await act(async () => sending.answer(SENT));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(sends()).toHaveLength(1);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("shows why a saved note wasn't sent, and sends the same note again", async () => {
+    onSend = () => json(note({ failure_code: "gh_signed_out" }));
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}later{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(button(/Send again/)).toHaveFocus());
+    expect(within(dialog()!).getByRole("status")).toHaveTextContent(
+      "Saved, not sent. gh isn't signed in.",
+    );
+    onSend = () => json(SENT);
+    await user.keyboard("{Enter}");
+    await screen.findByRole("link", { name: "issue #101" });
+    expect(saves()).toHaveLength(1);
+    expect(sends()).toHaveLength(2);
+  });
+
+  it("says a note is saved when the send request itself fails", async () => {
+    onSend = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}later{Control>}{Enter}{/Control}");
+    await waitFor(() =>
+      expect(within(dialog()!).getByRole("status")).toHaveTextContent(
+        "Saved, not sent. MILES couldn't send it.",
+      ),
+    );
+  });
+
+  it("keeps text that couldn't be saved, also after closing", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}precious{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    expect(box()).toHaveValue("precious");
+    expect(sends()).toHaveLength(0);
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("precious");
+
+    onSave = () => json(note());
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByRole("link", { name: "issue #101" });
+    // The same text keeps its token, so a save whose answer was lost isn't stored twice.
+    const [first, second] = saves().map((c) => (c.body as { client_token: string }).client_token);
+    expect(second).toBe(first);
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+  });
+
+  it("uses a new token for changed text, so old text is never published", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}one{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    fireEvent.change(box(), { target: { value: "two" } });
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    const [first, second] = saves().map((c) => (c.body as { client_token: string }).client_token);
+    expect(second).not.toBe(first);
+  });
+});
+
+describe("the Feedback section", () => {
+  it("is in the navigation and lists notes in the order given, newest first", async () => {
+    onList = () =>
+      json({
+        notes: [
+          note({ id: 2, text: "newer", failure_code: "offline" }),
+          { ...SENT, text: "older" },
+        ],
+      });
+    renderApp("/feedback");
+    expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+    const [newer, older] = within(await screen.findByRole("list", { name: "Notes" })).getAllByRole(
+      "listitem",
+    );
+    expect(newer).toHaveTextContent("newer");
+    expect(newer).toHaveTextContent("not sent. GitHub couldn't be reached.");
+    expect(within(newer).getByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(older).toHaveTextContent("older");
+    expect(within(older).getByRole("link", { name: "issue #101" })).toHaveAttribute(
+      "href",
+      "https://github.com/example/repo/issues/101",
+    );
+    expect(within(older).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("sends an unsent note once, then focuses its link", async () => {
+    const sending = held();
+    onList = () => json({ notes: [note()] });
+    onSend = () => sending.promise;
+    const user = renderApp("/feedback");
+    const send = await screen.findByRole("button", { name: "Send" });
+    send.focus();
+    await user.keyboard("{Enter}{Enter}");
+    expect(sends()).toHaveLength(1);
+    await act(async () => sending.answer(SENT));
+    await waitFor(() => expect(screen.getByRole("link", { name: "issue #101" })).toHaveFocus());
+  });
+
+  it("says when a send or the list fails", async () => {
+    onList = () => json({ notes: [note()] });
+    onSend = () => json({}, 500);
+    const user = renderApp("/feedback");
+    await user.click(await screen.findByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("MILES couldn't send the note.");
+
+    onList = () => json({}, 500);
+    await act(async () => void window.dispatchEvent(new Event("miles:feedback-changed")));
+    expect(screen.getByText("Couldn't load your notes.")).toBeInTheDocument();
+    expect(screen.getByText("An invented note")).toBeInTheDocument();
+  });
+
+  it("shows a note saved from the dialog without a reload", async () => {
+    const user = renderApp("/feedback");
+    await screen.findByText("No notes yet.");
+    onList = () => json({ notes: [SENT] });
+    await user.keyboard("{Alt>}f{/Alt}something{Control>}{Enter}{/Control}{Escape}");
+    expect(await screen.findByText("An invented note")).toBeInTheDocument();
+  });
+});

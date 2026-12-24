@@ -87,6 +87,7 @@ describe("command palette", () => {
       "Go to Start",
       "Go to Notes",
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -101,7 +102,9 @@ describe("command palette", () => {
       "Go to Chat",
       "Go to Calendar",
       "Go to HoursAlt H",
+      "Go to Feedback",
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
     ]);
   });
@@ -209,6 +212,7 @@ describe("shortcuts", () => {
     const rows = within(help()!).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",
