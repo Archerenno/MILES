@@ -3,10 +3,10 @@
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. Two acceptance criteria are only fully checked by hand (last line). Otherwise the change is isolated and well tested: one new card, using routes that already exist. If it were wrong, a checklist item could be lost, doubled or out of order, which the owner would see and could retype. Reverting the PR takes the card away and leaves the stored items intact.
+- Technical risk: med. Two acceptance criteria are only fully checked in a real browser (last line), and it took three review rounds. Otherwise the change is isolated and well tested: one new card, using routes that already exist. If it were wrong, a checklist item could be lost, doubled or out of order, which the owner would see and could retype. Reverting the PR takes the card away and leaves the stored items intact.
 - Design decisions: med. The owner gets a new control on the Hours page (§3.1) that saves each item separately (§3.2). It changes no figure and nothing about how the timer runs yet.
 - Considered higher: high on both axes. Technical: the owner's real items can be stored from the app for the first time, but they are short lines of text in a format an earlier task settled, and they are cheap to retype. Design: a checklist before each work block is a real concept, but it first works end to end when the dialog that shows it is built (#295), not here.
-- Criteria resting only on testing-table rows: 5 (focus stays on a moved item in a real browser) and 16 (it works at 800 x 600)
+- Criteria resting only on testing-table rows: 5 (focus stays on a moved item in a real browser), and 16, 17 and 18 (it works at 800 x 600)
 
 ## 2. What was built
 
@@ -25,9 +25,11 @@ Everything works from the keyboard:
 
 Empty text and text over 200 characters are explained under the field, and nothing is sent. If a save fails, the typed text stays and the card says so. If a move is refused, for example because another window added an item, the card loads the stored order, shows it and says so. A list that can't load has a `try again` button.
 
+The command line covers the bottom of every screen, so the card scrolls the add field into view after each add, and an error message at a field when it appears. It doesn't scroll if the owner has moved on to something else in the meantime. Two lines aren't covered by this (§4.2).
+
 ### 2.3 Compared with the plan
 
-Built as planned, and approved in the first review round. While it was being built, PR #216 merged a shared keyboard grid and a shared status message. The card uses neither, and the plan records why (§4.1).
+Built as planned. A later review round found that the add field and error messages could be hidden behind the command line, so they are now scrolled into view while focus is still there. While it was being built, PR #216 merged a shared keyboard grid and a shared status message. The card uses neither, and the plan records why (§4.1).
 
 ## 3. Design decisions
 
@@ -41,7 +43,7 @@ Built as planned, and approved in the first review round. While it was being bui
 ### 3.2 Each item saves on its own, and an unfinished edit waits
 
 - **Component:** the same card.
-- **Experience:** there is no save button for the whole list. An edit left without Enter stays in its field with "Not saved. Enter saves, Esc cancels." under it. It is lost if the owner leaves the page (§4.2).
+- **Experience:** there is no save button for the whole list. An edit left without Enter stays in its field with "Not saved. Enter saves, Esc cancels." under it, though that line can be out of sight (§4.2). The edit is lost if the owner leaves the page.
 - **Alternatives:** saving on leaving the field, which nobody asked for, or dropping the text silently.
 - **Chosen by:** the issue for Enter and Esc; the planner (`ASSUMED:`) for the waiting edit.
 
@@ -69,18 +71,21 @@ Built as planned, and approved in the first review round. While it was being bui
 
 ### 4.2 Risks and gotchas
 
-The reviewer found the first three and didn't require a fix. All are in `docs/TODO.md`.
+The reviewers found the first four and didn't require a fix. All are in `docs/TODO.md`.
 
 - **Misleading advice for an item that is already gone.** If another window removed it, saving an edit says "Press Enter to try again", which can't succeed. Removing the row works.
 - **A possible duplicate.** If a new item is stored but the answer is lost, the card says it couldn't save, and Enter adds it again. The owner would see two after opening the page again, and can remove one.
 - **Unsaved edits are lost on leaving the page**, without a warning.
+- **The message for a refused move can be off screen.** It shows below the last row, so with a long list the owner sees the item go back but not why.
+- **The "Not saved" line can be behind the command line.** Found while writing this summary: at 1280 x 800, after tabbing to the third of three items and typing, the line is hidden until the owner scrolls. An edit could then be left unsaved without the owner noticing. The fix in the last revision covers errors but not this line.
 - **The move announcement hasn't been tried with a real screen reader.** The tests check only that its text appears in one place.
 
 ## 5. Check before merging
 
-- **The look has no approved design**, so the owner settles it: row 20, and the screenshots in `plan/issue-298-checklist-editor-screenshots/`.
+- **The look has no approved design**, so the owner settles it: row 24, and the screenshots in `plan/issue-298-checklist-editor-screenshots/`.
 - **The planner choices the owner will notice:** §3.2, §3.3 and §3.4.
-- **Verify was skipped**, so nobody has run the table in §7. The PR description says that moving was tried in Chromium, and the screenshots show the card at 800 x 600.
+- **Verify was skipped**, so the results in §7 are pending. Reviewers did check some of it in headless Chromium: focus stays on a moved item (row 5), and at 800 x 600 the add field, the messages and the Tab order stay visible (rows 16 to 18). The thorough review is still to run again on the revised code.
+- **Decide whether the hidden "Not saved" line (§4.2, row 22) should be fixed first.** It breaks no acceptance criterion, but it weakens the choice in §3.2.
 - **The screenshots aren't shown in the PR description**, because this cloud session can't save image links there. It links to their folder instead.
 - **PR #333 (days off) changes the same lines.** Whichever merges second has a small conflict in `Hours.tsx`: keep both components. In `docs/manual-tests/hours-section.md`, row 9, keep both sentences about the cards. PR #333 also leaves a note in `docs/TODO.md` asking this task about the shared status message; §4.1 answers it for this card.
 
@@ -90,7 +95,7 @@ The reviewer found the first three and didn't require a fix. All are in `docs/TO
 - `docs/manual-tests/hours-section.md`: row 9 now expects the card's own message when nothing loads.
 - `docs/manual-tests/presession-checklist-routes.md`: a screen now uses the routes.
 - `docs/architecture.md`: where the editor and its calls are.
-- `docs/conventions/frontend.md`: why it isn't a `ListEditor`, and the ordering rule to keep.
+- `docs/conventions/frontend.md`: why it isn't a `ListEditor`, the ordering rule to keep, and scrolling messages clear of the command line.
 - `docs/design.md`: how a list that saves row by row looks and behaves, marked as unconfirmed.
 - `docs/TODO.md`: the owner's review, the gaps in §4.2, the focus test gap and the two list editors.
 
@@ -116,10 +121,14 @@ The setup is in `docs/manual-tests/checklist-editor.md`: run its block first. `E
 | 14 | A list that can't load says so and can be tried again | Run `ENV; down` and reload `/hours`. Then run `ENV; up` and click `try again` | First `Couldn't load the checklist.` and a `try again` button, with no fields. Afterwards the items show | browser | pending |
 | 15 | Controls have names, and a move is announced in one place | Reseed. Click into `Water`, press Alt+Down and run in the page: `const c = document.querySelector('.checklist'); [[...c.querySelectorAll('input')].map(i => i.labels[0].textContent), [...c.querySelectorAll('ol button')].slice(0, 3).map(b => b.ariaLabel), [...c.querySelectorAll('[role=status],[role=alert]')].map(e => e.textContent).filter(Boolean)]` | `[["Item 1","Item 2","Item 3","Add an item"],["Move item 1 up","Move item 1 down","Remove item 1"],["Moved \"Water\" to position 2 of 3."]]` | browser | pending |
 | 16 | It works at 800 x 600 | Reseed. Set the window to 800 x 600 and open `/hours`. Press Tab from the first item to the `add` button. Then run in the page: `document.documentElement.scrollWidth <= innerWidth` | Each control scrolls into view when it gets focus, and none is cut off at the side. The script gives `true` | browser | pending |
-| 17 | Known limit: an unsaved edit is lost on leaving | Reseed. Add ` clear` to `Desk`, don't press Enter, click `home` in the navigation and press Alt+H | The field reads `Desk`, with no warning on leaving | browser | pending |
-| 18 | Known limit: editing an item that was removed elsewhere | Reseed. Without reloading, run `ENV; remove_first`. Add ` full` to `Water` and press Enter, twice. Then click its `remove` button | `Couldn't save. Your text is still here. Press Enter to try again.` both times, though it can't succeed. `remove` takes the row away | browser | pending |
-| 19 | A real screen reader reads a move once | With a screen reader on, reseed, click into `Water` and press Alt+Down | `Moved "Water" to position 2 of 3.` is read once | human | 👤 human |
-| 20 | The look | Reseed, then open `/hours` at 1280 x 800 and at 800 x 600 | The owner is happy with the card, the spacing and the messages | human | 👤 human |
+| 17 | The add field stays in view after each add | Reseed. Set the window to 800 x 600 and open `/hours`. Click into `Add an item`, type `Lamp` and press Enter, then `Notes` and Enter, then `Socks` and Enter. After each Enter, don't scroll, and run in the page: `[document.activeElement, document.getElementById(document.activeElement.getAttribute('aria-describedby'))].map(e => e.getBoundingClientRect().bottom <= document.querySelector('.command-dock').getBoundingClientRect().top + 1)`. Repeat at 1280 x 800 | Each time the whole add field shows above the command line, empty and with focus. The script gives `[true, true]` each time | browser | pending |
+| 18 | Error messages at a field stay in view | At 800 x 600, without scrolling by hand: (a) reseed, click into `Add an item` and press Enter. (b) Reseed, press Tab until `Phone` has focus, clear it and press Enter. (c) Reseed, run `ENV; down`, wait 3 seconds, type `Lamp` in `Add an item` and press Enter, then run `ENV; up`. (d) Reseed, press Tab until the `remove` button beside `Phone` has focus, run `ENV; down`, wait 3 seconds, press Enter, then run `ENV; up`. After (a), (b) and (c) run the script from row 17. Repeat at 1280 x 800 | The whole message shows above the command line each time: (a) and (b) `The item is empty.`, (c) `Couldn't save. Your text is still here. Press Enter to try again.`, (d) `Couldn't remove this item. Try again.` The script gives `[true, true]` | browser | pending |
+| 19 | Known limit: an unsaved edit is lost on leaving | Reseed. Add ` clear` to `Desk`, don't press Enter, click `home` in the navigation and press Alt+H | The field reads `Desk`, with no warning on leaving | browser | pending |
+| 20 | Known limit: editing an item that was removed elsewhere | Reseed. Without reloading, run `ENV; remove_first`. Add ` full` to `Water` and press Enter, twice. Then click its `remove` button | `Couldn't save. Your text is still here. Press Enter to try again.` both times, though it can't succeed. `remove` takes the row away | browser | pending |
+| 21 | Known limit: the message for a refused move can be off screen | Run `ENV; seed A B C D E F G H I J K L`, set the window to 800 x 600 and reload `/hours`. Without reloading again, run `ENV; add Lamp`. Click into `A` and press Alt+Down | `A` goes back to the top. `Couldn't save the new order. The stored order is shown.` is below the last item, `Lamp`, and shows only after scrolling down | browser | pending |
+| 22 | Known limit: the "Not saved" line can be behind the command line | Reseed. Set the window to 1280 x 800, reload `/hours`, press Tab until `Phone` has focus and type `x` | The field reads `x`. `Not saved. Enter saves, Esc cancels.` is under it, but shows only after scrolling down | browser | pending |
+| 23 | A real screen reader reads a move once | With a screen reader on, reseed, click into `Water` and press Alt+Down | `Moved "Water" to position 2 of 3.` is read once | human | 👤 human |
+| 24 | The look | Reseed, then open `/hours` at 1280 x 800 and at 800 x 600 | The owner is happy with the card, the spacing and the messages | human | 👤 human |
 
 ### Verification run
 
@@ -127,4 +136,4 @@ The setup is in `docs/manual-tests/checklist-editor.md`: run its block first. `E
 
 ## 8. Ready to merge?
 
-Yes, once the thorough review has checked rows 5 and 16. No change is needed before merging. Suggested later: correct the message for an item that is already gone (§4.2), which is the smallest of the gaps to fix.
+Yes, once the thorough review has checked rows 5, 16, 17 and 18 on the revised code. No acceptance criterion needs a further change. Suggested, now or later: scroll the "Not saved" line into view as the errors are, which is small, then correct the message for an item that is already gone (§4.2).
