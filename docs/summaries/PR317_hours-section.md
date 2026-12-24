@@ -5,7 +5,7 @@ Criticality: med
 
 - Technical risk: med. If the page were wrong, the owner would see a wrong or stale number or no tiles; the stored runs are only read, never changed. Reverting the PR would put that right. It touches shared code (the section and action registries, so the palette and shortcuts of every screen), and the 800 x 600 criterion has no automated test. One trace would outlast a revert: opens of the page are recorded under the id `hours` in the activity history. They are true and harmless.
 - Design decisions: med. A new screen showing figures the backend already works out (§3.1), which changes nothing about how time is measured.
-- Considered higher: high, because real productive hours are the main measure of the #1 goal and this is the first screen to show them. It doesn't apply: no control in the app can start a work run until T8 (#293), so the focus timer doesn't work end to end here. The look isn't approved yet (§5), but styling isn't a high criterion, and a revert or follow-up fixes it.
+- Considered higher: high, because real productive hours are the main measure of the #1 goal and this is the first screen to show them. It doesn't apply: no control in the app can start a work run until T9 (#294), so the focus timer doesn't work end to end here. The look isn't approved yet (§5), but styling isn't a high criterion, and a revert or follow-up fixes it.
 - Criteria resting only on testing-table rows: 10 (works at 800 x 600, with a fourth section in the header)
 
 ## 2. What was built
@@ -36,13 +36,13 @@ Component: navigation, and the first screen of the focus timer. Before, the hour
 - **The id `hours` is permanent** once the page has been opened, because the activity history stores it.
 - **Two by two, not four across:** "37h 45m" in the wide Michroma font doesn't fit in a quarter of the window.
 - **Tile number size:** the 42px is a literal `2.625rem`, because no font-size token exists for it. It matches the "42px or more" rule in `docs/design.md`. Not blocking.
-- **Up to a minute behind:** once T8 adds start, pause and stop, an open Hours page won't notice them until its next reload. Recorded in `docs/TODO.md`.
+- **Up to a minute behind:** once T9 adds start, pause and stop, an open Hours page won't notice them until its next reload. Recorded in `docs/TODO.md`.
 
 ## 5. Check before merging
 
 - **The look.** The owner hasn't approved it. The screenshots are in the PR (invented data). A med PR merges without waiting for that, so approval is recorded as open in `docs/TODO.md`.
 - A flagged run can't be fixed from the app yet, though the page says it is left out "until it is fixed". The fix dialog is a later task of the epic.
-- The page shows zeros in real use until T8 lands.
+- The page shows zeros in real use until T9 lands.
 
 ## 6. Docs updated
 
@@ -50,7 +50,7 @@ Component: navigation, and the first screen of the focus timer. Before, the hour
 - `docs/manual-tests/hours-section.md`: new test page. Its setup script was run once, and the API gave the figures it printed; the rows themselves haven't been run.
 - `docs/manual-tests/productive-hours.md`: no longer says that no screen shows the hours.
 - `docs/TESTING_AND_EVALUATION.md`: Chat row S1 lists the fourth navigation link.
-- `docs/TODO.md`: approval of the look, and the T8 follow-up.
+- `docs/TODO.md`: approval of the look, and the T9 follow-up.
 - `README.md`: the focus timer is now "In progress".
 - `docs/manual-tests/command-palette.md` was already updated by the implementation (rows 1, 2 and 8).
 
