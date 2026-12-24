@@ -1,6 +1,6 @@
 # Manual Focus Timer Readout Testing (dev/test-only)
 
-Covers the focus timer's line in the command dock on every screen (PR #318, issue #293). The shortcuts came later (issue #294); here a small script still sets up each state through the API. The routes themselves are in [`focus-timer-routes.md`](focus-timer-routes.md).
+Covers the focus timer's line in the command dock on every screen (PR #318, issue #293). The shortcuts and the fix dialog are in [`focus-timer-shortcuts.md`](focus-timer-shortcuts.md); here a small script still sets up each state through the API. The routes themselves are in [`focus-timer-routes.md`](focus-timer-routes.md).
 
 **Setup.** In Git Bash from the worktree root, after `npm run setup`, start the real backend on port 8775 with its own empty temporary database, and leave it running:
 
