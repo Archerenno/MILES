@@ -100,3 +100,12 @@ Start the UI as in "Local verification setup" in `docs/TESTING_AND_EVALUATION.md
 ## 8. Ready to merge? / Suggested further changes?
 
 **Ready to merge**, once rows 1, 8 and 9 have been checked or the thorough reviewer has checked that criterion. No changes are needed on this branch. The follow-ups in §4.4 and §4.5 can wait.
+
+## Cloud handoff
+Issue: #196
+PR: #348
+Branch: feat/issue-196-date-field-dialog
+Base: main
+Plan: plan/issue-196-date-field-dialog.md
+Reviewed: a1a326eda7033b431c873339d831bdd2f8ca2a07
+Needs Verify: none
