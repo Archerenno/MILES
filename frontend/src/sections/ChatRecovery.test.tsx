@@ -435,7 +435,103 @@ describe("Chat: older messages", () => {
   });
 });
 
+describe("Chat: after a failed first load", () => {
+  it("loads the conversation once a send succeeds, and can then page back", async () => {
+    // Each row is 300px high.
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(
+      () => document.querySelectorAll(".message").length * 300,
+    );
+    holdReads = true;
+    render(
+      <MemoryRouter initialEntries={["/chat"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await drop();
+    expect(status()).toHaveTextContent("Couldn't load the conversation.");
+    await user.keyboard("new{Enter}");
+    await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
+    expect(log().scrollTop).toBe(600);
+    const whole = [owner(3, "three"), miles(4, "four"), owner(5, "new"), miles(6, "Hi")];
+    await answer(json(page(whole, 3)));
+
+    expect(texts()).toEqual(["three", "four", "new", "Hi"]);
+    expect(status()).not.toHaveTextContent("Couldn't load");
+    // The newest messages stay in view.
+    expect(log().scrollTop).toBe(1200);
+    log().scrollTop = 0;
+    fireEvent.scroll(log());
+    expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=3&limit=50");
+
+    // A later send doesn't load it again.
+    await user.keyboard("more{Enter}");
+    await answer(json(answered(owner(7, "more"), miles(8, "ok"))));
+    expect(reads).toBe(2);
+  });
+});
+
 describe("Chat: a reply still being made", () => {
+  it("is found on an older page when the newest page doesn't hold it", async () => {
+    stored = page([owner(3, "three"), miles(4, "four")], 3);
+    await openChatOnFakeTimers();
+    fireEvent.scroll(log());
+    await answer(json(page([waiting(2, "two")], 2)));
+    expect(status()).toHaveTextContent("MILES is thinking…");
+
+    stored = page([owner(3, "three"), miles(4, "four"), miles(5, "late reply", 2)], 3);
+    await pass(PENDING_REREAD_MS);
+    expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=3&limit=50");
+    await answer(json(page([owner(1, "one"), owner(2, "two")])));
+
+    // Nothing else from that page is added.
+    expect(texts()).toEqual(["two", "three", "four", "late reply"]);
+    expect(status()).not.toHaveTextContent("thinking");
+    expect(status()).toHaveTextContent("MILES has replied.");
+    await pass(PENDING_REREAD_MS * 3);
+    expect(requests).toHaveLength(2);
+    fireEvent.change(box(), { target: { value: "next" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(requests.at(-1)?.url).toBe("/api/chat/messages");
+  });
+
+  it("is found on an older page when a retry of it is refused", async () => {
+    stored = page([owner(3, "three"), miles(4, "four")], 3);
+    await openChatOnFakeTimers();
+    fireEvent.scroll(log());
+    await answer(json(page([failed(2, "two")])));
+    fireEvent.click(tryAgain());
+    await answer(refusal("reply_in_progress"));
+    await answer(json(page([waiting(2, "two")])));
+    expect(status()).toHaveTextContent("MILES is thinking…");
+  });
+
+  it("is read when a send is refused because of it", async () => {
+    stored = page([owner(1, "q"), miles(2, "a")]);
+    await openChatOnFakeTimers();
+    stored = page([...stored.messages, waiting(3, "unseen")]);
+    fireEvent.change(box(), { target: { value: "mine" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await answer(refusal("reply_in_progress"));
+
+    expect(texts()).toEqual(["q", "a", "unseen"]);
+    expect(box()).toHaveValue("mine");
+    expect(status()).toHaveTextContent("MILES is thinking…");
+
+    stored = page([...stored.messages.slice(0, 2), owner(3, "unseen"), miles(4, "done")]);
+    await pass(PENDING_REREAD_MS);
+    expect(texts()).toEqual(["q", "a", "unseen", "done"]);
+    expect(status()).not.toHaveTextContent("thinking");
+  });
+
+  it("isn't read for when a send fails some other way", async () => {
+    await openChatOnFakeTimers();
+    fireEvent.change(box(), { target: { value: "mine" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await answer(refusal("no_api_key"));
+    expect(reads).toBe(1);
+  });
+
   it("is read again on a timer until it arrives, then no more", async () => {
     stored = page([waiting(1, "q")]);
     await openChatOnFakeTimers();

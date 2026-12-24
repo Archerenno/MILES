@@ -14,6 +14,7 @@ import {
   retryMessage,
   sendMessage,
   type ChatMessage,
+  type Conversation,
   type SendResult,
 } from "../api/chat";
 import { ApiError } from "../api/client";
@@ -44,6 +45,19 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
     byId.set(message.id, message);
   }
   return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+/** The newest page, along with the message `id` when that lies further back than the page does. */
+async function readNewest(id?: number, signal?: AbortSignal): Promise<Conversation> {
+  const newest = await getCurrentConversation(signal);
+  const first = newest.messages[0];
+  if (id === undefined || !first || id >= first.id) {
+    return newest;
+  }
+  const page = await getOlderMessages(first.conversation_id, id + 1, signal);
+  // Only that message: the rest of its page would move what's in view.
+  const found = page.messages.filter((m) => m.id === id);
+  return { ...newest, messages: [...found, ...newest.messages] };
 }
 
 function formatTime(iso: string): string {
@@ -190,7 +204,7 @@ export default function Chat() {
     async function reread() {
       if (document.visibilityState !== "hidden") {
         try {
-          const conversation = await getCurrentConversation(signal);
+          const conversation = await readNewest(pendingId, signal);
           if (signal.aborted || started !== epoch.current) {
             return;
           }
@@ -232,6 +246,31 @@ export default function Chat() {
     announce(failure_code);
   }
 
+  /**
+   * Reads the conversation again, as the server may hold more than what's shown. After a failed
+   * first load, this takes that load's place.
+   */
+  async function catchUp(id?: number) {
+    const started = epoch.current;
+    try {
+      const conversation = await readNewest(id);
+      if (started !== epoch.current) {
+        return;
+      }
+      if (load === "error") {
+        // Earlier messages go in above, as an older page does.
+        if (log.current) {
+          fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
+        }
+        setOlderBefore(conversation.older_before);
+        setLoad("ready");
+      }
+      setMessages((current) => merge(current, conversation.messages));
+    } catch {
+      // What's shown stays.
+    }
+  }
+
   async function send() {
     const text = draft;
     if (load === "loading" || pending || text.trim() === "") {
@@ -243,12 +282,21 @@ export default function Chat() {
     setOutgoing({ text, sentAt: new Date().toISOString() });
     try {
       addResult(await sendMessage(text, crypto.randomUUID()));
-    } catch {
+    } catch (error) {
       // Nothing typed is lost: it goes back in the box, ahead of anything typed since.
       setDraft((current) => (current === "" ? text : `${text}\n${current}`));
       setSendFailed(true);
+      // The message being answered may be one this view doesn't have.
+      if (error instanceof ApiError && error.code === "reply_in_progress") {
+        await catchUp();
+      }
+      setOutgoing(null);
+      return;
     }
     setOutgoing(null);
+    if (load === "error") {
+      await catchUp();
+    }
   }
 
   async function retry(id: number) {
@@ -267,13 +315,7 @@ export default function Chat() {
       const reason = error instanceof ApiError ? reasonFor(error.code) : undefined;
       setRetryProblem({ id, text: reason ?? "Couldn't try again." });
       setAnnouncement(reason ?? "Couldn't try again.");
-      // The server may hold something newer than what's shown.
-      try {
-        const conversation = await getCurrentConversation();
-        setMessages((current) => merge(current, conversation.messages));
-      } catch {
-        // What's shown stays, with the button to try again.
-      }
+      await catchUp(id);
     }
     setRetrying(null);
   }

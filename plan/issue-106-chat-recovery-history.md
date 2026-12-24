@@ -19,6 +19,8 @@ Issue #106 (T21 of epic #17). Scope `plan/epics/issue-17-miles-chat-core/scope.m
 - The view follows the bottom only when the newest message changes, so a re-read or an older page doesn't move it.
 - Re-reads run only for a stored `pending` message. A send of this view's own isn't stored in it yet, so it isn't read for: its response brings the result.
 - "Try again" and "Delete conversation" do nothing while this view's own request is in flight, like Send. The server refuses both while a reply is pending.
+- A pending message further back than the newest page is read from its own page, and only it is merged.
+- A send or retry refused with `reply_in_progress` reads the conversation again. After a failed first load, a successful send does too, which restores the history.
 - Nothing in the browser is cancelled for a send or retry on leaving the section.
 
 ## Assumptions
