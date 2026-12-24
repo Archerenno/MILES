@@ -195,6 +195,17 @@ describe("the checklist editor", () => {
     expect(texts()).toEqual(["Water"]);
   });
 
+  it("doesn't act on a held Enter", async () => {
+    seed("Water");
+    await open();
+    fireEvent.change(addField(), { target: { value: "Desk" } });
+    // False: the browser's own submit is stopped.
+    expect(fireEvent.keyDown(addField(), { key: "Enter", repeat: true })).toBe(false);
+    fireEvent.change(field(1), { target: { value: "Loft" } });
+    fireEvent.keyDown(field(1), { key: "Enter", repeat: true });
+    expect(writes).toEqual([]);
+  });
+
   it("saves an edit with Enter and keeps the place", async () => {
     seed("Water", "Desk");
     await open();
