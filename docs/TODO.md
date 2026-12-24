@@ -245,6 +245,15 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm the look of the timer line.** It was merged as a proposal: beside the command line in the bar along the bottom, "timer idle" when nothing runs, and "left going since" with the weekday, date and time for a flagged run. (From PR #318.)
 - **The timer line can be slightly wrong until its next load.** If the PC's clock is set forward, the time shown is too high for up to about a minute. After that, or if a reload lands within milliseconds of 15:00, it can step back below 15:00, and the mark is then announced twice. The stored time is never affected. (From PR #318's review.)
 
+## Feedback notes (#329)
+
+- **Owner to send one real note** (row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md)). Every test uses a fake `gh`, so creating a label and an issue with the real one is unproven. (From PR #342.)
+- **Owner to confirm the look** of the dialog, the Feedback section and the header with a fifth link. It wasn't checked in a browser at review. (From PR #342.)
+- **`Esc` during the save doesn't stop the send.** After `Ctrl+Enter`, while the note is still being saved, the button still reads "Cancel" and `Esc` closes the dialog, but the note is then sent and becomes public. Show "Close" as soon as sending starts, or make it a real cancel. (From PR #342's review.)
+- **The dialog can show an old reason.** If a send fails with a reason and sending again fails with a 500, the earlier reason stays on screen. (From PR #342's review.)
+- **A second issue is possible after an edit.** After a lost reply, MILES finds its own issue by exact title and body, so one edited on GitHub before the note is sent again is created twice. A hidden id in the issue would fix it, but #329 says nothing else is added. (From PR #342.)
+- **Notes can't be edited or deleted in MILES,** and saving or sending one adds no activity entry. #329 asked for neither. (From PR #342.)
+
 ## Tasks (ML-05)
 
 - **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)

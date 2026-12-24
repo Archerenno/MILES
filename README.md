@@ -39,7 +39,7 @@ flowchart LR
     ai -. asks .-> rules
 ```
 
-My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline and the most relevant parts of my systems document, not the whole database.
+My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline and the most relevant parts of my systems document, not the whole database. When I send a feedback note, MILES posts it as a public issue in this repo.
 
 **Built with** Python, FastAPI and SQLite, React and TypeScript, and the Claude API. The [architecture guide](docs/architecture.md) covers how the parts fit together, and the [design guide](docs/design.md) covers the look.
 
