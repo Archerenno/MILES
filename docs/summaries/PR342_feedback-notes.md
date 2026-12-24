@@ -114,3 +114,12 @@ Rows P2 and P8 are rows 2 and 8 of `docs/manual-tests/command-palette.md`, and S
 ## 8. Ready to merge?
 
 Ready for your formal review, which a high rating needs. No change is required. One is suggested: fix §5 item 1 before or soon after merging, because it is the only known way a note could become public after the owner tried to cancel it.
+
+## Cloud handoff
+Issue: #329
+PR: #342
+Branch: feat/issue-329-feedback-notes
+Base: main
+Plan: plan/issue-329-feedback-notes.md
+Reviewed: 4ccf5230d546e5df34e426718dcb4b09988e5a54
+Needs Verify: none
