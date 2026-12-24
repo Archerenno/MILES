@@ -293,6 +293,32 @@ def test_status(ai_client: TestClient, settings: Settings) -> None:
     assert ai_client.get(STATUS).json()["document"] == "missing"
 
 
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (None, "no_key"),
+        ("   ", "no_key"),
+        ("sk-ant-invented ZQinner", "bad_key"),
+        ("sk-ant-invented-\u00e9", "bad_key"),
+        ("sk-ant-invented-000", "ready"),
+    ],
+)
+def test_status_tells_a_malformed_key_from_no_key(
+    settings: Settings, key: str | None, expected: str
+) -> None:
+    keyed = Settings(
+        db_path=settings.db_path,
+        private_dir=settings.private_dir,
+        anthropic_api_key=key,
+    )
+    with TestClient(create_app(keyed), base_url="http://127.0.0.1") as client:
+        response = client.get(STATUS)
+
+    assert response.json()["ai"] == expected
+    assert "sk-ant" not in response.text
+    assert "ZQ" not in response.text
+
+
 def test_with_no_key_nothing_is_sent_and_messages_are_still_read(
     client: TestClient, app: FastAPI
 ) -> None:

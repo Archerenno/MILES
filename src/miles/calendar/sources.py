@@ -55,7 +55,7 @@ def has_usable_token(settings: Settings) -> bool:
     It doesn't say that Google still accepts the token.
     """
     path = token_file_path(settings.private_dir)
-    if not _is_safe(settings.private_dir, path):
+    if not is_safe_path(settings.private_dir, path):
         return False
     try:
         token = json.loads(path.read_bytes())
@@ -84,7 +84,7 @@ def _check_google(settings: Settings) -> SourceConfig:
 
 def _google_problem(settings: Settings) -> Reason | None:
     path = client_file_path(settings.private_dir)
-    if not _is_safe(settings.private_dir, path):
+    if not is_safe_path(settings.private_dir, path):
         return "unsafe_private_dir"
     try:
         client = json.loads(path.read_bytes())
@@ -104,7 +104,7 @@ def _google_problem(settings: Settings) -> Reason | None:
         return "invalid"
 
 
-def _is_safe(private_dir: Path, path: Path) -> bool:
+def is_safe_path(private_dir: Path, path: Path) -> bool:
     """Whether ``path`` in ``private_dir`` may be opened.
 
     A check that can't be made doesn't count as safe.

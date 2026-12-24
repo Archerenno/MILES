@@ -8,6 +8,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 
 from miles.ai.service import AIService
+from miles.calendar.service import CalendarService
 from miles.config import Settings
 from miles.db import iter_session
 
@@ -34,6 +35,14 @@ def get_ai_service(request: Request) -> AIService:
 
 
 AIServiceDep = Annotated[AIService, Depends(get_ai_service)]
+
+
+def get_calendar_service(request: Request) -> CalendarService:
+    """Return the app's one calendar service, built when the app started."""
+    return request.app.state.calendar
+
+
+CalendarDep = Annotated[CalendarService, Depends(get_calendar_service)]
 
 
 def get_session(engine: EngineDep) -> Iterator[Session]:

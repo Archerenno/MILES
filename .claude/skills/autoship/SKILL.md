@@ -16,7 +16,8 @@ developer). Low and med changes ship automatically, so be strict about when
 you stop and escalate.
 
 **Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
-file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
+file in `MODE=parallel`. Those two differ only for large features (see `epic.md`).
+`/autoship-cloud` runs it in `MODE=cloud`, with its own changes to the steps.
 
 **Skipping Verify.** Verify (Step 5, the Claude in Chrome testing) is on by
 default. Set `SKIP_VERIFY` if either:
@@ -25,6 +26,11 @@ default. Set `SKIP_VERIFY` if either:
   under `## Local verification setup`.
 
 `SKIP_VERIFY` applies to every task of an epic in this run.
+
+**Splitting only.** `--split-only` in `$ARGUMENTS` (strip it) means a cloud run
+already judged this issue too large for one PR. Do Step 0, skip Steps 1 and 2, and
+go straight to `epic.md`. Stop after its E4, report the tasks, and reset the stage
+marker. `autoship-cloud/run.js` then runs the tasks.
 
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
 fresh subagent that reads and follows its own skill file, so every stage
@@ -103,7 +109,9 @@ Never delete issues, epics or labels you created, in either tracker.
 
 1. Read `$ARGUMENTS` and pick the tracker (see above). If it's missing or
    malformed, stop and say so.
-2. Fetch it. If it doesn't exist or is closed, stop.
+2. Fetch it. If it doesn't exist or is closed, stop. Unless `MODE=cloud`, also
+   stop if it is labelled `status:cloud` (a cloud session is building it) or
+   `status:built` (it is ready for `/autoship-land`), and say which.
    On GitHub, run the **dependency gate** below next. It always runs, before
    any label, branch or file changes, for plain issues, epics and epic tasks
    alike. Once it passes:

@@ -56,7 +56,7 @@ Nothing blocks the merge. These are for T15, and are in `docs/TODO.md`:
 4. The older note about half an emoji stopping a source from updating is still open. This PR doesn't address it.
 
 ## 6. Docs updated
-- `docs/TESTING_AND_EVALUATION.md`: new §47, and §42 row 11 no longer says that no module imports a calendar library.
+- `docs/TESTING_AND_EVALUATION.md`: new §60, and §42 row 11 no longer says that no module imports a calendar library.
 - `docs/architecture.md`: where iCalendar text is read, and which module imports the libraries.
 - `README.md`: how to use the parser, its key format and what to do with unreadable text.
 - `docs/TODO.md`: three follow-ups added, and two existing calendar notes corrected.

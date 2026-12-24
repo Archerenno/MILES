@@ -70,7 +70,8 @@ describe("App", () => {
 
   it("shows the backend's version from the API in the main area", async () => {
     const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
-    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(health), { status: 200 }));
+    // A new Response for each request: a body can be read only once.
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(health)));
     renderApp("/");
     expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });
@@ -93,6 +94,10 @@ describe("App", () => {
 
     await user.tab();
     expect(link("Home")).toHaveFocus();
+    await user.tab();
+    expect(link("Chat")).toHaveFocus();
+    await user.tab();
+    expect(link("Calendar")).toHaveFocus();
     await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -135,11 +140,23 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers only Home", () => {
-    expect(defaultSections.map(({ id, path }) => ({ id, path }))).toEqual([
-      { id: "home", path: "/" },
+  it("registers Home, then Chat, then Calendar", () => {
+    expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
+      { id: "home", label: "Home", path: "/" },
+      { id: "chat", label: "Chat", path: "/chat" },
+      { id: "calendar", label: "Calendar", path: "/calendar" },
     ]);
-    expect(defaultSections[0]?.routes).toBeUndefined();
+    expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);
+  });
+
+  it("opens the Calendar section from the navigation", async () => {
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(link("Calendar"));
+
+    expect(main().getByRole("heading", { level: 1, name: "Calendar" })).toBeInTheDocument();
+    expect(link("Calendar")).toHaveAttribute("aria-current", "page");
   });
 
   it("sets the document title to MILES", () => {

@@ -15,7 +15,7 @@ One dark theme. Use the custom properties in `frontend/src/styles.css`, never ra
 | `--color-highlight` | `#8cc4a0` | Current section, the block after the wordmark, progress, main button, focus outline, prompt |
 | `--color-attention` | `#f08a4b` | Warnings and debt only, never decoration |
 | `--color-outline` | `#62676b` | Outline of secondary buttons and choice-list options. Too faint to be the only sign of a control, so the label stays in main text |
-| Line (later) | `#3a3d40` | Dividers inside cards, empty parts of meters |
+| `--color-line` | `#3a3d40` | Dividers inside cards, empty parts of meters, the border of a text field |
 
 The "UI not built" page in `src/miles/api/ui.py` is the exception: it repeats the values and uses system fonts, because the stylesheet and the bundled fonts are in the missing build. A backend test fails if its colours aren't in `styles.css`.
 
@@ -48,12 +48,47 @@ Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
 
 - **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
-- **Buttons:** a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text.
+- **Buttons** (`.button`): a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text. A pressed toggle (`aria-pressed`) has a 2px highlight outline and highlight text. A single-key shortcut is shown after the label in muted text (`.button-key`).
 - **Choice list (#68):** for picking one of a few options with one key. A muted label, then outlined options in a wrapping row: 44px high, 12px radius, 15px lower-case JetBrains Mono, each led by its key number in muted text. The chosen option has a 2px highlight outline and highlight text.
+- **Dialog (#68):** the native `<dialog>`, modal, opened only by the owner. A card with no border over a page dimmed with the background colour, at most 42rem wide, 24px inside. A Michroma heading (18px), the fields 16px apart, then the buttons in a row, the main action first. An error is a line in the attention colour above the buttons. `Esc` closes it and focus returns to what opened it.
+- **Fields (#68):** a muted 15px label above an outlined native input: 44px high, 12px radius, no fill. Say "(optional)" in the label of a field that may be left empty.
+- **Header button (#68):** "Log a lapse" follows the sections: a `.button` cut to the 44px and 15px of the navigation beside it, with a muted line after it that says what came of the last save.
+- **Prompt strip (#68):** how MILES asks something without stopping the owner, such as why something was skipped. A slim card along the bottom of the window, under the section, held in view over long content with a strip of page above it. Inside: a choice list, then the buttons at the right, 44px high like the options: `add a note` `N`, `dismiss` `Esc`, and `send` `Enter` (the main action) once there is something to send. A note opens as a full-width field, 44px high with a 1px outline, under a muted label. The strip never takes focus, isn't modal, and goes away after 30 seconds unless focus is inside it.
 - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
-- **Command line (#49):** a slim card along the bottom, with a green `>` prompt and a muted `Ctrl K` hint.
+- **Command line (#49):** a slim card along the bottom of every screen, 44px high, with a green `>` prompt and a muted `Ctrl K` hint. It stays in view over long content.
+- **Command palette and shortcut help (#49):** dialogs. The palette sits near the top: a `>` field over a list of 44px lower-case JetBrains Mono rows, each with its shortcut muted at the right, and the selected one outlined in highlight. The help is the same rows with dividers, and a `close` button.
+
+## Chat (proposed in #17, not yet confirmed by the owner)
+
+The owner hasn't approved this look. It was merged as a proposal, to adjust after using it.
+
+- **Layout:** one card filling the window, with the page heading, the conversation and the text box at the bottom. Only the conversation scrolls, and it opens at the newest message.
+- **Message row:** not a bubble. A muted lower-case JetBrains Mono line with the speaker and the time, then the text in Geist with line breaks kept. Rows are separated by space, not fills. Plain text only.
+- **Advisory label:** "advisory" in muted lower-case JetBrains Mono beside "miles", with the description "Reasoned from your rules text, not checked by the rules engine." Not in the attention colour.
+- **Headings used:** one muted line under a reply, "from: ...".
+- **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
+- **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
+- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field. Disabled, it has a line-colour outline and muted text.
+- **Spend line:** to the right of the heading, small muted Geist: "NZ$4.10 of NZ$30 this month (estimated)". From 80% the text is in the attention colour and says so in words. At the cap it says replies are shorter, or that MILES is paused until next month.
+- **Meter:** 4px high and 12rem wide under the spend line, highlight for the used part and line colour for the rest, with an accessible name and value.
+- **Notices:** plain lines in main text above the text field, not pop-ups: no key, a key that looks wrong, and a system document MILES can't use.
+
+## Calendar (proposed in #5, not yet confirmed by the owner)
+
+The week and day views at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
+
+- A time-ordered list for each day, not an hour grid.
+- A Michroma page heading for the week or the day, then one row of buttons: `day`, `week` (the current one pressed), `previous`, `today`, `next`, `refresh` (the main action), each with its key.
+- The week is Monday to Sunday. A day's heading is in Geist, such as "Tuesday 1 April": muted, except today's, which is in main text and adds "today". It links to the day view, and underlines on hover. A day without events says "No events".
+- The day view has one list with full detail, nothing cut: start and end time, title, location, then calendar name, workspace and the other marks. It says "today" in muted text above today's list.
+- While another range loads, a muted "Loading…" line shows over the old one, in space that is always kept.
+- All-day events come first, with `all day` where the time would be. In the week view a timed event shows its start, or "until 02:00" on each later day it touches. The day view shows start and end, and adds the end's date when the event ends on a later day than the one shown, such as "until 14:00 on Thursday 3 April".
+- An event row is a muted JetBrains Mono time, the title in Geist cut to two lines ("(no title)" when empty), then small muted JetBrains Mono marks: `work` or `personal`, `free`, `tentative`, `not answered`. A free event's title is muted. Nothing is told by colour alone.
+- At 1100px wide or more the days are seven columns with aligned dividers, and each time sits above its title. Below that the days stack and the time sits beside the title.
+- A failed load is a line in the attention colour, and the events already loaded stay.
+- Under the buttons, one small muted JetBrains Mono line per source, such as `work · google · updated 08:12`, with the date when that wasn't today. A source that needs attention has its line in the attention colour, with the reason in words. A muted line says when some of the dates shown haven't been fetched. When no source is set up, "No calendar is connected" and what is missing replace the lists.
 
 ## Don't
 
