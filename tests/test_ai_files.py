@@ -641,3 +641,125 @@ def test_a_reminder_with_another_layout_is_still_searched(owner: Owner) -> None:
     owner.write("reminders/odd-one.txt", "walrus")
     (match,) = find(owner, "walrus")
     assert match.title == "odd one"
+
+
+# The start of an identified list, and of the tickets' Next part
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize(
+    ("question", "item"),
+    [
+        ("What's the next item on my reading list?", "- Reading in the Dark"),
+        ("What's the next item on my reading list?", "- The Black List"),
+        ("What's the next book on my reading list?", "- The Book Thief"),
+        ("What's the next book on my reading list?", "- The Next Book"),
+    ],
+)
+def test_a_title_word_in_an_item_keeps_the_top_of_the_list(
+    owner: Owner, limit: int, question: str, item: str
+) -> None:
+    lines = [f"- Invented volume {n:03d} of the long saga" for n in range(600)]
+    lines[400] = item
+    owner.note("one", "Reading list", "\n".join(lines))
+    (match,) = find(owner, question, limit)
+    assert match.section.text.startswith(f"{lines[0]}\n{lines[1]}\n")
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_a_title_word_in_a_reminder_keeps_the_top_of_the_list(
+    owner: Owner, limit: int
+) -> None:
+    for n in range(300):
+        title = "Reading in the Dark" if n == 200 else f"Invented volume {n:03d}"
+        owner.reminder(f"Export-{n + 1}", "Reading", title)
+    (match,) = find(owner, "What's next on my reading reminders?", limit)
+    assert match.section.text.startswith("- Invented volume 000\n")
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_the_item_named_on_an_identified_list_is_still_sent(
+    owner: Owner, limit: int
+) -> None:
+    lines = [f"- Invented volume {n:03d} of the long saga" for n in range(600)]
+    lines[400] = "- Reading in the Dark"
+    owner.note("one", "Reading list", "\n".join(lines))
+    (match,) = find(
+        owner, "What comes after Reading in the Dark on my reading list?", limit
+    )
+    text = match.section.text
+    assert f"{lines[399]}\n{lines[400]}\n{lines[401]}\n{lines[402]}\n" in text
+    assert text.startswith(f"{lines[0]}\n")
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize(
+    ("done", "question"),
+    [
+        ("- Nextcloud upgrade", "what is next at ARRO?"),
+        ("- Next sprint planning", "what is next at ARRO?"),
+        ("## Nextcloud", "what is next at ARRO?"),
+        ("- Urgent bug in the winch", "what is the next urgent bug at ARRO?"),
+        ("- Code review of the keel", "what is next at ARRO, any code review?"),
+        (
+            "- Tidy after the routine",
+            "what is next after I finish the routine work at ARRO?",
+        ),
+    ],
+)
+def test_the_start_of_the_next_part_is_always_sent(
+    owner: Owner, limit: int, done: str, question: str
+) -> None:
+    filler = [f"- ORB-{n} routine entry" for n in range(2_000)]
+    lines = ["Copied 2031-06-03", "## Done", *filler[:900], done, *filler[900:]]
+    lines += ["## Next", "- Fix the gantry", *filler]
+    owner.write("orbit/tickets.md", "\n".join(lines))
+    (match,) = find(owner, question, limit)
+    assert "## Next\n- Fix the gantry\n" in match.section.text
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+@pytest.mark.parametrize("label", ["## Up next", "## Next (this week)", "Next:"])
+def test_the_next_part_can_be_headed_in_other_ways(
+    owner: Owner, limit: int, label: str
+) -> None:
+    filler = "- some ticket\n" * 2_000
+    owner.write(
+        "orbit/tickets.md",
+        f"## Done\n- Next\n{filler}{label}\n- Fix the gantry\n{filler}",
+    )
+    (match,) = find(owner, "what's next at ARRO?", limit)
+    assert f"{label}\n- Fix the gantry\n" in match.section.text
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_a_ticket_named_by_one_rare_word_is_sent_too(owner: Owner, limit: int) -> None:
+    owner.write("orbit/tickets.md", long_tickets())
+    (match,) = find(owner, "is the winch one next?", limit)
+    assert "- ORB-1500 Grease the winch\n" in match.section.text
+    assert "## Next\n- Fix the gantry\n" in match.section.text
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_next_is_matched_as_a_whole_word(owner: Owner, limit: int) -> None:
+    filler = "- some ticket\n" * 2_000
+    owner.write(
+        "orbit/tickets.md",
+        f"## Nextcloud\n{filler}## What's next\n- Fix the gantry\n{filler}",
+    )
+    (match,) = find(owner, "what's next at ARRO?", limit)
+    assert "## What's next\n- Fix the gantry\n" in match.section.text
+
+
+@pytest.mark.parametrize("limit", LIMITS)
+def test_a_matched_heading_doesnt_outscore_the_named_item(
+    owner: Owner, limit: int
+) -> None:
+    lines = ["- filler entry here"] * 1_000
+    owner.write(
+        "onenote/lists.md",
+        "\n".join(["## TV shows", *lines, "## Pantry", "- Velvet anchor", *lines]),
+    )
+    (match,) = find(owner, "is velvet on my TV shows list?", limit)
+    assert "## TV shows\n- filler" in match.section.text
+    assert "- Velvet anchor\n" in match.section.text

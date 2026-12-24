@@ -70,6 +70,10 @@ _NEXT = "next"
 _FOLLOWS = frozenset({"after", "before", "following"})
 """Words that say a line of the tickets is about to be named."""
 
+_NEXT_LABELS = frozenset({"next", "next up", "up next"})
+# "next" as a whole word: not "Nextcloud", "next-gen" or "Next.js".
+_NEXT_WORD = re.compile(r"(?<![^\W_])next(?![^\W_]|[-.'][^\W_])")
+
 _EXTRA_TITLE_WORDS = {
     Source.TICKETS: frozenset({"arro", "orbit", "ticket", "work"}),
     Source.REMINDERS: frozenset({"reminder"}),
@@ -224,7 +228,8 @@ class _Scored:
     """The rarity of the asked words the file holds anywhere."""
 
     anchors: tuple[int, ...] = ()
-    forward_only: bool = False
+    starts: frozenset[int] = frozenset()
+    """The anchors that begin a list or part, so only the lines after them count."""
 
 
 def find_matches(
@@ -351,35 +356,44 @@ def _score(
     item.score = title_score + body
     item.cover = value(title_hits | {w: 1.0 for w in lines_with})
 
-    # Where to cut a long file. A word on many of its lines says little, and the
-    # title's words say which file, not where in it. Nor does "next", once the
-    # title or a heading has said which list, or the message which ticket.
+    # Where to cut a long file. First, where a list or part begins: these are sent
+    # whatever else matches, so no word the message happens to share with a later
+    # line can lose them.
+    matched_headings = sorted(
+        (
+            i
+            for i, found in enumerate(per_line)
+            if headings[i] and found.keys() - {_NEXT}
+        ),
+        key=lambda i: -value(per_line[i]),
+    )
+    identified = bool(title_hits.keys() - {_NEXT}) or query.names(item.file.title)
     next_part = None
     if item.file.source is Source.TICKETS and _NEXT in query.words:
-        if not _names_a_line(query, per_line, named, title_hits.keys() | {_NEXT}):
-            next_part = next(
-                (
-                    i
-                    for i, line in enumerate(item.file.lines)
-                    if _MARKER.sub("", line).strip().lower().startswith(_NEXT)
-                ),
-                None,
-            )
-        drop_next = True
-    else:
-        drop_next = bool(title_hits.keys() - {_NEXT}) or any(
-            heading and found.keys() - {_NEXT}
-            for heading, found in zip(headings, per_line, strict=True)
-        )
-    # The tickets are already in order: "next" is answered from their Next part.
+        next_part = _next_part(item.file.lines)
+
     if next_part is not None:
-        item.anchors, item.forward_only = (next_part,), True
-        return
-    dropped = {_NEXT} if drop_next else set()
+        # The tickets are already in order: "next" is answered from this part.
+        starts = [next_part]
+    elif item.file.source is Source.LISTS:
+        # One file of many lists: a heading says more than the file's title.
+        own = [i for i in matched_headings if per_line[i].keys() - title_hits.keys()]
+        starts = own[:2] or ([0] if identified else matched_headings[:2])
+    else:
+        starts = ([0] if identified else []) + matched_headings[:1]
+    starts = list(dict.fromkeys(starts))
+    item.starts = frozenset(starts)
+
+    # Then the lines that best match. A word on many lines says little, and the
+    # title's words say which file, not where in it. Nor does "next", once it is
+    # known which list, or which part of the tickets.
+    dropped = {_NEXT} if starts else set()
 
     def anchor_scores(skip: set[str]) -> list[float]:
         return [
-            sum(
+            0.0
+            if i in item.starts
+            else sum(
                 rarity[w] * found[w] / lines_with[w]
                 for w in sorted(found)
                 if w not in skip and w not in dropped
@@ -392,25 +406,55 @@ def _score(
             for i, found in enumerate(per_line)
         ]
 
-    scores = anchor_scores(set(title_hits))
-    if not any(scores):
-        scores = anchor_scores(set())
+    scores: list[float] = []
+    general = title_hits.keys() | {_NEXT}
+    # Beside the Next part, other lines take room only if the message points at one.
+    if next_part is None or _names_a_line(query, per_line, lines_with, named, general):
+        scores = anchor_scores(set(title_hits))
+        if not any(scores):
+            scores = anchor_scores(set())
     top = max(scores, default=0.0)
     ranked = sorted(
         (i for i, score in enumerate(scores) if top and score >= top / 2),
         key=lambda i: -scores[i],
     )
-    item.anchors = tuple(ranked[:_ANCHORS])
+    item.anchors = (*starts, *ranked[: _ANCHORS - len(starts)])
+
+
+def _next_part(lines: Sequence[str]) -> int | None:
+    """The line where the tickets' Next part begins, if they have one.
+
+    A heading wins over a plain label, and a label over a line that only starts
+    with the word, such as a ticket called "Next sprint planning".
+    """
+    found: list[tuple[int, int]] = []
+    for index, line in enumerate(lines):
+        text = _MARKER.sub("", line).strip(" \t*_#:").casefold()
+        word = _NEXT_WORD.search(text)
+        if word is None:
+            continue
+        if _HEADING.match(line):
+            rank = 0 if text in _NEXT_LABELS else 1 if word.start() == 0 else 2
+        elif text in _NEXT_LABELS and not _MARKER.match(line):
+            rank = 3
+        elif word.start() == 0:
+            rank = 4
+        else:
+            continue
+        found.append((rank, index))
+    return min(found)[1] if found else None
 
 
 def _names_a_line(
     query: _Query,
     per_line: list[dict[str, float]],
+    lines_with: Counter[str],
     named: list[bool],
     general: set[str],
 ) -> bool:
     """Whether the message points at one line: by its number, as the whole line,
-    by two of its words, or by a word of it after "after" and the like.
+    by two of its words, by a word few lines have, or by a word of it after
+    "after" and the like.
 
     ``general`` words say nothing about which line.
     """
@@ -420,6 +464,7 @@ def _names_a_line(
             whole
             or query.follows
             or len(words) >= 2
+            or any(len(w) >= 3 and lines_with[w] <= _ANCHORS for w in words)
             # A ticket's number, not a count such as "the next 3".
             or any(len(w) >= 3 and _DIGITS.search(w) for w in words)
         ):
@@ -479,7 +524,7 @@ def _excerpt(item: _Scored, room: int) -> str:
             take(heading)
 
         low = high = anchor
-        up, down = not item.forward_only, True
+        up, down = anchor not in item.starts, True
         while up or down:
             # Two lines after for each line before: "what comes after" is commoner.
             for _ in range(2):
