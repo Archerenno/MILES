@@ -84,3 +84,12 @@ While writing this summary I ran the commands in rows 1 to 12 on Linux, and the 
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge. No changes are needed first. A possible follow-up is a shorter `from:` line when the whole document was sent (§3.3).
+
+## Cloud handoff
+Issue: #324
+PR: #337
+Branch: feat/issue-324-whole-system-document
+Base: main
+Plan: plan/issue-324-whole-system-document.md
+Reviewed: f5ce70d3e9efb5fbdb8270d1ad86dce87847c9d8
+Needs Verify: none
