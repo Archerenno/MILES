@@ -33,7 +33,7 @@ from miles.api import create_app
 from miles.config import Settings
 
 settings = Settings(db_path=Path(sys.argv[1]), private_dir=Path(sys.argv[2]))
-with TestClient(create_app(settings)) as client:
+with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
     assert client.get("/api/health").status_code == 200
 
 loaded = [
@@ -55,8 +55,11 @@ def _is_allowed(name: str) -> bool:
         for allowed in (
             "miles.config",
             "miles.db",
+            "miles.activity",
             "miles.ai",
+            "miles.calendar",
             "miles.tasks",
+            "miles.timer",
             "miles.api",
         )
     )
@@ -97,10 +100,16 @@ import miles.api.router
 @pytest.mark.parametrize(
     ("name", "allowed"),
     [
+        ("miles.activity", True),
+        ("miles.activity.entries.add_entry", True),
         ("miles.ai", True),
         ("miles.ai.pricing.cost", True),
+        ("miles.calendar", True),
+        ("miles.calendar.model.ProviderError", True),
         ("miles.tasks", True),
         ("miles.tasks.clock.Clock", True),
+        ("miles.timer", True),
+        ("miles.timer.runs.start", True),
         ("miles.config.Settings", True),
         ("miles.db.session", True),
         ("miles.__version__", True),
@@ -109,7 +118,10 @@ import miles.api.router
         ("miles.desktop", False),
         ("miles.extract", False),
         ("miles.aim", False),
+        ("miles.activityx", False),
+        ("miles.calendarx", False),
         ("miles.tasksx", False),
+        ("miles.timerx", False),
     ],
 )
 def test_api_import_rule(name: str, allowed: bool) -> None:

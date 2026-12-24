@@ -1,32 +1,45 @@
 import { NavLink, Outlet } from "react-router";
 
+import { Commands } from "../actions/Commands";
+import type { Action } from "../actions/registry";
+import { LapseLog } from "../activity/LapseLog";
+import { ReasonPromptProvider } from "../activity/ReasonPrompt";
+import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
+import TimerReadout from "../timer/TimerReadout";
 
 interface ShellProps {
   sections: readonly Section[];
+  actions: readonly Action[];
 }
 
-export default function Shell({ sections }: ShellProps) {
+export default function Shell({ sections, actions }: ShellProps) {
+  useRecordSectionOpens(sections);
+
   return (
     <div className="shell">
       <header className="shell-header">
         <p className="wordmark">MILES</p>
         <nav className="shell-nav" aria-label="Sections">
           <ul>
-            {sections.map(({ id, label, path }) => (
+            {sections.map(({ id, label, path, routes }) => (
               <li key={id}>
-                {/* `end`: paths below a section match no route, so they must not mark it current. */}
-                <NavLink to={path} end>
+                {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
+                <NavLink to={path} end={!routes?.length}>
                   {label}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
+        <LapseLog />
       </header>
-      <main className="shell-main">
-        <Outlet />
-      </main>
+      <ReasonPromptProvider>
+        <main className="shell-main">
+          <Outlet />
+        </main>
+      </ReasonPromptProvider>
+      <Commands sections={sections} actions={actions} beside={<TimerReadout />} />
     </div>
   );
 }

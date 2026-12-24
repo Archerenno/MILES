@@ -48,12 +48,23 @@ def test_second_call_changes_nothing(
     tables = sorted(table_names(nested_engine))
     assert tables == [
         "active_system",
+        "activity_entry",
         "ai_call",
         "alembic_version",
+        "calendar",
+        "calendar_event",
+        "calendar_source",
+        "conversation",
+        "day_off",
         "ledger_entry",
+        "message",
+        "presession_item",
+        "question",
         "sqlite_sequence",
         "system",
         "system_primitive",
+        "work_pause",
+        "work_run",
     ]
     migrate_to_head(nested_settings)
     assert current_revision(nested_engine) == revision
