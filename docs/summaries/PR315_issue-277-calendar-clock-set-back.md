@@ -3,12 +3,13 @@
 Issue #277. Plan: `plan/issue-277-calendar-clock-set-back.md`.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 
 - Technical risk: low. It is a small bug fix inside the calendar package, with regression tests for each behaviour. If it were wrong, the calendar would either go out of date again or be fetched too often. Pulls only read the owner's calendars, and the stored copy can be rebuilt by pulling again, so reverting the PR would put things right.
 - Design decisions: low. It restores what the owner already expects, a calendar that keeps itself up to date (§3.1). The hourly and 15-minute limits and the sign-in rule stay as they were.
 - Considered higher: med, because no automated test covers the criterion that the `docs/TODO.md` entry is updated. It doesn't apply, because that is a text edit with no behaviour, visible in the diff.
 - Criteria resting only on testing-table rows: none
+- Raised from low to med by the /autoship floors: the assumption that the in-memory attempt times follow the same rule (§3.3) changes behaviour the owner can notice, because it decides whether the calendar recovers without a restart. Both axes stay low.
 
 ## 2. What shipped
 
