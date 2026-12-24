@@ -109,13 +109,11 @@ function Readout() {
           )}
           {state.state === "flagged" && (
             <>
-              <span>{`flagged · left going since ${stretchSince(state)}`}</span>
-              {/* No room for both: the line must not be cut off at 800 px. */}
-              {!failed && (
-                <span>
-                  <kbd className="timer-key">{startChord()}</kbd> fix
-                </span>
-              )}
+              {/* The date gives way to the note: the line must not be cut off at 800 px. */}
+              <span>{failed ? "flagged" : `flagged · left going since ${stretchSince(state)}`}</span>
+              <span>
+                <kbd className="timer-key">{startChord()}</kbd> fix
+              </span>
             </>
           )}
           {note}

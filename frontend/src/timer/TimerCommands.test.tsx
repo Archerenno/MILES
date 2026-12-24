@@ -426,7 +426,7 @@ describe("the fix dialog", () => {
 
     await act(async () => fail(new TypeError("Failed to fetch")));
 
-    expect(line()).toMatch(/14:05 \| timer action failed$/);
+    expect(line()).toBe("flagged | Alt S fix | timer action failed");
   });
 
   it("closes with no message when something else fixed the run", async () => {

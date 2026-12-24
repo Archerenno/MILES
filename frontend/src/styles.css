@@ -904,6 +904,7 @@ p {
 
 .timer-key {
   font-family: inherit;
+  text-transform: none;
 }
 
 .timer-failed {
