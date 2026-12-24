@@ -189,7 +189,11 @@ Look and feel: [`docs/design.md`](design.md).
 
 ### The Chat section
 
-`frontend/src/sections/Chat.tsx` holds the whole screen, and `frontend/src/api/chat.ts` its types and calls. It reads the conversation once, when it opens, and has no timer. Sending waits until that read has finished or failed, because a late answer could overwrite or double a message just sent. Each send has a new `client_token`. Message text is only ever rendered as text, never as HTML or Markdown.
+`frontend/src/sections/Chat.tsx` holds the screen, and `frontend/src/api/chat.ts` the conversation's types and calls. Questions are in `useQuestions.ts` (reading and answering), `QuestionRow.tsx` and `frontend/src/api/questions.ts`. The conversation is read once, when Chat opens; pending questions are read again every 15 seconds while the window is visible. Sending waits until the first read of both has finished or failed, because a late conversation read could overwrite or double a message just sent, and an answer must not go to Claude. Each send has a new `client_token`. Message text is only ever rendered as text, never as HTML or Markdown.
+
+One text box serves both messages and answers, so where Enter goes (`held` in `Chat.tsx`) is fixed as soon as text is typed, until the box is emptied or sent, or Esc aims it at MILES. A question that arrives, resolves or is deleted meanwhile never redirects the text: if its question is no longer waiting, Enter says so and sends nothing. Keep this rule in any change to the box, or an answer can reach the wrong question or Claude.
+
+Chat shows every pending question, and resolved ones raised since the oldest loaded message, because the API gives no start time for a conversation. A question that resolves on screen stays until Chat is left. After an answer that got no clear reply, the question is read again before the next one is sent.
 
 `.shell:has(.chat)` in `styles.css` holds the page at the window's height, so only `.chat-log` scrolls. `.chat-log` must stay `position: relative`: it contains each message's visually hidden text, which is absolutely positioned and would otherwise stretch the page. jsdom has no layout, so the test only reads the stylesheet; check changes in a browser with row S5 of [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
 
@@ -361,7 +365,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 - **Two kinds.** With choices (2 to 6, each a value and a label) the owner names one. Without, the answer is free text, trimmed for `answer_value` and kept as typed in `answer_text`.
 - **Matching is exact.** A choice is named by its number, label or value, ignoring case, Unicode form (NFKC) and outer spaces. `02` and `2.` match nothing.
-- **Choices can't overlap.** `raise_question` refuses a question (`ambiguous_choices`) if a number, label or value of one choice equals one of another, so "2 / 4 / 6" is refused. If a stored question overlaps anyway, text that matches two choices is refused. The code never picks between them.
+- **Choices can't overlap.** `raise_question` refuses a question (`ambiguous_choices`) if a label or value of one choice equals one of another, ignoring case. A label or value may equal another choice's number, so "2 / 4 / 6" is allowed: a typed number that is a position always means that position, and only other text is matched against values and labels. If a stored question overlaps anyway, text that matches two choices is refused.
 - **A bare number is always the position in the list.** With "2 blocks / 4 blocks / 6 blocks", typing `2` stores "4 blocks". This is the owner's decision (2026-12-22): labels may contain numbers and there is no confirm step. The UI makes the position clear by showing it in brackets, such as `[1] 2 blocks` (#107).
 - **Timeouts need no scheduler.** A timeout comes with a default. Every read, list and answer first gives each overdue question its default, with `resolved_at` set to `expires_at`, so the outcome doesn't depend on when MILES looked.
 - **The boundary.** A question can be answered until just before `expires_at`. From that instant on, the default applies.
