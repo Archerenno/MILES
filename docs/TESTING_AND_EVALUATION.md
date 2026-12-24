@@ -17,7 +17,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. That is expected. Sections that need a backend say how to start it.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. Every screen shows `timer unavailable` at the bottom left and logs a failed `/api/timer` request on load, about once a minute and when the window gets focus. That is expected. Sections that need a backend say how to start it.
 
 To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
 
