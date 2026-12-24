@@ -215,3 +215,7 @@ Open follow-ups that were deferred rather than fixed.
 - **The first range shown after a failed or interrupted first load isn't announced.** If Calendar's first load fails, or the range changes before it finishes, the status region doesn't announce the next range, because only a change from a range already shown is announced. (From PR #275's review.)
 - **Owner to confirm the calendar freshness choices.** An update shows its date whenever it wasn't made today, not only after 24 hours. A source with a problem still shows when it last worked. Until a source's first full pull, the "haven't been fetched" line shows. A finished pull is announced to screen readers only; on screen, the new update time is the sign. (From PR #276.)
 - **A refresh can rarely go unfollowed.** If a status asked for just after `POST /api/calendar/refresh` is processed and answered before it, `useCalendar` in `frontend/src/calendar/useCalendar.ts` drops the refresh's older answer, so "Fetching…" and polling don't start. The pull still runs, and the next reload (focus, `t`, another range or 5 minutes) shows it. To fix it, load the status again when a refresh's answer is dropped. (From PR #276's review.)
+
+## Focus timer (ML-38)
+
+- **Runs can overlap if the clock was set back between them.** A new run starts at the server's clock, even when that is before the previous run's end, because the scope only rules out negative lengths. The totals task (T5 of #121) should decide whether to count overlapping time once. (From PR #304.)

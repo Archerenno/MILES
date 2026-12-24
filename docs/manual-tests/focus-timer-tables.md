@@ -1,6 +1,6 @@
 # Manual Focus Timer Tables Testing (dev/test-only)
 
-Covers the rules the database itself enforces on `work_run`, `work_pause`, `day_off` and `presession_item` (PR #303, issue #286). Nothing in the app reads or writes these tables yet, so every row uses plain SQL. The general migration checks stay in `docs/TESTING_AND_EVALUATION.md` ("Manual Migration Testing").
+Covers the rules the database itself enforces on `work_run`, `work_pause`, `day_off` and `presession_item` (PR #303, issue #286). Every row uses plain SQL; the timer's own rules are in [`focus-timer-runs.md`](focus-timer-runs.md). The general migration checks stay in `docs/TESTING_AND_EVALUATION.md` ("Manual Migration Testing").
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. All data is invented and lives in `$TEMP/miles-pr303`, never in a real database. Run this block once; it must end with `ready`.
 
