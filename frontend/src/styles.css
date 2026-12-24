@@ -286,7 +286,7 @@ p {
   min-height: 0;
 }
 
-.chat-header {
+.chat-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -295,7 +295,7 @@ p {
 }
 
 /* Secondary buttons in the card: the height of the other controls. */
-.chat-header .button,
+.chat-heading .button,
 .message-failed .button {
   min-height: 2.75rem;
   font-size: var(--font-size-small);
@@ -307,6 +307,43 @@ p {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
+}
+
+.spend {
+  /* Takes the room between the heading and any button, wrapping its text rather than the row. */
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+  text-align: right;
+}
+
+.spend-text {
+  font-size: var(--font-size-small);
+}
+
+.card .spend:not([data-state="normal"]) .spend-text {
+  color: var(--color-attention);
+}
+
+.spend-meter {
+  width: 12rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.spend-used {
+  height: 100%;
+  background: var(--color-highlight);
+}
+
+.card p.chat-notice {
+  color: var(--color-text);
 }
 
 /* The negative margin keeps the text in line with the heading, with room for the focus outline. */
@@ -519,6 +556,12 @@ p {
 .button-main {
   border-color: var(--color-highlight);
   color: var(--color-highlight);
+}
+
+.button:disabled {
+  border-color: var(--color-line);
+  color: var(--color-muted);
+  cursor: default;
 }
 
 .button-key {

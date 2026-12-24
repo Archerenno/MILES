@@ -9,17 +9,21 @@ import {
 } from "react";
 
 import {
+  getChatStatus,
   getCurrentConversation,
   getOlderMessages,
   retryMessage,
   sendMessage,
+  type BudgetStatus,
   type ChatMessage,
+  type ChatStatus,
   type Conversation,
   type SendResult,
 } from "../api/chat";
 import { ApiError } from "../api/client";
 import { DeleteDialog } from "../chat/DeleteDialog";
 import { reasonFor } from "../chat/failures";
+import ChatSpend from "./ChatSpend";
 
 const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the rules engine.";
 
@@ -28,6 +32,36 @@ const PAGE_FRACTION = 0.9;
 
 /** How often a message still waiting for its reply is read again. */
 export const PENDING_REREAD_MS = 3000;
+const KEY_GUIDE = "docs/setup/claude-api-key.md";
+
+/** Why nothing can be sent. Neither says anything about the key itself. */
+const KEY_NOTICES: Record<Exclude<ChatStatus["ai"], "ready">, string> = {
+  no_key:
+    "MILES has no Claude key, so it can't send messages. Set MILES_ANTHROPIC_API_KEY, " +
+    `then restart MILES. How to set it up: ${KEY_GUIDE}`,
+  bad_key:
+    "The Claude key looks wrong, so MILES can't send messages. Fix MILES_ANTHROPIC_API_KEY, " +
+    `then restart MILES. How to set it up: ${KEY_GUIDE}`,
+};
+
+/** Said in words, never as a path. */
+const DOCUMENT_PLACE = "active-system.md, in the systems folder of MILES's private folder";
+
+/** Chat still works with each of these; MILES just answers without the rules. */
+const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string> = {
+  missing: `MILES has no system document, so it answers without your rules. Put it in ${DOCUMENT_PLACE}.`,
+  empty: `Your system document is empty, so MILES answers without your rules. Write them in ${DOCUMENT_PLACE}.`,
+  unreadable:
+    "MILES can't read your system document, so it answers without your rules. " +
+    `Check that you can open ${DOCUMENT_PLACE}.`,
+  too_large:
+    "Your system document is too large, so MILES answers without your rules. " +
+    `Shorten ${DOCUMENT_PLACE}.`,
+  unsafe_location:
+    "MILES's private folder is inside the repository where Git could publish it, so your " +
+    "system document isn't read. Move the folder to one named private, or outside the " +
+    `repository. The document goes in ${DOCUMENT_PLACE}.`,
+};
 
 interface Outgoing {
   text: string;
@@ -136,6 +170,9 @@ export default function Chat() {
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const [status, setStatus] = useState<ChatStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [budget, setBudget] = useState<BudgetStatus | null>(null);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -146,12 +183,16 @@ export default function Chat() {
   const loadingOlder = useRef(false);
   /** The distance from the bottom to hold while an older page is added above. */
   const fromBottom = useRef<number | null>(null);
+  const keyNoticeId = useId();
 
   const busy = outgoing !== null || retrying !== null;
   const pendingId = messages.find((m) => m.reply_status === "pending")?.id;
   const pending = busy || pendingId !== undefined;
   const newest = messages.at(-1);
   const retryingNewest = retrying !== null && retrying === newest?.id;
+  const keyNotice = status && status.ai !== "ready" ? KEY_NOTICES[status.ai] : undefined;
+  const documentNotice =
+    status && status.document !== "loaded" ? DOCUMENT_NOTICES[status.document] : undefined;
 
   useEffect(() => {
     input.current?.focus();
@@ -169,6 +210,21 @@ export default function Chat() {
       () => {
         if (!signal.aborted) {
           setLoad("error");
+        }
+      },
+    );
+
+    getChatStatus(signal).then(
+      (read) => {
+        if (!signal.aborted) {
+          setStatus(read);
+          // A send that answered first has the newer figure.
+          setBudget((current) => current ?? read.budget);
+        }
+      },
+      () => {
+        if (!signal.aborted) {
+          setStatusFailed(true);
         }
       },
     );
@@ -241,7 +297,8 @@ export default function Chat() {
     setAnnouncement(failureCode ? "MILES couldn't reply." : "MILES has replied.");
   }
 
-  function addResult({ owner_message, reply, failure_code }: SendResult) {
+  function addResult({ owner_message, reply, failure_code, budget }: SendResult) {
+    setBudget(budget);
     setMessages((current) => merge(current, reply ? [owner_message, reply] : [owner_message]));
     announce(failure_code);
   }
@@ -273,7 +330,7 @@ export default function Chat() {
 
   async function send() {
     const text = draft;
-    if (load === "loading" || pending || text.trim() === "") {
+    if (load === "loading" || pending || keyNotice || text.trim() === "") {
       return;
     }
     setDraft("");
@@ -395,8 +452,9 @@ export default function Chat() {
 
   return (
     <div className="card chat">
-      <div className="chat-header">
+      <div className="chat-heading">
         <h1>Chat</h1>
+        {budget && <ChatSpend budget={budget} />}
         {newest && (
           <button type="button" className="button" onClick={askToDelete}>
             Delete conversation
@@ -431,6 +489,13 @@ export default function Chat() {
       <div role="status" className="chat-status">
         {load === "loading" && <p>Loading the conversation…</p>}
         {load === "error" && <p className="chat-error">Couldn't load the conversation.</p>}
+        {statusFailed && <p className="chat-error">Couldn't check MILES's status.</p>}
+        {keyNotice && (
+          <p id={keyNoticeId} className="chat-notice">
+            {keyNotice}
+          </p>
+        )}
+        {documentNotice && <p className="chat-notice">{documentNotice}</p>}
         {pending && <p>MILES is thinking…</p>}
         {sendFailed && <p className="chat-error">Couldn't send the message.</p>}
         {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
@@ -447,8 +512,14 @@ export default function Chat() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
+            aria-describedby={keyNotice ? keyNoticeId : undefined}
           />
-          <button type="submit" className="button button-main">
+          <button
+            type="submit"
+            className="button button-main"
+            disabled={keyNotice !== undefined}
+            aria-describedby={keyNotice ? keyNoticeId : undefined}
+          >
             Send
           </button>
         </div>

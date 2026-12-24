@@ -66,7 +66,7 @@ All three are in `docs/TODO.md`.
 
 - The look of the failed message, the dialog and the heading button is a proposal the owner hasn't approved (`docs/design.md`, "Chat").
 - Rows S16 to S18 were written for this summary and haven't been run by anyone yet.
-- `origin/main` is 28 commits ahead. It also changes `docs/TODO.md`, `docs/architecture.md` and `docs/TESTING_AND_EVALUATION.md`, but a trial merge has no conflicts. The checks haven't been run on the merged result.
+- `origin/main`, including #105 (PR #284), was merged into this branch. The conflicts in `Chat.tsx`, `styles.css`, `docs/design.md` and `docs/TODO.md` were resolved by keeping both features, and the checks were run on the merged result.
 
 ## 6. Docs updated
 

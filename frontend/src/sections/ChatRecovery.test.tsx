@@ -94,6 +94,9 @@ beforeEach(() => {
     if (url === "/api/activity/section-opens") {
       return Promise.resolve(json({ id: 1 }, 201));
     }
+    if (url === "/api/chat/status") {
+      return Promise.resolve(json({ ai: "ready", document: "loaded", budget: BUDGET }));
+    }
     if (url === "/api/chat/conversations/current") {
       reads += 1;
       if (!holdReads) {
@@ -158,7 +161,7 @@ describe("Chat: a failed message", () => {
     ["ai_rejected", "Claude rejected the request."],
     ["interrupted", "MILES was closed before the reply arrived."],
     ["budget_hard_stop", "This month's Claude budget is used up."],
-    ["no_api_key", "No Claude API key is set."],
+    ["no_api_key", "MILES has no usable Claude API key."],
     ["internal_error", "Something went wrong inside MILES."],
   ] as const)("says what %s means and offers to try again", async (code, words) => {
     stored = page([failed(1, "Invented question", code)]);
@@ -200,6 +203,21 @@ describe("Chat: a failed message", () => {
     expect(status()).not.toHaveTextContent("thinking");
   });
 
+  it("updates the spend line with the budget a retry returns", async () => {
+    stored = page([failed(1, "q")]);
+    const { user } = await openChat();
+    const spend = () => screen.getByRole("meter", { name: "Claude spend this month" });
+    expect(spend()).toHaveAttribute("aria-valuetext", "NZ$0.00 of NZ$30 this month (estimated)");
+    await user.click(tryAgain());
+    await answer(
+      json({
+        ...answered(owner(1, "q"), miles(2, "a")),
+        budget: { ...BUDGET, spend_nzd: "4.100000", percent_used: 13 },
+      }),
+    );
+    expect(spend()).toHaveAttribute("aria-valuetext", "NZ$4.10 of NZ$30 this month (estimated)");
+  });
+
   it("shows the new reason when the retry fails too", async () => {
     stored = page([failed(1, "q")]);
     const { user } = await openChat();
@@ -219,7 +237,7 @@ describe("Chat: a failed message", () => {
 
   it.each([
     ["budget_hard_stop", "This month's Claude budget is used up."],
-    ["no_api_key", "No Claude API key is set."],
+    ["no_api_key", "MILES has no usable Claude API key."],
     ["something_new", "Couldn't try again."],
   ])("says so when the server refuses the retry with %s", async (code, words) => {
     stored = page([failed(1, "q")]);

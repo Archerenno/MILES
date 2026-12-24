@@ -275,6 +275,7 @@ expected |= {"calendar", "calendar_event", "calendar_source"}
 expected |= {"conversation", "message"}
 expected |= {"activity_entry"}
 expected |= {"question"}
+expected |= {"work_run", "work_pause", "day_off", "presession_item"}
 assert set(metadata.tables) == expected, sorted(metadata.tables)
 """
 

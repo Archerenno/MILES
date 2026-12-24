@@ -8,7 +8,7 @@ const REASONS: Record<FailureCode | "reply_in_progress", string> = {
   ai_rejected: "Claude rejected the request.",
   interrupted: "MILES was closed before the reply arrived.",
   budget_hard_stop: "This month's Claude budget is used up.",
-  no_api_key: "No Claude API key is set. Add MILES_ANTHROPIC_API_KEY, then restart MILES.",
+  no_api_key: "MILES has no usable Claude API key. Check MILES_ANTHROPIC_API_KEY, then restart MILES.",
   internal_error: "Something went wrong inside MILES.",
   reply_in_progress: "MILES is still answering another message.",
 };
