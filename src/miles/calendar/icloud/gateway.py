@@ -39,9 +39,17 @@ _MULTISTATUS = "{DAV:}multistatus"
 # The window's dates are local, so this covers any time zone.
 _PADDING = timedelta(days=2)
 # What only iCloud uses: their messages can quote addresses or part of an answer.
-_LIBRARIES = ("caldav", "niquests", "urllib3_future")
-# ``urllib3`` is Google's. It is held at the level, and its records are left alone.
-_HELD_AT_WARNING = (*_LIBRARIES, "urllib3")
+# ``quic`` and ``http3`` are the names ``qh3`` (HTTP/3) logs under.
+_LIBRARIES = ("caldav", "niquests", "urllib3_future", "jh2", "quic", "http3")
+# Held at the level, and their records are left alone. ``urllib3`` is Google's,
+# and ``charset_normalizer`` is shared with it. Its ``TRACE`` records and the
+# ``DEBUG`` ones of ``icalendar_searcher`` can hold part of what they read.
+_HELD_AT_WARNING = (
+    *_LIBRARIES,
+    "urllib3",
+    "charset_normalizer",
+    "icalendar_searcher",
+)
 _CALDAV_SOURCE = os.path.dirname(caldav.__file__) + os.sep
 
 

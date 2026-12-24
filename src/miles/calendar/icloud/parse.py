@@ -1,17 +1,20 @@
 """iCalendar text to :class:`PulledEvent`s, with repeating events expanded.
 
 Pure: no network and no settings. The window, the owner's zone and the Apple ID
-are parameters. Nothing here logs, and the one error carries no text.
+are parameters. Nothing here logs, and the one error carries no text. Importing
+it hides the one ``icalendar`` warning that quotes a calendar's text.
 
 Times with no zone (and zone names nobody knows) are kept as naive wall-clock
 times through the expansion, and read in the owner's zone at the end.
 """
 
 import threading
+import warnings
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 import recurring_ical_events
 from icalendar import Calendar, Component
+from icalendar.error import GloballyUniqueTZIDGuessed
 from icalendar.parser import Contentlines
 from icalendar.timezone import tzp
 
@@ -30,6 +33,10 @@ _PARSE_LOCK = threading.Lock()
 
 # Carries a ``DURATION`` onto each occurrence, as "days,seconds".
 _DURATION = "X-MILES-DURATION"
+
+# Python prints it to stderr with the zone name, which the invite's sender wrote.
+# Set for the whole process: ``catch_warnings`` isn't safe across threads.
+warnings.filterwarnings("ignore", category=GloballyUniqueTZIDGuessed)
 
 
 class UnreadableCalendarText(Exception):

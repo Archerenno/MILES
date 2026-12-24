@@ -331,7 +331,17 @@ def test_the_library_loggers_are_held_at_warning() -> None:
 
     _provider(_server())
 
-    for name in ("caldav", "niquests", "urllib3", "urllib3_future"):
+    for name in (
+        "caldav",
+        "niquests",
+        "urllib3",
+        "urllib3_future",
+        "jh2",
+        "quic",
+        "http3",
+        "charset_normalizer",
+        "icalendar_searcher",
+    ):
         assert logging.getLogger(name).level == logging.WARNING
         assert logging.getLogger(name).propagate
 
@@ -550,6 +560,9 @@ def _raise_and_log(name: str) -> None:
         "niquests",
         "urllib3_future.connectionpool",
         "urllib3_future._async.connectionpool",
+        "jh2.hpack.table",
+        "quic",
+        "http3",
     ],
 )
 def test_a_library_record_keeps_only_safe_facts(name: str, root_log, caplog) -> None:
@@ -630,6 +643,7 @@ import logging, sys
 from datetime import UTC, date
 
 sys.path.insert(0, "tests")
+import qh3  # Gives its loggers handlers that do nothing, as in the app.
 from fake_icloud import HOME, Calendar, FakeICloud
 from pydantic import SecretStr
 
@@ -647,7 +661,8 @@ provider = ICloudProvider(
     client_factory=server.client, zone=UTC,
 )
 provider.pull(Window(start=date(2031, 3, 1), end=date(2031, 6, 1)))
-logging.getLogger("urllib3_future.pool").warning("ZQmarker-path")
+for name in ("urllib3_future.pool", "jh2.hpack.table", "quic", "http3"):
+    logging.getLogger(name).warning("ZQmarker-path")
 assert not logging.getLogger().handlers
 """
 
@@ -663,9 +678,59 @@ def test_library_warnings_are_printed_when_no_log_is_set_up() -> None:
     )
 
     assert "logger=caldav level=WARNING at=base_client." in done.stderr
-    assert "logger=urllib3_future.pool level=WARNING" in done.stderr
+    for name in ("urllib3_future.pool", "jh2.hpack.table", "quic", "http3"):
+        assert f"logger={name} level=WARNING" in done.stderr
     assert "stage=request_events" in done.stderr
     assert "ZQmarker" not in done.stderr
+
+
+# The pull runs on a thread of its own, as the scheduler's does.
+_INVITE = """
+import sys, threading, warnings
+from datetime import UTC, date
+
+sys.path.insert(0, "tests")
+from fake_icloud import Calendar, FakeICloud, event_response
+from pydantic import SecretStr
+
+from miles.calendar.icloud.provider import ICloudProvider
+from miles.calendar.model import Window
+
+start = "DTSTART;TZID=/ZQmarker-zone/Europe/Berlin:20310401T090000"
+server = FakeICloud(
+    calendars={"home": Calendar("Home", (event_response("home", "one", start),))}
+)
+provider = ICloudProvider(
+    SecretStr("made-up-user"), SecretStr("made-up-pass"),
+    client_factory=server.client, zone=UTC,
+)
+
+
+def pull():
+    [calendar] = provider.pull(Window(start=date(2031, 3, 1), end=date(2031, 6, 1)))
+    print(calendar.complete, [str(e.starts_at) for e in calendar.events])
+
+
+thread = threading.Thread(target=pull)
+thread.start()
+thread.join()
+warnings.warn("another module's warning")
+"""
+
+
+def test_an_invites_zone_name_is_not_printed() -> None:
+    """``icalendar`` warns with the name, which whoever sent the invite wrote."""
+    done = subprocess.run(
+        [sys.executable, "-c", _INVITE],
+        cwd=SRC.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert done.stdout == "True ['2031-04-01 07:00:00+00:00']\n"
+    assert "ZQmarker" not in done.stderr
+    assert "another module's warning" in done.stderr
 
 
 @pytest.mark.parametrize(

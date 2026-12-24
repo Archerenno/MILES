@@ -51,6 +51,13 @@ Added:
   because the libraries' own do-nothing handlers would swallow them.
 - `urllib3`'s records are left alone: iCloud uses the separate `urllib3_future`,
   and `urllib3` carries Google's warnings. It is still held at `WARNING`.
+- `urllib3_future` also uses `jh2` (HTTP/2) and `qh3` (HTTP/3, whose loggers are
+  `quic` and `http3`). Their records are treated like the other libraries'.
+  `charset_normalizer` and `icalendar_searcher` are only held at `WARNING`: only
+  their lower levels can quote what they read.
+- `icalendar` warns, through `warnings` and not `logging`, with an invite's zone
+  name. `parse.py` ignores that one category for the whole process, because
+  `warnings.catch_warnings` isn't safe across threads.
 - `parse.py`: `UnreadableCalendarText` also says the class name of its cause.
 - `parse.py`: refuse the very dense repeat rules (`docs/TODO.md` asks T15 to
   settle this).
