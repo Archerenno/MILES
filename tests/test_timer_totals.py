@@ -95,7 +95,7 @@ def test_nothing_stored(world: World) -> None:
         "week_start": "2030-01-14",
         "today_seconds": 0,
         "week_seconds": 0,
-        "working_days": 3,
+        "working_days": 2,
         "average_seconds": 0,
         "off_task_today_seconds": 0,
         "flagged": False,
@@ -121,7 +121,7 @@ def test_a_day_of_three_runs_and_two_pauses(world: World) -> None:
     # 110, 40 and 45 minutes.
     assert answer["today_seconds"] == 195 * 60
     assert answer["week_seconds"] == 195 * 60
-    assert answer["average_seconds"] == 65 * 60
+    assert answer["average_seconds"] == 0
     assert answer["off_task_today_seconds"] == 20 * 60
     assert answer["flagged"] is False
 
@@ -139,6 +139,8 @@ def test_a_run_and_a_pause_across_midnight(world: World) -> None:
     assert answer["today_seconds"] == 75 * 60
     assert answer["week_seconds"] == (90 + 75) * 60
     assert answer["off_task_today_seconds"] == 45 * 60
+    # Only the part before midnight, over Monday and Tuesday.
+    assert (answer["working_days"], answer["average_seconds"]) == (2, 45 * 60)
 
 
 def test_a_run_across_sunday_night(world: World) -> None:
@@ -242,34 +244,71 @@ def test_days_off_leave_the_average_but_not_the_totals(world: World) -> None:
     at = world.at
     world.run(at(MONDAY, 9), at(MONDAY, 11))
     world.run(at(TUESDAY, 9), at(TUESDAY, 10))
-    # Outside the week so far: neither changes the number of days.
+    # The days outside the week so far change nothing.
     world.day_off(TUESDAY, MONDAY - timedelta(days=1), WEDNESDAY + timedelta(days=1))
 
     answer = world.hours()
 
-    assert answer["working_days"] == 2
+    assert answer["working_days"] == 1
     assert answer["week_seconds"] == 3 * HOUR
-    assert answer["average_seconds"] == HOUR
+    assert answer["average_seconds"] == 2 * HOUR
 
 
-def test_no_working_days_gives_no_average(world: World) -> None:
+def test_today_is_in_the_totals_but_not_the_average(world: World) -> None:
+    world.run(world.at(MONDAY, 9), world.at(MONDAY, 11))
+    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 14))
+
+    answer = world.hours()
+
+    assert (answer["today_seconds"], answer["week_seconds"]) == (5 * HOUR, 7 * HOUR)
+    # Tuesday had no runs and still counts.
+    assert (answer["working_days"], answer["average_seconds"]) == (2, HOUR)
+
+
+def test_a_monday_has_no_average(world: World) -> None:
+    sunday = MONDAY - timedelta(days=1)
+    world.run(world.at(sunday, 9), world.at(sunday, 10))
     world.run(world.at(MONDAY, 9), world.at(MONDAY, 10))
-    world.day_off(MONDAY, TUESDAY, WEDNESDAY)
+    world.now = world.at(MONDAY, 18)
 
     answer = world.hours()
 
     assert (answer["working_days"], answer["average_seconds"]) == (0, None)
-    assert answer["week_seconds"] == HOUR
+    assert (answer["today_seconds"], answer["week_seconds"]) == (HOUR, HOUR)
+
+
+def test_today_as_a_day_off_changes_nothing(world: World) -> None:
+    world.run(world.at(MONDAY, 9), world.at(MONDAY, 11))
+    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 10))
+    before = world.hours()
+    world.day_off(WEDNESDAY)
+
+    assert world.hours() == before
+    assert (before["working_days"], before["average_seconds"]) == (2, HOUR)
+
+
+def test_every_finished_day_off_gives_no_average(world: World) -> None:
+    world.run(world.at(MONDAY, 9), world.at(MONDAY, 10))
+    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 10))
+    world.day_off(MONDAY, TUESDAY)
+
+    answer = world.hours()
+
+    assert (answer["working_days"], answer["average_seconds"]) == (0, None)
+    assert (answer["today_seconds"], answer["week_seconds"]) == (HOUR, 2 * HOUR)
 
 
 def test_lengths_are_rounded_down_only_at_the_end(world: World) -> None:
-    for minute in (0, 1):
-        start = world.at(WEDNESDAY, 9, minute)
-        world.run(start, start + timedelta(seconds=1.5))
+    for day in (TUESDAY, WEDNESDAY):
+        for minute in (0, 1):
+            start = world.at(day, 9, minute)
+            world.run(start, start + timedelta(seconds=1.5))
 
     answer = world.hours()
 
     assert answer["today_seconds"] == 3
+    assert answer["week_seconds"] == 6
+    # 3 seconds over Monday and Tuesday.
     assert answer["average_seconds"] == 1
 
 
