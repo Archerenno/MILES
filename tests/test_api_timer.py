@@ -33,6 +33,8 @@ IDLE_FIELDS = {
     "stretch_started_at": None,
     "on_task_seconds": None,
     "interval_seconds": None,
+    "warn_in_seconds": None,
+    "flag_in_seconds": None,
     "fix_max_minutes": rules.FIX_MAX_MINUTES,
 }
 # Every write, with a body it accepts.
@@ -123,6 +125,8 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
         "stretch_started_at": T0,
         "on_task_seconds": 0,
         "interval_seconds": 0,
+        "warn_in_seconds": 9000,
+        "flag_in_seconds": 10800,
     }
 
     clock.at(minutes=10)
@@ -135,6 +139,8 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
         "stretch_started_at": clock.now,
         "on_task_seconds": 600,
         "interval_seconds": 600,
+        "warn_in_seconds": 9000,
+        "flag_in_seconds": 10800,
     }
     assert get(client) == paused
 
@@ -154,6 +160,32 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
     assert entry["duration_seconds"] == 900
     assert when(entry["occurred_at"]) == T0
     assert entry["day"] == "2030-01-03"  # The route's zone, not UTC.
+
+
+@pytest.mark.parametrize(
+    ("after", "state", "warn_in", "flag_in"),
+    [
+        ({"hours": 2, "minutes": 29, "seconds": 59}, "running", 1, 1801),
+        ({"hours": 2, "minutes": 30}, "running", 0, 1800),
+        ({"hours": 3}, "running", -1800, 0),
+        ({"hours": 3, "microseconds": 1}, "flagged", None, None),
+    ],
+)
+def test_the_countdown_to_the_warning_and_the_flag(
+    client: TestClient,
+    clock: Clock,
+    after: dict[str, int],
+    state: str,
+    warn_in: int | None,
+    flag_in: int | None,
+) -> None:
+    post(client, "start")
+
+    clock.at(**after)
+    answer = get(client)
+
+    assert answer["state"] == state
+    assert (answer["warn_in_seconds"], answer["flag_in_seconds"]) == (warn_in, flag_in)
 
 
 @pytest.mark.parametrize(

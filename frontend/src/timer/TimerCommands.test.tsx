@@ -41,6 +41,8 @@ function body(): TimerState {
     stretch_started_at: open ? BEGAN : null,
     on_task_seconds: open ? 65 : null,
     interval_seconds: open ? 65 : null,
+    warn_in_seconds: null,
+    flag_in_seconds: null,
     fix_max_minutes: max,
   };
 }

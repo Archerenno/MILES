@@ -9,3 +9,10 @@ export type TimerCommand = "start" | "need" | "off_task" | "stop";
 export function sendTimerCommand(command: TimerCommand): void {
   window.dispatchEvent(new CustomEvent<TimerCommand>(TIMER_COMMAND, { detail: command }));
 }
+
+/** The window event that closes the warning about a run near its limit. */
+export const CLOSE_TIMER_WARNING = "miles:close-timer-warning";
+
+export function closeTimerWarning(): void {
+  window.dispatchEvent(new Event(CLOSE_TIMER_WARNING));
+}

@@ -91,6 +91,7 @@ describe("command palette", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -110,6 +111,7 @@ describe("command palette", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
     ]);
   });
@@ -221,6 +223,7 @@ describe("shortcuts", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",

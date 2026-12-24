@@ -13,6 +13,10 @@ export interface TimerState {
   on_task_seconds: number | null;
   /** On-task time since the last break. */
   interval_seconds: number | null;
+  /** From `as_of` until the warning is due, 0 or less once it is. Only running or paused. */
+  warn_in_seconds: number | null;
+  /** From `as_of` until the run is flagged, which is below 0. Only running or paused. */
+  flag_in_seconds: number | null;
   /** The most of a flagged stretch that a fix can keep, always sent. */
   fix_max_minutes: number;
 }

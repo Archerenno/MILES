@@ -34,6 +34,8 @@ const timer = (state: TimerState["state"], more: Partial<TimerState> = {}): Time
   stretch_started_at: null,
   on_task_seconds: null,
   interval_seconds: state === "idle" ? null : 0,
+  warn_in_seconds: null,
+  flag_in_seconds: null,
   fix_max_minutes: 180,
   ...more,
 });

@@ -911,6 +911,40 @@ p {
   color: var(--color-muted);
 }
 
+/* The warning before a run is flagged (frontend/src/timer/WarningPopup.tsx). Not a modal: it
+   takes no focus and dims nothing. A strip of page around it sets it apart without a border. */
+.timer-warning {
+  position: fixed;
+  z-index: 1;
+  top: var(--space-3);
+  left: 50%;
+  translate: -50% 0;
+  width: min(28rem, calc(100vw - 2 * var(--space-3)));
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  outline: var(--space-2) solid var(--color-bg);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+
+.timer-warning h2 {
+  margin: 0;
+  color: var(--color-attention);
+  font-family: var(--font-display);
+  font-size: var(--font-size-wordmark);
+  font-weight: 400;
+}
+
+.timer-warning p {
+  margin: 0;
+}
+
+.timer-warning-time {
+  color: var(--color-attention);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+}
+
 /* Near the top, so that the field stays put while the list changes. */
 .palette {
   margin-top: 12vh;

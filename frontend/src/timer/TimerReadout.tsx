@@ -9,8 +9,11 @@ import { formatShortcut } from "../actions/shortcuts";
 import type { TimerState } from "../api/timer";
 import ErrorBoundary from "../shell/ErrorBoundary";
 import { FixDialog } from "./FixDialog";
+import { minutesAndSeconds } from "./format";
+import { useFlagWarning } from "./useFlagWarning";
 import { useTimer } from "./useTimer";
 import { useTimerCommands } from "./useTimerCommands";
+import { WarningPopup } from "./WarningPopup";
 
 /** 15 minutes on task: `INTERVAL_SECONDS` in `miles.timer.rules`. */
 const MARK_SECONDS = 900;
@@ -24,11 +27,13 @@ const since = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-/** The chord that starts the timer, and fixes a flagged run. */
-function startChord(): string {
-  const shortcut = actions.find(({ id }) => id === "timer-start")?.shortcut;
+function chord(actionId: string): string {
+  const shortcut = actions.find(({ id }) => id === actionId)?.shortcut;
   return shortcut ? formatShortcut(shortcut) : "";
 }
+
+/** The chord that starts the timer, and fixes a flagged run. */
+const startChord = () => chord("timer-start");
 
 function stretchSince({ stretch_started_at }: TimerState): string {
   return since.format(new Date(stretch_started_at ?? ""));
@@ -41,14 +46,11 @@ function words({ state, pause_kind }: TimerState): string {
   return state;
 }
 
-function minutesAndSeconds(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 const unavailable = <p className="timer-readout">timer unavailable</p>;
 
 function Readout() {
-  const { load, seconds, takeTurn } = useTimer();
+  const { load, seconds, takeTurn, visible, refresh } = useTimer();
+  const warning = useFlagWarning(load, visible, refresh);
   const { fixing, failed, written, reload, closeFix, fixFailed } = useTimerCommands(takeTurn);
   const state = load.kind === "loaded" ? load.answer.state : null;
   const open = state?.state === "running" || state?.state === "paused";
@@ -84,6 +86,15 @@ function Readout() {
       setAnnouncement("Timer action failed");
     }
   }, [failed]);
+
+  const warned = warning.shown?.key;
+  useEffect(() => {
+    if (warned !== undefined) {
+      setAnnouncement(
+        `Timer warning: the run will be flagged soon. ${chord("timer-warning-close")} closes the warning`,
+      );
+    }
+  }, [warned]);
 
   const note = failed && <span className="timer-failed">timer action failed</span>;
 
@@ -123,6 +134,16 @@ function Readout() {
       <p className="visually-hidden" aria-live="polite">
         {announcement}
       </p>
+      {warning.shown && (
+        <WarningPopup
+          {...warning.shown}
+          // An ended run has no stretch to give the time of.
+          since={warning.shown.phase === "left" ? stretchSince(warning.shown.state) : ""}
+          closeChord={chord("timer-warning-close")}
+          fixChord={startChord()}
+          onClose={warning.close}
+        />
+      )}
       {fixing && (
         <FixDialog
           since={stretchSince(fixing)}

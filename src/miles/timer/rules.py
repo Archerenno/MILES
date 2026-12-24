@@ -13,6 +13,12 @@ from miles.db.timer import WorkPause, WorkRun
 CAP = timedelta(hours=3)
 """A stretch longer than this flags its run, running or paused."""
 
+WARN_AFTER = timedelta(hours=2, minutes=30)
+"""A stretch this old is warned about, before ``CAP`` flags its run.
+
+The one place to adjust the point. Keep it below ``CAP``.
+"""
+
 FIX_MAX_MINUTES = 180
 """The most of a flagged stretch that a fix can keep."""
 
@@ -38,6 +44,13 @@ def stretch_start(run: WorkRun, pauses: Iterable[WorkPause]) -> datetime:
 def is_flagged(run: WorkRun, pauses: Iterable[WorkPause], now: datetime) -> bool:
     """Whether the run is open and was left going for longer than ``CAP``."""
     return run.ended_at is None and now - stretch_start(run, pauses) > CAP
+
+
+def seconds_until(
+    age: timedelta, run: WorkRun, pauses: Iterable[WorkPause], now: datetime
+) -> float:
+    """Seconds until the current stretch is ``age`` old. Negative once it is older."""
+    return (stretch_start(run, pauses) + age - now).total_seconds()
 
 
 def on_task_spans(

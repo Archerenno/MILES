@@ -1,6 +1,6 @@
 import { openLapseLog } from "../activity/openLapseLog";
 import type { Section } from "../sections/registry";
-import { sendTimerCommand } from "../timer/commands";
+import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
 import type { Shortcut } from "./shortcuts";
 
 /** What an action's `run` can use. */
@@ -62,6 +62,13 @@ export const actions: readonly Action[] = [
     keywords: ["focus", "end"],
     shortcut: { key: "x", alt: true },
     run: () => sendTimerCommand("stop"),
+  },
+  {
+    id: "timer-warning-close",
+    label: "Close the timer warning",
+    keywords: ["focus", "dismiss"],
+    shortcut: { key: "w", alt: true },
+    run: () => closeTimerWarning(),
   },
   {
     id: OPEN_PALETTE,
