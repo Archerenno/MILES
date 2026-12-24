@@ -109,6 +109,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 58. [Manual Section-Open Recording Testing (dev/test-only)](#58-manual-section-open-recording-testing-devtest-only)
 59. [Manual Lapse Route Testing (dev/test-only)](#59-manual-lapse-route-testing-devtest-only)
 60. [Manual iCloud Parsing Testing (dev/test-only)](#60-manual-icloud-parsing-testing-devtest-only)
+61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -5787,3 +5788,29 @@ echo ready
 | 13 | A length given as a `DURATION` is right over the clock change on 6 April: hours are elapsed time, and days keep the local time | `. "$TEMP/miles-pr264/env.sh"; check duration` | Two lines. The first runs from `2031-04-05 12:00:00+00:00` to `2031-04-05 15:00:00+00:00`, the second from `2031-04-04 20:00:00+00:00` to `2031-04-05 21:00:00+00:00` | cli |
 | 14 | A default zone named by the calendar itself (`X-WR-TIMEZONE`) is ignored, so a time with no zone stays in the owner's zone | `. "$TEMP/miles-pr264/env.sh"; check default-zone` | One line, starting at `2031-03-31 20:00:00+00:00` | cli |
 | 15 | A repeat rule with no frequency, a part with no value, or an interval of 0 is refused, without hanging | `. "$TEMP/miles-pr264/env.sh"; check bad-rules` | `refused`, three times, within a few seconds | cli |
+
+## 61. Manual Form Parts Testing (dev/test-only)
+
+Covers the shared form parts in `frontend/src/forms/` (PR #154, issue #116), on a preview page that only the UI dev server serves.
+
+Start the UI as in "Local verification setup" and open `/forms-preview.html`. No backend is needed. `cli` rows run in Git Bash from the worktree root.
+
+**Reload the page before each row, unless the row says otherwise.** "The **List** card" is the card headed `List`; its rows start as `Sweep the floor`, `Dust the shelves`, `Sort the tools`. To press a button by keyboard, move to it with Tab, then press Enter. To see which control has focus, run `document.activeElement` in the page. The number of controls in row 1 changes when the preview page does.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Controls are at least 44px high and text at least 15px | Open `/forms-preview.html` at 1280 x 800 and run in the page: `(()=>{const c=[...document.querySelectorAll('input:not([type=checkbox]),select,textarea,button,.checkbox')].map(e=>e.getBoundingClientRect().height);const f=[...document.querySelectorAll('body *')].filter(e=>!['SCRIPT','STYLE'].includes(e.tagName)).map(e=>parseFloat(getComputedStyle(e).fontSize));return JSON.stringify({controls:c.length,minHeight:Math.min(...c),minFont:Math.min(...f)})})()` | Returns `{"controls":69,"minHeight":44,"minFont":15}` | browser |
+| 2 | Tab reaches every control in order, with a visible outline | Press Tab from the top of the page to the last button | Focus goes through each card in turn, top to bottom, skipping disabled controls, and ends on `add area`. Each focused control has a green outline. On fields and buttons it has rounded corners | browser |
+| 3 | A field's error is tied to it | Run in the page: `(()=>{const i=document.querySelector('#text-field-error input');return i.getAttribute('aria-invalid')+' '+document.getElementById(i.getAttribute('aria-describedby')).textContent})()` | Returns `true Another household already has this name.` On the page that text is orange, under the field, and the field's border is orange | browser |
+| 4 | Alt+Down moves the row while typing, and stops at the end | In the **List** card, click at the end of the text in the first **Name** field. Press Alt+Down twice, type `X`, then press Alt+Down again | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floorX`. The cursor is still in that field and the field is on screen. The last Alt+Down changes nothing | browser |
+| 5 | Alt+Up moves it back | Directly after row 4, without reloading, press Alt+Up | The names read `Dust the shelves`, `Sweep the floorX`, `Sort the tools`. The cursor is still in `Sweep the floorX` | browser |
+| 6 | The move buttons keep focus and stop at the end | In the **List** card, focus the first row's `down` button and press Enter three times | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floor`. Focus is still on the `down` button of `Sweep the floor`, now greyed out. The third press changes nothing | browser |
+| 7 | Alt+Down on a number moves the row and leaves the number alone | In the **List** card, click into the first row's **Minutes** field (`15`) and press Alt+Down | `Sweep the floor` is now the second row and its **Minutes** is still `15`, with focus | browser |
+| 8 | Removing a row moves focus to the next row, or to the add button | In the **List** card, focus the second row's `remove` button and press Enter once. Note the focus. Then focus the second row's `remove` button again and press Enter once | First: `Dust the shelves` is gone and the cursor is in the **Name** field of `Sort the tools`. Then: only `Sweep the floor` is left and focus is on `add step` | browser |
+| 9 | In a nested list, only the inner row moves | In the **Nested list** card, click into the **Job name** field `Kitchen` and press Alt+Down twice. Then click into the **Area name** field `Ground floor` and press Alt+Down once | After the first part: `Hallway` is above `Kitchen`, and `Ground floor` is still above `Outside`. The second press changed nothing. After the second part: `Outside` with `Garden shed` is first, then `Ground floor` with `Hallway` and `Kitchen`, and the cursor is still in `Ground floor` | browser |
+| 10 | Adding a row puts the cursor in it | In the **Empty list** card, focus `add step` and press Enter once | A row appears with an empty **Name**, **Room** set to `Kitchen` and an empty **Minutes**. The cursor is in **Name** | browser |
+| 11 | Nothing overflows at the window's smallest size | Set the page to 800 x 600 and run: `document.documentElement.scrollWidth <= document.documentElement.clientWidth` | Returns `true` | browser |
+| 12 | The preview isn't in the built app | `npm run build >/dev/null 2>&1; echo "exit=$?"; ls frontend/dist; grep -rl "Sample household" frontend/dist \| wc -l` | Prints `exit=0`, then `assets` and `index.html`, then `0` | cli |
+| 13 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human |
+| 14 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in PR #154 | The owner approves it or lists changes | human |
+| 15 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser |
