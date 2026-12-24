@@ -286,6 +286,48 @@ p {
   min-height: 0;
 }
 
+.chat-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.spend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+  text-align: right;
+}
+
+.spend-text {
+  font-size: var(--font-size-small);
+}
+
+.card .spend:not([data-state="normal"]) .spend-text {
+  color: var(--color-attention);
+}
+
+.spend-meter {
+  width: 12rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.spend-used {
+  height: 100%;
+  background: var(--color-highlight);
+}
+
+.card p.chat-notice {
+  color: var(--color-text);
+}
+
 /* The negative margin keeps the text in line with the heading, with room for the focus outline. */
 .chat-log {
   /* Holds each message's visually hidden text, which would otherwise stretch the page. */
@@ -493,6 +535,12 @@ p {
 .button-main {
   border-color: var(--color-highlight);
   color: var(--color-highlight);
+}
+
+.button:disabled {
+  border-color: var(--color-line);
+  color: var(--color-muted);
+  cursor: default;
 }
 
 .button-key {

@@ -11,7 +11,7 @@ export interface BudgetStatus {
 }
 
 export interface ChatStatus {
-  ai: "ready" | "no_key";
+  ai: "ready" | "no_key" | "bad_key";
   document: "loaded" | "missing" | "empty" | "unreadable" | "too_large" | "unsafe_location";
   budget: BudgetStatus;
 }
