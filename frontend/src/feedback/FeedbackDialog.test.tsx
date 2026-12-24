@@ -24,7 +24,7 @@ const sections: readonly Section[] = [
       </>
     ),
   },
-  { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback },
+  { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback, unlisted: true },
 ];
 
 function note(changes: Partial<FeedbackNote> = {}): FeedbackNote {
@@ -250,8 +250,82 @@ describe("the feedback dialog", () => {
   });
 });
 
-describe("the Feedback section", () => {
-  it("is in the navigation and lists notes in the order given, newest first", async () => {
+const pastNotes = () => within(dialog()!).queryByRole("link", { name: "Past notes" });
+const pageHeading = () => screen.queryByRole("heading", { level: 1, name: "Feedback" });
+const token = (call: Call) => (call.body as { client_token: string }).client_token;
+
+/** Tabs to the dialog's "past notes" link and presses Enter. */
+async function followPastNotes(user: ReturnType<typeof userEvent.setup>) {
+  for (let presses = 0; presses < 5 && document.activeElement !== pastNotes(); presses++) {
+    await user.tab();
+  }
+  expect(pastNotes()).toHaveFocus();
+  await user.keyboard("{Enter}");
+}
+
+describe("past notes from the dialog", () => {
+  it("is reached by keyboard alone, and keeps the typed text", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}half a thought");
+    await followPastNotes(user);
+    expect(dialog()).not.toBeInTheDocument();
+    expect(pageHeading()).toBeInTheDocument();
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("half a thought");
+  });
+
+  it("keeps the token of text whose save got no answer", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}same{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    await followPastNotes(user);
+    onSave = () => json(note());
+    await user.keyboard("{Alt>}f{/Alt}{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(token(saves()[1])).toBe(token(saves()[0]));
+  });
+
+  it("uses a new token for text changed before leaving", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}one{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    fireEvent.change(box(), { target: { value: "two" } });
+    await followPastNotes(user);
+    await user.keyboard("{Alt>}f{/Alt}{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(token(saves()[1])).not.toBe(token(saves()[0]));
+  });
+
+  it("doesn't bring a saved note's text back", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}done{Control>}{Enter}{/Control}");
+    await screen.findByRole("link", { name: "issue #101" });
+    await followPastNotes(user);
+    expect(pageHeading()).toBeInTheDocument();
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+  });
+
+  it("isn't offered while a note is being saved or sent", async () => {
+    const saving = held();
+    const sending = held();
+    onSave = () => saving.promise;
+    onSend = () => sending.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}busy{Control>}{Enter}{/Control}");
+    expect(pastNotes()).not.toBeInTheDocument();
+    await act(async () => saving.answer(note()));
+    expect(pastNotes()).not.toBeInTheDocument();
+    await act(async () => sending.answer(SENT));
+    expect(pastNotes()).toBeInTheDocument();
+  });
+});
+
+describe("the past notes page", () => {
+  it("has no navigation link and lists notes in the order given, newest first", async () => {
     onList = () =>
       json({
         notes: [
@@ -260,7 +334,7 @@ describe("the Feedback section", () => {
         ],
       });
     renderApp("/feedback");
-    expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Feedback" })).not.toBeInTheDocument();
     const [newer, older] = within(await screen.findByRole("list", { name: "Notes" })).getAllByRole(
       "listitem",
     );

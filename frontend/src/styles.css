@@ -1052,10 +1052,17 @@ p {
   line-height: 1.25;
 }
 
-/* The feedback dialog and section (frontend/src/feedback). */
+/* The feedback dialog and past notes page (frontend/src/feedback). */
 .dialog.feedback-dialog {
   /* The text box's own width, with the dialog's padding. */
   width: min(39rem, calc(100vw - 2 * var(--space-3)));
+}
+
+/* Apart from the buttons, at the far end of their row. */
+.feedback-past {
+  align-self: center;
+  margin-left: auto;
+  font-size: var(--font-size-small);
 }
 
 .feedback-note {

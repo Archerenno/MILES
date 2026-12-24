@@ -23,14 +23,16 @@ export default function Shell({ sections, actions }: ShellProps) {
         <p className="wordmark">MILES</p>
         <nav className="shell-nav" aria-label="Sections">
           <ul>
-            {sections.map(({ id, label, path, routes }) => (
-              <li key={id}>
-                {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
-                <NavLink to={path} end={!routes?.length}>
-                  {label}
-                </NavLink>
-              </li>
-            ))}
+            {sections
+              .filter(({ unlisted }) => !unlisted)
+              .map(({ id, label, path, routes }) => (
+                <li key={id}>
+                  {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
+                  <NavLink to={path} end={!routes?.length}>
+                    {label}
+                  </NavLink>
+                </li>
+              ))}
           </ul>
         </nav>
         <LapseLog />

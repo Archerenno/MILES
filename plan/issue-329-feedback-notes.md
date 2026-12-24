@@ -23,6 +23,13 @@ From the issue's "Change", also required:
 10. The dialog says the issue is public. One key sends and one cancels. After sending it shows the issue's number and a link.
 11. A Feedback section lists past notes, newest first: text, whether sent, issue link, and "send" for any not sent. The issue gets no `status:brief`.
 
+## Change asked for by the owner (revision of PR #342)
+
+The owner asked: "feedback must not appear as its own navigation link or section in the navigation. Remove that link. Keep it reachable on demand only, through the keyboard shortcut Alt F and as "send feedback" in the command palette." This overrides criterion 11's "A Feedback section" and the issue's matching line where they differ.
+
+12. The navigation has no feedback link and the palette has no "go to feedback". `Alt F` and "send feedback" are the only ways in from a screen.
+13. The list of past notes, with "send" for unsent ones (the rest of criterion 11), is reached from inside the dialog by keyboard alone, and using that link doesn't lose typed text.
+
 ## Approach
 
 - `miles.feedback`: a new service package. `github.py` is the only code that runs `gh`; `notes.py` saves, lists and sends.
@@ -32,11 +39,13 @@ From the issue's "Change", also required:
 - Exactly one issue: one send at a time (a lock), a sent note is returned as it is, and `attempted_at` is committed before the create call. A note with `attempted_at` set is first looked for among the repo's recently updated issues (same title and body, not already another note's), and only created if it isn't there.
   - The lookup uses the REST issues list, not search, because search indexes late.
 - `miles.api.feedback`: `GET /api/feedback`, `POST /api/feedback` (save only), `POST /api/feedback/{id}/send`. Saving and sending are two requests, so the dialog knows the note is safe before anything goes out.
-- Frontend: `feedback/` holds the dialog (mounted in the shell, opened by a window event, like the lapse log) and the section; `api/feedback.ts`; `Alt F` in the action registry; a `feedback` section.
+- Frontend: `feedback/` holds the dialog (mounted in the shell, opened by a window event, like the lapse log) and the section; `api/feedback.ts`; `Alt F` in the action registry.
+- The past notes page stays at `/feedback`, as a section registry entry marked `unlisted`: it keeps its route and its id (a note written there sends `feedback`, and opens are still recorded) but gets no navigation link and no "Go to" action. The dialog's "past notes" link leads there.
+- The link is hidden while a note is being saved or sent, so it adds no new way to close the dialog then.
 - Tests run a real child process, `tests/fake_gh.py`, in place of `gh`. An autouse fixture points the default command at a missing program, and `npm run fake-claude` and `fake-calendar` use the fake too, so no test or manual check can reach the real `gh`.
 - Docs: only what the criteria ask for, plus the table and package lines the architecture doc already lists.
 
-Non-functional (manual steps): from any screen, `Alt F`, type, `Ctrl Enter`, `Enter`. No fields to fill in; section and date are added by MILES. Failed notes are sent again with one button.
+Non-functional (manual steps): from any screen, `Alt F`, type, `Ctrl Enter`, `Enter`. No fields to fill in; section and date are added by MILES. Failed notes are sent again with one button, on the past notes page: `Alt F`, `Tab` to "past notes", `Enter`.
 
 ## Assumptions
 
@@ -50,3 +59,5 @@ Non-functional (manual steps): from any screen, `Alt F`, type, `Ctrl Enter`, `En
 - ASSUMED: the section is sent as its fixed id (such as `hours`), and the date is the computer's local day when the note was saved.
 - ASSUMED: notes can't be edited or deleted in MILES (because neither is asked for).
 - ASSUMED: saving or sending a note records no activity entry (because it isn't asked for).
+- ASSUMED: past notes are reached by a "past notes" link in the dialog to the `/feedback` page, which is in neither the navigation nor the palette (because the issue still requires the list and the owner only asked for the navigation link to go).
+- ASSUMED: text left through that link is kept like text that couldn't be saved: it comes back when the dialog is next opened, also after `Esc`, until it is saved or MILES is reloaded (because losing it is worse than having to clear it).

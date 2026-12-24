@@ -1,6 +1,6 @@
 # Manual Feedback Notes Testing (dev/test-only)
 
-Covers the "Send feedback" dialog, the Feedback section and the sending of notes as GitHub issues (#329).
+Covers the "Send feedback" dialog, the past notes page and the sending of notes as GitHub issues (#329).
 
 **Never send a test note through `miles` or `miles serve`.** They run the real `gh`, so the note becomes a real, public issue, even on a temporary database. Every row except the owner-run one uses a fake `gh` and invented text.
 
@@ -20,18 +20,20 @@ python -c "import json,sys; print(len(json.load(open(sys.argv[1]))['issues']))" 
 |---|---|---|---|---|
 | 1 | Automated tests | `uv run pytest -q tests/test_api_feedback.py tests/test_feedback_imports.py` and `npm --prefix frontend test -- feedback` | Both end with everything passed | cli |
 | 2 | Send by keyboard while typing | Open `/chat`, click into the message box, press `Alt+F`, type `Lamp flickers`, Enter, `Twice today`, then `Ctrl+Enter`. Then press Enter | A dialog says the issue is public and focus is in its text box. After sending it shows `Sent as issue #101` as a link, with focus on `close`. Enter closes it and the cursor is back in the message box | browser |
-| 3 | Cancel sends nothing | Press `Alt+F`, type `never mind`, press `Esc`, then open `/feedback` | The dialog closes. `never mind` isn't listed | browser |
+| 3 | Cancel sends nothing | Press `Alt+F`, type `never mind`, press `Esc`, then press `Alt+F`, Tab to `past notes` and press Enter | The dialog closes. `never mind` isn't listed | browser |
 | 4 | From the palette, on every section | On `/`, `/calendar`, `/hours` and `/feedback` press `Ctrl+K`, type `send feedback`, press Enter, then `Esc` | The dialog opens each time, with focus in the text box | browser |
-| 5 | The list | Open `/feedback` after row 2 | `Lamp flickers` with its second line, the time, `sent` and the link `issue #101`, and no `send` button | browser |
+| 5 | The list | After row 2, press `Alt+F`, Tab to `past notes` and press Enter | `Lamp flickers` with its second line, the time, `sent` and the link `issue #101`, and no `send` button | browser |
 | 6 | Signed out: kept, with the reason | Set the mode to `signed-out`. Press `Alt+F`, type `Second note`, `Ctrl+Enter` | `Saved, not sent. gh isn't signed in. Run gh auth login, then send again.` with `send again` focused. `/feedback` lists it first, `not sent` in orange, with `send` | browser |
 | 7 | Sending later works | Set the mode to `offline`, press `send` on that note. Then set it to `ok` and press `send` again | First the reason changes to `GitHub couldn't be reached. Check the internet connection.` Then it shows `sent` and `issue #102`, and focus is on the link | browser |
 | 8 | A lost reply makes one issue | Set the mode to `lost`, send a new note, then press `send` on it in `/feedback`. Count the issues | First `not sent`. Then `sent`, and the count went up by exactly 1 | browser |
 | 9 | `gh` missing | Restart with another folder and `--gh missing`, then send a note | `Saved, not sent. The GitHub CLI (gh) isn't installed, or MILES can't find it.` | browser |
 | 10 | Only the note, section and date are sent | `python -c "import json,sys; print(json.load(open(sys.argv[1]))['issues'][0])" "$TEMP/miles-feedback/gh/state.json"` after row 2 | Title `Lamp flickers`, body `Twice today`, a blank line, `Section: chat` and `Date:` with today, and labels `['feedback']` | cli |
-| 11 | The look | Open the dialog and `/feedback` at 1280 x 800 and 800 x 600 | The owner is happy with both | human |
+| 11 | The look | Open the dialog and, from its `past notes` link, the past notes page, at 1280 x 800 and 800 x 600 | The owner is happy with both | human |
 | 12 | A double press makes one issue | Set the mode to `ok` and count the issues. Press `Alt+F`, type `Pressed twice`, hold `Ctrl` and press Enter twice quickly. Count again | The count went up by exactly 1, and `/feedback` lists `Pressed twice` once | browser |
 | 13 | An empty note isn't sent | Press `Alt+F`, type three spaces, press `Ctrl+Enter` | `Write something first.` The dialog stays open, and `/feedback` has no new note | browser |
 | 14 | Text that couldn't be saved is kept | With MILES open in the browser, stop the backend with Ctrl+C. Press `Alt+F`, type `Keep me`, press `Ctrl+Enter`, then `Esc`, then `Alt+F` | First `The note wasn't saved. It's kept here: try again.` When the dialog opens again, `Keep me` is still in the box | browser |
+| 15 | No link in the navigation | Open `/`, `/chat` and `/feedback` | The navigation reads `home`, `chat`, `calendar`, `hours` on each. On `/feedback` the heading is `Feedback` and none of the four is marked current | browser |
+| 16 | Past notes keeps the typed text | On `/`, press `Alt+F`, type `Half a thought`, Tab to `past notes`, press Enter, then press `Alt+F` | The past notes page shows, and `Half a thought` isn't listed. The dialog opens again with `Half a thought` still in the box | browser |
 
 ## Owner-run row: one real note
 

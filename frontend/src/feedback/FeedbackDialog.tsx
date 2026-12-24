@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { saveNote, sendNote, type FeedbackNote } from "../api/feedback";
 import { Button } from "../forms/Button";
@@ -24,7 +24,7 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
   const { pathname } = useLocation();
   // The section that was open when the dialog was, or null while it's closed.
   const [open, setOpen] = useState<{ section: string | null } | null>(null);
-  // Text that couldn't be saved, so that closing the dialog doesn't lose it.
+  // Unsaved text to bring back: it couldn't be saved, or the owner went to look at past notes.
   const kept = useRef<Draft>(EMPTY);
   const section = sectionFor(sections, pathname)?.id ?? null;
 
@@ -44,7 +44,7 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
       <NoteDialog
         section={open.section}
         initial={kept.current}
-        onSaveFailed={(draft) => {
+        onKeep={(draft) => {
           kept.current = draft;
         }}
         onSaved={(token) => {
@@ -62,13 +62,13 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
 interface NoteDialogProps {
   section: string | null;
   initial: Draft;
-  onSaveFailed: (draft: Draft) => void;
+  onKeep: (draft: Draft) => void;
   onSaved: (token: string) => void;
   onClose: () => void;
 }
 
 /** Mounted only while open, so each opening starts fresh. */
-function NoteDialog({ section, initial, onSaveFailed, onSaved, onClose }: NoteDialogProps) {
+function NoteDialog({ section, initial, onKeep, onSaved, onClose }: NoteDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<HTMLDivElement>(null);
@@ -121,7 +121,7 @@ function NoteDialog({ section, initial, onSaveFailed, onSaved, onClose }: NoteDi
         note = await saveNote({ text, section, client_token: sending.token });
       } catch {
         // Nothing is logged to the console: the error stays here.
-        onSaveFailed(sending);
+        onKeep(sending);
         setProblem("The note wasn't saved. It's kept here: try again.");
         busy.current = false;
         setWorking(false);
@@ -140,6 +140,15 @@ function NoteDialog({ section, initial, onSaveFailed, onSaved, onClose }: NoteDi
     announceFeedbackChange();
     busy.current = false;
     setWorking(false);
+  }
+
+  function leaveForPastNotes() {
+    if (!saved) {
+      // The same text keeps its token, in case a save of it got no answer.
+      const token = draft.current.text === text ? draft.current.token : "";
+      onKeep({ text, token });
+    }
+    dialog.current?.close();
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -208,6 +217,12 @@ function NoteDialog({ section, initial, onSaveFailed, onSaved, onClose }: NoteDi
           <Button onClick={() => dialog.current?.close()}>
             {saved ? "Close" : "Cancel"} <kbd className="button-key">Esc</kbd>
           </Button>
+          {/* Not while a send is under way: following it would close the dialog. */}
+          {!working && (
+            <Link className="feedback-link feedback-past" to="/feedback" onClick={leaveForPastNotes}>
+              Past notes
+            </Link>
+          )}
         </div>
       </div>
     </dialog>

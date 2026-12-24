@@ -102,11 +102,16 @@ describe("command palette", () => {
       "Go to Chat",
       "Go to Calendar",
       "Go to HoursAlt H",
-      "Go to Feedback",
       "Log a lapseL",
       "Send feedbackAlt F",
       "Show keyboard shortcuts?",
     ]);
+  });
+
+  it("offers send feedback, and no go to feedback", async () => {
+    const user = renderApp("/", realActions, realSections);
+    await user.keyboard("{Control>}k{/Control}feedback");
+    expect(options()).toEqual(["Send feedbackAlt F"]);
   });
 
   it("lists a section's action only in that section", async () => {

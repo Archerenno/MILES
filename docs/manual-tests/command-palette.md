@@ -15,7 +15,7 @@ Close the window when finished, then run `rm -rf "$TEMP/miles-palette"`.
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
 | 1 | Go to a section without the mouse | Open `/`. Press Ctrl+K, type `cal`, press Enter. Then press Ctrl+K, type `go hom`, press Enter | The palette opens with the cursor in its field. The first Enter shows Calendar at `/calendar`, the second shows Home at `/`. The palette is closed both times | browser |
-| 2 | The palette lists everything, with shortcuts | Open `/` and press Ctrl+K | Eight rows in this order: `go to home`, `go to chat`, `go to calendar`, `go to hours` with `Alt H`, `go to feedback`, `log a lapse` with `L`, `send feedback` with `Alt F`, `show keyboard shortcuts` with `?`. The first is outlined | browser |
+| 2 | The palette lists everything, with shortcuts | Open `/` and press Ctrl+K | Seven rows in this order: `go to home`, `go to chat`, `go to calendar`, `go to hours` with `Alt H`, `log a lapse` with `L`, `send feedback` with `Alt F`, `show keyboard shortcuts` with `?`. There is no `go to feedback`. The first is outlined | browser |
 | 3 | Arrows move and wrap | Open `/`, press Ctrl+K, then the up arrow, then the down arrow | The outline goes to the last row, then back to the first | browser |
 | 4 | Nothing matches | Open `/`, press Ctrl+K, type `zzz`, press Enter | `No matching action` shows. Enter does nothing and the palette stays open | browser |
 | 5 | Esc closes and gives focus back | Open `/`, press Tab until `calendar` in the navigation is outlined, press Ctrl+K, type `cal`, press Esc | The palette closes, the page is still Home, and `calendar` in the navigation has focus | browser |

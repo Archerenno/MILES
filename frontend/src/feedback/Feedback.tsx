@@ -15,7 +15,7 @@ const WHEN = new Intl.DateTimeFormat("en-NZ", {
   hourCycle: "h23",
 });
 
-/** The Feedback section: every note, newest first, with `send` for any not sent. */
+/** The past notes page: every note, newest first, with `send` for any not sent. */
 export default function Feedback() {
   const [notes, setNotes] = useState<FeedbackNote[] | null>(null);
   const [sending, setSending] = useState<ReadonlySet<number>>(new Set());
