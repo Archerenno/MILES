@@ -227,6 +227,52 @@ describe("reason prompt", () => {
     expect(prompt()).toBeInTheDocument();
   });
 
+  it("opens an empty note field however long N is held", async () => {
+    const user = setup();
+    await press(user, "Skip");
+
+    await user.keyboard("{n>}");
+    for (let repeat = 0; repeat < 3; repeat++) {
+      // What the browser does with a letter nobody took: it types it.
+      if (fireEvent.keyDown(noteField(), { key: "n", code: "KeyN", repeat: true })) {
+        fireEvent.change(noteField(), { target: { value: `${(noteField() as HTMLInputElement).value}n` } });
+      }
+    }
+    await user.keyboard("{/n}");
+
+    expect(noteField()).toHaveValue("");
+  });
+
+  it("repeats a key first pressed in the note field", async () => {
+    const user = setup();
+    await press(user, "Skip");
+    await user.keyboard("n");
+    const repeats = (key: string, code: string) =>
+      fireEvent.keyDown(noteField(), { key, code, repeat: true });
+
+    await user.keyboard("{Backspace>}");
+    expect(repeats("Backspace", "Backspace")).toBe(true);
+    await user.keyboard("{/Backspace}n");
+    expect(repeats("n", "KeyN")).toBe(true);
+    // Shift pressed during the hold is still the same key.
+    expect(repeats("N", "KeyN")).toBe(true);
+  });
+
+  it("doesn't send with the held Enter that opened the note field", async () => {
+    const user = setup();
+    await press(user, "Skip");
+    await user.click(radio("1 No time"));
+    button("Add a note N").focus();
+
+    await user.keyboard("{Enter>}");
+    if (fireEvent.keyDown(noteField(), { key: "Enter", code: "Enter", repeat: true })) {
+      act(() => noteField().closest("form")!.requestSubmit());
+    }
+
+    expect(answers()).toHaveLength(0);
+    expect(prompt()).toBeInTheDocument();
+  });
+
   it("leaves typing in a section's text field alone", async () => {
     const user = setup();
     await press(user, "Skip");

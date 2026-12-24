@@ -11,6 +11,7 @@ import {
 import { ChoiceList } from "./ChoiceList";
 import { digitHandler } from "./keys";
 import { shouldIgnoreKey } from "../actions/shortcuts";
+import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import {
   AskReasonContext,
   postReason,
@@ -77,6 +78,8 @@ function ReasonStrip({ entryId, onClose }: ReasonStripProps) {
   const noteField = useRef<HTMLInputElement>(null);
   const timeLeft = useRef(REASON_PROMPT_MS);
   const sent = useRef(false);
+  // Or the repeats of the N that opened the note field would be typed into it.
+  const guardNote = useHeldKeyGuard();
 
   // The time runs only while focus is elsewhere.
   useEffect(() => {
@@ -192,6 +195,7 @@ function ReasonStrip({ entryId, onClose }: ReasonStripProps) {
               maxLength={NOTE_MAX_LENGTH}
               autoComplete="off"
               onChange={(event) => setNote(event.target.value)}
+              onKeyDownCapture={guardNote}
             />
           </label>
         )}

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
@@ -299,6 +299,31 @@ describe("the lapse log", () => {
     const user = await openLog();
     await user.keyboard("1{Enter}{Enter}");
     expect(sent()).toHaveLength(1);
+  });
+
+  it("only opens while the Enter on its button is held", async () => {
+    await openLog();
+    const focused = document.activeElement!;
+    const form = focused.closest("form")!;
+
+    for (let repeat = 0; repeat < 3; repeat++) {
+      // What the browser does with an Enter nobody took: it submits the form.
+      if (fireEvent.keyDown(focused, { key: "Enter", code: "Enter", repeat: true })) {
+        act(() => form.requestSubmit());
+      }
+    }
+
+    expect(dialog()).toBeInTheDocument();
+    expect(inDialog().queryByRole("alert")).not.toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("repeats a key that is typed in the dialog", async () => {
+    await openLog();
+
+    fireEvent.keyDown(note(), { key: "Backspace" });
+
+    expect(fireEvent.keyDown(note(), { key: "Backspace", repeat: true })).toBe(true);
   });
 
   it("doesn't open again while the Enter that saved is still held", async () => {

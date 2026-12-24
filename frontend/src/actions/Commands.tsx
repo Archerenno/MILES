@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import type { Section } from "../sections/registry";
 import { sectionFor } from "../sections/sectionFor";
+import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { actionsFor, allActions, OPEN_PALETTE, type Action, type ActionContext } from "./registry";
 import { search } from "./search";
 import { formatShortcut, matchesShortcut } from "./shortcuts";
@@ -36,7 +37,7 @@ export function Commands({ sections, actions, beside }: CommandsProps) {
   useEffect(() => {
     // On the window, so that a section's own handler and the reason prompt's come first.
     function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat) {
+      if (event.defaultPrevented) {
         return;
       }
       const action = here.find(
@@ -45,8 +46,9 @@ export function Commands({ sections, actions, beside }: CommandsProps) {
       if (!action) {
         return;
       }
-      // A modal dialog has the keyboard. A chord is still kept from the browser.
-      if (document.querySelector("dialog[open]")) {
+      // A held key runs nothing again, and a modal dialog has the keyboard.
+      // A chord is still kept from the browser.
+      if (event.repeat || document.querySelector("dialog[open]")) {
         if (action.shortcut?.ctrl || action.shortcut?.alt) {
           event.preventDefault();
         }
@@ -119,6 +121,7 @@ interface ModalProps {
 function Modal({ className, label, onClosed, children }: ModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const done = useRef(false);
+  const guardHeldKeys = useHeldKeyGuard();
 
   useEffect(() => {
     // StrictMode runs this twice.
@@ -142,6 +145,7 @@ function Modal({ className, label, onClosed, children }: ModalProps) {
       className={`dialog ${className}`}
       aria-label={label}
       onClose={finish}
+      onKeyDownCapture={guardHeldKeys}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
