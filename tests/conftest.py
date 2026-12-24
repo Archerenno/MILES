@@ -27,6 +27,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Iterator
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 
 import pytest
@@ -277,6 +278,27 @@ def upgrade():
 """
     path = migrations / "versions" / f"{revision}.py"
     path.write_text(source, encoding="utf-8")
+
+
+class WindowsLike(tzinfo):
+    """UTC+12, failing as Windows does outside 1970 to 3000."""
+
+    first = datetime(1970, 1, 2)
+    last = datetime(3000, 12, 31)
+
+    def __init__(self, error: type[Exception] = OSError) -> None:
+        self.error = error
+
+    def utcoffset(self, when: datetime | None) -> timedelta:
+        return timedelta(hours=12)
+
+    def dst(self, when: datetime | None) -> timedelta:
+        return timedelta(0)
+
+    def fromutc(self, when: datetime) -> datetime:
+        if not self.first <= when.replace(tzinfo=None) <= self.last:
+            raise self.error("out of range")
+        return when + timedelta(hours=12)
 
 
 def imported_names(path: Path, root: Path = SRC) -> list[str]:
