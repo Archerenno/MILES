@@ -60,13 +60,13 @@ Nothing blocks the merge. Items 1 to 3 are for T15, and are in `docs/TODO.md`:
 1. Decide on a limit for dense repeat rules (§3.3).
 2. Watch for a date-only `UNTIL` in real data (§3.3).
 3. Check on real invites that the owner's answer is found (§4 item 4). If it isn't, declined invites would stay in the calendar.
-4. The limit on a `DURATION` of 24 hours or more written in hours (§3.3) isn't in `docs/TODO.md` yet. Add it there before the merge, because this summary is deleted then.
+4. The limit on a `DURATION` of 24 hours or more written in hours (§3.3) is also in `docs/TODO.md`.
 
 ## 6. Docs updated
 - `docs/TESTING_AND_EVALUATION.md`: new §60, and the test count in §42 row 11.
 - `docs/architecture.md`: where iCalendar text is read, and which module imports the libraries.
 - `docs/conventions/backend.md`: how to use the parser, its key format and what to do with unreadable text.
-- `docs/TODO.md`: three follow-ups added, and the note asking #168 to check event times and text length removed.
+- `docs/TODO.md`: four follow-ups added, and the note asking #168 to check event times and text length removed.
 
 ## 7. Manual testing for this branch
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
