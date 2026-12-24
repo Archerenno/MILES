@@ -126,3 +126,12 @@ While writing this summary, the commands of rows 1 to 12 were run on Linux at 94
 **Ready to merge?** Yes, once rows 11 to 13 have been checked, since nothing else covers those criteria.
 
 **Suggested further changes?** None needed. The two follow-ups in `docs/TODO.md` can wait.
+
+## Cloud handoff
+Issue: #180
+PR: #214
+Branch: feat/issue-180-tasks-package
+Base: main
+Plan: plan/issue-180-tasks-package.md
+Reviewed: 7085244530ceebafbaffdaca5ca8089262f2328a
+Needs Verify: 13
