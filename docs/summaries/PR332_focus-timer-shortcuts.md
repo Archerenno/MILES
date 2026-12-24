@@ -16,6 +16,7 @@ The automated tests use an invented text box and invented screens, and jsdom has
 - **Irreversible: from the merge on, every press in the real app is real data.** Try the timer on a temporary database first (the setup in §7 does that).
 - **Confirm the model in §1.2**, above all §3.2 (what a fix keeps when the run was left paused).
 - **Confirm the limit** of 180 minutes for now (§3.3).
+- **Run rows 2, 3, 8 and 9 by hand.** They are the only check of these points: the shortcuts work from Chat's own text box and on every real screen, and focus returns after the fix dialog closes. Verify was skipped in the cloud.
 - **Look** at the timer line and the dialog (row 17; screenshots in `plan/issue-294-focus-timer-shortcuts-screenshots/`).
 - **Run row 15**, the desktop window. Nobody has tried the shortcuts there.
 - Risky code, if you read any: `writeFor` in `frontend/src/timer/useTimerCommands.ts` (what each shortcut does in each state) and `confirm` in `frontend/src/timer/FixDialog.tsx` (what a fix sends).
@@ -127,3 +128,12 @@ Setup, `t`, `last`, "break the writes" and "mend the writes": [`docs/manual-test
 Yes, once the owner has done the formal review in §1.1. It is rated high, so it is merged by hand.
 
 Suggested, not blocking: say in the fix dialog when the run was left paused, that the minutes kept are pause time (§3.2).
+
+## Cloud handoff
+Issue: #294
+PR: #332
+Branch: feat/issue-294-focus-timer-shortcuts
+Base: main
+Plan: plan/issue-294-focus-timer-shortcuts.md
+Reviewed: f85d32a3d6a69a79578151d84c306a583c577a27
+Needs Verify: none
