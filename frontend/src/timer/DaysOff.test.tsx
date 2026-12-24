@@ -313,6 +313,18 @@ describe("the marked days", () => {
     expect(screen.getByText("Removed Wednesday 19 March 2031.")).toBeInTheDocument();
   });
 
+  it("ignore a held Enter in the start field, where focus goes after the last one", async () => {
+    marked = new Set(["2031-03-14"]);
+    await open();
+    remove("14").focus();
+    fireEvent.click(remove("14"));
+    await pass();
+
+    expect(startField()).toHaveFocus();
+    expect(fireEvent.keyDown(startField(), { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(startField(), { key: "Enter" })).toBe(true);
+  });
+
   it("keep focus right when a load arrives while a range is being removed", async () => {
     marked = new Set(["2031-03-17", "2031-03-19"]);
     let release = () => {};

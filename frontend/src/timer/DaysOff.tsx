@@ -182,7 +182,13 @@ export function DaysOff({ onChange }: { onChange: () => void }) {
       <h2 id={`${id}-title`} className="tile-label">
         Days off
       </h2>
-      <form noValidate autoComplete="off" onSubmit={save} onFocus={followToday}>
+      <form
+        noValidate
+        autoComplete="off"
+        onSubmit={save}
+        onFocus={followToday}
+        onKeyDown={ignoreHeldEnter}
+      >
         <div className="field-row">
           <label className="field">
             Start day
@@ -218,10 +224,10 @@ export function DaysOff({ onChange }: { onChange: () => void }) {
             />
           </label>
           {/* The first submit button is the one Enter presses. */}
-          <button type="submit" className="button button-main" onKeyDown={ignoreHeldEnter}>
+          <button type="submit" className="button button-main">
             Mark
           </button>
-          <button type="submit" value="unmark" className="button" onKeyDown={ignoreHeldEnter}>
+          <button type="submit" value="unmark" className="button">
             Unmark
           </button>
         </div>
