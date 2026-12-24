@@ -153,7 +153,7 @@ The routes so far:
 - `GET /api/health`
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - The six under `/api/chat`. Sending and retrying a message can each make one paid call.
-- `GET /api/timer` gives the focus timer's state, and `POST /api/timer/start`, `/pause` (`{kind}`), `/resume`, `/stop` and `/fix` (`{minutes}`) change it; the others take `{}`. Each answers with the state. A refused action is a 409 with a `timer_` code and stores nothing.
+- `GET /api/timer` gives the focus timer's state, and `POST /api/timer/start`, `/pause` (`{kind}`), `/resume`, `/stop` and `/fix` (`{minutes}`) change it; the others take `{}`. Each answers with the state, which always has every field (null where it doesn't apply) and leaves out the pause's id. `minutes` is required and must be a JSON whole number from 0 to 180, because a fix is permanent. Stop and fix answer an idle state without reading again, so a failed read can't report a stored action as failed. A refused action is a 409 with a `timer_` code and stores nothing.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/lapses` logs a lapse; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).

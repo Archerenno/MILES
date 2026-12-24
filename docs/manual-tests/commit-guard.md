@@ -1,6 +1,6 @@
 # Manual Commit Guard Testing (dev/test-only)
 
-Covers `guarded_commit` in `miles.api.commit`, the shared commit helper for routes that write (PR #302, issue #287). The guard's effect in the running app is row 15 of [`activity-reason.md`](activity-reason.md); row 2 here covers both routes that use it.
+Covers `guarded_commit` in `miles.api.commit`, the shared commit helper for routes that write (PR #302, issue #287). The guard's effect in the running app is row 15 of [`activity-reason.md`](activity-reason.md); row 2 here covers the lapse and reason routes, and `tests/test_api_timer.py` the timer routes.
 
 Run in Git Bash from the worktree root, after `npm run setup`. The tests use their own temporary databases and invented data. One pytest warning is normal.
 

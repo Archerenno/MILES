@@ -2839,7 +2839,7 @@ EOF
 
 ## 33. Manual Activity Recorder Testing (dev/test-only)
 
-Covers `record` in `miles.activity.recorder` (PR #243, issue #225). Nothing in the app calls `record` yet, so a small script does. Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. All data is invented. The script always uses a new database inside its own folder, `$TEMP/miles-pr243`, so it can't reach a real one. Run this block once; it must end with `ready`.
+Covers `record` in `miles.activity.recorder` (PR #243, issue #225). A small script calls it directly; the timer routes, its first real caller, are in [`manual-tests/focus-timer-routes.md`](manual-tests/focus-timer-routes.md). Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. The app doesn't need to be running. All data is invented. The script always uses a new database inside its own folder, `$TEMP/miles-pr243`, so it can't reach a real one. Run this block once; it must end with `ready`.
 
 ```bash
 W="$(cygpath -m "$TEMP")/miles-pr243"
@@ -3657,7 +3657,7 @@ Covers the synthetic feature that shows how later features record activity, and 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
 | 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
-| 2 | The app still ships only the two kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse')` | cli |
+| 2 | The app ships only the three kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse', 'work_run')` | cli |
 | 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
 
 ## 40. Manual Calendar Client and Date Testing (dev/test-only)
