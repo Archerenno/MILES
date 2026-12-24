@@ -110,3 +110,12 @@ api() { curl -s -w ' %{http_code}\n' -X "$1" "$BASE_URL/api/$2" -H 'Content-Type
 
 ## 8. Ready to merge?
 Yes. No further changes are suggested on this branch. The follow-ups in §4 can wait for later tasks of the epic.
+
+## Cloud handoff
+Issue: #112
+PR: #346
+Branch: feat/issue-112-systems-service
+Base: main
+Plan: plan/issue-112-systems-service.md
+Reviewed: 1735755399db8f56b4634bae53961ca2a7bc9198
+Needs Verify: none
