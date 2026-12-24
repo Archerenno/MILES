@@ -69,3 +69,12 @@ Run in Git Bash from the worktree root, after `npm run setup`. Row 5 needs the s
 
 ## 8. Ready to merge?
 Yes. Suggested later, not here: remove the spare rollbacks (§4.2).
+
+## Cloud handoff
+Issue: #308
+PR: #339
+Branch: feat/issue-308-failed-save-lock
+Base: main
+Plan: plan/issue-308-failed-save-lock.md
+Reviewed: 59bbbece45181d6e0398abe8487cd5aa44f4eabc
+Needs Verify: none
