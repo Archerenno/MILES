@@ -2,7 +2,9 @@
 
 Covers Calendar's keys in the action registry, the palette and the `?` help (#313). The buttons themselves are covered in section 56 of [`TESTING_AND_EVALUATION.md`](../TESTING_AND_EVALUATION.md).
 
-Set up as in section 55 of that file (the fake calendars). "Press" means a real key press. Use only the keyboard unless a row says to click. Rows 6 and 7 open the reason prompt with the `ask(id)` function from [`reason-prompt.md`](reason-prompt.md).
+Set up as in section 55 of that file (the fake calendars). "Press" means a real key press. Use only the keyboard unless a row says to click. Rows 6 and 7 open the reason prompt with the `ask(id)` function from [`reason-prompt.md`](reason-prompt.md): run that page's console script on `/calendar` instead of `/`.
+
+A script that sends keys must wait about 50 ms after Enter in row 1, because a key sent before Calendar has rendered is ignored.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -14,4 +16,5 @@ Set up as in section 55 of that file (the fake calendars). "Press" means a real 
 | 6 | The reason prompt's `N` wins | Open `/calendar`, run `ask(7)`, click the `week` button, press `n` | The prompt's **Note** field opens with focus, and the week doesn't change | browser |
 | 7 | Calendar's `n` comes back afterwards | After row 6, press Esc, then `n` | The prompt closes, then the next week shows | browser |
 | 8 | The help fits a small window | Set the window to 800 x 600, open `/calendar` and press `?` | Every row can be reached, and `close` is visible or reachable by scrolling. Esc closes the dialog | browser |
-| 9 | The automated tests pass | `npm --prefix frontend run test -- CalendarControls CalendarSources Commands` | Every test passes | cli |
+| 9 | A held key acts once | Open `/calendar?view=week&date=2031-04-16`, hold `n` for 2 seconds, then release it | The heading becomes `21 to 27 April 2031` and stays there | browser |
+| 10 | The automated tests pass | `npm --prefix frontend run test -- CalendarControls CalendarSources Commands` | Every test passes | cli |
