@@ -169,6 +169,21 @@ p {
   color: var(--color-attention);
 }
 
+/* One line is reserved, so the content below doesn't jump when a message comes or goes. */
+.status-message {
+  min-height: calc(var(--font-size-base) * var(--line-height));
+  font-size: var(--font-size-base);
+  overflow-wrap: anywhere;
+}
+
+.status-message p[data-tone="info"] {
+  color: var(--color-muted);
+}
+
+.status-message p[data-tone="error"] {
+  color: var(--color-attention);
+}
+
 .status-details {
   display: grid;
   gap: var(--space-1);
@@ -1035,6 +1050,35 @@ p {
   font-family: var(--font-display);
   font-size: 2.625rem;
   line-height: 1.25;
+}
+
+/* Days off, below the tiles (frontend/src/timer/DaysOff.tsx). */
+.days-off {
+  padding: var(--space-3);
+}
+
+.days-off .field-row {
+  align-items: flex-end;
+}
+
+.days-off form p {
+  margin-top: var(--space-1);
+}
+
+.card p.dialog-error {
+  color: var(--color-attention);
+}
+
+/* Read out while empty too, without leaving a gap. */
+.days-off-status:empty {
+  position: absolute;
+}
+
+.days-off .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 /* Form parts (src/forms). Style a control here, never on a page. */
