@@ -266,6 +266,14 @@ describe("the days off fields", () => {
     expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
     expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
   });
+
+  it("ignore a held Enter on remove, which is outside the form", async () => {
+    marked = new Set(["2031-03-14"]);
+    await open();
+    const button = remove("14");
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+  });
 });
 
 describe("the marked days", () => {
