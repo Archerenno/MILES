@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Independently verifies a PR against its planning document. Read-only; never edits code or merges. Use after Execute opens or updates a PR, before Summarize.
-tools: Read, Grep, Glob, Bash(git diff:*, git log:*, git show:*, git grep:*, gh pr view:*, gh pr diff:*, gh pr checks:*)
+tools: Read, Grep, Glob, Bash(git diff:*, git log:*, git show:*, git grep:*, gh pr view:*, gh pr diff:*, gh pr checks:*, bash .claude/skills/autoship-cloud/gh.sh pr view:*, bash .claude/skills/autoship-cloud/gh.sh pr diff:*, bash .claude/skills/autoship-cloud/gh.sh pr checks:*)
 model: opus
 ---
 

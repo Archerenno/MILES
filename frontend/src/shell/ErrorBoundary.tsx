@@ -4,6 +4,8 @@ interface ErrorBoundaryProps {
   children: ReactNode;
   /** A failed boundary tries its children again when this changes. */
   resetKey?: unknown;
+  /** Shown in place of the message, for a part too small to hold it. */
+  fallback?: ReactNode;
 }
 
 /**
@@ -27,6 +29,9 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, { faile
   render() {
     if (!this.state.failed) {
       return this.props.children;
+    }
+    if (this.props.fallback !== undefined) {
+      return this.props.fallback;
     }
     return (
       <div className="card" role="alert">

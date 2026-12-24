@@ -22,7 +22,7 @@
 | ⚖️ | **Rules engine:** applies my rules exactly and holds me to them | Planned |
 | 🗓️ | **Daily plan:** drafts tomorrow for me to approve | Planned |
 | 🎙️ | **Voice:** push-to-talk, transcribed on my computer | Planned |
-| ⏱️ | **Focus timer:** measures my real productive hours | Planned |
+| ⏱️ | **Focus timer:** measures my real productive hours | In progress |
 
 The full list is in the [master plan](plan/MASTER_PLAN.md).
 

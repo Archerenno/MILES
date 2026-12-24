@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { CalendarEvent } from "../api/calendar";
 import { calendarStatus } from "../calendar/test-status";
+import { stubFetchBesideTimer } from "../test-timer";
 
 // Keyboard only, through the whole app.
 
@@ -52,11 +53,12 @@ function open(path = "/calendar") {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const title = (name: string) => screen.findByRole("heading", { level: 1, name });
-const status = () => screen.getByRole("status");
+// The shell has a status region of its own.
+const status = () => within(screen.getByRole("main")).getByRole("status");
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {

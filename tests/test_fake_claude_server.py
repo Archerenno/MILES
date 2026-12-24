@@ -148,6 +148,13 @@ def test_without_options_nothing_waits_and_nothing_is_spent(run: Run) -> None:
     assert run([], use) == 0
 
 
+def test_bad_key(run: Run) -> None:
+    def use(client: TestClient) -> None:
+        assert _status(client)["ai"] == "bad_key"
+
+    assert run(["--bad-key"], use) == 0
+
+
 def test_no_key(run: Run) -> None:
     def use(client: TestClient) -> None:
         assert _status(client)["ai"] == "no_key"
@@ -195,6 +202,25 @@ def test_spend(
         assert sent.status_code == (200 if refusal is None else 409)
 
     args = ["--spend", str(percent)] + (["--hard-stop"] if hard_stop else [])
+    assert run(args, use) == 0
+
+
+@pytest.mark.parametrize(
+    ("args", "waited"), [([], 0), (["--delay", "2.5"], 2.5)], ids=["default", "set"]
+)
+def test_delay_waits_before_each_canned_reply(
+    run: Run, monkeypatch: pytest.MonkeyPatch, args: list[str], waited: float
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(script.time, "sleep", waits.append)
+
+    def use(client: TestClient) -> None:
+        for token in ("t1", "t2"):
+            waits.clear()
+            sent = _send(client, "hello", token).json()
+            assert sent["reply"]["text"] == script.CANNED_REPLY
+            assert waits.count(waited) == 1
+
     assert run(args, use) == 0
 
 

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import App from "./App";
 import { sections as defaultSections, type Section } from "./sections/registry";
+import { stubFetchBesideTimer } from "./test-timer";
 
 const withSynthetic: readonly Section[] = [
   ...defaultSections,
@@ -50,9 +51,13 @@ function expectNotFoundInsideFrame() {
   }
 }
 
+const fetchMock = vi.fn<typeof fetch>();
+
 // Home calls the backend on load. No test may make a real request.
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {
@@ -71,7 +76,7 @@ describe("App", () => {
   it("shows the backend's version from the API in the main area", async () => {
     const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
     // A new Response for each request: a body can be read only once.
-    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(health)));
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(health)));
     renderApp("/");
     expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });
@@ -95,7 +100,11 @@ describe("App", () => {
     await user.tab();
     expect(link("Home")).toHaveFocus();
     await user.tab();
+    expect(link("Chat")).toHaveFocus();
+    await user.tab();
     expect(link("Calendar")).toHaveFocus();
+    await user.tab();
+    expect(link("Hours")).toHaveFocus();
     await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -138,10 +147,12 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers Home, then Calendar", () => {
+  it("registers Home, Chat, Calendar, then Hours", () => {
     expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
       { id: "home", label: "Home", path: "/" },
+      { id: "chat", label: "Chat", path: "/chat" },
       { id: "calendar", label: "Calendar", path: "/calendar" },
+      { id: "hours", label: "Hours", path: "/hours" },
     ]);
     expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);
   });

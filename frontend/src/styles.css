@@ -20,6 +20,9 @@
   --radius-control: 0.75rem;
 
   --font-display: "Michroma", system-ui, "Segoe UI", sans-serif;
+  /* The command line's height with the space around it. */
+  --command-dock-height: calc(2.75rem + var(--space-1) + var(--space-3));
+
   --font-sans: "Geist", system-ui, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
   --font-size-small: 0.9375rem;
@@ -33,6 +36,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Keeps a focused control out from under the command line. */
+html {
+  scroll-padding-bottom: var(--command-dock-height);
 }
 
 body {
@@ -67,7 +75,8 @@ p {
   flex-direction: column;
   gap: var(--space-2);
   min-height: 100vh;
-  padding: var(--space-3);
+  /* The command dock is the space at the bottom. */
+  padding: var(--space-3) var(--space-3) 0;
 }
 
 .shell-header {
@@ -265,6 +274,206 @@ p {
   white-space: nowrap;
 }
 
+/* Chat (frontend/src/sections/Chat.tsx): the page is held at the window's height,
+   so only the conversation scrolls and the text box never moves. */
+.shell:has(.chat) {
+  height: 100vh;
+  min-height: 0;
+}
+
+.shell:has(.chat) .shell-main,
+.chat {
+  min-height: 0;
+}
+
+.chat-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.spend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+  text-align: right;
+}
+
+.spend-text {
+  font-size: var(--font-size-small);
+}
+
+.card .spend:not([data-state="normal"]) .spend-text {
+  color: var(--color-attention);
+}
+
+.spend-meter {
+  width: 12rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.spend-used {
+  height: 100%;
+  background: var(--color-highlight);
+}
+
+.card p.chat-notice {
+  color: var(--color-text);
+}
+
+/* The negative margin keeps the text in line with the heading, with room for the focus outline. */
+.chat-log {
+  /* Holds each message's visually hidden text, which would otherwise stretch the page. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* The speaker and time, the advisory label and the headings used are muted by `.card p`. */
+.message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.card p.message-text {
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+.message-note {
+  font-size: var(--font-size-small);
+}
+
+.card p.message-failure,
+.card p.chat-error {
+  color: var(--color-attention);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.composer label {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.text-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  resize: none;
+}
+
+/* The reason prompt (frontend/src/activity/ReasonPrompt.tsx). The dock keeps it in view over
+   long content, with a strip of page between them, as cards have no borders. */
+.reason-dock {
+  position: sticky;
+  bottom: var(--command-dock-height);
+  padding-block: var(--space-1);
+  background: var(--color-bg);
+}
+
+.reason-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+}
+
+.reason-note {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.reason-note input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+}
+
+/* The global rule would square the corners. */
+.reason-note input:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+.reason-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* As high as the choices beside them. */
+.reason-actions .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+}
+
+.dialog-actions kbd,
+.reason-actions kbd {
+  font-family: inherit;
+  text-transform: none;
+}
+
 /* List rows with dividers between them. */
 .rows {
   margin: 0;
@@ -328,15 +537,118 @@ p {
   color: var(--color-highlight);
 }
 
+.button:disabled {
+  border-color: var(--color-line);
+  color: var(--color-muted);
+  cursor: default;
+}
+
 .button-key {
   color: var(--color-muted);
   font-size: var(--font-size-small);
+}
+
+/* The lapse log's button and status line, in the header (frontend/src/activity/LapseLog.tsx). */
+.lapse-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The height of the navigation beside it. */
+.lapse-log > .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+}
+
+.lapse-log-status {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+/* A modal dialog on the native element. No `display` here: it would show a closed one. */
+.dialog {
+  width: min(42rem, calc(100vw - 2 * var(--space-3)));
+  padding: var(--space-3);
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-wordmark);
+  font-weight: 400;
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dialog-error {
+  color: var(--color-attention);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+/* A labelled native field. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.field input {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+}
+
+/* The global rule would square the corners. */
+.field input:focus-visible {
+  border-radius: var(--radius-control);
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.field-row .field {
+  flex: 1;
+  min-width: 12rem;
 }
 
 .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -508,4 +820,206 @@ p {
   .calendar-event {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The command line, palette and shortcut help (frontend/src/actions/Commands.tsx). The dock pulls
+   up into the gap above it, so that nothing shows through while the page scrolls under it. */
+.command-dock {
+  display: flex;
+  gap: var(--space-2);
+  position: sticky;
+  bottom: 0;
+  margin-top: calc(-1 * var(--space-1));
+  padding-block: var(--space-1) var(--space-3);
+  background: var(--color-bg);
+}
+
+.command-line {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 10rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  cursor: text;
+}
+
+/* The global rule would square the corners. */
+.command-line:focus-visible {
+  border-radius: var(--radius-card);
+}
+
+.command-prompt {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.command-hint,
+.key {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+/* The focus timer's line (frontend/src/timer/TimerReadout.tsx), beside the command line. One
+   line, so that the dock keeps the height in --command-dock-height. */
+.timer-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.timer-value {
+  color: var(--color-text);
+}
+
+.timer-readout[data-mark] .timer-value,
+.timer-mark {
+  color: var(--color-highlight);
+}
+
+.timer-readout[data-state="flagged"] {
+  color: var(--color-attention);
+}
+
+/* Near the top, so that the field stays put while the list changes. */
+.palette {
+  margin-top: 12vh;
+}
+
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.palette-input:focus-within {
+  border-bottom-color: var(--color-highlight);
+}
+
+/* The line under the field shows the focus, which never leaves it. */
+.palette-input input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+}
+
+.palette-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-option,
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.palette-option {
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.palette-option[aria-selected="true"] {
+  border-color: var(--color-highlight);
+  color: var(--color-highlight);
+}
+
+/* Key names keep their capitals. */
+.key {
+  text-transform: none;
+}
+
+.palette-empty:empty {
+  position: absolute;
+}
+
+.palette-empty {
+  color: var(--color-muted);
+}
+
+/* The Hours section (frontend/src/timer/Hours.tsx). */
+.hours {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hours > h1,
+.hours-note,
+.hours-flagged {
+  padding-inline: var(--space-1);
+}
+
+.hours-note {
+  color: var(--color-muted);
+}
+
+.hours-flagged {
+  color: var(--color-attention);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  padding: var(--space-3);
+}
+
+.tile-label {
+  margin: 0;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.card p.tile-number {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+  line-height: 1.25;
 }

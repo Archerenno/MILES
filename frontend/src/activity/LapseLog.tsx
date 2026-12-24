@@ -1,0 +1,211 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+
+import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
+import { ChoiceList } from "./ChoiceList";
+import { digitHandler, type Choice } from "./keys";
+import { OPEN_LAPSE_LOG } from "./openLapseLog";
+
+const CAUSES: readonly Choice<LapseCause>[] = [
+  { value: "tired", label: "Tired" },
+  { value: "low_mood", label: "Low mood" },
+  { value: "avoiding_task", label: "Avoiding a task" },
+  { value: "someone_asked", label: "Someone asked" },
+  { value: "distracted", label: "Distracted" },
+  { value: "forgot_rule", label: "Forgot the rule" },
+];
+
+const SAVED = "Lapse logged";
+const NOT_SAVED = "The lapse wasn't saved";
+
+/** Older days are taken for a mistyped year. */
+const FIRST_DAY = "2000-01-01";
+
+/** Today in the computer's zone as `YYYY-MM-DD`. `toISOString` would give the UTC day. */
+function localToday(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** The "Log a lapse" button, its dialog and the line that says what came of it. */
+export function LapseLog() {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const openedFrom = useRef<Element | null>(null);
+
+  const show = useCallback(() => {
+    openedFrom.current = document.activeElement;
+    setMessage("");
+    setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(OPEN_LAPSE_LOG, show);
+    return () => window.removeEventListener(OPEN_LAPSE_LOG, show);
+  }, [show]);
+
+  return (
+    <div className="lapse-log">
+      <button
+        ref={button}
+        type="button"
+        className="button"
+        aria-haspopup="dialog"
+        onClick={show}
+        // A held Enter would otherwise open the dialog again straight after a save.
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) {
+            event.preventDefault();
+          }
+        }}
+      >
+        Log a lapse
+      </button>
+      {/* Stays mounted, so that a screen reader hears each message. */}
+      <p className="lapse-log-status" role="status">
+        {message}
+      </p>
+      {open && (
+        <LapseDialog
+          onResult={(saved) => setMessage(saved ? SAVED : NOT_SAVED)}
+          onClose={() => {
+            setOpen(false);
+            // Back to where the owner was, or to the button if that was nowhere.
+            const from = openedFrom.current;
+            const stillThere =
+              from instanceof HTMLElement && from !== document.body && from.isConnected;
+            (stillThere ? from : button.current)?.focus();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface LapseDialogProps {
+  /** A save ended: stored, or failed after the dialog was closed. */
+  onResult: (saved: boolean) => void;
+  onClose: () => void;
+}
+
+/** Mounted only while open, so each opening starts empty. */
+function LapseDialog({ onResult, onClose }: LapseDialogProps) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sending = useRef(false);
+  const [today] = useState(localToday);
+  const [cause, setCause] = useState<LapseCause | null>(null);
+  const [problem, setProblem] = useState<"cause" | "save" | null>(null);
+
+  useEffect(() => {
+    // StrictMode runs this twice.
+    if (!dialog.current?.open) {
+      dialog.current?.showModal();
+    }
+  }, []);
+
+  const pickByDigit = digitHandler(CAUSES, setCause);
+
+  function onKeyDown(event: KeyboardEvent) {
+    pickByDigit(event);
+    // The dialog is modal: its plain keys aren't for anything listening on the page.
+    if (!event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.stopPropagation();
+    }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (cause === null) {
+      setProblem("cause");
+      return;
+    }
+    // A lapse can't be removed, so a second Enter must not send a second one.
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    setProblem(null);
+
+    const fields = new FormData(event.currentTarget);
+    const day = String(fields.get("day"));
+    const time = String(fields.get("time"));
+    const note = String(fields.get("note")).trim();
+    const lapse: NewLapse = { cause };
+    // Today with no time means now, which the backend decides.
+    if (day && (time || day !== localToday())) {
+      lapse.day = day;
+    }
+    if (time) {
+      lapse.time = time;
+    }
+    if (note) {
+      lapse.note = note;
+    }
+
+    logLapse(lapse).then(
+      () => {
+        onResult(true);
+        dialog.current?.close();
+      },
+      () => {
+        // Nothing is logged to the console: the error stays here.
+        sending.current = false;
+        if (dialog.current?.open) {
+          setProblem("save");
+        } else {
+          onResult(false);
+        }
+      },
+    );
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog"
+      aria-labelledby={`${id}-title`}
+      onClose={onClose}
+      onKeyDown={onKeyDown}
+    >
+      <form className="dialog-body" autoComplete="off" onSubmit={save}>
+        <h2 id={`${id}-title`}>Log a lapse</h2>
+        <ChoiceList label="Cause" options={CAUSES} value={cause} onChange={setCause} />
+        <div className="field-row">
+          <label className="field">
+            Day
+            <input type="date" name="day" defaultValue={today} min={FIRST_DAY} max={today} />
+          </label>
+          <label className="field">
+            Time (optional)
+            <input type="time" name="time" />
+          </label>
+        </div>
+        <label className="field">
+          Note (optional)
+          <input type="text" name="note" maxLength={500} />
+        </label>
+        {problem === "cause" && cause === null && (
+          <p className="dialog-error" role="alert">
+            Choose a cause.
+          </p>
+        )}
+        {problem === "save" && (
+          <p className="dialog-error" role="alert">
+            {NOT_SAVED}. Check the day and time, then try again.
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button type="submit" className="button button-main">
+            Save
+          </button>
+          <button type="button" className="button" onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

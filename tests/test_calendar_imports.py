@@ -122,8 +122,8 @@ LIBRARY_OWNERS: dict[str, list[str]] = {
     "google*": ["miles/calendar/google/provider.py"],
     "google_auth_oauthlib": ["miles/calendar/google/provider.py"],
     "caldav": [],
-    "icalendar": [],
-    "recurring_ical_events": [],
+    "icalendar": ["miles/calendar/icloud/parse.py"],
+    "recurring_ical_events": ["miles/calendar/icloud/parse.py"],
 }
 
 
