@@ -74,3 +74,12 @@ Rows 1 to 8 need the setup block at the top of the page named in the row, run on
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge. No further changes suggested on this branch.
+
+## Cloud handoff
+Issue: #321
+PR: #336
+Branch: feat/issue-321-forgotten-timer-4-hours
+Base: main
+Plan: plan/issue-321-forgotten-timer-4-hours.md
+Reviewed: cfec5e314542d65c52b1786f9ab0f6491b127cc0
+Needs Verify: none
