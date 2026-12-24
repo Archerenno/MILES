@@ -78,3 +78,12 @@ The setup script and how to read the output are in `docs/TESTING_AND_EVALUATION.
 
 ## 8. Ready to merge?
 Yes. The review approved it in round 1 and every acceptance criterion is met. No further changes suggested.
+
+## Cloud handoff
+Issue: #277
+PR: #315
+Branch: feat/issue-277-calendar-clock-set-back
+Base: main
+Plan: plan/issue-277-calendar-clock-set-back.md
+Reviewed: 91d56164e98e46b78a35deee8e23c6a0efddb4a3
+Needs Verify: none
