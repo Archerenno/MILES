@@ -71,6 +71,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
 | Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored |
+| Productive hours (ML-38) | `read_hours` in `miles.timer.totals`: on-task and off-task time cut at local midnight (`miles.timer.localday`, private to the package), with the week's total and the average per working day. It reads one week's runs, never the activity history. Over HTTP: `miles.api.hours` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
 | Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
@@ -153,6 +154,7 @@ The routes so far:
 - `GET /api/health`
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - The six under `/api/chat`. Sending and retrying a message can each make one paid call.
+- `GET /api/hours` returns today's and this week's on-task time, the average per working day and today's off-task time, for the computer's local today.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/lapses` logs a lapse; see [Activity history](#activity-history).
 - `POST /api/activity/section-opens` stores that the owner opened a section; see [Activity history](#activity-history).
