@@ -73,3 +73,12 @@ Run the setup block in `docs/manual-tests/presession-checklist-routes.md` first.
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once Verify has passed the table. No further changes suggested.
+
+## Cloud handoff
+Issue: #292
+PR: #319
+Branch: feat/issue-292-checklist-service
+Base: main
+Plan: plan/issue-292-checklist-service.md
+Reviewed: fc71eca6417554a548b2cccdc578911514687036
+Needs Verify: none
