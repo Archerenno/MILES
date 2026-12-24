@@ -5,7 +5,7 @@ Issue #289 (T4 of #121). Plan: `plan/issue-289-timer-routes.md`.
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. This is the first way to write focus runs from outside the code. If it were wrong, an action could report failure after it was stored, leave the database locked for other features, or put a wrong length in the activity history. The change spans several modules and adds a caller to two shared pieces (`guarded_commit`, `record`). Reverting the PR stops all of it, and no real run exists yet because no screen uses the routes.
+- Technical risk: med. This is the first way to write focus runs from outside the code. If it were wrong, an action could report failure after it was stored, leave the database locked for other features, or put a wrong length in the activity history. The change spans several modules and adds a caller to two shared pieces (`guarded_commit`, `record`), and it needed a revision (§2.5). Reverting the PR stops all of it, and no real run exists yet because no screen uses the routes.
 - Design decisions: med. The timer becomes usable by a client, and finished runs join the activity history (§3.1, §3.2). The owner sees nothing new until a screen is built.
 - Considered higher: high, on technical risk, because activity entries can't be corrected later, and on design, because the timer is a core capability. Neither applies: no real data is stored until a screen calls the routes, and the timer first works for the owner end to end in that later task.
 - Criteria resting only on testing-table rows: 11 (the documentation updates; every behaviour has an automated test)
@@ -22,7 +22,13 @@ Stopping a timer that isn't running, or pausing one that was left going for over
 When a run is stopped or fixed, one `work_run` entry is added with the run's id, its time on task and its start. It is written after the run itself is saved, and losing it never makes the stop fail. A run fixed days later is still recorded, under the day it started.
 
 ### 2.4 Compared with the plan
-Built as planned, with no divergence. Review approved it in one round, with one docs fix (§6).
+Built as planned, with no divergence.
+
+### 2.5 Review history
+- **Round 1:** approved, with one docs fix.
+- **Thorough review:** declined, because the branch had a merge conflict with main in `src/miles/api/router.py`. PRs #305 (hours totals) and #306 (days off) had merged and registered their routes in the same place.
+- **Revision (`3345ab2`):** merged main into the branch and kept all three sets of routes. The timer's behaviour didn't change, and `npm run check` passed.
+- **New review round:** approved, with one docs fix, because the days-off routes now use the shared commit guard too (§6).
 
 ## 3. Design decisions
 
@@ -50,7 +56,7 @@ Nothing needs a decision. The assumptions in §3.3 are the only choices the issu
 
 ## 6. Docs updated
 
-- **Reviewer's docs fix**, applied word for word in `docs/TODO.md` line 81: "the lapse and reason routes (`guarded_commit` in `src/miles/api/commit.py`)" is now "the lapse, reason and timer routes (`guarded_commit` in `src/miles/api/commit.py`)".
+- `docs/TODO.md` line 81: the docs fixes from both review rounds, applied word for word. The routes that use the commit guard now read "the lapse, reason, timer and days-off routes (`guarded_commit` in `src/miles/api/commit.py`)".
 - `docs/architecture.md`: the route line now holds the lasting facts from §3.3 and §4.
 - `docs/manual-tests/focus-timer-routes.md`: new, the table in §7 with its setup.
 - `docs/manual-tests/focus-timer-runs.md`, `docs/manual-tests/commit-guard.md`: no longer say that no route uses the timer, or that only two routes use the guard.
