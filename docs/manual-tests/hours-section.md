@@ -65,14 +65,14 @@ with Session(create_db_engine(load_settings())) as session:
         if case == "daysoff":
             for n in range(days):
                 session.add(DayOff(day=local.date() - timedelta(days=n)))
-        average = "–" if case == "daysoff" else text(165 // days)
+        average = "–" if case == "daysoff" or days == 1 else text(0)
         print(f"Today {text(165)} | This week {text(165)} | Average per working day {average} | Off task today {text(25)}")
     session.commit()
 EOF
 . "$W/env.sh"; up; echo ready
 ```
 
-`seed CASE` replaces the invented runs and prints the tiles to expect. The cases are `work`, `flagged`, `daysoff` and `running`. "Count the loads" means running this in the page: `performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/hours')).length`. When finished, run `. "$TEMP/miles-pr317/env.sh"; down; rm -rf "$W"`.
+`seed CASE` replaces the invented runs and prints the tiles to expect. All the runs are today, which the average leaves out, so it is `0h 00m`, or `–` on a Monday. The cases are `work`, `flagged`, `daysoff` and `running`. "Count the loads" means running this in the page: `performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/hours')).length`. When finished, run `. "$TEMP/miles-pr317/env.sh"; down; rm -rf "$W"`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|

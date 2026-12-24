@@ -91,6 +91,10 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 - A failed load is a line in the attention colour, and the events already loaded stay.
 - Under the buttons, one small muted JetBrains Mono line per source, such as `work · google · updated 08:12`, with the date when that wasn't today. A source that needs attention has its line in the attention colour, with the reason in words. A muted line says when some of the dates shown haven't been fetched. When no source is set up, "No calendar is connected" and what is missing replace the lists.
 
+## Proposed in #6, not yet confirmed by the owner
+
+- **Status message:** one line of 16px Geist that confirms an action or gives an error. Confirmations are muted and errors use the attention colour. The words always say what happened, so the colour is never the only sign. The line keeps its height when empty, so nothing below it jumps. A message stays until the next one replaces it or the screen clears it.
+
 ## Forms
 
 **First draft, built without a mockup. The owner hasn't seen it yet** (screenshots in PR #154).

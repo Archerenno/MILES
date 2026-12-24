@@ -177,7 +177,7 @@ States, all derived from the rows and the current time: **idle** (no open run), 
 
 - On-task and off-task time are split at local midnight and each part counts in the day it happened (A5). Split points are the UTC instants of local midnights, so a 23 or 25 hour day is right. A week is Monday to Sunday.
 - **Today's total** and **this week's total** include an open run up to now, unless it is flagged (A6).
-- **Average per working day** is the on-task time on working days divided by the number of working days. Working days are Monday to today inclusive, minus days off; a day with no runs still counts; future days don't (A7). Time worked on a day off is in the day and week totals but not in the average (A8). With no working days the average is null and shows as a dash.
+- **Average per working day** is the on-task time on working days divided by the number of working days. Working days are the finished days of the week, Monday to yesterday, minus days off; a day with no runs still counts; today and future days don't (A7). Time worked on a day off is in the day and week totals but not in the average (A8). With no working days the average is null and shows as a dash.
 - **Today's off-task time** is the part of `off_task` pauses that falls in today, including an open one up to now.
 - Totals never read the activity history (hazard 10).
 
@@ -322,7 +322,7 @@ Paths are relative to `/api`. Every answer is JSON. Bodies forbid extra fields. 
 31. **Alt chords and the host.** Checked against Chrome, Edge and the pywebview window only in principle: `Alt D`, `Alt E` and `Alt F` are avoided. Firefox uses `Alt S` and `Alt H` for menus. The handler must call `preventDefault` on a chord it runs; confirm `Commands.tsx` does, and that Calendar's own handler ignores keys with `Alt` held.
 32. **Stale readout.** Between loads, a second window or the cap can change the state. The worst case is a refused action followed by a reload, about a minute late for the flag.
 33. **Past-dated activity entry.** A fixed run is recorded with a start that can be a day or more old. `record` allows it, but nothing does that today; test it.
-34. **Average on a Monday morning** is today's partial total over one day, so it reads low until the day is worked.
+34. **Average on a Monday**: there is no finished day, so the tile shows a dash (A7).
 35. **Third copy of local-day arithmetic** (after `miles.activity.localday` and `miles.calendar`). Keep it small and tested on the daylight-saving cases; a shared helper is a later refactor.
 36. **`sectionOpens.test.tsx` and every `App` test** will see the readout's requests (hazard 20). They need a way to tell them apart before the readout is mounted in the shell.
 37. **Section id `hours` is permanent** once it is stored in the activity history.
@@ -345,7 +345,7 @@ Totals:
 
 - A5. ASSUMED: time is split at local midnight and each part counts in its own day and week (because the owner decided days roll over at midnight). **[data]**
 - A6. ASSUMED: the open run counts in today's and this week's totals up to now, unless it is flagged (because the owner looks at the total while working). **[behaviour]**
-- A7. ASSUMED: the average divides by Monday to today inclusive, minus days off; days with no runs count, future days don't (because the ticket says an unmarked day is a working day, and including today keeps the week total equal to average times days). **[data]**
+- A7. Decided by the owner on 2026-12-24 (#316): the average covers the finished days of this week, Monday to yesterday, minus days off; a finished day with no runs still counts, and today doesn't (because an unfinished day makes it read low every morning). **[data]**
 - A8. ASSUMED: work on a day off counts in the day and week totals but not in the average (because adding hours without their day would inflate it). **[data]**
 - A9. ASSUMED: a run's activity entry is dated at the run's start, and holds the whole on-task time even when the run crossed midnight (because an entry has one day; totals never read it). **[data]**
 - A19. ASSUMED: a day off can be any past or future day, in ranges of at most 62 days per step (because that is the calendar route's bound). **[behaviour]**
@@ -364,6 +364,6 @@ Open questions for the owner (none blocks the breakdown):
 
 1. Is 3 hours the right cap, and is 0 minutes the right default for the fix (A1, A3)?
 2. Should an off-task pause reset the 15 minutes (A4)?
-3. Should today count in the weekly average (A7)?
+3. Answered on 2026-12-24: today doesn't count in the weekly average (A7).
 4. Are the five chords acceptable (A10), and which browser, if any, is used besides the MILES window (risk 31)?
 5. The look of the readout and the Hours page (A14, A15).

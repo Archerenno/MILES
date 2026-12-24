@@ -38,6 +38,9 @@ class Limits:
     history_messages: int
     history_chars: int
     document_chars: int
+    whole_document: bool
+    """Send every part if they all fit ``document_chars``, without selecting."""
+
     outline_chars: int
     """For the outline alone; ``document_chars`` doesn't count it."""
 
@@ -48,7 +51,8 @@ class Limits:
 NORMAL_LIMITS = Limits(
     history_messages=12,
     history_chars=6_000,
-    document_chars=24_000,
+    document_chars=40_000,
+    whole_document=True,
     outline_chars=6_000,
     max_output_tokens=2_000,
 )
@@ -56,6 +60,7 @@ DEGRADED_LIMITS = Limits(
     history_messages=4,
     history_chars=2_000,
     document_chars=8_000,
+    whole_document=False,
     outline_chars=2_000,
     max_output_tokens=1_000,
 )
