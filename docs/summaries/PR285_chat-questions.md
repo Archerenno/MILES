@@ -250,3 +250,12 @@ Compared with the last verification, at `6eba073`:
 Not yet: Verify still has to pass on the laptop, and you have the formal review in §1.1 to do.
 
 Suggested further change: fix the stale choices (§4.2) on this branch before merging. It is small, and it removes the one known way to store an answer for the wrong question. It can also wait for a follow-up, as long as that lands before #18, #43 or #73. The neutral loading label could go in at the same time, if you want it.
+
+## Cloud handoff
+Issue: #107
+PR: #285
+Branch: feat/issue-107-chat-questions
+Base: main
+Plan: plan/issue-107-chat-questions.md
+Reviewed: db07afec8083f2b6054e08d016d06cb15be165f3
+Needs Verify: Q1, Q3, Q8, Q16, Q19, Q20, Q21, Q22, Q23, Q24, A3, A4, A5, A6, B1, B2
