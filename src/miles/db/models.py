@@ -7,9 +7,10 @@ four systems tables, in :mod:`miles.db.systems`, the Claude call log, in
 ``calendar`` and ``calendar_event``), in :mod:`miles.db.calendar`, MILES
 chat's ``conversation`` and ``message``, in :mod:`miles.db.conversation`,
 the activity history, ``activity_entry``, in :mod:`miles.db.activity`, the
-questions MILES asks, ``question``, in :mod:`miles.db.question`, and the focus
+questions MILES asks, ``question``, in :mod:`miles.db.question`, the focus
 timer's ``work_run``, ``work_pause``, ``day_off`` and ``presession_item``, in
-:mod:`miles.db.timer`.
+:mod:`miles.db.timer`, and the owner's feedback notes, ``feedback_note``, in
+:mod:`miles.db.feedback`.
 """
 
 from miles.db import (  # noqa: F401
@@ -18,6 +19,7 @@ from miles.db import (  # noqa: F401
     base,
     calendar,
     conversation,
+    feedback,
     question,
     systems,
     timer,

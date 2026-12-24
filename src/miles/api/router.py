@@ -8,6 +8,7 @@ from miles.api import (
     calendar,
     chat,
     days_off,
+    feedback,
     health,
     hours,
     questions,
@@ -24,3 +25,4 @@ api_router.include_router(calendar.router)
 api_router.include_router(hours.router)
 api_router.include_router(days_off.router)
 api_router.include_router(timer.router)
+api_router.include_router(feedback.router)

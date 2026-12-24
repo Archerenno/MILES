@@ -176,6 +176,16 @@ def test_every_event_is_in_this_week_on_any_weekday(
     assert run(use) == 0
 
 
+def test_feedback_goes_to_the_fake_gh(run: Run) -> None:
+    def use(client: TestClient) -> None:
+        body = {"text": "an invented note", "client_token": "f"}
+        note = client.post("/api/feedback", json=body).json()
+        sent = client.post(f"/api/feedback/{note['id']}/send", json={}).json()
+        assert sent["issue_number"] == 101
+
+    assert run(use) == 0
+
+
 def test_a_second_pull_keeps_the_events(run: Run) -> None:
     def use(client: TestClient) -> None:
         today = date.fromisoformat(client.get("/api/calendar/status").json()["today"])

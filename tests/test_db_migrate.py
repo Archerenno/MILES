@@ -56,6 +56,7 @@ def test_second_call_changes_nothing(
         "calendar_source",
         "conversation",
         "day_off",
+        "feedback_note",
         "ledger_entry",
         "message",
         "presession_item",
