@@ -467,10 +467,10 @@ describe("Chat questions", () => {
     expect(log()).toHaveTextContent("Invented question 1?");
   });
 
-  it("holds Enter until the questions have been read", async () => {
+  /** Opens Chat with the first read of the questions held back until released. */
+  async function openUnread() {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
-    questions = [question(1)];
     fetchMock.mockImplementation(async (url, init) => {
       if (String(url).startsWith("/api/questions?")) {
         await gate;
@@ -478,13 +478,101 @@ describe("Chat questions", () => {
       return backend(String(url), init);
     });
     await openChat();
+    return async () => {
+      await act(async () => release());
+      await flush();
+    };
+  }
+
+  /** The text is in the box before the first read of the questions ends. */
+  async function typeUnread(text: string) {
+    const read = await openUnread();
+    type(text);
+    await read();
+  }
+
+  it("holds Enter until the questions have been read", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
     await enter("2");
     expect(posts()).toHaveLength(0);
 
-    await act(async () => release());
-    await flush();
+    await read();
     await press("Enter");
     expect(posts()[0]?.url).toBe("/api/questions/1/answer");
+  });
+
+  const storedButLost = (q: Question) => {
+    accept(q);
+    return json({ detail: "The database is busy.", code: "database_busy" }, 503);
+  };
+
+  it("keeps text typed before the read aimed at its question when that times out", async () => {
+    questions = [question(1), question(2)];
+    await typeUnread("2");
+    questions = [answered(question(1), 1, "default"), question(2)];
+    await later();
+
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(label()).toBe(`${GONE}: Invented question 1?`);
+  });
+
+  it("doesn't pass an answer typed before the read on after a lost reply", async () => {
+    questions = [question(1), question(2)];
+    onAnswer = storedButLost;
+    await typeUnread("2");
+    await press("Enter");
+    await press("Enter");
+
+    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
+    expect(label()).toBe(`${GONE}: Invented question 1?`);
+  });
+
+  it("doesn't send an answer typed before the read to MILES after a lost reply", async () => {
+    questions = [free(1)];
+    onAnswer = storedButLost;
+    await typeUnread("something private");
+    await press("Enter");
+    await press("Enter");
+
+    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
+    expect(box()).toHaveValue("something private");
+  });
+
+  it("doesn't pass on a mismatched answer typed before the read", async () => {
+    questions = [question(1), question(2)];
+    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
+    await typeUnread("9");
+    await press("Enter");
+    questions = [answered(question(1), 1, "default"), question(2)];
+    await later();
+
+    await press("Enter");
+    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
+    expect(label()).toBe(`${GONE}: Invented question 1?`);
+  });
+
+  it("keeps a message typed before the read aimed at MILES when a question arrives", async () => {
+    await typeUnread("a message");
+    questions = [question(1)];
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
+  });
+
+  it("keeps text typed before a failed first read aimed at MILES", async () => {
+    listFails = true;
+    await typeUnread("a message");
+    listFails = false;
+    questions = [question(1)];
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
   });
 
   it("says when the questions can't be read, and tries again", async () => {

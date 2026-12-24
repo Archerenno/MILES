@@ -160,6 +160,13 @@ export default function Chat() {
     heldRef.current = held;
   }, [held]);
 
+  // Text typed before the first read of the questions ended is aimed as it ends.
+  useEffect(() => {
+    if (questionsState !== "loading" && held === null && draft !== "") {
+      setHeld(target);
+    }
+  }, [questionsState, held, draft, target]);
+
   useEffect(() => {
     if (unsent !== null && draft === "") {
       setUnsent(null);
@@ -185,9 +192,10 @@ export default function Chat() {
 
   async function sendAnswer(question: Question) {
     const text = draft;
+    // Whatever the outcome, text left in the box stays aimed at this question.
+    setHeld(question.id);
     if (question.status !== "pending") {
       refuse(true);
-      setHeld(question.id);
       return;
     }
     if (answering.current) {
@@ -209,10 +217,7 @@ export default function Chat() {
       selectDraft.current = true;
       setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
     } else if (result.kind === "resolved") {
-      const current = input.current?.value;
-      refuse(current === text);
-      // Text typed before the questions were read has no target yet: it gets this one.
-      setHeld((target) => target ?? (current ? question.id : null));
+      refuse(input.current?.value === text);
     } else {
       setNotice({ error: result.detail ?? "Couldn't send the answer." });
     }
