@@ -2,7 +2,17 @@
 
 from fastapi import APIRouter
 
-from miles.api import activity, ai, calendar, chat, days_off, health, hours, questions
+from miles.api import (
+    activity,
+    ai,
+    calendar,
+    chat,
+    days_off,
+    health,
+    hours,
+    questions,
+    timer,
+)
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
@@ -13,3 +23,4 @@ api_router.include_router(questions.router)
 api_router.include_router(calendar.router)
 api_router.include_router(hours.router)
 api_router.include_router(days_off.router)
+api_router.include_router(timer.router)

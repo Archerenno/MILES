@@ -70,7 +70,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days |
+| Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days. The run lifecycle is over HTTP: `miles.api.timer` |
 | Productive hours (ML-38) | `read_hours` in `miles.timer.totals`: on-task and off-task time cut at local midnight (`miles.timer.localday`, private to the package), with the week's total and the average per working day. It reads one week's runs, never the activity history. Over HTTP: `miles.api.hours` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
@@ -154,6 +154,7 @@ The routes so far:
 - `GET /api/health`
 - `GET /api/ai/budget` reports the month's Claude spend and can't cause a Claude call.
 - The six under `/api/chat`. Sending and retrying a message can each make one paid call.
+- `GET /api/timer` gives the focus timer's state, and `POST /api/timer/start`, `/pause` (`{kind}`), `/resume`, `/stop` and `/fix` (`{minutes}`) change it; the others take `{}`. Each answers with the state, which always has every field (null where it doesn't apply) and leaves out the pause's id. `minutes` is required and must be a JSON whole number from 0 to 180, because a fix is permanent. Stop and fix answer an idle state without reading again, so a failed read can't report a stored action as failed. A refused action is a 409 with a `timer_` code and stores nothing.
 - `GET /api/hours` returns today's and this week's on-task time, the average per working day and today's off-task time, for the computer's local today.
 - `GET /api/activity` reads the activity history; see [Activity history](#activity-history).
 - `POST /api/activity/lapses` logs a lapse; see [Activity history](#activity-history).
@@ -218,7 +219,7 @@ A service package's import rule is an allow-list: besides `miles.config`, `miles
 
 ### Activity history
 
-`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. `miles.activity.lapses` holds `add_lapse`, which the lapse route calls and which writes through `add_entry`. `POST /api/activity/section-opens` calls `add_entry` directly; nothing calls `record` yet. `miles.activity.reasons` holds `set_reason`, the one change to a stored entry.
+`miles.activity` is the service over the `activity_entry` table. `miles.activity.entries` holds the valid values (`KINDS`, `REASONS`, `LAPSE_CAUSES`) and the strict write, `add_entry(session, kind, ...)`. `miles.activity.recorder` holds `record(engine, kind, ...)`, the one call for other features. `miles.activity.lapses` holds `add_lapse`, which the lapse route calls and which writes through `add_entry`. `POST /api/activity/section-opens` calls `add_entry` directly. The focus timer's stop and fix routes (`miles.api.timer`) call `record`, once for each finished run (kind `work_run`: the item is the run, `duration_seconds` is its on-task time and `occurred_at` its start). `miles.activity.reasons` holds `set_reason`, the one change to a stored entry.
 
 **How to record** from a feature. `tests/test_activity_contract.py` shows it with a synthetic route:
 

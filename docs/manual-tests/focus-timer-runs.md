@@ -1,6 +1,6 @@
 # Manual Focus Timer Runs Testing (dev/test-only)
 
-Covers the rules for a work run in `miles.timer` (PR #304, issue #288): start, pause, resume, stop, the 3-hour flag and the fix. No route or screen uses them yet, so every row goes through a small script with a clock you set. What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
+Covers the rules for a work run in `miles.timer` (PR #304, issue #288): start, pause, resume, stop, the 3-hour flag and the fix. The routes over them are in [`focus-timer-routes.md`](focus-timer-routes.md); here every row goes through a small script with a clock you set. What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. All data is invented and lives in `$TEMP/miles-pr304`, never in a real database. Run this block once; it must end with `ready`.
 
