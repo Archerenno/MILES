@@ -1,12 +1,21 @@
 import { NavLink, Outlet } from "react-router";
 
+import { Commands } from "../actions/Commands";
+import type { Action } from "../actions/registry";
+import { LapseLog } from "../activity/LapseLog";
+import { ReasonPromptProvider } from "../activity/ReasonPrompt";
+import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
+import TimerReadout from "../timer/TimerReadout";
 
 interface ShellProps {
   sections: readonly Section[];
+  actions: readonly Action[];
 }
 
-export default function Shell({ sections }: ShellProps) {
+export default function Shell({ sections, actions }: ShellProps) {
+  useRecordSectionOpens(sections);
+
   return (
     <div className="shell">
       <header className="shell-header">
@@ -23,10 +32,14 @@ export default function Shell({ sections }: ShellProps) {
             ))}
           </ul>
         </nav>
+        <LapseLog />
       </header>
-      <main className="shell-main">
-        <Outlet />
-      </main>
+      <ReasonPromptProvider>
+        <main className="shell-main">
+          <Outlet />
+        </main>
+      </ReasonPromptProvider>
+      <Commands sections={sections} actions={actions} beside={<TimerReadout />} />
     </div>
   );
 }

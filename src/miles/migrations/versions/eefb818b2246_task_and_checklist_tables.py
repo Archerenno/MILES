@@ -1,7 +1,7 @@
 """task and checklist tables
 
 Revision ID: eefb818b2246
-Revises: 7353c1d58eb8
+Revises: 5a33d614a692
 Create Date: 2026-12-18 17:06:24.142900
 
 """
@@ -16,7 +16,7 @@ import miles.db.base  # noqa: F401
 
 # revision identifiers, used by Alembic.
 revision: str = "eefb818b2246"
-down_revision: str | Sequence[str] | None = "7353c1d58eb8"
+down_revision: str | Sequence[str] | None = "5a33d614a692"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

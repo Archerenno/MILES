@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     ai_hard_stop: bool = False
     """Refuse every Claude call once the cap is reached (``MILES_AI_HARD_STOP``)."""
 
-    ai_nzd_per_usd: Decimal = Field(default=Decimal("1.80"), gt=0)
+    ai_nzd_per_usd: Decimal = Field(default=Decimal("1.90"), gt=0)
     """Fixed NZ dollars per US dollar, for costing calls (``MILES_AI_NZD_PER_USD``)."""
 
     icloud_username: SecretStr | None = None

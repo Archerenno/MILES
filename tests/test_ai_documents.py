@@ -6,7 +6,9 @@ Every document here is invented and written under ``tmp_path``.
 import ast
 import builtins
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -438,6 +440,114 @@ def test_unclosed_fence_runs_to_the_end() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("opener", "closer"),
+    [
+        ("- ```", "  ```"),
+        ("* ~~~", "  ~~~"),
+        ("+ ```python", "     ```"),
+        ("1. ```", "   ```"),
+        ("10) ~~~", "       ~~~"),
+        ("  -   ```", "      ```"),
+        ("-\t```", "    ```"),
+        ("-\t```", "\t```"),
+        ("- ```", "```"),
+    ],
+)
+def test_list_item_fence_closes(opener: str, closer: str) -> None:
+    text = f"# A\n{opener}\n# Inside\n{closer}\n# B\n# C"
+    assert split_document(text) == (
+        DocumentPart(("A",), f"{opener}\n# Inside\n{closer}"),
+        DocumentPart(("B",), ""),
+        DocumentPart(("C",), ""),
+    )
+
+
+@pytest.mark.parametrize(
+    ("opener", "closer"),
+    [
+        ("   - ```", "        ```"),
+        ("-    ```", "```"),
+        ("123456789. ```", "```"),
+        ("-\t```", "       ```"),
+        ("- ```", "`````"),
+        ("- ````", "````"),
+        ("- ```", "``` \t"),
+        ("- ~~~ `x`", "~~~"),
+    ],
+)
+def test_list_item_fence_at_the_edge_of_a_rule_closes(opener: str, closer: str) -> None:
+    text = f"# A\n{opener}\n# Inside\n{closer}\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+@pytest.mark.parametrize(
+    ("opener", "line"),
+    [
+        ("-\t```", "        ```"),
+        ("- ````", "```"),
+        ("- ~~~~", "~~~"),
+        ("- ```", "```python"),
+        ("- ```", "```\u00a0"),
+        ("- ```", "\u00a0```"),
+    ],
+)
+def test_line_that_does_not_close_a_list_item_fence(opener: str, line: str) -> None:
+    text = f"# A\n{opener}\n{line}\n# Inside"
+    assert [part.heading for part in split_document(text)] == ["A"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    - ```",
+        "\t- ```",
+        "-     ```",
+        "-```",
+        "1234567890. ```",
+        ". ```",
+        "\u0661. ```",
+        "- ``",
+        "- ~~",
+    ],
+)
+def test_line_that_does_not_open_a_list_item_fence(line: str) -> None:
+    text = f"# A\n{line}\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_list_item_fence_does_not_loosen_a_later_ordinary_fence() -> None:
+    text = "# A\n- ```\n  ```\n```\n    ```\n# Inside\n```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_fence_indented_past_the_list_item_does_not_close() -> None:
+    text = "# A\n- ```\n      ```\n# Inside\n  ```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_unclosed_list_item_fence_runs_to_the_end() -> None:
+    text = "# A\n- ```\n# Inside\n## Also inside"
+    assert split_document(text) == (
+        DocumentPart(("A",), "- ```\n# Inside\n## Also inside"),
+    )
+
+
+def test_inline_code_in_a_list_item_is_not_a_fence() -> None:
+    text = "# A\n- ```code``` after\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_ordinary_fence_is_not_closed_by_a_line_indented_four_spaces() -> None:
+    text = "# A\n```\n    ```\n# Inside\n```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
+def test_ordinary_fence_is_not_closed_by_a_line_indented_with_a_tab() -> None:
+    text = "# A\n```\n\t```\n# Inside\n```\n# B"
+    assert [part.heading for part in split_document(text)] == ["A", "B"]
+
+
 def test_only_headings() -> None:
     parts = split_document("# A\n## B\n")
     assert [part.text for part in parts] == ["", ""]
@@ -455,3 +565,60 @@ def test_source_never_uses_splitlines() -> None:
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute) and node.attr == "splitlines"
     ]
+
+
+# Closing # runs
+
+
+# The pattern the splitter used before. Right, but quadratic on long runs.
+_OLD_CLOSING_RUN = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+
+
+@pytest.mark.parametrize(
+    ("content", "title"),
+    [
+        ("Title", "Title"),
+        ("Title #", "Title"),
+        ("Title ###   ", "Title"),
+        ("Title   ##", "Title"),
+        ("Title\t##\t", "Title"),
+        ("Title \t ## \t ", "Title"),
+        ("Title#", "Title#"),
+        ("Title## ", "Title##"),
+        ("Title # two", "Title # two"),
+        ("Title # #", "Title #"),
+        ("Title #\\#", "Title #\\#"),
+        ("Title \\#", "Title \\#"),
+        ("Title\u00a0#", "Title\u00a0#"),
+        ("Title\u2028#", "Title\u2028#"),
+        ("#", ""),
+        ("### ", ""),
+        ("## ##", "##"),
+        ("#a", "#a"),
+    ],
+)
+def test_closing_run_gives_the_same_title_as_before(content: str, title: str) -> None:
+    assert _OLD_CLOSING_RUN.sub("", content).strip(" \t") == title
+    (part,) = split_document(f"# {content}")
+    if title:
+        assert part == DocumentPart((title,), "")
+    else:  # Nothing but # characters is an ordinary line, not a heading.
+        assert part == DocumentPart((DOCUMENT_NAME,), f"# {content}")
+
+
+def test_long_runs_in_a_heading_split_quickly() -> None:
+    size = 1_000_000
+    spaces, tabs, hashes = " " * size, "\t" * size, "#" * size
+    cases = [
+        (f"# a{spaces}#", "a"),
+        (f"# a{tabs}#b", f"a{tabs}#b"),
+        (f"# a{spaces}b", f"a{spaces}b"),
+        (f"# {hashes}a", f"{hashes}a"),
+    ]
+    started = time.perf_counter()
+    titles = [split_document(line)[0].heading_path for line, _ in cases]
+    # The old pattern needed hours here, so this bound isn't a tight one.
+    assert time.perf_counter() - started < 20
+    # Compared outside the assert: a failure would print the whole titles.
+    same = [got == (title,) for got, (_, title) in zip(titles, cases, strict=True)]
+    assert same == [True] * len(cases)

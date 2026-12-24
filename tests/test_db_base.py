@@ -176,6 +176,8 @@ def test_registry_registers_exactly_the_known_tables() -> None:
         "from miles.db import metadata\n"
         "expected = {'ai_call', 'system', 'system_primitive', 'ledger_entry',"
         " 'active_system', 'calendar', 'calendar_event', 'calendar_source',"
+        " 'conversation', 'message', 'activity_entry', 'question',"
+        " 'work_run', 'work_pause', 'day_off', 'presession_item',"
         " 'task_list', 'task', 'tag', 'task_tag',"
         " 'task_occurrence', 'checklist_template', 'checklist_section',"
         " 'checklist_item', 'checklist_series', 'checklist_occurrence',"

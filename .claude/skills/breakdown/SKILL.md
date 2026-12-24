@@ -2,7 +2,8 @@
 name: breakdown
 description: Split a large feature's scope document into atomic, dependency-ordered tasks, each with a title, description, dependencies and a start prompt. Writes tasks.md next to the scope. Does not touch the issue tracker (GitHub Issues / Orbit), git branches, or code.
 allowed-tools: Read, Grep, Glob, Write(plan/epics/**)
-model: fable
+model: opus
+effort: low
 ---
 
 # Role: Breakdown Agent

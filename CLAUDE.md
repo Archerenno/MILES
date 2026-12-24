@@ -2,7 +2,9 @@
 
 This repo is **MILES** (Master Integration Lifestyle & Execution System): a single-user, local-first personal system manager. "MILES" names both the system as a whole and the AI built into it. Use that name in code, UI copy, prompts and docs.
 
-The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read it before planning or scoping any epic. The dev pipeline (`/autoship`, skills, reviewer) is described in `README.md`.
+**The #1 goal is to make the owner more productive over the long term:** maximise time spent working and studying by enforcing their systems, continually improving those systems, getting rid of bad habits and cutting upkeep. Rest is kept to the least that sustains this over the long term, not the least possible. When options compete within the stated scope, choose what serves this best. See the top of `plan/MASTER_PLAN.md`.
+
+The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read it before planning or scoping any epic. The dev pipeline (`/autoship`, skills, reviewer) is described in `docs/pipeline.md`.
 
 ## Stack (approved 2026-12-05, ML-01 additions confirmed 2026-12-17)
 
@@ -15,7 +17,7 @@ The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read 
 
 Don't add a framework, service or paid dependency outside this stack without recording it as an `ASSUMED:` and flagging it for review.
 
-Read `docs/architecture.md` before backend or frontend work: it has the components, the dependency rule, where code goes and the conventions. The detailed convention rules are in `README.md` ("Backend conventions", "Frontend conventions").
+Read `docs/architecture.md` before backend or frontend work: it has the components, the dependency rule, where code goes and the conventions. The detailed convention rules are in `docs/conventions/backend.md` and `docs/conventions/frontend.md`; add new ones there, not in `README.md`.
 
 ## Hard rules
 

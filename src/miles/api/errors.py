@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from pydantic_core.core_schema import ErrorType
 
+NOT_FOUND = "not_found"
 VALIDATION_FAILED = "validation_failed"
 VALIDATION_DETAIL = "The request isn't valid."
 INVALID_JSON_MSG = "The body isn't valid JSON."
@@ -86,6 +87,11 @@ def error_response(
     return JSONResponse(
         status_code=status_code, content=body.model_dump(exclude_none=True)
     )
+
+
+def not_found(detail: str) -> JSONResponse:
+    """Answer 404 with the MILES error body, for a thing that doesn't exist."""
+    return error_response(404, NOT_FOUND, detail)
 
 
 def clean_loc(loc: Sequence[str | int], body: Any, error_type: str) -> list[str | int]:

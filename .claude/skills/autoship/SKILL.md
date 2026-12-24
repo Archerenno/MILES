@@ -3,7 +3,6 @@ name: autoship
 description: Run the full development pipeline for a GitHub issue (or an Orbit issue on ARRO products), unattended. Atomic issues go plan, execute, review loop, summarize, black-box verify (Claude in Chrome), criticality, then merge (low/med) or pause for human review (high/critical). Large features become an epic of dependency-ordered task issues, shipped one at a time. Also resumes an epic. Usage: /autoship 12 | /autoship 40 (epic) | /autoship DEV-012 | /autoship EPC-07 | add --skip-verify to skip browser testing
 argument-hint: <issue-number | epic-issue-number | orbit-id> [--skip-verify]
 disable-model-invocation: true
-model: opus
 ---
 
 # Role: Pipeline Orchestrator
@@ -17,7 +16,8 @@ developer). Low and med changes ship automatically, so be strict about when
 you stop and escalate.
 
 **Mode.** `/autoship` runs in `MODE=sequential`. `/autoship-parallel` runs this same
-file in `MODE=parallel`. Mode only matters for large features (see `epic.md`).
+file in `MODE=parallel`. Those two differ only for large features (see `epic.md`).
+`/autoship-cloud` runs it in `MODE=cloud`, with its own changes to the steps.
 
 **Skipping Verify.** Verify (Step 5, the Claude in Chrome testing) is on by
 default. Set `SKIP_VERIFY` if either:
@@ -27,11 +27,34 @@ default. Set `SKIP_VERIFY` if either:
 
 `SKIP_VERIFY` applies to every task of an epic in this run.
 
+**Splitting only.** `--split-only` in `$ARGUMENTS` (strip it) means a cloud run
+already judged this issue too large for one PR. Do Step 0, skip Steps 1 and 2, and
+go straight to `epic.md`. Stop after its E4, report the tasks, and reset the stage
+marker. `autoship-cloud/run.js` then runs the tasks.
+
 You orchestrate; you don't do the stage work yourself. Each stage runs as a
 fresh subagent that reads and follows its own skill file, so every stage
 starts with a clean context. It also means no stage pays for another stage's
 tokens. Pass each subagent everything it needs explicitly (paths, branch,
 worktree, PR number, issue id). Subagents don't see this conversation.
+
+**Use the stage's own agent type.** Each is limited to the tools its stage
+needs, so it starts with far less context than a `general-purpose` agent:
+
+| Stage | Agent type | Model |
+|---|---|---|
+| Codebase scoping (epics only) | `planner` | `opus` |
+| Define done (epics only) | `planner` | `fable` (pass it explicitly) |
+| Breakdown (epics only) | `breakdown` | `opus` |
+| Size triage, plan and build; revisions | `executor` | `sonnet` |
+| Review | `reviewer` | `opus` |
+| Summarize | `summarizer` | `opus` |
+| Verify | `verifier` | `sonnet` |
+| Merge (epic close-out: pass `sonnet`) | `merger` | `haiku` |
+
+If a Fable spawn fails because the model is unavailable, retry once with
+`opus`. If an agent type isn't installed in this project, use
+`general-purpose` with the same model. Note either one in the final report.
 
 **Keep your own context lean.** You may run many tasks in one session.
 From each subagent, keep only the facts the next step needs (paths, PR
@@ -43,9 +66,8 @@ Skill files live in `.claude/skills/<dir>/SKILL.md`: `plan_feat`,
 agent type. The large-feature flow is in `.claude/skills/autoship/epic.md`.
 
 The human is probably away from the terminal, possibly on their phone. Never
-stop to ask a question mid-pipeline (the one exception is the first-run
-project setting in Step 0). Either make a documented assumption or
-escalate.
+stop to ask a question mid-pipeline (the one exception is the first-run project
+setting in Step 0). Either make a documented assumption or escalate.
 
 ## Tracker
 
@@ -87,7 +109,9 @@ Never delete issues, epics or labels you created, in either tracker.
 
 1. Read `$ARGUMENTS` and pick the tracker (see above). If it's missing or
    malformed, stop and say so.
-2. Fetch it. If it doesn't exist or is closed, stop.
+2. Fetch it. If it doesn't exist or is closed, stop. Unless `MODE=cloud`, also
+   stop if it is labelled `status:cloud` (a cloud session is building it) or
+   `status:built` (it is ready for `/autoship-land`), and say which.
    On GitHub, run the **dependency gate** below next. It always runs, before
    any label, branch or file changes, for plain issues, epics and epic tasks
    alike. Once it passes:
@@ -122,19 +146,14 @@ line of its body: `Depends on: #3, #5`, or `Depends on: none`.
 
 ### Intake, continued
 
-3. **Project settings.** Read `- Team:` from `.claude/workflow.md`. If the
-   file or the line is missing, this is the project's first `/autoship`: ask the
-   human once, now, before any work starts (AskUserQuestion: "Is this a solo
-   project or a team project? Team enables the CRITICAL level, which needs a
-   second developer's approval."). Write it as:
-   ```markdown
-   # Workflow settings
-   - Team: solo        # solo | team. team enables CRITICAL (second-developer approval)
-   ```
-   Commit it in the first PR this run opens, by copying it into that PR's
-   worktree. If nobody answers, assume `team`, which is the stricter
-   setting, and say so in the report. This is the only question `/autoship` may
-   ask.
+3. **Project settings.** Read `.claude/workflow.md`:
+   - `- Team: solo | team`. If it's missing, this is the project's first run:
+     ask the human once, now (AskUserQuestion: "Is this a solo or a team
+     project? Team enables the CRITICAL level, which needs a second developer's
+     approval."), and commit the line in the first PR this run opens. If nobody
+     answers, assume `team`, the stricter setting, and say so in the report.
+   - `- Check: <command>` runs the project's lint and tests before a merge. If
+     it's missing, say so in the report; the merge stage then runs them itself.
 4. On GitHub, ensure the status labels exist. Set the issue **in progress**.
 5. Choose the names every stage will share:
    - slug: `<slug prefix><short-kebab-title>`, e.g. `issue-12-csv-export`
@@ -145,50 +164,35 @@ line of its body: `Depends on: #3, #5`, or `Depends on: none`.
    - scope path (only used if large): `plan/epics/<slug>/scope.md`
 6. `git fetch origin` so the branch starts from the latest base.
 7. Write the stage marker:
-   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "ship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
+   `mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude/state" && echo "autoship" > "${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}"`
 
-## Step 1: Plan and size triage (Fable)
+## Step 1: Create the branch
 
-Spawn a subagent with **model `fable`**. If that spawn fails because the
-model is unavailable, retry once with `opus`, and note it in the final report.
-The same applies to every Fable spawn in this skill and in `epic.md`.
+Create the feature branch from the latest base in its own worktree:
+`git worktree add ../<repo-name>-<slug> -b feat/<slug> origin/<base>`.
+If the branch or worktree is left over from an interrupted run, reuse it.
 
-Prompt it to read and follow `.claude/skills/plan_feat/SKILL.md` in
-**pipeline mode**, giving it the full issue (title, body/description,
-labels, milestone or priority, epic), the base branch, feature branch,
-worktree, plan path and scope path. If this issue is a task inside an epic,
-also pass `FORCE_ATOMIC` and the epic's scope path, so the planner reads the
-scope for context and does not split the task again. Pipeline mode means:
-- Do not ask clarifying questions. Resolve each ambiguity with the most
-  conservative reasonable assumption and record it as
-  `ASSUMED: <decision> (because <reason>)`.
-- Start the response with `SIZE: ATOMIC` or `SIZE: LARGE`.
-- Atomic: create the branch and worktree with exactly the given names, write
-  and commit the plan, and return the plan path, branch, worktree and
-  assumptions.
-- Large: create no branch and write nothing. Return `SIZE: LARGE` with a
-  short rationale (scoping happens in `epic.md` E1).
-- `PLAN_BLOCKED: <reason>` instead if the issue is too vague to plan at all.
+## Step 2: Plan and build
 
-`PLAN_BLOCKED` escalates. `SIZE: LARGE` means read
-`.claude/skills/autoship/epic.md` and continue there. Otherwise carry on with
-Step 2.
-
-## Step 2: Execute
-
-Spawn a subagent (model `opus`) to read and follow
-`.claude/skills/execute/SKILL.md` for an **initial build**, giving it the plan
-path and the issue id, and telling it the branch and worktree **already
-exist**. It must work inside that worktree and must not create another. The
-PR body must link the issue (tracker action "Link PR to issue"). It must
-return the PR number, or `EXECUTE_BLOCKED: <reason>` if the plan turned out
-to be wrong or incomplete. That case escalates.
+Spawn an `executor` to read and follow `.claude/skills/execute/SKILL.md` with
+`MODE=BUILD`. One agent plans and builds, so the codebase is read once. Give it
+the full issue (title, body, labels, priority, epic), the issue id, branch,
+worktree (both **already exist**), base branch and plan path. If the issue is a
+task inside an epic, also pass `FORCE_ATOMIC` and the epic's scope path. The PR
+body must link the issue (tracker action "Link PR to issue"). It returns one of:
+- the PR number, plan path and its `ASSUMED:` lines: go to Step 3.
+- `SIZE: LARGE` and a short rationale: remove the empty branch and worktree,
+  then read `.claude/skills/autoship/epic.md` and continue there.
+- `PLAN_BLOCKED: <reason>` or `EXECUTE_BLOCKED: <reason>`: escalate.
 
 ## Step 3: Review loop (max 3 rounds)
 
-1. Spawn a `reviewer` subagent with the plan path and PR number.
-2. Its output ends in `APPROVED` or `DECLINED`.
-3. On `DECLINED`, spawn an Execute subagent for a **revision**: plan path,
+1. Spawn a `reviewer` with the plan path, PR number, worktree and the issue's
+   full text. The builder wrote the plan, so the issue is the reviewer's
+   independent statement of what was asked for.
+2. Its output ends in `APPROVED` or `DECLINED`. If it lists `DOC_FIXES:`, pass
+   them word for word to the summarizer in Step 4. They never cost a round.
+3. On `DECLINED`, spawn an `executor` for a **revision**: plan path,
    branch, worktree, PR number, and the reviewer's complete numbered list of
    required changes. Then go back to 3.1.
 4. If round 3 still ends `DECLINED`, escalate. Keep a one-line reason for
@@ -196,27 +200,27 @@ to be wrong or incomplete. That case escalates.
 
 ## Step 4: Summarize
 
-Spawn a subagent (model `opus`) to read and follow
+Spawn a `summarizer` to read and follow
 `.claude/skills/summarize/SKILL.md` for the PR. Give it the plan path, the
 planner's assumptions, the `Team:` setting, and the number of review rounds
-plus each `DECLINED` reason. Criticality depends on these. It must return
+plus each `DECLINED` reason. Criticality depends on these. If `SKIP_VERIFY` is
+set, also pass `VERIFY SKIPPED: --skip-verify` or `VERIFY SKIPPED: Verify: off in
+project setup`, so it records that under the testing table. It must return
 the summary path, the criticality line it wrote, and its "Criteria resting
 only on testing-table rows" line.
 
 ## Step 5: Verify (black-box manual testing)
 
 **If `SKIP_VERIFY` is set:** don't spawn Verify and don't touch the browser.
-Under the summary's testing table add `### Verification run` with
-`- Skipped (--skip-verify)` or `- Skipped (Verify: off in project setup)`,
-commit and push it, and go to Step 6. Every row stays unchecked, so the
+Summarize has already recorded the skip, so go to Step 6. Every row stays unchecked, so the
 Step 6 floor for rows that are the only check of a criterion still applies.
 
-1. Spawn a subagent (model `opus`) to read and follow
+1. Spawn a `verifier` to read and follow
    `.claude/skills/verify/SKILL.md`, giving it the PR number, summary path,
    branch and worktree. **Don't** give it the plan path, the diff, or the
    review history: it tests from the summary's table alone.
 2. It returns `VERIFY: PASS`, `VERIFY: FAILED` or `VERIFY: PARTIAL`.
-3. **FAILED:** spawn an Execute subagent for a **revision**, giving it the
+3. **FAILED:** spawn an `executor` for a **revision**, giving it the
    plan path, branch, worktree, PR number, and the failing rows exactly as
    Verify listed them (expected vs. observed), labelled as a verification
    failure. This counts as a `DECLINED` round: it uses up one of Step 3's 3
@@ -248,8 +252,8 @@ high stays reserved for changes that are hard to undo, or that the human
 needs to read about to understand how the product works.
 
 **Thorough review (med only).** If the rating is now **med**, spawn a fresh
-`reviewer` subagent with the plan path, PR number and `MODE=thorough`, plus
-the acceptance criteria behind any unchecked rows as `UNCHECKED CRITERIA:`.
+`reviewer` with the plan path, PR number, worktree, the issue's full text and
+`MODE=thorough`, plus the acceptance criteria behind any unchecked rows as `UNCHECKED CRITERIA:`.
 Don't give it the earlier reviewers' output: the point is a read that isn't
 anchored on theirs.
 - `CANNOT_CHECK: <criteria>` with `APPROVED`: escalate, giving those criteria
@@ -259,10 +263,13 @@ anchored on theirs.
 - `DECLINED` sends its numbered list to an Execute **revision**, then one
   normal reviewer round, Step 4, Step 5, and thorough mode again. Each of
   these counts toward the 3-round limit in Step 3.
+- `DOC_FIXES:` with `APPROVED`: keep the list and pass it word for word to the
+  `merger` in Step 7 (or put it in the issue comment, if the rating is now high
+  or critical). Don't spawn an executor for it.
 - `APPROVED` on its own: continue.
 
 If you raised the rating anywhere in this step, append a line saying so to
-the summary's criticality section, then commit and push it. If it is now
+the summary's criticality section yourself, then commit and push it. If it is now
 **critical**, run `gh pr ready <n>` and comment that it needs approval from a
 developer other than the author.
 
@@ -274,10 +281,14 @@ reason. High waits for a formal review, which the author may do. Critical
 (team projects only) waits for a GitHub approval from a second, independent
 developer. Finish & Cleanup checks for both before it will merge.
 
-**low / med:** spawn a subagent (model `opus`) to read and follow
+**low / med:** spawn a `merger` to read and follow
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
 path, issue id, tracker, and this exact line:
 `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
+If it returns `MERGE_CONFLICT: <files>`, nothing was merged. Spawn an `executor`
+for a **revision**: "merge origin/<base> into the branch (no rebase), resolve the
+conflicts, re-run the tests, push". Then do one `reviewer` round. If it's approved,
+spawn the `merger` again. If it's declined or conflicts a second time, escalate.
 Then re-query the PR state yourself (`gh pr view <n> --json state`). Only if
 it is `MERGED`, set the issue **done**. (GitHub only auto-closes on a merge
 into the default branch, so close it explicitly anyway; closing an
@@ -330,6 +341,9 @@ failed merge:
 
 - Never merge a **high** or **critical** change, and never lower a
   criticality rating.
+- Spawn agents only where a step names one. Make small edits to the summary
+  yourself; an executor spawned outside Steps 2, 3, 5 and 6 would add commits
+  nobody reviews.
 - Never skip the reviewer, even for trivial changes. Skip Verify only when
   `SKIP_VERIFY` is set.
 - Never edit an expected output in the testing table to make Verify pass.

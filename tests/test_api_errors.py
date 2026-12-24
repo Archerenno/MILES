@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
+from conftest import BASE_URL
 from miles.api import errors
 
 MARKER = "synthetic-input-that-must-not-echo"
@@ -99,7 +100,7 @@ def api(app: FastAPI) -> FastAPI:
 
 @pytest.fixture
 def api_client(api: FastAPI) -> Iterator[TestClient]:
-    with TestClient(api) as client:
+    with TestClient(api, base_url=BASE_URL) as client:
         yield client
 
 
@@ -385,6 +386,12 @@ def test_clean_loc(loc: tuple, body: object, error_type: str, expected: list) ->
 )
 def test_clean_msg(error: dict, expected: str) -> None:
     assert errors.clean_msg(error) == expected
+
+
+def test_not_found_is_a_404_with_the_miles_body() -> None:
+    response = errors.not_found("There is no such thing.")
+    assert response.status_code == 404
+    assert response.body == b'{"detail":"There is no such thing.","code":"not_found"}'
 
 
 def test_error_response_leaves_out_errors() -> None:
