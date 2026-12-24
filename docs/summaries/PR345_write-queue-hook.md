@@ -67,3 +67,12 @@ Run in Git Bash (or any Bash) from the worktree root, after `npm run setup`. No 
 
 ## 8. Ready to merge?
 Yes. No further changes are suggested on this branch. The limits in §4 are best settled with #198, the first screen to use the queue.
+
+## Cloud handoff
+Issue: #195
+PR: #345
+Branch: feat/issue-195-write-queue-hook
+Base: main
+Plan: plan/issue-195-write-queue-hook.md
+Reviewed: 7eeeda65b31bbb5525ad4b8a1ba74d29c856d1a3
+Needs Verify: none
