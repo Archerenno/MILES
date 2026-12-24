@@ -219,3 +219,4 @@ Open follow-ups that were deferred rather than fixed.
 ## Focus timer (ML-38)
 
 - **Runs can overlap if the clock was set back between them.** A new run starts at the server's clock, even when that is before the previous run's end, because the scope only rules out negative lengths. The totals task (T5 of #121) should decide whether to count overlapping time once. (From PR #304.)
+- **For T12 (#297): the days-off list can go past what one request covers.** `GET /api/days-off` takes at most 62 days, so the first load can't get every marked day from today onwards in one request, though both `POST` answers do. Days joined into one range on the page can also be longer than 62 days, and removing that takes more than one request. Ask in steps, or add a route for the open-ended list. (From PR #306.)
