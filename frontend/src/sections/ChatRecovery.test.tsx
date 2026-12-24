@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, Conversation, FailureCode, SendResult } from "../api/chat";
 import App from "../App";
 import { standInForModalDialogs } from "../test-dialogs";
+import { stubFetchBesideTimer } from "../test-timer";
 import { PENDING_REREAD_MS } from "./Chat";
 
 const BUDGET: SendResult["budget"] = {
@@ -89,7 +90,7 @@ beforeEach(() => {
   reads = 0;
   holdReads = false;
   restoreDialogs = standInForModalDialogs();
-  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+  stubFetchBesideTimer(((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     if (url === "/api/activity/section-opens") {
       return Promise.resolve(json({ id: 1 }, 201));
@@ -107,7 +108,7 @@ beforeEach(() => {
       const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined;
       requests.push({ method, url, body, resolve, reject });
     });
-  });
+  }) as typeof fetch);
 });
 
 afterEach(() => {
@@ -450,6 +451,111 @@ describe("Chat: older messages", () => {
     stored = page([owner(3, "three"), miles(4, "four")], 3);
     await pass(PENDING_REREAD_MS);
     expect(texts()).toEqual(["one", "two", "three", "four"]);
+    // The history is all here, so it isn't asked for again.
+    scrollTo(0);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("keeps what's shown when the older page is empty", async () => {
+    stored = newest();
+    const { user } = await openChat();
+    // The conversation was deleted in another window, and the reply had just arrived.
+    scrollTo(0);
+    await user.keyboard("new{Enter}");
+    await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
+    await act(async () => requests[0]?.resolve(json(page([]))));
+
+    expect(texts()).toEqual(["three", "four", "new", "Hi"]);
+    // The answer's `older_before` still counts.
+    scrollTo(0);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("keeps its place in them when a send adds to the same conversation", async () => {
+    stored = newest();
+    const { user } = await openChat();
+    scrollTo(0);
+    await answer(json(page([owner(2, "two")], 2)));
+    await user.keyboard("new{Enter}");
+    await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
+    scrollTo(0);
+    expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=2&limit=50");
+  });
+});
+
+describe("Chat: a conversation replaced from another window", () => {
+  const other = (message: ChatMessage): ChatMessage => ({ ...message, conversation_id: 8 });
+  const replacement = () =>
+    page([other(owner(20, "theirs")), other(miles(21, "their reply"))], 20);
+  const olderUrl = "/api/chat/conversations/8/messages?before=20&limit=50";
+
+  function scrollToTop() {
+    log().scrollTop = 0;
+    fireEvent.scroll(log());
+  }
+
+  function send(text: string) {
+    fireEvent.change(box(), { target: { value: text } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+  }
+
+  const sent = () => json(answered(other(owner(20, "mine")), other(miles(21, "Hi"))));
+
+  it("isn't paged with the old marker after a send", async () => {
+    stored = page([owner(3, "three"), miles(4, "four")], 3);
+    await openChatOnFakeTimers();
+    send("mine");
+    await answer(sent());
+    expect(texts()).toEqual(["mine", "Hi"]);
+    scrollToTop();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("isn't replaced back by an older page of the old one", async () => {
+    stored = page([owner(3, "three"), miles(4, "four")], 3);
+    await openChatOnFakeTimers();
+    scrollToTop();
+    send("mine");
+    await answer(sent());
+    await act(async () => requests[0]?.resolve(json(page([owner(1, "one")], 1))));
+    expect(texts()).toEqual(["mine", "Hi"]);
+    scrollToTop();
+    expect(requests).toHaveLength(2);
+  });
+
+  it("is paged with its own marker after a refused retry", async () => {
+    stored = page([failed(3, "three")], 3);
+    await openChatOnFakeTimers();
+    fireEvent.click(tryAgain());
+    stored = replacement();
+    await answer(refusal("not_found", 404));
+    // The message retried is looked for further back, and isn't there.
+    await answer(json(page([])));
+    expect(texts()).toEqual(["theirs", "their reply"]);
+    scrollToTop();
+    expect(requests.at(-1)?.url).toBe(olderUrl);
+  });
+
+  it("is paged with its own marker after catching up on a refused send", async () => {
+    stored = page([owner(3, "three"), miles(4, "four")], 3);
+    await openChatOnFakeTimers();
+    stored = replacement();
+    send("mine");
+    await answer(refusal("reply_in_progress"));
+    expect(texts()).toEqual(["theirs", "their reply"]);
+    scrollToTop();
+    expect(requests.at(-1)?.url).toBe(olderUrl);
+  });
+
+  it("is paged with its own marker after a re-read", async () => {
+    stored = page([waiting(3, "three")], 3);
+    await openChatOnFakeTimers();
+    stored = replacement();
+    await pass(PENDING_REREAD_MS);
+    await answer(json(page([])));
+    expect(texts()).toEqual(["theirs", "their reply"]);
+    scrollToTop();
+    expect(requests.at(-1)?.url).toBe(olderUrl);
   });
 });
 

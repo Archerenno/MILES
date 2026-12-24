@@ -16,6 +16,8 @@ Issue #106 (T21 of epic #17). Scope `plan/epics/issue-17-miles-chat-core/scope.m
 - `frontend/src/chat/`: `failures.ts` (wording per code) and `DeleteDialog.tsx` (native modal, focus set on Cancel).
 - `frontend/src/sections/Chat.tsx`: retry, delete, paging, re-reads. Styles in `styles.css`; `docs/design.md` and the testing doc extended.
 - Messages from every read are merged by id, so a page or a re-read never shows one twice.
+- The older-page marker belongs to one conversation. A send, retry, catch-up or re-read that brings another conversation replaces it: with the read's `older_before`, or none for a send, whose result has no marker (reopening Chat finds it). The same conversation keeps its marker.
+- An empty older page leaves the shown messages as they are and still applies `older_before`. An older page of a conversation no longer shown is thrown away.
 - The view follows the bottom only when the newest message changes, so a re-read or an older page doesn't move it.
 - Re-reads run only for a stored `pending` message. A send of this view's own isn't stored in it yet, so it isn't read for: its response brings the result.
 - "Try again" and "Delete conversation" do nothing while this view's own request is in flight, like Send. The server refuses both while a reply is pending.

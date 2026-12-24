@@ -81,6 +81,25 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+/** Where the next older page of a conversation ends. */
+interface Older {
+  conversationId: number | null;
+  /** Null when there is none. */
+  before: number | null;
+}
+
+const NO_OLDER: Older = { conversationId: null, before: null };
+
+/**
+ * The marker once messages of `conversationId` are shown. The same conversation keeps its own, so
+ * what's loaded isn't asked for again; another one takes `before` in place of the stale one.
+ */
+function follow(current: Older, conversationId: number | null, before: number | null): Older {
+  return conversationId === null || conversationId === current.conversationId
+    ? current
+    : { conversationId, before };
+}
+
 /** The newest page, along with the message `id` when that lies further back than the page does. */
 async function readNewest(id?: number, signal?: AbortSignal): Promise<Conversation> {
   const newest = await getCurrentConversation(signal);
@@ -162,8 +181,7 @@ export default function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
-  /** Where the next older page ends, or null when there is none. */
-  const [olderBefore, setOlderBefore] = useState<number | null>(null);
+  const [older, setOlder] = useState<Older>(NO_OLDER);
   const [olderFailed, setOlderFailed] = useState(false);
   /** The message whose "Try again" is in flight. */
   const [retrying, setRetrying] = useState<number | null>(null);
@@ -181,6 +199,8 @@ export default function Chat() {
   /** Goes up on delete, so that a read begun before it is thrown away. */
   const epoch = useRef(0);
   const loadingOlder = useRef(false);
+  /** The conversation on screen, so that an older page of a replaced one is thrown away. */
+  const shown = useRef<number | undefined>(undefined);
   /** The distance from the bottom to hold while an older page is added above. */
   const fromBottom = useRef<number | null>(null);
   const keyNoticeId = useId();
@@ -203,7 +223,10 @@ export default function Chat() {
       (conversation) => {
         if (!signal.aborted) {
           setMessages(conversation.messages);
-          setOlderBefore(conversation.older_before);
+          setOlder({
+            conversationId: conversation.conversation_id,
+            before: conversation.older_before,
+          });
           setLoad("ready");
         }
       },
@@ -241,6 +264,7 @@ export default function Chat() {
 
   // An older page goes in above, so what was in view stays where it was.
   useLayoutEffect(() => {
+    shown.current = messages[0]?.conversation_id;
     if (log.current && fromBottom.current !== null) {
       log.current.scrollTop = log.current.scrollHeight - fromBottom.current;
       fromBottom.current = null;
@@ -266,6 +290,9 @@ export default function Chat() {
           }
           setMessages((current) =>
             conversation.messages.length ? merge(current, conversation.messages) : [],
+          );
+          setOlder((current) =>
+            follow(current, conversation.conversation_id, conversation.older_before),
           );
           // Whatever a "Try again" was told is out of date now.
           setRetryProblem(null);
@@ -299,6 +326,8 @@ export default function Chat() {
 
   function addResult({ owner_message, reply, failure_code, budget }: SendResult) {
     setBudget(budget);
+    // The result holds no older page marker, so another conversation starts without one.
+    setOlder((current) => follow(current, owner_message.conversation_id, null));
     setMessages((current) => merge(current, reply ? [owner_message, reply] : [owner_message]));
     announce(failure_code);
   }
@@ -319,10 +348,16 @@ export default function Chat() {
         if (log.current) {
           fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
         }
-        setOlderBefore(conversation.older_before);
+        setOlder({
+          conversationId: conversation.conversation_id,
+          before: conversation.older_before,
+        });
         setLoad("ready");
       }
       setMessages((current) => merge(current, conversation.messages));
+      setOlder((current) =>
+        follow(current, conversation.conversation_id, conversation.older_before),
+      );
     } catch {
       // What's shown stays.
     }
@@ -379,20 +414,23 @@ export default function Chat() {
 
   async function loadOlder() {
     const oldest = messages[0];
-    if (!oldest || olderBefore === null || loadingOlder.current) {
+    if (!oldest || older.before === null || loadingOlder.current) {
       return;
     }
     loadingOlder.current = true;
     setOlderFailed(false);
     const started = epoch.current;
     try {
-      const page = await getOlderMessages(oldest.conversation_id, olderBefore);
-      if (started === epoch.current) {
-        if (log.current) {
-          fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
+      const page = await getOlderMessages(oldest.conversation_id, older.before);
+      if (started === epoch.current && shown.current === oldest.conversation_id) {
+        // Empty when the conversation was deleted elsewhere: what's shown stays.
+        if (page.messages.length) {
+          if (log.current) {
+            fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
+          }
+          setMessages((current) => merge(current, page.messages));
         }
-        setMessages((current) => merge(current, page.messages));
-        setOlderBefore(page.older_before);
+        setOlder({ conversationId: oldest.conversation_id, before: page.older_before });
       }
     } catch {
       if (started === epoch.current) {
@@ -417,7 +455,7 @@ export default function Chat() {
   function onDeleted() {
     epoch.current += 1;
     setMessages([]);
-    setOlderBefore(null);
+    setOlder(NO_OLDER);
     setOlderFailed(false);
     setRetryProblem(null);
     setSendFailed(false);
