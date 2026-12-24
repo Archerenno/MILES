@@ -10,6 +10,7 @@ import {
 
 import { getDaysOff, markDays, unmarkDays, type DaysOffAnswer } from "../api/daysOff";
 import { parseDate } from "../calendar/dates";
+import { Button } from "../forms/Button";
 import { localToday } from "../localToday";
 import { isTooLong, joinDays, MAX_DAYS, rangeName, splitRange, type DayRange } from "./dayRanges";
 import { useReloaded } from "./useReloaded";
@@ -223,13 +224,16 @@ export function DaysOff({ onChange }: { onChange: () => void }) {
               }}
             />
           </label>
-          {/* The first submit button is the one Enter presses. */}
-          <button type="submit" className="button button-main">
-            Mark
-          </button>
-          <button type="submit" value="unmark" className="button">
-            Unmark
-          </button>
+          {/* Wrapped, so that they line up with the bottom of the fields. */}
+          <div className="field-row">
+            {/* The first submit button is the one Enter presses. */}
+            <Button type="submit" variant="main" size="small">
+              Mark
+            </Button>
+            <Button type="submit" value="unmark" size="small">
+              Unmark
+            </Button>
+          </div>
         </div>
         {problem && (
           <p id={`${id}-problem`} className="dialog-error" role="alert">
@@ -252,15 +256,14 @@ export function DaysOff({ onChange }: { onChange: () => void }) {
         {ranges.map((range, place) => (
           <li key={range.start} className="row">
             <span>{rangeName(range)}</span>
-            <button
-              type="button"
-              className="button"
+            <Button
+              size="small"
               aria-label={`Remove ${rangeName(range)}`}
               onKeyDown={ignoreHeldEnter}
               onClick={() => remove(range, place)}
             >
               Remove
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
