@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage, ChatStatus, SendResult } from "../api/chat";
 import App from "../App";
+import { stubFetchBesideTimer } from "../test-timer";
 
 const BUDGET: SendResult["budget"] = {
   month: "2031-04",
@@ -89,7 +90,7 @@ function answerChat(answer: typeof fetch) {
 beforeEach(() => {
   fetchMock.mockReset();
   answerStatus = () => Promise.resolve(json(chatStatus()));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {

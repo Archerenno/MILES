@@ -58,6 +58,7 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
 - **Command line (#49):** a slim card along the bottom of every screen, 44px high, with a green `>` prompt and a muted `Ctrl K` hint. It stays in view over long content.
+- **Timer line (#293, not yet confirmed by the owner):** a card of the same height to the left of the command line, on every screen, in small lower-case JetBrains Mono. Muted "timer idle" or "timer unavailable"; or the on-task minutes and seconds in text colour, then the state in muted words. From 15 minutes the time and "15 min reached" are in highlight. A run left going is one line in the attention colour with when it began.
 - **Command palette and shortcut help (#49):** dialogs. The palette sits near the top: a `>` field over a list of 44px lower-case JetBrains Mono rows, each with its shortcut muted at the right, and the selected one outlined in highlight. The help is the same rows with dividers, and a `close` button.
 
 ## Chat (proposed in #17, not yet confirmed by the owner)

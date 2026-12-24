@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 
+import type { Shortcut } from "../actions/shortcuts";
+import Hours from "../timer/Hours";
 import Calendar from "./Calendar";
 import Chat from "./Chat";
 import Home from "./Home";
@@ -22,6 +24,8 @@ export interface Section {
   /** Absolute client-side path, e.g. "/". */
   path: string;
   component: ComponentType;
+  /** Opens the section from any screen. It shows on the section's "Go to" action. */
+  shortcut?: Shortcut;
   /**
    * Pages below the section's path. With any, the section's link stays current on every path below
    * it. Not supported on a section at "/", whose link would then be current everywhere.
@@ -34,4 +38,5 @@ export const sections: readonly Section[] = [
   { id: "home", label: "Home", path: "/", component: Home },
   { id: "chat", label: "Chat", path: "/chat", component: Chat },
   { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
+  { id: "hours", label: "Hours", path: "/hours", component: Hours, shortcut: { key: "h", alt: true } },
 ];

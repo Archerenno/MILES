@@ -10,6 +10,8 @@ import { formatShortcut, matchesShortcut } from "./shortcuts";
 interface CommandsProps {
   sections: readonly Section[];
   actions: readonly Action[];
+  /** Shown in the dock, before the command line. */
+  beside?: ReactNode;
 }
 
 type Overlay = "palette" | "help";
@@ -18,7 +20,7 @@ type Overlay = "palette" | "help";
  * The command line, the palette, the shortcut help and the one listener for registry shortcuts.
  * Mounted once, in the shell.
  */
-export function Commands({ sections, actions }: CommandsProps) {
+export function Commands({ sections, actions, beside }: CommandsProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -65,6 +67,7 @@ export function Commands({ sections, actions }: CommandsProps) {
   return (
     <>
       <div className="command-dock">
+        {beside}
         <button
           type="button"
           className="command-line"

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { CalendarEvent } from "../api/calendar";
 import { calendarStatus } from "../calendar/test-status";
+import { stubFetchBesideTimer } from "../test-timer";
 
 // Keyboard only, through the whole app.
 
@@ -57,7 +58,7 @@ const status = () => within(screen.getByRole("main")).getByRole("status");
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {

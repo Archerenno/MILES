@@ -32,6 +32,7 @@ NOW = datetime(2031, 3, 14, 12, 0, tzinfo=UTC)
 SECOND = timedelta(seconds=1)
 HOUR = timedelta(hours=1)
 QUARTER = timedelta(minutes=15)
+AHEAD = timedelta(days=30)
 
 
 class Clock:
@@ -119,6 +120,19 @@ def test_the_limits_are_an_hour_and_a_quarter_of_an_hour() -> None:
         (NOW - QUARTER, None, True),
         (NOW - QUARTER + SECOND, NOW - 2 * HOUR, False),
         (NOW - QUARTER, NOW - 2 * HOUR, True),
+        # Times in the future, left by a clock that has since been set back.
+        (NOW + AHEAD, NOW + AHEAD, True),
+        (NOW + SECOND, NOW + SECOND, True),
+        (NOW + AHEAD, None, True),
+        (None, NOW + AHEAD, True),
+        # The other time still applies.
+        (NOW + AHEAD, NOW - HOUR + SECOND, False),
+        (NOW + AHEAD, NOW - HOUR, True),
+        (NOW - QUARTER + SECOND, NOW + AHEAD, False),
+        (NOW - QUARTER, NOW + AHEAD, True),
+        # A time of this very moment is not in the future.
+        (NOW, None, False),
+        (None, NOW, False),
     ],
 )
 def test_the_stored_times_decide_whether_a_source_is_pulled(
@@ -262,6 +276,77 @@ def test_an_attempt_that_cannot_be_stored_still_waits(
     assert not _check(service, migrated)
     clock.now = NOW + QUARTER
     assert _check(service, migrated)
+
+
+def test_a_clock_set_back_while_miles_runs_does_not_stop_the_pulls(
+    settings: Settings, migrated: Engine, clock: Clock
+) -> None:
+    google = FakeCalendarProvider("google")
+    service = _service(settings, migrated, google)
+    clock.now = NOW + AHEAD
+    assert _check(service, migrated)
+
+    clock.now = NOW
+    assert _check(service, migrated)
+    # The pull rewrote the times, so the usual limit applies again.
+    clock.now = NOW + HOUR - SECOND
+    assert not _check(service, migrated)
+    clock.now = NOW + HOUR
+    assert _check(service, migrated)
+    assert len(google.windows) == 3
+
+
+def test_a_future_stored_attempt_does_not_hide_this_runs_attempt(
+    settings: Settings,
+    migrated: Engine,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*args: object) -> None:
+        raise RuntimeError("marker")
+
+    monkeypatch.setattr(store, "_status", fail)
+    _store(migrated, NOW + AHEAD, NOW + AHEAD)
+    google = FakeCalendarProvider("google")
+    service = _service(settings, migrated, google)
+    assert _check(service, migrated)
+
+    clock.now = NOW + QUARTER - SECOND
+    assert not _check(service, migrated)
+    clock.now = NOW + QUARTER
+    assert _check(service, migrated)
+
+
+def test_a_run_that_begins_during_the_check_is_not_taken_for_the_future(
+    settings: Settings,
+    migrated: Engine,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    google = FakeCalendarProvider("google")
+    service = _service(settings, migrated, google)
+
+    def just_attempted(self: Coordinator, source: str) -> datetime:
+        clock.now += SECOND
+        return clock.now
+
+    monkeypatch.setattr(Coordinator, "last_attempt", just_attempted)
+
+    assert not _check(service, migrated)
+
+
+@pytest.mark.parametrize("category", ["needs_sign_in", "auth_failed"])
+def test_a_refused_sign_in_still_waits_when_the_clock_is_set_back(
+    settings: Settings, migrated: Engine, clock: Clock, category: str
+) -> None:
+    google = FakeCalendarProvider("google", [ProviderError(category, "Boom")])
+    service = _service(settings, migrated, google)
+    clock.now = NOW + AHEAD
+    assert _check(service, migrated)
+
+    clock.now = NOW
+    assert not _check(service, migrated)
+    assert len(google.windows) == 1
 
 
 def test_no_second_pull_starts_while_one_runs(
