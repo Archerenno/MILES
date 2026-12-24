@@ -5,7 +5,7 @@ Issue #106 (T21 of epic #17). Plan: `plan/issue-106-chat-recovery-history.md`.
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The review took two rounds, and the work changes how the Chat screen keeps its messages in step with the server. If that is wrong, the owner sees a missing, doubled or stale message until Chat is reopened; the stored messages are untouched, so reverting the PR puts it right. Deletion is the one action that can't be undone, see "Considered higher".
+- Technical risk: med. The latest review approved it with no declines, but the PR description records fixes from an earlier round (commit `0057725`). The work changes how the Chat screen keeps its messages in step with the server. If that is wrong, the owner sees a missing, doubled or stale message until Chat is reopened; the stored messages are untouched, so reverting the PR puts it right. Deletion is the one action that can't be undone, see "Considered higher".
 - Design decisions: med. Chat gains recovery, deletion and history (§3.1 to §3.4). The owner will notice them, but how a chat works is the same.
 - Considered higher: high, because "delete conversation" gives the owner a button that permanently removes real messages, and a revert wouldn't bring them back. It didn't apply because the only path to the delete request is pressing "delete" in a dialog that opens on "cancel", tests cover cancelling, Esc and confirming, and the server's delete route already exists and is unchanged. "Try again" can start a paid Claude call, but only one per press, and the server's existing budget checks apply.
 - Criteria resting only on testing-table rows: S10, S11, S12 (the visible focus outline; tests cover where the focus is, not that the outline shows)
@@ -66,7 +66,7 @@ All three are in `docs/TODO.md`.
 
 - The look of the failed message, the dialog and the heading button is a proposal the owner hasn't approved (`docs/design.md`, "Chat").
 - Rows S16 to S18 were written for this summary and haven't been run by anyone yet.
-- `origin/main` is 8 commits ahead. It also changes `docs/TODO.md` and `docs/architecture.md`; GitHub reported the PR as mergeable before this summary was pushed.
+- `origin/main` is 28 commits ahead. It also changes `docs/TODO.md`, `docs/architecture.md` and `docs/TESTING_AND_EVALUATION.md`, but a trial merge has no conflicts. The checks haven't been run on the merged result.
 
 ## 6. Docs updated
 
