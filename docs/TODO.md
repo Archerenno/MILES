@@ -229,3 +229,9 @@ Open follow-ups that were deferred rather than fixed.
 - **For T9 (#294): an open Hours page doesn't notice a start, pause or stop.** `useHours` reloads only on opening, on focus and every 60 seconds, so its tiles can be up to a minute behind the readout. Decide whether an action should also reload them. (From PR #317.)
 - **Owner to confirm the look of the timer line.** It was merged as a proposal: beside the command line in the bar along the bottom, "timer idle" when nothing runs, and "left going since" with the weekday, date and time for a flagged run. (From PR #318.)
 - **The timer line can be slightly wrong until its next load.** If the PC's clock is set forward, the time shown is too high for up to about a minute. After that, or if a reload lands within milliseconds of 15:00, it can step back below 15:00, and the mark is then announced twice. The stored time is never affected. (From PR #318's review.)
+
+## Tasks (ML-05)
+
+- **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)
+- **Owner to confirm the look of the status message.** It is a proposal, under "Proposed in #6" in [`design.md`](design.md). (From PR #216.)
+- **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. (From PR #216's review.)

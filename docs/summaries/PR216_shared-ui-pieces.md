@@ -1,18 +1,18 @@
 # PR #216: shared pieces for the Tasks screens (issue #194)
 
-Plan: `plan/issue-194-shared-ui-pieces.md`. Epic: #6 (ML-05, tasks), task T16. Review: declined in round 1, approved in round 2 (§4.1).
+Plan: `plan/issue-194-shared-ui-pieces.md`. Epic: #6 (ML-05, tasks), task T16. This summary covers the branch after its latest revision, at `2cbf05b`.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. It needed two review rounds, and a few acceptance criteria (file contents, styles and docs) have no automated test. The code is meant to be shared by every Tasks screen, so a mistake would spread to them: focus in the wrong place, or a wrong date. No screen uses it yet, and it stores nothing, so reverting the PR would put everything right.
+- Technical risk: med. The live Calendar now takes its date arithmetic from code shared with the coming Tasks screens. A mistake there would put events under the wrong day or show the wrong week. The code was moved unchanged, Calendar's own tests pass unedited, and nothing here stores data, so reverting the PR would put everything right. Two other reasons for med: the original build needed two review rounds, and three acceptance criteria have no automated test.
 - Design decisions: low. The owner sees no change in MILES yet (§3).
-- Considered higher: high, because the row grid sets how the keyboard will work on every Tasks screen. It doesn't apply: nothing can be used until T20 (#198), and no data, privacy, outside action or money is involved.
+- Considered higher: high, because Calendar depends on this code and the row grid sets how the keyboard will work on every Tasks screen. It doesn't apply: a revert undoes any harm, and no one can use the grid until the first Tasks screen (#198).
 - Criteria resting only on testing-table rows: 3, 4, 5
 
 ## 2. What was built, compared with the plan
 
-Every Tasks screen will need to move through rows by keyboard, say what just happened, and show dates. This PR builds those three parts once, in `frontend/src/ui/`, so the screens behave alike. The build matches the plan. The one behaviour added during review, a held `Enter` acting once, is recorded in the plan too.
+Every Tasks screen will need to move through rows by keyboard, say what just happened, and show dates. This PR builds those three parts once, in `frontend/src/ui/`, so the screens behave alike. No screen uses the first two yet. The build matches the plan, including its section "Revision after merging `main`".
 
 ### 2.1 Moving through rows by keyboard
 
@@ -35,11 +35,13 @@ When a completed task leaves the list, its control disappears and the browser wo
 
 ### 2.3 Dates that can't shift by a day
 
-Browser date functions can turn a plain date into the day before or after, depending on the time zone. The helpers in `dates.ts` avoid them and use whole-number arithmetic only. One shows a date as `Fri 18 Dec`, adding the year only when it differs from today's. The other counts the days between two dates, for example how overdue a task is. A date that doesn't exist, such as 30 February, causes an error instead of a wrong answer.
+Browser date functions can turn a plain date into the day before or after, depending on the time zone. MILES avoids them and uses whole-number arithmetic. While this PR waited, Calendar gained its own version of that arithmetic. Two copies could drift apart, so there is now one, in `frontend/src/ui/dates.ts`, and Calendar uses it. Calendar's version was the one kept, because it could already add days to a date.
+
+Two helpers for the Tasks screens sit on top. `shortDate` shows a date as `Fri 18 Dec`, adding the year only when it differs from today's. `daysBetween` counts the days between two dates, for example how overdue a task is. A date that doesn't exist, such as 30 February, causes an error instead of a wrong answer.
 
 ## 3. Design decisions
 
-None that the owner can experience yet. The planner made these choices as `ASSUMED:` lines, and they will show once T20 uses the pieces. None changes stored data.
+None that the owner can experience yet. The planner made these choices as `ASSUMED:` lines, and they will show once #198 uses the pieces. None changes stored data.
 
 - **Keyboard:** movement doesn't wrap at the edges; the column is remembered across short rows; a held `Enter` ticks one task only, while held arrow keys keep moving.
 - **Focus:** it stays where the owner is typing when a row disappears. If the whole list is replaced, the first new row becomes the `Tab` stop.
@@ -50,54 +52,70 @@ The message's look is listed in `docs/design.md` as proposed and **not yet confi
 
 ## 4. Technical notes
 
-### 4.1 The fault found in review
+### 4.1 Reviews
 
-Keyboards repeat a key while it is held. In round 1, each repeat of `Enter` toggled the checkbox again. Because focus moves on when a completed row disappears, holding `Enter` could have completed several tasks in a row. Repeats are now ignored for checkboxes, and two tests cover it.
+There were three rounds. Round 1 of the original build was declined: keyboards repeat a held key, and each repeat of `Enter` toggled the checkbox again. As focus moves on when a completed row disappears, holding `Enter` could have completed several tasks. Repeats are now ignored for checkboxes, with tests, and round 2 approved it. The revision was approved in its first round.
 
-**Buttons aren't covered.** Browsers also repeat `Enter` on a focused button, and the grid leaves buttons alone. A button that removes its row could therefore still act on several rows. Issues #198 and #200 carry a note to handle this.
+**Buttons aren't covered.** Browsers also repeat `Enter` on a focused button, so a button that removes its row could act on several rows. Issues #198 and #200 carry a note to handle this.
 
-### 4.2 Not checked in a real browser
+### 4.2 What the revision changed
 
-The tests run in a simulated browser with no layout. Focus movement is well tested there, but scrolling is only checked as a call being made. Real focus, scrolling, the look of the message and screen reader announcements have to wait for T20, the first screen to use them.
+- **Calendar's date code moved** (§2.3). Calendar's behaviour should be identical.
+- **The date display helper is called `shortDate`,** because Calendar already has a `formatDate` that writes `2026-12-18`.
+- **The grid uses the app's shared check for keys to ignore** (`shouldIgnoreKey`, from the command palette work) instead of its own copy. One side effect: the arrows now move on from a colour or file picker inside a grid. No planned task row has one.
+- **No existing screen was moved onto the new pieces.** Calendar, Chat, Home and Hours keep their own status lines.
 
-### 4.3 Rules for the screens that use these pieces
+### 4.3 Not checked in a real browser
+
+The grid and message tests run in a simulated browser with no layout, so scrolling is only checked as a call being made. Real focus, scrolling, the look of the message and screen reader announcements have to wait for #198.
+
+### 4.4 Rules for the screens that use these pieces
 
 - Give the grid and every control a name, and mark unavailable controls with `aria-disabled`, not `disabled`, which can't hold focus. The grid doesn't enforce this.
-- A bad date throws an error. Until T18 adds an error screen, that would blank the page.
+- A bad date throws an error. The page must sit inside the existing `ErrorBoundary`, or the error would blank the app.
 - After a click on an empty part of the page, removing the active row can bring focus back into the grid. The plan accepts this.
 
-### 4.4 Merging
+### 4.5 Merging
 
-No package was added. The branch merges cleanly with `main` at `a7ea0a6`, and the reviewer saw the frontend tests, typecheck and build pass on the merged code. CI is green on the branch. PR #154 also edits `styles.css` and the design docs, so a small text conflict is possible there.
+No package was added. The branch contains all of `main` as of `a647ef2`, so it merges cleanly. The open PR #154 (form parts) will conflict with this one in `docs/architecture.md` and `docs/design.md`; whichever merges second should keep both texts.
 
 ## 5. Check before merging
 
-Nothing has to be decided first. The choices in §3 are easiest to judge on the first real screen (T20), and they can be changed then.
+- **Calendar:** rows 6 to 10 in §7 matter most, because Calendar is the only live screen this PR can affect.
+- Nothing has to be decided first. The choices in §3 are easiest to judge on the first real screen (#198), and they can be changed then.
 
-## 6. Proposed doc changes
+## 6. Docs updated
 
-`README.md`, `docs/architecture.md` and `docs/design.md` are already updated in this PR. For Finish & Cleanup:
-
-- **`docs/conventions/frontend.md`, "Shared UI pieces", `useRowGrid`:** add "A held `Enter` acts once on a checkbox, but repeats on a button, so a button that removes its row or toggles a mode must ignore repeats itself."
-- **`docs/TODO.md`, new "Tasks (ML-05)" section, unless it exists by then:**
-  - Check the row grid's focus and scrolling, and the status message, in a real browser with the first Tasks screen (#198). (From PR #216.)
-  - Owner to confirm the look of the status message in `docs/design.md`. (From PR #216.)
-- **`docs/TESTING_AND_EVALUATION.md`:** no new rows, as planned. The rows in §7 check this PR only, and no existing row changes. T20 adds the lasting browser rows.
+- `docs/conventions/frontend.md`: the shared pieces and their rules, now including held `Enter` on buttons, no nested grids, and bad dates.
+- `docs/architecture.md`: where shared pieces live, and that Calendar's date code builds on them.
+- `docs/design.md`: the proposed look of the status message.
+- `docs/TODO.md`: a new "Tasks (ML-05)" section with the three follow-ups from §3, §4.1 and §4.3.
+- `docs/manual-tests/shared-ui-pieces.md`: new, with rows 1 and 2 of §7. Rows 3 to 5 check only this PR's diff, so they aren't kept.
+- `docs/TESTING_AND_EVALUATION.md`: section 40 says where the arithmetic now is, and section 56 row 10 also crosses a leap day.
 
 ## 7. Manual testing for this branch
 
-Run the `cli` rows in Git Bash from the root of this branch's worktree, after `npm run setup`. They need no server. Row 6 needs the UI dev server from "Local verification setup", with no backend running. The row grid and the status message can't be tried by hand, because no page shows them.
+Run the `cli` rows in Git Bash from the root of this branch's worktree, after `npm run setup`. They need no server. The `browser` rows need the UI dev server and the fake-calendar backend on port 8775, both as in "Local verification setup" in `docs/TESTING_AND_EVALUATION.md`. All events are invented. The row grid and the status message can't be tried by hand, because no page shows them.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | The three pieces pass their tests | `cd frontend && npx vitest run src/ui; echo "exit=$?"; cd ..` | `Test Files  3 passed (3)`, `Tests  73 passed (73)` and `exit=0` | cli | pending |
-| 2 | Dates show and compare correctly in any time zone, and a date that doesn't exist is refused | `for z in UTC Pacific/Kiritimati Pacific/Pago_Pago; do TZ=$z node -e "import('./frontend/src/ui/dates.ts').then(d=>{console.log(d.formatDate('2026-12-18','2026-12-18'), d.formatDate('2027-12-18','2026-12-18'), d.daysBetween('2026-12-18','2027-01-02'));try{d.formatDate('2026-02-30','2026-12-18')}catch(e){console.log(e.name+': '+e.message)}})"; done` | The same two lines, three times: `Fri 18 Dec Sat 18 Dec 2027 15`, then `RangeError: Not a real YYYY-MM-DD date: "2026-02-30"` | cli | pending |
-| 3 | No package was added or changed | `git diff --name-only $(git merge-base origin/main HEAD) HEAD -- frontend/package.json frontend/package-lock.json; echo "exit=$?"` | Only `exit=0`, with no file names | cli | pending |
-| 4 | Only the status message's styles were added, using existing colours and sizes | `git diff -U4 $(git merge-base origin/main HEAD) HEAD -- frontend/src/styles.css; grep -nE '^  --(color-muted\|color-attention\|font-size-base\|line-height):' frontend/src/styles.css` (type each `\|` as a plain pipe character) | One block of added lines and no removed lines. Every added selector starts with `.status-message`. The unchanged lines just above end the `.status-line[data-state="error"]` rule. The only values taken from `var(...)` are the four names that `grep` lists, and no added line holds a colour code | cli | pending |
-| 5 | The docs name the pieces and don't claim the owner approved the look | `grep -nE 'frontend/src/ui/' docs/conventions/frontend.md docs/architecture.md; grep -nE 'useRowGrid' docs/conventions/frontend.md; grep -nE 'StatusMessage' docs/conventions/frontend.md; grep -nE 'dates.ts' docs/conventions/frontend.md; grep -n -A2 'Proposed in #6' docs/design.md` | `frontend/src/ui/` is found in both files. `useRowGrid`, `StatusMessage` and `dates.ts` are each found in `docs/conventions/frontend.md`. The last command shows the heading `Proposed in #6, not yet confirmed by the owner`, followed by the **Status message** entry | cli | pending |
-| 6 | Home looks and works as before | Open `/` | The heading `Home` in a card, then `Can't reach the backend` in orange and `The request to /api/health failed with status 502.` in grey. The only console error is the 502 for `/api/health` (a first visit may also log a 404 for `/favicon.ico`) | browser | pending |
-| 7 | The full check passes | `npm run check; echo "exit=$?"` | ruff, the format check and the typecheck pass, pytest and vitest report no failures, Vite builds into `dist/`, and the last line is `exit=0` | cli | pending |
+| 1 | The three pieces pass their tests | `npm --prefix frontend run test -- src/ui; echo "exit $?"` | `Test Files  3 passed (3)`, `Tests  74 passed (74)` and, last, `exit 0` | cli | pending |
+| 2 | Dates show and compare the same in any time zone, and a date that doesn't exist is refused | `for z in UTC Pacific/Kiritimati Pacific/Pago_Pago; do ZONE=$z node -e "process.env.TZ=process.env.ZONE;import('./frontend/src/ui/dates.ts').then(d=>{console.log(d.shortDate('2026-12-18','2026-12-18'), d.shortDate('2027-12-18','2026-12-18'), d.daysBetween('2026-12-18','2027-01-02'));try{d.shortDate('2026-02-30','2026-12-18')}catch(e){console.log(e.name+': '+e.message)}})"; done` | The same two lines, three times: `Fri 18 Dec Sat 18 Dec 2027 15`, then `RangeError: Not a real YYYY-MM-DD date: "2026-02-30"` | cli | pending |
+| 3 | No package was added or changed | `git diff --name-only $(git merge-base origin/main HEAD) HEAD -- frontend/package.json frontend/package-lock.json; echo "exit $?"` | Only `exit 0`, with no file names | cli | pending |
+| 4 | Only the status message's styles were added, using existing colours and sizes | `git diff -U4 $(git merge-base origin/main HEAD) HEAD -- frontend/src/styles.css; grep -n -e '^  --color-muted:' -e '^  --color-attention:' -e '^  --font-size-base:' -e '^  --line-height:' frontend/src/styles.css` | One block of added lines and no removed lines. Every added selector starts with `.status-message`. The unchanged lines just above end the `.status-line[data-state="error"]` rule. The only names inside `var(...)` are the four that `grep` lists, and no added line holds a colour code | cli | pending |
+| 5 | The docs name the pieces and don't claim the owner approved the look | `grep -n 'frontend/src/ui/' docs/conventions/frontend.md docs/architecture.md; grep -n -e 'useRowGrid' -e 'StatusMessage' -e 'dates.ts' docs/conventions/frontend.md; grep -n -A2 'Proposed in #6' docs/design.md` | `frontend/src/ui/` is found in both files. The second command shows one line each for `useRowGrid`, `StatusMessage` and `dates.ts`. The last shows the heading `Proposed in #6, not yet confirmed by the owner`, followed by the **Status message** entry | cli | pending |
+| 6 | Calendar opens on the current week | Open `/` and click `calendar` | The heading names this week, Monday to Sunday, such as `21 to 27 December 2026`. Below are seven day headings from Monday to Sunday with the right dates. Only today's ends in `· today` | browser | pending |
+| 7 | Events are under the right days | On `/calendar`, find `Harbour inspection visit` and `Overnight storm watch` | `Harbour inspection visit` is `all day` on Tuesday, Wednesday and Thursday, and not on Friday. `Overnight storm watch` is `22:00` on Friday and `until 01:30` on Saturday | browser | pending |
+| 8 | A date in the address picks the week, and one that isn't real gives this week | Open `/calendar?view=week&date=2031-04-01`, then `/calendar?date=2031-02-30` | First the heading `31 March to 6 April 2031`, with days from `Monday 31 March` to `Sunday 6 April`. Then this week, as in row 6 | browser | pending |
+| 9 | Moving across a month end and a leap day | Open `/calendar?view=day&date=2031-04-30` and click `next`. Then open `/calendar?view=day&date=2032-02-28` and click `next` twice | `Thursday 1 May 2031`. Then `Sunday 29 February 2032`, then `Monday 1 March 2032` | browser | pending |
+| 10 | Moving across a year end | Open `/calendar?view=week&date=2031-12-31`, click `next`, then `previous` | `29 December 2031 to 4 January 2032`, then `5 to 11 January 2032`, then `29 December 2031 to 4 January 2032` | browser | pending |
+| 11 | Calendar's automated tests pass | `npm --prefix frontend run test -- src/sections/CalendarControls.test.tsx src/sections/Calendar.test.tsx src/calendar/dates.test.ts; echo "exit $?"` | `Test Files  3 passed (3)`, `Tests  134 passed (134)` and, last, `exit 0` | cli | pending |
+| 12 | The full check passes | `npm run check; echo "exit $?"` | ruff, the format check and the typecheck pass, pytest and vitest report no failures (565 vitest tests pass), Vite builds, and the last line is `exit 0` | cli | pending |
+
+### Verification run
+
+- Skipped (cloud session: `/autoship-cloud` always sets SKIP_VERIFY; the laptop's `/autoship-land` runs Verify)
 
 ## 8. Ready to merge?
 
-Yes, once the table above has been run. Review approved it, CI is green and the build matches the plan. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks belong to the screen tasks.
+Yes, once the table above has been run. Review approved it and the build matches the plan. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks of the new pieces belong to the screen tasks.
