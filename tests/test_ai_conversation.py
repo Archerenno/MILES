@@ -523,11 +523,27 @@ def test_extra_sections_are_sent_only_as_data(chat: Chat) -> None:
         [DataSection("event", " \n", "ZQ")],
         [DataSection("outline", "One", "ZQ")],
         [DataSection("system_document", "One", "ZQ")],
+        [DataSection("other_system_document", "One", "ZQ")],
+        [DataSection("owner_file", "One", "ZQ")],
+        [DataSection("export", "One", "ZQ")],
+        [DataSection("work_tickets", "One", "ZQ")],
         [DataSection("event", "12345", "x" * (MAX_EXTRA_SECTION_CHARS - 4))],
         [DataSection("event", "1", "x" * 4_000)] * 2,
         [DataSection("event", "1", "")] * (MAX_EXTRA_SECTIONS + 1),
     ],
-    ids=["kind", "label", "outline", "document", "long", "long together", "many"],
+    ids=[
+        "kind",
+        "label",
+        "outline",
+        "document",
+        "other system",
+        "owner file",
+        "export",
+        "tickets",
+        "long",
+        "long together",
+        "many",
+    ],
 )
 def test_bad_extra_sections_are_refused(
     chat: Chat, sections: list[DataSection]
@@ -851,9 +867,9 @@ def test_the_budget_state_sets_the_history_count_and_output(
     assert request.max_tokens == most_tokens
 
 
-# The most measured, 67,055 and 28,252, and a small margin.
-SIZE_NORMAL = 69_000
-SIZE_DEGRADED = 29_500
+# The most measured, 80,399 and 32,599, and a small margin.
+SIZE_NORMAL = 82_000
+SIZE_DEGRADED = 33_500
 
 HOSTILE = "# " + "p" * 300 + "\n" + "".join(f"## Gear {n}\nx\n" for n in range(5_000))
 
@@ -885,13 +901,20 @@ def test_everything_sent_is_limited(
     most: int,
 ) -> None:
     chat.write_document(document)
+    for n in range(20):
+        note = chat.settings.private_dir / "notes" / f"{n}.txt"
+        note.parent.mkdir(exist_ok=True)
+        note.write_text(f"# {'n' * 300}\n\n" + "- xylophone\n" * 3_000)
     _fill_history(chat, 490)
     chat.spend(spent)
     client = FakeClaudeClient()
     size = MAX_EXTRA_SECTION_CHARS // MAX_EXTRA_SECTIONS
     extras = [DataSection("calendar_event", "L" * 100, "e" * (size - 100))]
-    chat.send(client, "x" * 4_000, extra_sections=extras * MAX_EXTRA_SECTIONS)
+    message = "xylophone " + "x" * 3_990
+    chat.send(client, message, extra_sections=extras * MAX_EXTRA_SECTIONS)
     (request,) = client.requests
+    files = _section(request, "export")
+    assert 0 < sum(map(len, files)) <= (3_000 if spent else 12_000)
     assert sum(len(turn.text) for turn in request.messages[:-1]) <= history
     (listed,) = _section(request, "outline")
     assert 0 < len(listed) <= outline

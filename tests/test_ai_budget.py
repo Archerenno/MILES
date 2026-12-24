@@ -303,6 +303,7 @@ def test_limits_per_state() -> None:
         document_chars=40_000,
         whole_document=True,
         outline_chars=6_000,
+        file_chars=12_000,
         max_output_tokens=2_000,
     )
     degraded = Limits(
@@ -311,6 +312,7 @@ def test_limits_per_state() -> None:
         document_chars=8_000,
         whole_document=False,
         outline_chars=2_000,
+        file_chars=3_000,
         max_output_tokens=1_000,
     )
     assert limits_for("normal") == limits_for("warning") == normal

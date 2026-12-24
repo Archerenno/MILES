@@ -25,14 +25,20 @@ from sqlmodel import Session, col, select
 from miles.ai.budget import BudgetStatus, budget_status, limits_for
 from miles.ai.client import Category, Turn
 from miles.ai.context import (
+    KIND_EXPORT,
     KIND_OUTLINE,
+    KIND_OWNER_FILE,
     KIND_SYSTEM_DOCUMENT,
+    KIND_SYSTEM_FILE,
+    KIND_WORK_TICKETS,
     DataSection,
     build_prompt,
     check_section,
     document_sections,
 )
 from miles.ai.documents import load_system_document
+from miles.ai.files import load_owner_files
+from miles.ai.search import find_matches
 from miles.ai.selection import parts_to_send, select_parts
 from miles.ai.service import (
     AIRequest,
@@ -59,6 +65,18 @@ MAX_EXTRA_SECTIONS = 20
 """Most extra sections, because each one's tags add about 130 characters."""
 
 MAX_CLIENT_TOKEN_CHARS = 200
+
+_OWN_KINDS = frozenset(
+    {
+        KIND_OUTLINE,
+        KIND_SYSTEM_DOCUMENT,
+        KIND_SYSTEM_FILE,
+        KIND_OWNER_FILE,
+        KIND_EXPORT,
+        KIND_WORK_TICKETS,
+    }
+)
+"""Section kinds that only this service may send."""
 
 CODE_NO_API_KEY = "no_api_key"
 CODE_BUDGET_HARD_STOP = "budget_hard_stop"
@@ -329,8 +347,8 @@ def _checked_extras(sections: Sequence[DataSection]) -> tuple[DataSection, ...]:
         raise ValueError(f"at most {MAX_EXTRA_SECTIONS} extra sections are allowed")
     for section in sections:
         check_section(section)
-        if section.kind in (KIND_OUTLINE, KIND_SYSTEM_DOCUMENT):
-            raise ValueError("an extra section can't use the system document's kinds")
+        if section.kind in _OWN_KINDS:
+            raise ValueError("an extra section can't use the chat's own kinds")
     if sum(len(s.label) + len(s.text) for s in sections) > MAX_EXTRA_SECTION_CHARS:
         raise ValueError(
             f"extra sections may hold {MAX_EXTRA_SECTION_CHARS} characters in total"
@@ -462,12 +480,16 @@ def _call_and_store(
         [part.heading_path for part in document.parts],
         outline_chars=limits.outline_chars,
     )
+    # Looked up on the module at each call, so tests can patch the clock.
+    now = base.utc_now().astimezone(zone)
+    matches = find_matches(
+        claim.text, load_owner_files(settings), limits.file_chars, now
+    )
     prompt = build_prompt(
         message=claim.text,
-        # Looked up on the module at each call, so tests can patch the clock.
-        now=base.utc_now().astimezone(zone),
+        now=now,
         document_state=document.state,
-        sections=(*sections, *extras),
+        sections=(*sections, *(match.section for match in matches), *extras),
         # An exchange with a blank reply is left out whole, so two owner turns
         # never sit next to each other.
         history=[
@@ -502,7 +524,9 @@ def _call_and_store(
         code = CODE_NO_API_KEY
     else:
         headings = [s.label for s in sections if s.kind == KIND_SYSTEM_DOCUMENT]
-        _store_reply(engine, claim.message_id, result, headings)
+        # Two files can share a title; show it once.
+        titles = dict.fromkeys(match.title for match in matches)
+        _store_reply(engine, claim.message_id, result, [*headings, *titles])
         return
     _mark_failed(engine, claim.message_id, code)
 

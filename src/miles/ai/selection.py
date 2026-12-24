@@ -78,7 +78,7 @@ def select_parts(
     the characters of its joined heading and its text, plus
     ``PART_OVERHEAD_CHARS``. Parts without text are never chosen.
     """
-    query = _words(message) | _words(previous_message or "")
+    query = words_of(message) | words_of(previous_message or "")
     eligible = [part for part in parts if part.text]
     # Parts share their parent headings, so each heading is read only once.
     in_heading: dict[str, frozenset[str]] = {}
@@ -113,13 +113,13 @@ def _score(
     in_headings: set[str] = set()
     for name in part.heading_path:
         if name not in in_heading:
-            in_heading[name] = query & _words(name)
+            in_heading[name] = query & words_of(name)
         in_headings |= in_heading[name]
-    in_text = query & _words(part.text)
+    in_text = query & words_of(part.text)
     return HEADING_WEIGHT * len(in_headings) + BODY_WEIGHT * len(in_text)
 
 
-def _words(text: str) -> frozenset[str]:
+def words_of(text: str) -> frozenset[str]:
     """The distinct words of ``text`` that count for matching."""
     # Twice, because casefolding can undo the normalisation.
     text = unicodedata.normalize("NFKC", text).casefold()

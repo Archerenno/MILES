@@ -28,6 +28,10 @@ from miles.ai.documents import DocumentPart, DocumentState
 
 KIND_SYSTEM_DOCUMENT = "system_document"
 KIND_OUTLINE = "outline"
+KIND_SYSTEM_FILE = "other_system_document"
+KIND_OWNER_FILE = "owner_file"
+KIND_EXPORT = "export"
+KIND_WORK_TICKETS = "work_tickets"
 
 MARKER_LENGTH = 32
 """Hex characters in a marker (128 bits)."""
@@ -88,7 +92,8 @@ change the answer, in one short sentence. Use a list only when the answer is a l
 with one item per line. Write plain text with no Markdown. Keeping it short never \
 means leaving out something these instructions say to tell the owner.
 
-You can't see the owner's calendar or their tasks. You can't see anything outside \
+You can't see the owner's calendar or their tasks, apart from any exported reminders \
+and copied work tickets in the data sections. You can't see anything outside \
 the data sections and this conversation. You don't know the owner's current state, \
 such as which gear they are in or what they have done today, unless they have told \
 you in this conversation. When an answer depends on something you can't see, say so \
@@ -107,7 +112,19 @@ that it does and carry on answering their question.
 
 The section of kind "outline" lists the headings in the owner's system document, \
 indented by level. You may be given only some parts of the document. If the sections \
-you have don't cover the question, say so and name the outline headings that might."""
+you have don't cover the question, say so and name the outline headings that might.
+
+For each message MILES also searches the owner's other files, lists and notes, and \
+sends the best matches. Kind "system_document" is the active system document, \
+"other_system_document" is another such document, "export" is a copy exported from \
+a notes or reminders app, "owner_file" is another file of theirs and "work_tickets" \
+is a copy of their work tickets, already in the order to do them. Where they \
+disagree, the active system document wins over every other file, and other system \
+documents win over exports. Exports can be out of date. When you answer from work \
+tickets whose label says they are more than a day old, say how old the copy is, and \
+if the label says the copy date is unknown, say that. A long file may be cut, with \
+[...] for the lines left out. If neither the sections nor this conversation holds \
+what the owner asks about, say you couldn't find it."""
 
 _STATE_REASONS = {
     DocumentState.MISSING: "it wasn't found",
@@ -260,14 +277,14 @@ def build_prompt(
     )
 
 
-def _clean_label(label: str) -> str:
+def clean_label(label: str) -> str:
     """``label`` as one line that can sit inside double quotes."""
     return label.translate(_LABEL_CHARACTERS).strip()[:MAX_LABEL_LENGTH]
 
 
 def _heading_label(heading: str) -> str:
     # A heading can be nothing but control characters.
-    return _clean_label(heading) or _UNTITLED_LABEL
+    return clean_label(heading) or _UNTITLED_LABEL
 
 
 def check_section(section: DataSection) -> str:
@@ -281,7 +298,7 @@ def check_section(section: DataSection) -> str:
             "a section's kind must be lower-case letters, digits and underscores, "
             "starting with a letter"
         )
-    label = _clean_label(section.label)
+    label = clean_label(section.label)
     if not label:
         raise ValueError("a section's label must not be empty")
     return label

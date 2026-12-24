@@ -38,6 +38,9 @@ From the issue's "Change" list, also tested:
   match one edit apart, and titles and items also match with punctuation and
   spaces removed. A file that fits its share is sent whole; otherwise the lines
   around the best matching lines, in file order, with `[...]` for gaps.
+- Besides the best scores, a file holding most of what was asked is kept, and
+  room is held for one other system document: a title match must not crowd out
+  a system document that disagrees with an export.
 - `budget.Limits.file_chars`: 12,000, or 3,000 past the cap. It counts labels,
   text and a per-section overhead.
 - `context.py`: new section kinds and a fixed prompt paragraph (precedence, exports
