@@ -156,6 +156,33 @@ export function NumberField({ label, error, value, onChange, ref, ...rest }: Num
   );
 }
 
+type DateFieldProps = FieldProps &
+  NativeProps<"input"> & {
+    /** `YYYY-MM-DD`, or empty. */
+    value: string;
+    /** Gets `""` when the field is empty or the date is only half typed. */
+    onChange: (value: string) => void;
+  };
+
+/** The browser's date input. Its value stays a string: a `Date` could move it by a day. */
+export function DateField({ label, error, value, onChange, ...rest }: DateFieldProps) {
+  return (
+    <Field label={label} error={error} className="field-box">
+      {(attributes) => (
+        <input
+          autoComplete="off"
+          {...rest}
+          {...attributes}
+          type="date"
+          className="field-control"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
 type SelectFieldProps = FieldProps &
   Omit<NativeProps<"select">, "children" | "multiple"> & {
     value: string;
