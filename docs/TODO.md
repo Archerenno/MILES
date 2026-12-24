@@ -218,4 +218,4 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Focus timer (ML-38)
 
-- **Runs can overlap if the clock was set back between them.** A new run starts at the server's clock, even when that is before the previous run's end, because the scope only rules out negative lengths. The totals task (T5 of #121) should decide whether to count overlapping time once. (From PR #304.)
+- **Owner to confirm how overlapping runs count.** A new run starts at the server's clock, so if the clock was set back, it can begin before the previous run ended. `read_hours` in `miles.timer.totals` counts the shared time once, in the on-task and in the off-task totals each, because too low is safer than too high for the main measure. If both runs were real work, that undercounts; adding them up is the alternative. Each run's own length and activity entry are unchanged. (From PRs #304 and #305.)
