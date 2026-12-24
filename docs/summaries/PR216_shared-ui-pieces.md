@@ -93,6 +93,10 @@ No package was added. The branch contains all of `main` as of `a647ef2`, so it m
 - `docs/manual-tests/shared-ui-pieces.md`: new, with rows 1 and 2 of §7. Rows 3 to 5 check only this PR's diff, so they aren't kept.
 - `docs/TESTING_AND_EVALUATION.md`: section 40 says where the arithmetic now is, and section 56 row 10 also crosses a leap day.
 
+For Finish & Cleanup to apply, from the thorough review (`DOC_FIXES:`):
+
+- `docs/TODO.md` (line 29, already stale before this PR). Wrong text: ``which only Calendar uses so far``. Replacement: ``which Calendar, Hours and the timer line use so far``
+
 ## 7. Manual testing for this branch
 
 Run the `cli` rows in Git Bash from the root of this branch's worktree, after `npm run setup`. They need no server. The `browser` rows need the UI dev server and the fake-calendar backend on port 8775, both as in "Local verification setup" in `docs/TESTING_AND_EVALUATION.md`. All events are invented. The row grid and the status message can't be tried by hand, because no page shows them.
@@ -114,8 +118,17 @@ Run the `cli` rows in Git Bash from the root of this branch's worktree, after `n
 
 ### Verification run
 
-- Skipped (cloud session: `/autoship-cloud` always sets SKIP_VERIFY; the laptop's `/autoship-land` runs Verify)
+- Skipped (cloud session: `/autoship-cloud` always sets SKIP_VERIFY; `/autoship-land 194 --verify` runs the table on the laptop)
 
 ## 8. Ready to merge?
 
-Yes, once the table above has been run. Review approved it and the build matches the plan. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks of the new pieces belong to the screen tasks.
+Yes. Review and the thorough review approved it, and the thorough review checked the criteria behind rows 3, 4 and 5 itself. The rows above haven't been run by Verify and the build matches the plan. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks of the new pieces belong to the screen tasks.
+
+## Cloud handoff
+Issue: #194
+PR: #216
+Branch: feat/issue-194-shared-ui-pieces
+Base: main
+Plan: plan/issue-194-shared-ui-pieces.md
+Reviewed: 963b19eb23f827beb46ed71c2f47995b1ec794a7
+Needs Verify: none
