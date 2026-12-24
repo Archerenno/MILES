@@ -66,3 +66,12 @@ Set up and start the backend as in section 53 of `docs/TESTING_AND_EVALUATION.md
 **Ready to merge?** Yes. The review approved the code, and the one gap is the Windows run in §5.
 
 **Suggested further changes?** None.
+
+## Cloud handoff
+Issue: #309
+PR: #343
+Branch: feat/issue-309-extreme-event-dates
+Base: main
+Plan: plan/issue-309-extreme-event-dates.md
+Reviewed: 3ff6b1887fd6c36bc4309b9f14dff46efb3729de
+Needs Verify: 1, 2, 3
