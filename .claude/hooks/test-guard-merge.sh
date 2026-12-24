@@ -53,6 +53,15 @@ check block $'git \\\n  merge feat/x'
 check block 'gh pr merge 12 --squash'
 check block 'gh -R a/b pr merge 12'
 check block 'gh pr -R a/b merge 12'
+check block 'gh api -X PUT repos/a/b/pulls/12/merge'
+check block 'gh api --method PUT "repos/$R/pulls/$N/merge" -f merge_method=merge'
+check block 'gh api -X PUT /repos/a/b/pulls/12/ccr/auto_merge'
+check block 'gh api repos/a/b/merges -f base=main -f head=feat/x'
+check block 'gh api graphql -f query="mutation { mergePullRequest(input: {}) { clientMutationId } }"'
+check allow 'gh api repos/a/b/pulls/12'
+check allow 'gh api repos/a/b/pulls/12/files'
+check allow 'gh api repos/a/b/pulls -f title=x -f head=feat/merge -f base=main'
+check allow 'gh api repos/a/b/pulls/12/merge' done
 
 # Read-only relatives
 check allow 'git merge-base main HEAD'

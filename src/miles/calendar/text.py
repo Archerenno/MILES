@@ -1,7 +1,8 @@
 """The two repairs made to event text before it is stored.
 
 Invites are written by anyone: control characters are removed, except line
-breaks and tabs, and overlong text is cut. Both providers use these.
+breaks and tabs, as are lone surrogates (half an emoji, which the database can't
+store), and overlong text is cut. Both providers use these.
 """
 
 import unicodedata
@@ -15,7 +16,9 @@ _KEPT = "\n\r\t"
 
 def _repair(text: str, limit: int) -> str:
     return "".join(
-        char for char in text if char in _KEPT or unicodedata.category(char) != "Cc"
+        char
+        for char in text
+        if char in _KEPT or unicodedata.category(char) not in ("Cc", "Cs")
     )[:limit]
 
 

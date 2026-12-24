@@ -124,6 +124,9 @@ the start and after each task finishes:
    - **done**: merged (GitHub: closed; Orbit: `done`).
    - **paused**: **needs review** (rated HIGH or CRITICAL, waiting for review) or
      **blocked**. Don't touch it.
+   - **in the cloud**: labelled `status:cloud` (being built) or `status:built`
+     (waiting for `/autoship-land`). Don't touch it. Treat it as paused, and
+     name the command that lands it in the report.
    - **ready**: **ready** status, and every dependency is done.
    - **in-flight leftover**: **in progress** from an interrupted run.
      Check `gh pr list --head feat/<slug> --state open`. If a PR exists,

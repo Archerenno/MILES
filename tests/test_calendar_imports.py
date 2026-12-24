@@ -2,7 +2,7 @@
 
 From MILES, only ``miles.config``, ``miles.privatefiles``, ``miles.db`` and
 ``miles.calendar`` itself. Never ``fastapi``, ``starlette`` or ``webview``. Which
-module of MILES may import each calendar library is pinned too: none does yet.
+module of MILES may import each calendar library is pinned too.
 """
 
 import subprocess
@@ -116,14 +116,14 @@ def test_the_google_mapping_imports_no_google_library() -> None:
     ] == []
 
 
-# The modules allowed to import each calendar library: none yet. ``google*``
+# The modules allowed to import each calendar library. ``google*``
 # covers every top-level name that starts with "google".
 LIBRARY_OWNERS: dict[str, list[str]] = {
-    "google*": [],
+    "google*": ["miles/calendar/google/provider.py"],
     "google_auth_oauthlib": [],
     "caldav": [],
-    "icalendar": [],
-    "recurring_ical_events": [],
+    "icalendar": ["miles/calendar/icloud/parse.py"],
+    "recurring_ical_events": ["miles/calendar/icloud/parse.py"],
 }
 
 

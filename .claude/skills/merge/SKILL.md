@@ -76,6 +76,10 @@ against the PR's current head commit
 
 If any precondition fails, stop.
 
+**No local worktree?** A PR built by `/autoship-cloud` only exists on GitHub. Run
+`git fetch origin`, then
+`git worktree add ../<repo-name>-<slug> -b <branch> origin/<branch>`.
+
 ## Epic modes (docs-only PRs from `/autoship`)
 
 Two authorization lines select a reduced flow. Both still require Step 0.

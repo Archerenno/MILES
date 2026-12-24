@@ -9,6 +9,7 @@ sent to Claude or billed.
 import argparse
 import sys
 import tempfile
+import time
 from collections.abc import Sequence
 from datetime import timedelta
 from decimal import Decimal
@@ -38,6 +39,8 @@ CAP_NZD = Decimal("30")
 NZD_PER_USD = Decimal("1.90")
 SPEND_PERCENTS = (14, 80, 100)
 SHORT_TIMEOUT = timedelta(seconds=60)
+BAD_KEY = "invented key with spaces"
+"""Malformed on purpose: MILES builds no client from it, so it goes nowhere."""
 
 DOCUMENT = """\
 # The lighthouse keeper's handbook (invented)
@@ -67,8 +70,9 @@ class UnsafeFolder(Exception):
 class CannedClaude(FakeClaudeClient):
     """Answers every message with the same reply."""
 
-    def __init__(self) -> None:
+    def __init__(self, delay: float = 0) -> None:
         super().__init__()
+        self._delay = delay
         self._marked_calls = 0
 
     def send(
@@ -81,6 +85,7 @@ class CannedClaude(FakeClaudeClient):
             self._marked_calls += 1
             if self._marked_calls % 2:
                 raise AIUnavailable("unreachable", "MadeUpFailure", may_be_billed=False)
+        time.sleep(self._delay)
         return make_reply(CANNED_REPLY)
 
 
@@ -99,7 +104,12 @@ def check_temporary(path: Path) -> None:
 
 
 def fake_settings(
-    db_path: Path, private_dir: Path, *, port: int, hard_stop: bool = False
+    db_path: Path,
+    private_dir: Path,
+    *,
+    port: int,
+    hard_stop: bool = False,
+    bad_key: bool = False,
 ) -> Settings:
     """Settings that take nothing about data, keys or spend from the environment.
 
@@ -112,7 +122,7 @@ def fake_settings(
         db_path=db_path,
         private_dir=private_dir,
         port=port,
-        anthropic_api_key=None,
+        anthropic_api_key=BAD_KEY if bad_key else None,
         ai_monthly_cap_nzd=CAP_NZD,
         ai_hard_stop=hard_stop,
         ai_nzd_per_usd=NZD_PER_USD,
@@ -196,8 +206,14 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="a new or empty folder inside the temporary folder (default: a new one)",
     )
-    parser.add_argument(
+    keys = parser.add_mutually_exclusive_group()
+    keys.add_argument(
         "--no-key", action="store_true", help="start as if no Claude key is set"
+    )
+    keys.add_argument(
+        "--bad-key",
+        action="store_true",
+        help="start as if the Claude key is malformed",
     )
     parser.add_argument(
         "--questions",
@@ -212,6 +228,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--hard-stop", action="store_true", help="turn the hard stop on"
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0,
+        metavar="SECONDS",
+        help="delay each canned reply by that many seconds (default: 0)",
     )
     return parser
 
@@ -236,13 +259,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             folder / "private",
             port=args.port,
             hard_stop=args.hard_stop,
+            bad_key=args.bad_key,
         )
         # The port comes before the database, as in "miles serve".
         with bind_socket(settings.port) as sock:
             prepare(settings, questions=args.questions, spend=args.spend)
-            app = create_app(
-                settings, claude_client=None if args.no_key else CannedClaude()
-            )
+            no_client = args.no_key or args.bad_key
+            claude = None if no_client else CannedClaude(args.delay)
+            app = create_app(settings, claude_client=claude)
             config = uvicorn.Config(
                 app,
                 host=HOST,

@@ -1,6 +1,7 @@
 """The valid values of an activity entry, and the strict write.
 
-Entries are only ever added, and only through :func:`add_entry`. This module logs
+Entries are only added, and only through :func:`add_entry`. The one later change
+is ``miles.activity.reasons.set_reason``, once per entry. This module logs
 nothing, and no error holds a value it was given.
 """
 
@@ -15,7 +16,7 @@ from miles.db import base
 from miles.db.activity import ActivityEntry
 
 # Add a kind in the PR that first records it, with a test that it is stored.
-KINDS = ("section_opened", "lapse")
+KINDS = ("section_opened", "lapse", "work_run")
 # Why something was skipped or overridden: any kind but a lapse.
 REASONS = ("no_time", "not_feeling_it", "wrong_timing", "rule_wrong")
 # What caused a lapse.
@@ -73,7 +74,8 @@ def _check_item(item: tuple[str, str]) -> None:
     _check_identifier("item id", item_id)
 
 
-def _clean_note(note: str) -> str | None:
+def clean_note(note: str) -> str | None:
+    """``note`` trimmed, or None if it is blank. A refused one raises."""
     _check_text("note", note)
     note = note.strip()
     if len(note) > NOTE_MAX_LENGTH:
@@ -135,7 +137,7 @@ def add_entry(
     if subsystem_uid is not None:
         _check_identifier("subsystem_uid", subsystem_uid)
     if note is not None:
-        note = _clean_note(note)
+        note = clean_note(note)
     if duration_seconds is not None:
         _check_duration(duration_seconds)
     item_type, item_id = (None, None) if item is None else item

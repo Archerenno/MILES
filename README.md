@@ -22,7 +22,7 @@
 | ⚖️ | **Rules engine:** applies my rules exactly and holds me to them | Planned |
 | 🗓️ | **Daily plan:** drafts tomorrow for me to approve | Planned |
 | 🎙️ | **Voice:** push-to-talk, transcribed on my computer | Planned |
-| ⏱️ | **Focus timer:** measures my real productive hours | Planned |
+| ⏱️ | **Focus timer:** measures my real productive hours | In progress |
 
 The full list is in the [master plan](plan/MASTER_PLAN.md).
 
@@ -65,7 +65,7 @@ npm run build    # build the UI
 uv run miles     # open MILES
 ```
 
-It's early, so for now the window shows only a simple Home page. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
+It's early, so for now the window shows only a simple Home page and the calendar's week and day views. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
 
 ## For contributors and agents
 

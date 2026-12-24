@@ -1,14 +1,19 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-22.
+> Last updated: 2026-12-25.
 
-## ▶ Resume here (as of 2026-12-22, session 10)
+## ▶ Resume here (as of 2026-12-25, session 13)
 
-1. **Session 9's questions are answered or dropped.** The newest handoff in `private/planning/` is still session 9's; session 10's answers are in the log below and in the master plan's decisions log.
-2. **Waiting on Archie:** run `/autoship 218`, which the chat routes (#99) and two activity routes (#227, #229) wait for, then `/autoship-parallel 17`. Also: merging PR #74, the Claude API key in `.env`, and a spend limit in the Claude Console. PR #126 merged on 2026-12-22. "Up to" spots in rotations are set at cut-over (#10), so don't ask for them earlier.
-3. **Build order (2026-12-19):** chat (#17), then designing a system in chat (#220), activity history (#68), the command palette (#49), the focus timer (#121), calendar (#5), then the rest, with tasks (#6) later. M1 is due 2027-01-31 and is still at risk.
-4. **Next agenda items:** item 13 (AI models) once the chat works with a real key, then 9 (pipeline fixes) and 10 (OneNote, no rush). Items 11 (rest balance) and 12 wait for data. 8 is parked, and 6 (grocery) is deprioritised.
+0. **Lead time (2026-12-25):** about 2.4 days of work that isn't stuck (22 tasks at 9 closed a day over 7 days; 2.3 days on 2026-12-24), under the 5-day minimum. Another 52 tasks are stuck: 47 are the four stalled PRs in point 3 and what waits on them, 3 are the Google sign-in hold, and the last two are #106 and #107. Once those PRs, #106 and #107 merge, it's about 7 days. Including the 28 features not yet split, about 9.5 weeks, as a rough guess (8.5 on 2026-12-24, and the change is the slower pace), which is over the 6-week maximum. **So new feature planning is paused, and the job is unblocking.**
+1. **State of the builds:** activity history (#68) and the command palette (#49) are finished. The chat (#17) has two screen tasks left, #106 (PR #300) and #107 (PR #285), and #220, #260, #219 and #146 wait on it. The focus timer (#121) has 8 of 16 merged. Calendar (#5) has 4 of 23 left.
+2. **`/work-backlog`:** Archie is starting it on 2026-12-25 at the speed setting. It starts issues that are labelled `status:brief`, aren't labelled `later`, and have every dependency closed, in this order: `next`, `bug`, epic tasks, then the oldest. It ignores `status:progress`. It runs only from a checkout of `main` (the `MILES-cloud-mode` folder), because this planning branch doesn't have it.
+3. **Unblocking (2026-12-25):** ready for `/work-backlog`, labelled `status:brief` and `next`: the four stalled PRs (#154, #214, #216, #217; 43 tasks wait on them), the chat extras (#106), questions in chat (#107, with an `Esc` fix and conflicts to resolve), the pre-session checklist (#292, only its last review left) and the iCloud provider (#169, Verify and reviews left). #107 and #169 are rated high, so each needs Archie's formal review. Next session: check that they merged.
+4. **On hold at Archie's request (2026-12-24):** Google sign-in (#170, PR #272). Leave it alone and don't ask again until Archie raises it. #176 and #177 wait on it. **Waiting on Archie:** the open questions in the session 12 handoff.
+5. **Build order:** chat (#17), then designing a system in chat (#220), Orbit in the chat (#260), the focus timer (#121), learning mode (#261), calendar (#5), then the rest, with tasks (#6) later. The `next` label carries it: it's on #220, #260, #324, the five unblocked tasks in point 3 and the focus timer tasks. Move it when the order changes.
+6. **Chat rules fix:** #324 sends the whole system document when it fits, because matching words can leave out the rule a question needs. Labelled `next`.
+7. **Orbit token:** the read-only token ticket in Orbit is finished (2026-12-24), so #260 can use the real connection once Archie puts a token in `.env`.
+8. **Next agenda items:** 14 (done, apart from Archie's edits in OneNote) and 10 (OneNote). Items 11 and 12 wait for data. 8 is parked, and 6 is deprioritised.
 
 ## How to resume a planning session
 
@@ -24,6 +29,8 @@
   - Closed epics: check the next issues in the launch order are still accurate against what was actually built (data model, API conventions, naming). Refresh their bodies **before** they're launched.
 - Executor questions or blocked issues (`status:blocked` labels, PR comments) that need a scope decision.
 - Milestone dates vs progress. Flag slippage early.
+- **Planning buffer (Archie, 2026-12-24, replaces the 7-day rule):** at least 5 days of work that isn't stuck, and at most 14 days, or 6 weeks including features not yet split. Under the minimum, unblock stuck work before planning more. Over the maximum, pause new feature planning and tell Archie. The `miles-planning` skill says how to count.
+- **`/work-backlog` supply (2026-12-24):** count the issues it could start now (see "Resume here"). If there are fewer than about 8, find what's blocking the rest first, then write up clear fixes from `docs/TODO.md`. Put `next` on whatever the build order says comes first, and never give `status:brief` to an issue that needs Archie or `private/`.
 
 ## Agenda (in priority order)
 
@@ -72,6 +79,7 @@ For later: gear 4 can't become "overdue Orbit tasks", because an overdue task al
 ### 9. Pipeline and process improvements (raise with Archie; small issues)
 - ✅ `guard-merge.sh` fixed 2026-12-14: it reads commands instead of matching words anywhere, and merging `main` into a working branch is allowed. Tests: `.claude/hooks/test-guard-merge.sh`.
 - `/autoship` epic split: carry the milestone (and labels) over to the new `Epic:` issue automatically.
+- **Merge conflicts (found 2026-12-23):** 5 of the 7 open PRs conflict with `main`, and for #247 and #248 the docs are the only cause. Every PR adds to the same places in `README.md`, `docs/architecture.md`, `docs/TODO.md` and `docs/TESTING_AND_EVALUATION.md`, and `/autoship` blocks a task on its second conflict. **Decided 2026-12-23:** docs-only conflicts never block, and all manual tests go in one folder, `docs/manual-tests/`, with one unnumbered file per feature. Filed as issue 1 in the Conductor repo. Git's union merge was tested and rejected, because it left duplicated and outdated lines. Still to do once Conductor has it and #247 and #248 have merged: sync the pipeline here and move the existing sections into the folder.
 - Consider how many `/autoship` sessions to run in parallel per milestone, to hit the dates without merge churn.
 
 ### 10. 🗣 OneNote content: plan what integration looks like (no rush)
@@ -79,7 +87,7 @@ Some systems content also lives in Archie's OneNote notebooks, which no epic cov
 - Which notebooks or sections hold systems content, and which of those are worth bringing in. The rest stays in OneNote.
 - What integration means for the parts that matter: a one-off import like the other sources (the default under principle 4), or something else.
 - How to get the content out, and where the work goes: added to #4/#10, or its own issue. Best settled before migration (#10) is finished, so it can share that import.
-- What Archie already knows about a topic they want to learn is kept in OneNote (2026-12-22), so "design a system" (#220) can't use it until this item is done.
+- **Decided 2026-12-22:** bring in only the systems and learning lists for now. The rest stays in OneNote, uni notebooks included, and replacing OneNote is decided later. The learning lists, project ideas and finance to-do lists were copied to `private/onenote/` that day, read-only. Decided 2026-12-24: migration (#10) imports that copy the same way as the other sources, after a fresh copy just before.
 - How this fits the parked **knowledge base with a graph view** idea (master plan, 2026-12-14). That covers all of the OneNote content, not just systems, and Archie would leave OneNote for a good enough replacement. So "the rest stays in OneNote" may only be temporary, and one export could serve both.
 
 ### 11. 🗣🤖 Work out what the #1 goal needs (do this first)
@@ -96,21 +104,26 @@ Archie agreed to hold #14 until MILES has a few weeks of real durations (#68, #7
 
 Original item: Archie asked for this on 2026-12-17: grocery shopping isn't important enough to go first. Go through every sub-system in `private/systems/` and the inventory, and rank each one as a candidate to automate, by productive time won back over the long term (the #1 goal), then by how well defined it is and how feasible. The planning agent drafts the ranking alone; Archie reviews it. Write the top candidate's process into #14 before it launches. Not urgent: #14 waits for #7.
 
-### 13. 🤖🗣 Compare AI models before committing (added 2026-12-18)
-Archie doesn't want to default to Claude without looking at other providers, open-source and local models. Claude stays in use meanwhile: only `src/miles/ai/client.py` talks to it, plus the price table and model names.
-- **When:** once the chat works with a real key (#98 is done; #99 and the key are still needed), so each model can be tried on the same real questions.
-- **Scope, confirmed 2026-12-22:** Claude Haiku against models from other companies, open-weight models and local models, on about 20 questions with known answers. Claude Sonnet is only the quality bar. Include one small local model, even though it's expected to be slow on the laptop.
-- **Setup, agreed 2026-12-22:** one OpenRouter account for the hosted models. From its own pages: a 5.5% fee on card top-ups (at least US$0.80), no markup on model prices, prompts not stored by default, a setting to avoid providers that train on them, and a credit cap per key. Still to do: confirm it lists the shortlisted models, and their prices.
-- **Compare:** right answers about the active system, cost a month against the NZ$30 cap, speed, privacy (the questions include private system text), and whether the PC can run local models well enough.
-- **Shortlist drafted 2026-12-18** (private): Claude Haiku, GPT-5.4 nano, Gemini 3.5 Flash-Lite, Mistral Small 4 and DeepSeek Flash, with Claude Sonnet as the quality bar. Cost matters more than privacy, and the NZ$30 cap stays. Local models are too slow on the current laptop; look again with #16.
-- **Result:** which model for which job. It may differ per job, e.g. chat, email sorting, handwriting, drafting system edits.
+### 13. ✅ Compare AI models: handed to a build session 2026-12-23 (#269, ML-45)
+Archie: choosing models is too low level for planning sessions. The agreed scope and setup are in the issue. Only a change of provider would come back here.
 
 ### 14. 🗣 Clear out what AI has made not worth learning by hand (added 2026-12-19)
 Archie's idea: some learning tasks date from before agents wrote the code. Drop the ones whose only value was producing something by hand, turn others into "understand how it works", and keep what builds judgement or is for fun.
 - ✅ **First pass drafted 2026-12-19** (private): `private/planning/2026-12-19-ai-learning-audit.md` covers the learning tasks in Reminders and the to-read list. Nothing is changed yet.
-- **Answered 2026-12-22** for the tasks Archie was shown; the verdicts are in the file. Still to show: the books, textbooks and remaining courses.
-- **Next:** those, then check the project list in OneNote (with item 10), the coding bookmarks, and the rest of the systems with the same test.
+- **Answered 2026-12-22** for every learning task in Reminders and the coding books; the verdicts are in the file.
+- ✅ **Project ideas from OneNote:** answered 2026-12-23 (private, same file).
+- ✅ **The rest of the systems (2026-12-24):** checked. Only the finance to-do list had anything; five suggestions are in the same file, waiting for Archie.
 - **Where it lands:** Archie edits the lists, or the confirmed result arrives with the import (#10).
+
+### 15. 🤖🗣 Connect to Orbit (added 2026-12-23)
+Archie's due dates all live in Orbit, so MILES can't answer "what's next?" without it. First design is private: `private/planning/2026-12-23-orbit-connection.md`.
+- ✅ **Decided 2026-12-23:** MILES's own code reads Orbit with a read-only token, with no AI involved. A small version comes straight after #220 (#260), and #38 builds on it. The token is a ticket in Orbit, and #260's real connection waits for it.
+- ✅ **Decided 2026-12-23:** every Orbit due date moves the gear like any other deadline, with nothing added to Orbit (#7). Ties on a board go by priority, due date, then ticket number (#260).
+- ✅ **Decided 2026-12-23:** Orbit tickets aren't copied into the Deadlines list. Its marker tasks ("due today", "in the next 3 days", "in the next week") cover them.
+- **Decided 2026-12-23:** a repeating ticket counts towards the gear earlier the less often it repeats, and moving it on stops it counting until its next turn. The numbers are in the private design. Added to #7 and #38.
+
+### 16. ✅ Is Workspaces (#8) still needed? Dropped 2026-12-24
+ARRO tasks get an `arro` tag instead, and the tag filter in #206 covers finding them. #8 is closed as not planned, and #10, #11 and #38 no longer depend on it.
 
 ## Watch list (events that should trigger a planning session)
 
@@ -119,6 +132,7 @@ Archie's idea: some learning tasks date from before agents wrote the code. Drop 
 - An executor marking an issue blocked or asking a scope question.
 - Archie introducing a new system, tool or idea. Add it to the inventory, then decide: epic, parked idea, or system definition only.
 - Claude API spend nearing the NZ$30 cap.
+- The first `/work-backlog` run: check what it merged by itself, what it stopped on, and whether the order was right.
 - Calendar credentials set up (unblocks the live calendar for MILES v0).
 
 ## Log
@@ -144,3 +158,8 @@ Archie's idea: some learning tasks date from before agents wrote the code. Drop 
 - 2026-12-19: Session 9. Nothing blocked. Fixed stale lines in #17, #18 and #49. Decisions: focus timer brought forward with a pre-session checklist (#121), PR #126 cut down to the Host check, calendar packages approved, list view for the calendar, a due date required for recurring tasks, NZ$1.90 per US$1. OneDrive suggested for backups (#40). Build order: chat, then calendar, with tasks later. #218 created (database copy before an upgrade). One endless chat confirmed. The general rules are in the active system. #219 created (chat looks up older messages). Planning batches now hold at least 8 questions. Ended with a batch of questions open (see the handoff).
 - 2026-12-19: System creation moved up. Issued #220 (ML-42, design a system in chat, M1), straight after the chat. #41 stays in M4 as the structured version.
 - 2026-12-22: Session 10. Nothing had merged since 12-19. Pre-launch notes added to #220, #49, #121, #146 and #18 after checking them against the code: features keep their own data, and the activity history only links to it. Wrote an example of a designed system by hand (private), to test #220 before it's built. Archie answered the first batch: see the master plan's decisions log. Issues #6, #43, #73, #84, #99, #101, #107, #218, #227 and #229 updated. Archie liked the example system, and it is now a real private system, run by hand for now. Second and third batches: learning audit mostly answered, comparison scope corrected, habit check-ins at every gear (#43), new learning topics added to the final catch-up (#51).
+- 2026-12-23: Session 11. Start-of-session check: #218, #99, #101, #158, #172 and #234 closed, and PR #74 merged. #107 now also stops MILES refusing questions with number choices, to match the 2026-12-22 decision. Found why builds stall on merge conflicts (item 9). Drafted a sample learning session and verdicts on the project ideas (private). Archie answered the first batch: #227 and #228 unblocked, the pipeline change filed in Conductor, #104 merges without a look approval, and the framework stays in M1. Learning system and project list updated (private). Started on the Orbit connection (item 15) and compared Deep Focus, an old uni project, with MILES (private). Second batch: issued #260 (Orbit in the chat, M1) and #261 (learning mode, M2), added splitting tasks on request to #72, and updated #38.
+- 2026-12-24: Session 12. Start-of-session check: 37 issues closed since 12-22, #49 and #68 among them, and nothing labelled blocked. Set up for `/work-backlog` at Archie's request: added the `next` label, labelled the focus timer tasks, which had no status, and wrote seven fixes from `docs/TODO.md` as issues (#308 to #314). Took `status:brief` off #269, because it needs Archie. Added what's left to the four stalled tasks (#116, #179, #180, #194) and pre-launch notes to #40. Finished the learning audit pass over the systems. Questioned Workspaces (#8), item 16.
+- 2026-12-24: Session 12 (cont.). First answers applied: OneDrive and a password manager for backups (#40), MILES starts with Windows (#280 scoped and ready), today left out of the weekly average (#316), focus timer keys and pause rules kept, and Google sign-in on hold. Planning sessions now open with the lead time.
+- 2026-12-24: Session 12 (second run). No answers were waiting. Added pre-launch notes to #260, #261 and #73 after checking them against `main`. Tested the chat's rule selection on the real system document and drafted a fix. Found that 43 of the 74 ready tasks wait on the four stalled PRs. Answers applied: the timer limit is 4 hours (#321), learning mode comes after the timer, and #10 imports the OneNote copy. The merged chat was started from `main` with a test database and works.
+- 2026-12-25: Session 13. Nothing had merged since late afternoon on 2026-12-24, and none of the five unblocked tasks had been picked up. #169 and #292 stopped partway with `status:progress`, which `/work-backlog` skips. Checked the open question on PR #285 in the code: `Esc` is ignored while the questions are still loading, so text typed next is aimed at the waiting question. New feature planning stays paused. Archie confirmed how a waiting question takes the text box. #107, #292 and #169 are ready again. The app was started from the latest `main` on a copy of the database and works. Open: what clearing the chat should do.
