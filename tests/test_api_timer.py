@@ -14,6 +14,7 @@ from sqlmodel import Session, col, select
 from conftest import BASE_URL
 from miles.api import create_app
 from miles.api.activity import local_zone
+from miles.api.deps import get_session
 from miles.config import Settings
 from miles.db import base
 from miles.db.timer import WorkPause, WorkRun
@@ -21,6 +22,7 @@ from miles.db.timer import WorkPause, WorkRun
 # 20:00 UTC, which is the next day in AHEAD.
 T0 = datetime(2030, 1, 2, 20, 0, tzinfo=UTC)
 AHEAD = timezone(timedelta(hours=13))
+BEHIND = timezone(timedelta(hours=-11))
 MARKER = "SyntheticMarker"
 
 IDLE_FIELDS = {
@@ -263,8 +265,11 @@ def test_a_run_past_the_cap_reads_as_flagged(
 
 @pytest.mark.parametrize("minutes", [0, 25, 180])
 def test_a_run_fixed_days_later_is_recorded(
-    client: TestClient, clock: Clock, minutes: int
+    client: TestClient, app: FastAPI, clock: Clock, minutes: int
 ) -> None:
+    # Another zone than in the stop's test, so one of the two differs from the
+    # computer's wherever the tests run.
+    app.dependency_overrides[local_zone] = lambda: BEHIND
     run_id = post(client, "start")["run_id"]
     clock.at(days=3)
 
@@ -275,7 +280,24 @@ def test_a_run_fixed_days_later_is_recorded(
     assert entry["item"] == {"type": "work_run", "id": str(run_id)}
     assert entry["duration_seconds"] == minutes * 60
     assert when(entry["occurred_at"]) == T0
-    assert entry["day"] == "2030-01-03"
+    assert entry["day"] == "2030-01-02"
+
+
+def test_a_refusal_releases_the_write_lock(
+    client: TestClient, app: FastAPI, settings: Settings, clock: Clock
+) -> None:
+    # A session that stays open after the request, so only the route can roll back.
+    with Session(app.state.engine) as session:
+        app.dependency_overrides[get_session] = lambda: session
+        response = client.post("/api/timer/stop", json={})
+        assert response.status_code == 409
+
+        other = sqlite3.connect(settings.db_path, timeout=0, isolation_level=None)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            other.execute("ROLLBACK")
+        finally:
+            other.close()
 
 
 @pytest.mark.parametrize("action", ["stop", "fix"])
