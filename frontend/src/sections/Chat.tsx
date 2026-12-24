@@ -76,10 +76,13 @@ export default function Chat() {
   const [draft, setDraft] = useState("");
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
   const [sendFailed, setSendFailed] = useState(false);
+  /** A message that failed while the box held an answer: back once the box is empty. */
+  const [unsent, setUnsent] = useState<string | null>(null);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
   /** Fixed once text is typed, so that nothing arriving redirects it. */
   const [held, setHeld] = useState<Target | null>(null);
+  const heldRef = useRef(held);
   /** Set by Esc: the next message goes to MILES although a question waits. */
   const [left, setLeft] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -102,6 +105,12 @@ export default function Chat() {
   const waiting = questions.filter((question) => question.status === "pending");
   const target: Target = held ?? (left ? "message" : (waiting[0]?.id ?? "message"));
   const answered = questions.find((question) => question.id === target);
+  let label = "Message to MILES";
+  if (answered?.status === "pending") {
+    label = `Answering: ${answered.prompt}`;
+  } else if (target !== "message") {
+    label = `No longer waiting, so nothing is sent${answered ? `: ${answered.prompt}` : ""}`;
+  }
 
   // Oldest first. A message still being sent is the newest thing there is.
   const items = [
@@ -147,6 +156,18 @@ export default function Chat() {
     }
   }, [notice]);
 
+  useEffect(() => {
+    heldRef.current = held;
+  }, [held]);
+
+  useEffect(() => {
+    if (unsent !== null && draft === "") {
+      setUnsent(null);
+      setHeld("message");
+      setDraft(unsent);
+    }
+  }, [unsent, draft]);
+
   function change(text: string) {
     setDraft(text);
     if (text === "") {
@@ -156,11 +177,17 @@ export default function Chat() {
     }
   }
 
+  /** Text left in the box stays aimed where it was, so another Enter sends nothing. */
+  function refuse(select: boolean) {
+    selectDraft.current = select;
+    setNotice({ error: "That question already has an outcome." });
+  }
+
   async function sendAnswer(question: Question) {
     const text = draft;
     if (question.status !== "pending") {
-      setNotice({ error: "That question already has an outcome." });
-      setHeld(null);
+      refuse(true);
+      setHeld(question.id);
       return;
     }
     if (answering.current) {
@@ -182,8 +209,10 @@ export default function Chat() {
       selectDraft.current = true;
       setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
     } else if (result.kind === "resolved") {
-      setNotice({ error: "That question already has an outcome." });
-      setHeld(null);
+      const current = input.current?.value;
+      refuse(current === text);
+      // Text typed before the questions were read has no target yet: it gets this one.
+      setHeld((target) => target ?? (current ? question.id : null));
     } else {
       setNotice({ error: result.detail ?? "Couldn't send the answer." });
     }
@@ -200,8 +229,7 @@ export default function Chat() {
       if (answered) {
         await sendAnswer(answered);
       } else {
-        setNotice({ error: "That question already has an outcome." });
-        setHeld(null);
+        refuse(true);
       }
       return;
     }
@@ -224,9 +252,14 @@ export default function Chat() {
       ]);
       setAnnouncement(failure_code ? "MILES couldn't reply." : "MILES has replied.");
     } catch {
-      // Nothing typed is lost: it goes back in the box, ahead of anything typed since.
-      setHeld("message");
-      setDraft((current) => (current === "" ? text : `${text}\n${current}`));
+      // Nothing typed is lost: it goes back in the box, ahead of anything typed since
+      // for MILES. An answer being typed keeps the box to itself.
+      if (typeof heldRef.current === "number") {
+        setUnsent(text);
+      } else {
+        setHeld("message");
+        setDraft((current) => (current === "" ? text : `${text}\n${current}`));
+      }
       setSendFailed(true);
     }
     setOutgoing(null);
@@ -296,12 +329,17 @@ export default function Chat() {
             {notice.choices && <ChoiceLines choices={notice.choices} />}
           </div>
         )}
-        {sendFailed && <p className="chat-error">Couldn't send the message.</p>}
+        {sendFailed && (
+          <p className="chat-error">
+            Couldn't send the message.
+            {unsent !== null && " It comes back when the box is empty."}
+          </p>
+        )}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>
       <form className="composer" onSubmit={submit}>
-        <label htmlFor={inputId} className={answered ? "composer-answering" : undefined}>
-          {answered ? `Answering: ${answered.prompt}` : "Message to MILES"}
+        <label htmlFor={inputId} className={target !== "message" ? "composer-answering" : undefined}>
+          {label}
         </label>
         <div className="composer-row">
           <textarea

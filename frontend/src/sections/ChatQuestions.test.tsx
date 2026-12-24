@@ -279,6 +279,9 @@ describe("Chat questions", () => {
     expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
   });
 
+  const GONE = "No longer waiting, so nothing is sent";
+  const selection = () => [box().selectionStart, box().selectionEnd];
+
   it("doesn't pass an answer on to the next question when its own is resolved", async () => {
     questions = [question(1), question(2)];
     await openChat();
@@ -290,7 +293,106 @@ describe("Chat questions", () => {
     expect(posts()).toHaveLength(0);
     expect(status()).toHaveTextContent("That question already has an outcome.");
     expect(box()).toHaveValue("2");
+    expect(selection()).toEqual([0, 1]);
+    expect(label()).toBe(`${GONE}: Invented question 1?`);
+
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+
+    type("");
     expect(label()).toBe("Answering: Invented question 2?");
+  });
+
+  it("doesn't send an answer to MILES when its question has timed out", async () => {
+    questions = [free(1)];
+    await openChat();
+    type("something private");
+    questions = [free(1, { status: "timed_out" })];
+    await later();
+
+    await press("Enter");
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(box()).toHaveValue("something private");
+
+    // Esc is the owner's own choice to send it to MILES instead.
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
+  });
+
+  it("sends nothing more after a lost reply to an answer that was stored", async () => {
+    questions = [question(1), question(2)];
+    onAnswer = (q) => {
+      accept(q);
+      return json({ detail: "The database is busy.", code: "database_busy" }, 503);
+    };
+    await openChat();
+    await enter("2");
+    await press("Enter");
+    await press("Enter");
+
+    expect(posts()).toHaveLength(1);
+    expect(box()).toHaveValue("2");
+    expect(label()).toBe(`${GONE}: Invented question 1?`);
+  });
+
+  it("sends nothing more once the server says there is an outcome already", async () => {
+    questions = [question(1), question(2)];
+    onAnswer = () => {
+      questions = [answered(question(1), 1, "default"), question(2)];
+      return json({ detail: "Done.", code: "already_resolved" }, 409);
+    };
+    await openChat();
+    await enter("2");
+    expect(selection()).toEqual([0, 1]);
+    await press("Enter");
+
+    expect(posts()).toHaveLength(1);
+    expect(box()).toHaveValue("2");
+  });
+
+  it("sends nothing when the question was deleted, and says so in the label", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    type("2");
+    questions = [question(2)];
+    await later();
+    expect(label()).toBe(GONE);
+
+    await press("Enter");
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(box()).toHaveValue("2");
+    expect(selection()).toEqual([0, 1]);
+    expect(label()).toBe(GONE);
+  });
+
+  it("keeps an answer apart from a message that fails while it is typed", async () => {
+    let reply: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>((resolve) => (reply = resolve))
+        : Promise.resolve(backend(String(url), init)),
+    );
+    await openChat();
+    await enter("a message");
+    questions = [question(1)];
+    await later();
+    type("2");
+    await act(async () => reply(json({ detail: "No.", code: "no_api_key" }, 409)));
+
+    expect(box()).toHaveValue("2");
+    expect(label()).toBe("Answering: Invented question 1?");
+    expect(status()).toHaveTextContent("It comes back when the box is empty.");
+
+    await press("Enter");
+    expect(posts().at(-1)).toEqual({ url: "/api/questions/1/answer", body: { text: "2" } });
+    expect(box()).toHaveValue("a message");
+    expect(label()).toBe("Message to MILES");
+    expect(status()).not.toHaveTextContent("It comes back");
   });
 
   it("shows the default for a question that timed out", async () => {
