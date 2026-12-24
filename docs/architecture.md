@@ -39,7 +39,7 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar`, which doesn't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar` and `miles.systems`, which don't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
@@ -50,7 +50,8 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
 | `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. Only `miles.calendar.google.provider` imports `google.*`, and only `miles.calendar.icloud.parse` imports `icalendar` and `recurring_ical_events`; the same test pins which module may import each calendar library | `tests/test_calendar_imports.py` |
 | `miles.timer` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_timer_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.systems` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_systems_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.systems`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -70,6 +71,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
+| Systems, sub-systems and the active time system (ML-02) | `miles.systems.service`, the only module that reads or writes the systems tables. Over HTTP: `miles.api.systems`. See [Systems framework](systems-framework.md) |
 | Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days, and `items` keeps the checklist shown before a block (`miles.api.presession`). The run lifecycle is over HTTP: `miles.api.timer` |
 | Productive hours (ML-38) | `read_hours` in `miles.timer.totals`: on-task and off-task time cut at local midnight (`miles.timer.localday`, private to the package), with the week's total and the average per working day. It reads one week's runs, never the activity history. Over HTTP: `miles.api.hours` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
@@ -89,7 +91,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A new kind of activity entry | a name in `KINDS` in `miles.activity.entries`, in the PR that first records it |
 | API routes | a module under `src/miles/api/` exposing an `APIRouter`, registered in `src/miles/api/router.py` |
 | Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`, `AIServiceDep`) | `src/miles/api/deps.py` |
-| The API error body and the validation-error handler | `src/miles/api/errors.py` |
+| The API error body, and the handlers for validation errors and the systems service's refusals | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
@@ -221,7 +223,7 @@ As a backstop, `tests/conftest.py` refuses any connection from the test process 
 
 ### Service packages
 
-A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself and `miles.activity`, so not bare `miles`, `miles.__version__` or any other sibling service package. `miles.activity` is the one exception, so that every service can record history; `miles.calendar` records none, so its guard doesn't allow it. It goes one way: `miles.activity` imports no other service package, so there can be no cycle. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself and `miles.activity`, so not bare `miles`, `miles.__version__` or any other sibling service package. `miles.activity` is the one exception, so that every service can record history; `miles.calendar` and `miles.systems` record none, so their guards don't allow it. It goes one way: `miles.activity` imports no other service package, so there can be no cycle. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
 
 ### Activity history
 

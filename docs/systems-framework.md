@@ -4,13 +4,14 @@ How MILES holds the owner's systems as data (ML-02). The package is `miles.syste
 
 ## Model
 
-- A **system** has a `name` (1 to 120 characters after trimming) and a `description` (up to 2000, kept as sent). Names needn't be unique.
+- A **system** has a `name` (1 to 120 characters after trimming) and a `description` (up to 2000, kept as sent). Names needn't be unique. Text with NUL or half a surrogate pair is refused, because SQLite can't store it faithfully.
 - A **sub-system** is a system with a `parent_id`. There is one level only, and a system's parent never changes.
 - Every system has a `uid`, 32 lower-case hex characters made by the server.
 - **Archiving** sets `archived_at`. An archived system hides its sub-systems, which keep their own flag. A system that is archived, itself or through its parent, refuses every write except unarchive. That includes adding a sub-system and being made active.
+- **Unarchiving** clears only the system's own flag. A sub-system of an archived system can be unarchived, but stays hidden until its parent is. Unarchiving a system that isn't archived succeeds and only raises its version.
 - The **active time system** is one pointer. It holds a top-level system that isn't archived, or nothing. The active system can't be archived.
 - Order is creation order.
-- Nothing is ever deleted.
+- Nothing is ever deleted. The pointer's table allows only the row with id 1, so that row is changed, never deleted and added again: a new row would get id 2 and be refused.
 
 ## API
 
@@ -34,7 +35,7 @@ System { id, uid, parent_id, name, description, archived_at, version,
 
 `GET /systems/{id}` answers for an archived system too; `include_archived` filters only its sub-systems.
 
-**Versions.** A change to a system names the `version` the caller read, as `expected_version`. If the system has changed since, nothing is written and the answer is 409 `stale_write`: read again, then write. The active pointer has no version, so the last write wins.
+**Versions.** A change to a system names the `version` the caller read, as `expected_version`. If the system has changed since, nothing is written and the answer is 409 `stale_write`: read again, then write. An old version is reported as `stale_write` even when another rule would refuse the write too. The active pointer has no version, so the last write wins.
 
 **Errors** use the MILES body (`{detail, code, errors?}`) and repeat nothing the caller sent.
 
@@ -49,4 +50,4 @@ System { id, uid, parent_id, name, description, archived_at, version,
 
 ## Examples file
 
-`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON.
+`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, starting with `system`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`.
