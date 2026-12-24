@@ -151,6 +151,7 @@ _TRUNCATED = (
     "report",
     [
         (500, ""),
+        (200, multistatus()),
         (403, ""),
         (404, ""),
         (200, "<html><body>portal</body></html>"),
@@ -196,6 +197,19 @@ def test_a_source_failure_has_a_category_and_a_class_name(
     error = _failure(server)
 
     assert (error.category, error.error_class) == (category, error_class)
+
+
+@pytest.mark.parametrize(
+    ("status", "category"), [(500, "unreachable"), (403, "rejected")]
+)
+def test_a_failing_calendar_is_logged_by_category(status, category, caplog) -> None:
+    server = _server()
+    server.calendars["home"].report = (status, "")
+
+    _pull(server)
+
+    assert f"an icloud calendar failed: {category}" in caplog.text
+    assert "/123/" not in caplog.text
 
 
 def test_a_refused_sign_in_is_tried_once() -> None:

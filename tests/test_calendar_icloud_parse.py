@@ -529,10 +529,11 @@ def test_unreadable_text_is_reported_without_its_contents(text) -> None:
 @pytest.mark.parametrize(
     "rule",
     [
-        "FREQ=SECONDLY",
+        # Counted, so that reading one by mistake fails here instead of hanging.
+        "FREQ=SECONDLY;COUNT=2",
         "freq=minutely;count=2",
-        "FREQ=DAILY;BYSECOND=1,2",
-        "FREQ=DAILY;BYMINUTE=0,30",
+        "FREQ=DAILY;BYSECOND=1,2;COUNT=2",
+        "FREQ=DAILY;BYMINUTE=0,30;COUNT=2",
     ],
 )
 def test_a_very_dense_repeat_rule_is_unreadable(rule) -> None:
