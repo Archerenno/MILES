@@ -39,7 +39,7 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; it is the layer's first package. A service package imports only `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar`, which doesn't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; its packages are `miles.activity`, `miles.ai`, `miles.calendar`, `miles.tasks` and `miles.timer`. A service package imports at most `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar`, which doesn't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
@@ -49,8 +49,9 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.activity` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_activity_imports.py` |
 | `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
 | `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. Only `miles.calendar.google.provider` imports `google.*`, and only `miles.calendar.icloud.parse` imports `icalendar` and `recurring_ical_events`; the same test pins which module may import each calendar library | `tests/test_calendar_imports.py` |
+| `miles.tasks` | `miles.config`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_tasks_imports.py` |
 | `miles.timer` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_timer_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.tasks`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -69,7 +70,9 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | A table model | a module that subclasses `MilesModel`, imported in `src/miles/db/models.py` |
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
-| Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
+| Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/` or `src/miles/tasks/`, with its own guard test copied from `tests/test_ai_imports.py` |
+| Today's date, or the current time, in task code | a `Clock` from `miles.tasks.clock`, handed in; never `date.today`, `datetime.now` or `utc_now` |
+| An error a task rule raises | `TaskError` from `miles.tasks.errors` (status, code, fixed sentence) |
 | Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 2 h 30 min warning point, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days, and `items` keeps the checklist shown before a block (`miles.api.presession`). The run lifecycle is over HTTP: `miles.api.timer` |
 | Productive hours (ML-38) | `read_hours` in `miles.timer.totals`: on-task and off-task time cut at local midnight (`miles.timer.localday`, private to the package), with the week's total and the average per working day. It reads one week's runs, never the activity history. Over HTTP: `miles.api.hours` |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
@@ -214,7 +217,7 @@ Every backend call goes through `apiFetch` in `frontend/src/api/client.ts`, with
 
 ### Test isolation
 
-An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](conventions/backend.md), and "Tests" in [Frontend conventions](conventions/frontend.md).
+An autouse fixture in `tests/conftest.py` clears `MILES_*`, `ANTHROPIC_*`, `CALDAV_*`, `PYTHON_CALDAV*`, `OAUTHLIB_*` and `GOOGLE_*` variables, points the database and the private folder into `tmp_path`, disables the `.env` lookup, points the UI folder at a missing folder and makes `import webview` fail. Fixtures: `settings`, `engine`, `app`, `client`, `migrations_copy`, `fixed_clock` (a tasks clock fixed at 2031-06-03), and `fake_claude`, `ai_app` and `ai_client` for an app with a fake Claude client. `app` and `client` never have a Claude client. The `miles serve` child process in `tests/test_cli.py` runs outside this fixture and would read the repo root's `.env`, so its environment sets a blank `MILES_ANTHROPIC_API_KEY`. Tests use synthetic data only; no fixture file with real data is ever committed. CI runs the backend tests in the `Pacific/Auckland` time zone, because under UTC a local-time mistake would go unnoticed, and a test fails if CI falls back to UTC. Frontend tests run in vitest with jsdom and globals off. Details: the "Tests never see real data" and "API tests" bullets in [Backend conventions](conventions/backend.md), and "Tests" in [Frontend conventions](conventions/frontend.md).
 
 Tests that use the real Claude client pass it `anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(...))`, never an `httpx` transport (the SDK refuses it) and never no transport, so no test reaches the network. Other tests use `FakeClaudeClient`.
 
@@ -223,6 +226,8 @@ As a backstop, `tests/conftest.py` refuses any connection from the test process 
 ### Service packages
 
 A service package's import rule is an allow-list: besides `miles.config`, `miles.privatefiles` and `miles.db` it may import only itself and `miles.activity`, so not bare `miles`, `miles.__version__` or any other sibling service package. `miles.activity` is the one exception, so that every service can record history; `miles.calendar` records none, so its guard doesn't allow it. It goes one way: `miles.activity` imports no other service package, so there can be no cycle. An epic that needs one service to call another changes the rule on purpose. Each package gets its own copied guard file rather than a shared parametrised guard. The guard proves itself by writing a forbidden import into a temporary `miles/ai/_tmp.py` under pytest's temporary folder (the `root` argument of `imported_names` in `tests/conftest.py`), never under the real `src/`.
+
+`miles.tasks` holds the task logic. So far that is the clock (`miles.tasks.clock`), `TasksRuntime` (one clock and one lock per app; a later task wires it into the app) and `TaskError`. It may import `miles.activity`, like the other services that have something to record, though nothing in it does yet. Unlike them it may not import `miles.privatefiles`, because it reads no file from the private folder. "Today" is the local date from the clock, and only `clock.py` reads the time (`tests/test_tasks_time_guard.py` enforces it for the package and the task routes). The default clock calls `miles.db.base.utc_now`, so patching that in a test controls the clock too.
 
 ### Activity history
 
