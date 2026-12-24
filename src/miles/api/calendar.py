@@ -1,4 +1,5 @@
-"""``/api/calendar``: the stored events, how the sources stand, and pulling now.
+"""``/api/calendar``: the stored events, how the sources stand, pulling now and the
+Google sign-in.
 
 Only ``/events`` returns personal data: event text and calendar names, as plain
 strings, as stored. The other answers hold codes, fixed names, dates and times
@@ -20,6 +21,7 @@ from miles.api.deps import CalendarDep, SessionDep
 from miles.api.errors import (
     VALIDATION_DETAIL,
     VALIDATION_FAILED,
+    ErrorBody,
     ErrorItem,
     error_response,
 )
@@ -40,7 +42,7 @@ _logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calendar")
 
 
-class RefreshBody(BaseModel):
+class EmptyBody(BaseModel):
     """An empty object. Requiring JSON keeps a plain cross-site form post out."""
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
@@ -163,9 +165,26 @@ def get_status(calendar: CalendarDep, session: SessionDep) -> StatusResponse:
 
 @router.post("/refresh", status_code=202)
 def post_refresh(
-    body: RefreshBody, calendar: CalendarDep, session: SessionDep
+    body: EmptyBody, calendar: CalendarDep, session: SessionDep
 ) -> RefreshResponse:
     # Start first, so the status that follows already says it is pulling.
     started = calendar.refresh()
     status = _status(calendar, session)
     return RefreshResponse(**status.model_dump(), started=started)
+
+
+@router.post(
+    "/google/sign-in",
+    status_code=202,
+    response_model=StatusResponse,
+    responses={409: {"model": ErrorBody}},
+)
+def post_google_sign_in(
+    body: EmptyBody, calendar: CalendarDep, session: SessionDep
+) -> StatusResponse | JSONResponse:
+    """Open the browser for Google's consent, unless a sign-in is already waiting."""
+    if not calendar.sign_in_to_google():
+        return error_response(
+            409, "calendar_not_configured", "Google Calendar isn't set up."
+        )
+    return _status(calendar, session)

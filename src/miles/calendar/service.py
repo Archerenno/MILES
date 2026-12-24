@@ -18,6 +18,7 @@ from miles.calendar.events import local_today
 from miles.calendar.localtime import to_local
 from miles.calendar.model import CalendarProvider, Source, Window, pull_window
 from miles.calendar.providers import build_providers
+from miles.calendar.sign_in import GoogleSignIn, SignInFlow
 from miles.calendar.sources import Reason, SourceConfig, check_sources, has_usable_token
 from miles.calendar.store import WORKSPACE_BY_SOURCE
 from miles.config import Settings
@@ -26,6 +27,7 @@ from miles.db.calendar import SOURCES, CalendarSource
 
 State = Literal[
     "not_configured",
+    "signing_in",
     "needs_sign_in",
     "never_pulled",
     "ok",
@@ -65,7 +67,7 @@ class CalendarStatus:
 
 
 class CalendarService:
-    """Status and refresh. It keeps no database session of its own."""
+    """Status, refresh and Google sign-in. It keeps no database session of its own."""
 
     def __init__(
         self,
@@ -73,15 +75,20 @@ class CalendarService:
         coordinator: Coordinator,
         configs: dict[Source, SourceConfig],
         injected: Collection[Source] = (),
+        sign_in: GoogleSignIn | None = None,
     ) -> None:
         self._settings = settings
         self._coordinator = coordinator
         self._configs = configs
         # An injected provider needs no Google token.
         self._injected = frozenset(injected)
+        # None while Google can't be signed in to.
+        self._sign_in = sign_in
 
     def status(self, session: Session, *, zone: tzinfo | None) -> CalendarStatus:
         """How both sources stand. ``None`` means the computer's zone."""
+        # Read before ``pulling``: a sign-in ends only after its pull has started.
+        signing_in, failed = self._sign_in.state() if self._sign_in else (False, False)
         # Read first: a run that ends after the rows are read would otherwise
         # show as finished beside its old result.
         pulling = self._coordinator.pulling
@@ -92,7 +99,13 @@ class CalendarService:
             pulling=pulling,
             window=pull_window(today),
             sources=tuple(
-                self._source_status(source, rows.get(source), zone=zone)
+                self._source_status(
+                    source,
+                    rows.get(source),
+                    zone=zone,
+                    signing_in=signing_in and source == "google",
+                    sign_in_failed=failed and source == "google",
+                )
                 for source in SOURCES
             ),
         )
@@ -100,6 +113,20 @@ class CalendarService:
     def refresh(self) -> bool:
         """Pull every configured source now. Returns whether a pull started."""
         return self._coordinator.start(self._configured())
+
+    def sign_in_to_google(self) -> bool:
+        """Start a sign-in unless one is under way.
+
+        Returns ``False`` when Google isn't configured.
+        """
+        if self._sign_in is None:
+            return False
+        self._sign_in.start()
+        return True
+
+    def wait_for_sign_in(self, timeout: float | None = None) -> bool:
+        """Wait for the sign-in under way. ``False`` if it's still running."""
+        return self._sign_in is None or self._sign_in.wait(timeout)
 
     @property
     def has_configured_source(self) -> bool:
@@ -141,11 +168,22 @@ class CalendarService:
         return self._coordinator.wait(timeout)
 
     def stop(self) -> None:
-        """Start no more pulls, and give a running one a moment to end."""
+        """Start no more pulls, and give a running one a moment to end.
+
+        A waiting sign-in isn't waited for.
+        """
+        if self._sign_in is not None:
+            self._sign_in.stop()
         self._coordinator.stop()
 
     def _source_status(
-        self, source: Source, row: CalendarSource | None, *, zone: tzinfo | None
+        self,
+        source: Source,
+        row: CalendarSource | None,
+        *,
+        zone: tzinfo | None,
+        signing_in: bool,
+        sign_in_failed: bool,
     ) -> SourceStatus:
         config = self._configs[source]
         attempted = row.last_attempt_at if row else None
@@ -153,8 +191,8 @@ class CalendarService:
         return SourceStatus(
             source=source,
             workspace=WORKSPACE_BY_SOURCE[source],
-            state=self._state(source, row),
-            sign_in_failed=False,
+            state="signing_in" if signing_in else self._state(source, row),
+            sign_in_failed=sign_in_failed,
             missing=config.missing,
             reason=config.reason,
             last_attempt_at=to_local(attempted, zone=zone) if attempted else None,
@@ -184,18 +222,30 @@ def build_calendar_service(
     settings: Settings,
     engine: Engine,
     providers: Sequence[CalendarProvider] | None = None,
+    google_sign_in_flow: SignInFlow | None = None,
 ) -> CalendarService:
     """Build the service. Nothing is sent, and no pull starts.
 
     ``providers`` replaces the real ones, and their sources count as configured.
+    ``google_sign_in_flow`` replaces the real consent flow, which is never used
+    beside injected providers.
     """
     configs = check_sources(settings)
     injected: list[Source] = []
     if providers is None:
         providers = build_providers(settings, configs)
+        if google_sign_in_flow is None and configs["google"].configured:
+            # Imported here, so an unconfigured source loads no library.
+            from miles.calendar.google.provider import run_sign_in_flow
+
+            google_sign_in_flow = run_sign_in_flow
     else:
         injected = [provider.source for provider in providers]
         configs |= {source: SourceConfig(True) for source in injected}
+    coordinator = Coordinator(engine, providers)
+    sign_in = None
+    if google_sign_in_flow is not None and configs["google"].configured:
+        sign_in = GoogleSignIn(settings.private_dir, coordinator, google_sign_in_flow)
     return CalendarService(
-        settings, Coordinator(engine, providers), configs, injected=injected
+        settings, coordinator, configs, injected=injected, sign_in=sign_in
     )

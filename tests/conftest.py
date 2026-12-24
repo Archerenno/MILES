@@ -35,7 +35,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from fake_calendar import FakeCalendarProvider
+from fake_calendar import FakeCalendarProvider, FakeSignInFlow
 from fake_claude import FakeClaudeClient
 from miles import config
 from miles.api import create_app, ui
@@ -327,14 +327,25 @@ def calendar_providers() -> Iterator[dict[str, FakeCalendarProvider]]:
 
 
 @pytest.fixture
+def sign_in_flow() -> Iterator[FakeSignInFlow]:
+    """The fake Google consent inside ``calendar_app``."""
+    flow = FakeSignInFlow()
+    yield flow
+    flow.release()
+
+
+@pytest.fixture
 def calendar_app(
-    settings: Settings, calendar_providers: dict[str, FakeCalendarProvider]
+    settings: Settings,
+    calendar_providers: dict[str, FakeCalendarProvider],
+    sign_in_flow: FakeSignInFlow,
 ) -> FastAPI:
     """The MILES app with fake calendar providers. Not started."""
     return create_app(
         settings,
         calendar_providers=list(calendar_providers.values()),
         calendar_auto_pull=False,
+        google_sign_in_flow=sign_in_flow,
     )
 
 
