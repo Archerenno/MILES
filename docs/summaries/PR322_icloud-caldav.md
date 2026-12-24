@@ -172,3 +172,12 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first; the fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
+
+## Cloud handoff
+Issue: #169
+PR: #322
+Branch: feat/issue-169-icloud-caldav
+Base: main
+Plan: plan/issue-169-icloud-caldav.md
+Reviewed: ea004e0d5eb063028df12c831fabfeefbbd1dc7c
+Needs Verify: none
