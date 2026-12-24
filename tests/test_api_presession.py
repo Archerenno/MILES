@@ -425,3 +425,28 @@ def test_the_service_never_commits(client: TestClient) -> None:
         items.add_item(session, "Synthetic")
         session.rollback()
         assert session.get(PresessionItem, 1) is None
+
+
+def test_every_write_goes_through_the_commit_guard(
+    client: TestClient,
+    two: list[tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    committed: list[Session] = []
+
+    def guard(session: Session) -> None:
+        committed.append(session)
+        session.commit()
+
+    monkeypatch.setattr(presession, "guarded_commit", guard)
+    (first, _), (second, _) = two
+
+    _add(client, "Synthetic three")
+    assert len(committed) == 1
+    client.patch(f"{URL}/{first}", json={"text": "Synthetic"})
+    assert len(committed) == 2
+    client.delete(f"{URL}/{second}")
+    assert len(committed) == 3
+    ids = [item_id for item_id, _ in _list(client)]
+    client.post(ORDER, json={"ids": ids[::-1]})
+    assert len(committed) == 4
