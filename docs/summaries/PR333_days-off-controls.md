@@ -8,7 +8,7 @@ Criticality: med
 - Considered higher: high on both axes. Technical: real days off can now be stored from the app for the first time, but the format is simply one row per day, and no wrong mark is permanent. Design: days off affect the average, a core figure, but the rule for counting them doesn't change, and the owner's picture of the timer stays right without reading this.
 - Criteria resting only on testing-table rows: 1 (the real `Enter` key in the start field) and 12 (it works at 800 x 600)
 
-The automated tests press the form's first button, because the test environment doesn't turn `Enter` into a submit. The thorough review checked both in Chromium before the buttons changed (§2.4), and the builder checked both again afterwards. No automated test repeats either.
+The automated tests press the form's first button, because the test environment doesn't turn `Enter` into a submit. The thorough review checked both in Chromium on 8ab73fa, after the buttons changed (§2.4). No automated test repeats either.
 
 ## 2. What was built
 
@@ -79,7 +79,7 @@ Built as planned. Review round 1 found one bug: holding `Enter` on the last `rem
 
 - **The look has no approved design.** The owner needs to review the card: row 13, and the screenshots in `plan/issue-297-days-off-controls-screenshots/`.
 - **The three planner choices the owner will notice:** §3.2, §3.3 and §3.4.
-- **Verify was skipped**, so nobody has run the full table in §7. The thorough review checked the real Enter key and the 800 x 600 layout in Chromium. That was before the move to the shared `Button`; the builder checked both again after it.
+- **Verify was skipped**, so nobody has run the full table in §7. The thorough review checked the real Enter key and the 800 x 600 layout in Chromium on 8ab73fa, after the move to the shared `Button`.
 - **The screenshots aren't shown in the PR description**, because a cloud session can't save image links there. Open them under "Files changed".
 
 ## 6. Docs updated
@@ -120,4 +120,13 @@ Set up as in [`hours-section.md`](../manual-tests/hours-section.md): start the U
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge: review round 3 approved it, `main` is merged in (up to edef14f), the shared `Button` is used, and CI is green on 9af4466. No acceptance criterion is missing. Another thorough review follows this summary. The late focus and the shared status message (§4.2) are small follow-ups.
+Ready to merge: review round 3 and the final thorough review approved it, `main` is merged in (up to edef14f), the shared `Button` is used, and CI is green on 8ab73fa. No acceptance criterion is missing. The late focus and the shared status message (§4.2) are small follow-ups.
+
+## Cloud handoff
+Issue: #297
+PR: #333
+Branch: feat/issue-297-days-off-controls
+Base: main
+Plan: plan/issue-297-days-off-controls.md
+Reviewed: 8ab73fa8a9a5cbe6b51263d45d36ba9ee216d9d8
+Needs Verify: none
