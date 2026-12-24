@@ -244,6 +244,13 @@ Open follow-ups that were deferred rather than fixed.
 - **For T9 (#294): an open Hours page doesn't notice a start, pause or stop.** `useHours` reloads only on opening, on focus and every 60 seconds, so its tiles can be up to a minute behind the readout. Decide whether an action should also reload them. (From PR #317.)
 - **Owner to confirm the look of the timer line.** It was merged as a proposal: beside the command line in the bar along the bottom, "timer idle" when nothing runs, and "left going since" with the weekday, date and time for a flagged run. (From PR #318.)
 - **The timer line can be slightly wrong until its next load.** If the PC's clock is set forward, the time shown is too high for up to about a minute. After that, or if a reload lands within milliseconds of 15:00, it can step back below 15:00, and the mark is then announced twice. The stored time is never affected. (From PR #318's review.)
+- **Owner to approve the checklist card on the Hours page.** It was built without a mockup. Choices to confirm: an edit left without Enter stays in its field, marked "Not saved"; removing asks for no confirmation; and each row has `up`, `down` and `remove` buttons. (From PR #340.)
+- **Editing a checklist item that another window removed can't succeed.** The save gets a 404, but the message still says "Press Enter to try again". Removing the row works. Say that the item is gone, or drop the row, in `saveFailure` in `ChecklistEditor.tsx`. (From PR #340's review.)
+- **A checklist item can be added twice.** If an add is stored but its answer is lost, the card says it couldn't save, and Enter adds the item again. Removing the copy fixes it. Loading the list again after a failed add would show it. (From PR #340's review.)
+- **An unsaved checklist edit is lost on leaving the Hours page.** There is no warning. Typed text for a new item is lost too. (From PR #340's review.)
+- **Try the checklist's move announcement with a real screen reader.** The tests only check that one hidden status line holds the text. (From PR #340.)
+- **Test gap: focus after a checklist item moves.** As for `ListEditor`, jsdom keeps focus when a row moves and has no scrolling, so no automated test would notice if that code broke. Row 5 of [`manual-tests/checklist-editor.md`](manual-tests/checklist-editor.md) covers it. (From PR #340.)
+- **Two list editors exist.** `ListEditor` can't replace the checklist's own editor yet: it has no add field, announces no move, and needs every change applied at once. If another list ever saves its rows one at a time, build one shared part instead of a third editor. (From PR #340.)
 
 ## Tasks (ML-05)
 
