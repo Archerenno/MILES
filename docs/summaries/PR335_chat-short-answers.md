@@ -83,3 +83,12 @@ Run rows 1 and 2 in Git Bash from the worktree root, after `npm run setup`. Row 
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge. No further changes suggested. Run rows 3 to 6 when convenient, and adjust the wording in a follow-up if replies are still too long.
+
+## Cloud handoff
+Issue: #328
+PR: #335
+Branch: feat/issue-328-chat-short-answers
+Base: main
+Plan: plan/issue-328-chat-short-answers.md
+Reviewed: e146930977c4c52d6707eda6a2ac5ecb8c518e6c
+Needs Verify: none
