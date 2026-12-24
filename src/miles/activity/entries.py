@@ -16,7 +16,7 @@ from miles.db import base
 from miles.db.activity import ActivityEntry
 
 # Add a kind in the PR that first records it, with a test that it is stored.
-KINDS = ("section_opened", "lapse")
+KINDS = ("section_opened", "lapse", "work_run")
 # Why something was skipped or overridden: any kind but a lapse.
 REASONS = ("no_time", "not_feeling_it", "wrong_timing", "rule_wrong")
 # What caused a lapse.
