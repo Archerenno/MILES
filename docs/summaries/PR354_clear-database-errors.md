@@ -113,3 +113,12 @@ echo ready
 ## 8. Ready to merge?
 
 Yes. No further changes are needed. The outdated comment (§4) can be fixed any time.
+
+## Cloud handoff
+Issue: #314
+PR: #354
+Branch: feat/issue-314-clear-database-errors
+Base: main
+Plan: plan/issue-314-clear-database-errors.md
+Reviewed: 35262410b2a5b2d1060bff1754cb44450e9c9e36
+Needs Verify: none
