@@ -17,7 +17,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 
-This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. That is expected. Sections that need a backend say how to start it.
+This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. Every screen shows `timer unavailable` at the bottom left and logs a failed `/api/timer` request on load, about once a minute and when the window gets focus. That is expected. Sections that need a backend say how to start it.
 
 To start the real backend for the UI dev server, run this in Git Bash from the worktree root:
 
@@ -108,6 +108,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 57. [Manual Calendar Source Status and Refresh Testing (dev/test-only)](#57-manual-calendar-source-status-and-refresh-testing-devtest-only)
 58. [Manual Section-Open Recording Testing (dev/test-only)](#58-manual-section-open-recording-testing-devtest-only)
 59. [Manual Lapse Route Testing (dev/test-only)](#59-manual-lapse-route-testing-devtest-only)
+60. [Manual iCloud Parsing Testing (dev/test-only)](#60-manual-icloud-parsing-testing-devtest-only)
+61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3902,7 +3904,7 @@ echo ready
 | 8 | An unknown category, or a message in place of a class name, is refused without being repeated | `. "$TEMP/miles-pr253/env.sh"; check refuse` | `unknown provider error category`, then `error_class must be a class name`. `made-up` appears nowhere | cli |
 | 9 | Event text loses control characters but keeps line breaks and tabs, and is cut at its limit | `. "$TEMP/miles-pr253/env.sh"; check text` | `'ab\r\n\tc'`, then `300` (title), `300` (location) and `4000` (description), one per line | cli |
 | 10 | The fake provider gives its queued answers in order, then an empty one, and records each window | `. "$TEMP/miles-pr253/env.sh"; check fake` | `['Home']`, `calendar provider failed (auth_failed: OSError)`, `[]`, then `2031-03-01 2031-04-01 2031-05-01` | cli |
-| 11 | The import rules hold: what the calendar service may import, which module may import each calendar library, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (53 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The import rules hold: what the calendar service may import, which module may import each calendar library, and that the API may import the service | `uv run --frozen pytest -q tests/test_calendar_imports.py tests/test_api_imports.py; echo "exit $?"` | Every test passes (56 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 43. Manual Section-Open Route Testing (dev/test-only)
 
@@ -4629,7 +4631,7 @@ echo ready
 
 ## 49. Manual Calendar Scheduler Testing (dev/test-only)
 
-Covers automatic calendar pulls, `miles.calendar.scheduler`, from #163 (PR #266): when MILES pulls a calendar source by itself. A script starts the real app in-process with a fake Google, a clock it moves by hand and a check every 0.05 seconds instead of every minute. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
+Covers automatic calendar pulls, `miles.calendar.scheduler`, from #163 (PR #266) and #277 (PR #315): when MILES pulls a calendar source by itself. A script starts the real app in-process with a fake Google, a clock it moves by hand and a check every 0.05 seconds instead of every minute. No network or separate backend is needed, and all data is made up. Each run uses a new temporary database and deletes it afterwards.
 
 Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
 
@@ -4658,6 +4660,7 @@ logging.basicConfig(format="log: %(message)s")
 now = datetime(2031, 3, 14, 12, 0, tzinfo=UTC)
 base.utc_now = lambda: now
 scheduler.INTERVAL = 0.05
+MONTH = 30 * 24 * 60  # minutes
 
 
 def start(app):
@@ -4669,10 +4672,11 @@ def after(minutes, google):
     global now
     now += timedelta(minutes=minutes)
     time.sleep(0.5)
-    print(f"+{minutes} min, pulls: {len(google.windows)}")
+    print(f"{minutes:+} min, pulls: {len(google.windows)}")
 
 
 def main(what, settings):
+    global now
     google = FakeCalendarProvider("google")
     app = create_app(settings, calendar_providers=[google])
     if what == "hourly":
@@ -4729,6 +4733,34 @@ def main(what, settings):
     elif what == "off":
         with start(create_app(settings, calendar_providers=[google], calendar_auto_pull=False)):
             after(600, google)
+    elif what == "back":
+        with start(app):
+            for minutes in (0, -MONTH, 59, 1):
+                after(minutes, google)
+    elif what == "back-restart":
+        with start(app):
+            after(0, google)
+        now -= timedelta(minutes=MONTH)
+        print(f"restart, {-MONTH} min")
+        with start(create_app(settings, calendar_providers=[google])):
+            after(0, google)
+    elif what == "back-success":
+        with start(app):
+            after(0, google)
+            google.queue(ProviderError("unreachable", "SomeError"))
+            for minutes in (MONTH, 30 - MONTH, 29, 1):
+                after(minutes, google)
+    elif what == "back-attempt":
+        with start(app):
+            after(0, google)
+            google.queue(ProviderError("unreachable", "SomeError"))
+            for minutes in (-MONTH, 14, 1):
+                after(minutes, google)
+    elif what == "back-refused":
+        google.queue(ProviderError("auth_failed", "SomeError"))
+        with start(app):
+            for minutes in (0, -MONTH):
+                after(minutes, google)
     elif what == "stop":
         google.hold()
         with start(app):
@@ -4747,7 +4779,7 @@ EOF
 echo ready
 ```
 
-- **How to read the output.** `+N min` means the clock moved on N minutes; `pulls` is the total number of times the fake Google has been asked. `log:` lines may appear before or after the others.
+- **How to read the output.** `+N min` means the clock moved on N minutes, and `-N min` that it was set back; `pulls` is the total number of times the fake Google has been asked. `log:` lines may appear before or after the others.
 - **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
 - **When finished,** delete the `miles-pr266` folder in the temporary folder.
 
@@ -4762,6 +4794,11 @@ echo ready
 | 7 | The switch for tests stops all automatic pulls | `. "$TEMP/miles-pr266/env.sh"; check off` | `+600 min, pulls: 0` | cli |
 | 8 | MILES stops promptly during a stuck automatic pull | `. "$TEMP/miles-pr266/env.sh"; check stop` | `stopped within 3 seconds: True` | cli |
 | 9 | The automated tests pass, including that no task starts with nothing set up and that the task is cancelled before the pull thread | `uv run --frozen pytest -q tests/test_calendar_scheduler.py tests/test_calendar_service.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 10 | After the clock is set back 30 days while MILES runs, the source is pulled at once, and then hourly again | `. "$TEMP/miles-pr266/env.sh"; check back` | `+0 min, pulls: 1`, `-43200 min, pulls: 2`, `+59 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 11 | The same when MILES was closed while the clock was set back | `. "$TEMP/miles-pr266/env.sh"; check back-restart` | `+0 min, pulls: 1`, `restart, -43200 min`, `+0 min, pulls: 2` | cli |
+| 12 | When only the last attempt is in the future, a real success less than an hour old still holds the pull back | `. "$TEMP/miles-pr266/env.sh"; check back-success` | `+0 min, pulls: 1`, `+43200 min, pulls: 2` (this one fails), `-43170 min, pulls: 2`, `+29 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 13 | When only the last success is in the future, a failed attempt still holds the pull back for 15 minutes | `. "$TEMP/miles-pr266/env.sh"; check back-attempt` | `+0 min, pulls: 1`, `-43200 min, pulls: 2` (this one fails), `+14 min, pulls: 2`, `+1 min, pulls: 3` | cli |
+| 14 | A refused password still stops automatic pulls after the clock is set back | `. "$TEMP/miles-pr266/env.sh"; check back-refused` | `+0 min, pulls: 1`, `-43200 min, pulls: 1` | cli |
 
 ## 50. Manual Calendar Routes Testing (dev/test-only)
 
@@ -4941,7 +4978,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
+| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
 | S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
 | S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter: no message row appears. Then one `you` row appears, with `one` and `two` on separate lines | browser |
 | S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
@@ -5623,3 +5660,157 @@ EOF
 | 9 | The scripts refuse to run without this test's own database | `. "$TEMP/miles-pr247/env.sh"; py "$W/notes.py"; py "$W/fail.py"` | `STOP: MILES_DB_PATH isn't a database in this test's folder`, twice, and nothing else | cli |
 | 10 | The automated cases pass, including clock changes, just after midnight and the import rules | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_activity_lapses.py tests/test_api_activity_lapses.py tests/test_activity_imports.py tests/test_api_imports.py` | `124 passed`; none fail. One warning is normal | cli |
 | 11 | A lapse that answered 500 because something was reading the database is never stored later, and the next lapse saves | `. "$TEMP/miles-pr247/env.sh"; uv run pytest -q tests/test_api_activity_lapses.py -k never_stored` | `1 passed`, and none fail | cli |
+
+## 60. Manual iCloud Parsing Testing (dev/test-only)
+
+Turning the text of an iCloud calendar event into the events MILES stores (`parse_events` in `src/miles/calendar/icloud/parse.py`), from #168 (PR #264). Nothing in the app calls it yet, so these rows call the real code from a script. No backend, network or Apple account is needed, and all calendar text is made up.
+
+Run this once in Git Bash from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root too.
+
+```bash
+mkdir -p "$TEMP/miles-pr264"
+cat > "$TEMP/miles-pr264/check.py" <<'EOF'
+import sys
+import traceback
+from datetime import date
+from zoneinfo import ZoneInfo
+
+from miles.calendar.icloud.parse import UnreadableCalendarText, parse_events
+from miles.calendar.model import Window
+
+WINDOW = Window(start=date(2031, 3, 1), end=date(2031, 6, 1))
+A = ";TZID=Pacific/Auckland:"
+WEEKLY = [f"DTSTART{A}20310327T090000", f"DTEND{A}20310327T100000", "RRULE:FREQ=WEEKLY;COUNT=4"]
+AT_NINE = "DTSTART:20310401T090000"
+
+
+def event(*lines, uid="u1"):
+    return ["BEGIN:VEVENT", f"UID:{uid}", *lines, "END:VEVENT"]
+
+
+def zone_definition(offset):
+    return ["BEGIN:VTIMEZONE", "TZID:Custom Zone", "BEGIN:STANDARD", "DTSTART:19700101T000000",
+            f"TZOFFSETFROM:{offset}", f"TZOFFSETTO:{offset}", "END:STANDARD", "END:VTIMEZONE"]
+
+
+def read(*blocks):
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//invented//EN", *sum(blocks, []), "END:VCALENDAR"]
+    found = parse_events("\r\n".join(lines) + "\r\n", window=WINDOW, apple_id="owner@example.com",
+                         zone=ZoneInfo("Pacific/Auckland"))
+    return sorted(found, key=lambda e: str(e.starts_at or e.start_date))
+
+
+def show(*blocks):
+    found = read(*blocks)
+    for e in found:
+        print(e.external_key, e.series_key, e.starts_at or e.start_date, e.ends_at or e.end_date,
+              e.shows_as, e.response, e.title)
+    if not found:
+        print("no events")
+
+
+what = sys.argv[1]
+if what == "weekly":
+    show(event(*WEEKLY))
+elif what == "moved":
+    show(event(*WEEKLY, f"EXDATE{A}20310403T090000"),
+         event(f"RECURRENCE-ID{A}20310410T090000", f"DTSTART{A}20310411T140000",
+               f"DTEND{A}20310411T150000", "SUMMARY:Moved"))
+elif what == "endless":
+    found = read(event("DTSTART:20200101T090000", "RRULE:FREQ=DAILY"))
+    print(len(found), found[0].starts_at, found[-1].starts_at)
+elif what == "until":
+    show(event(AT_NINE, "RRULE:FREQ=WEEKLY;UNTIL=20310414T210000Z"))
+elif what == "zones":
+    lines = event("DTSTART;TZID=Custom Zone:20310401T090000")
+    show(event(AT_NINE))
+    show(zone_definition("+0300"), lines)
+    show(lines)
+elif what == "all-day":
+    show(event("DTSTART;VALUE=DATE:20310401", "DTEND;VALUE=DATE:20310403"))
+    show(event("DTSTART;VALUE=DATE:20310401", "RRULE:FREQ=DAILY;COUNT=2"))
+elif what == "ends":
+    show(event("DTSTART;VALUE=DATE:20310401"))
+    show(event(AT_NINE))
+    show(event(AT_NINE, "DTEND:20310401T080000"))
+    show(event(AT_NINE, "DURATION:PT90M"))
+elif what == "answers":
+    for status in ("ACCEPTED", "TENTATIVE", "NEEDS-ACTION", "DECLINED"):
+        show(event(AT_NINE, f"ATTENDEE;PARTSTAT={status}:MAILTO:Owner@Example.COM"))
+    show(event(AT_NINE, "ATTENDEE;PARTSTAT=DECLINED:mailto:other@example.com"))
+elif what == "drops":
+    show(event(AT_NINE, "TRANSP:TRANSPARENT"))
+    show(event(AT_NINE, "STATUS:CANCELLED"))
+    show(["BEGIN:VTODO", "UID:t1", AT_NINE, "END:VTODO"])
+elif what == "unreadable":
+    good = event(AT_NINE, "SUMMARY:Secret title", uid="ok")
+    for bad in (event("DTSTART:nonsense"), event("SUMMARY:no start"), event(AT_NINE, "RRULE:FREQ=NOPE")):
+        try:
+            show(good, bad)
+        except UnreadableCalendarText:
+            traceback.print_exc(file=sys.stdout)
+elif what == "duration":
+    show(event("DTSTART:20310406T010000", "DURATION:PT3H"))
+    show(event("DTSTART:20310405T090000", "DURATION:P1D"))
+elif what == "default-zone":
+    show(["X-WR-TIMEZONE:America/New_York"], event(AT_NINE))
+elif what == "bad-rules":
+    for rule in ("COUNT=2", "FREQ=DAILY;COUNT", "FREQ=DAILY;INTERVAL=0"):
+        try:
+            show(event(AT_NINE, f"RRULE:{rule}"))
+        except UnreadableCalendarText:
+            print("refused")
+EOF
+cat > "$TEMP/miles-pr264/env.sh" <<'EOF'
+check() { uv run --frozen python "$TEMP/miles-pr264/check.py" "$@"; }
+EOF
+echo ready
+```
+
+- **Output columns:** external key, series key, start, end, `busy` or `free`, the owner's answer, title. Times are in UTC. The owner's zone is Pacific/Auckland.
+- **A `VIRTUAL_ENV` warning** from `uv` in a worktree is harmless.
+- **When finished,** delete the `miles-pr264` folder in the temporary folder.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | A weekly 09:00 event keeps its local time when the clocks go back on 6 April, and each occurrence has its own key but the same series key | `. "$TEMP/miles-pr264/env.sh"; check weekly` | Four lines starting `u1/20310326T200000Z u1`, `u1/20310402T200000Z u1`, `u1/20310409T210000Z u1` and `u1/20310416T210000Z u1`. The start on each line is the time in its key (20:00 UTC, then 21:00 after the change), and the end is one hour later | cli |
+| 2 | In a series, a removed occurrence is gone, and a moved one has its new time but keeps the key of its original time | `. "$TEMP/miles-pr264/env.sh"; check moved` | Three lines. `u1/20310402T200000Z` doesn't appear. The second line is `u1/20310409T210000Z u1 2031-04-11 02:00:00+00:00 2031-04-11 03:00:00+00:00 busy none Moved` | cli |
+| 3 | A daily event with no end, begun in 2020, gives only the occurrences in the window (1 March to 31 May 2031) | `. "$TEMP/miles-pr264/env.sh"; check endless` | `92 2031-02-28 20:00:00+00:00 2031-05-30 21:00:00+00:00` | cli |
+| 4 | A series with no time zone, whose last date is given in UTC, keeps its last occurrence | `. "$TEMP/miles-pr264/env.sh"; check until` | Three lines, starting `u1/20310331T200000Z`, `u1/20310407T210000Z` and `u1/20310414T210000Z` | cli |
+| 5 | A time with no zone is read in the owner's zone. An unknown zone uses the file's own definition, and one with no definition uses the owner's zone, even straight after a file that defined it | `. "$TEMP/miles-pr264/env.sh"; check zones` | Three lines, whose start times are, in order, `2031-03-31 20:00:00+00:00`, `2031-04-01 06:00:00+00:00` and `2031-03-31 20:00:00+00:00` | cli |
+| 6 | An all-day event keeps plain dates with an exclusive end, and a repeating one has dates in its keys | `. "$TEMP/miles-pr264/env.sh"; check all-day` | Three lines: `u1 None 2031-04-01 2031-04-03 busy none`, `u1/20310401 u1 2031-04-01 2031-04-02 busy none`, `u1/20310402 u1 2031-04-02 2031-04-03 busy none` | cli |
+| 7 | With no end, an all-day event lasts one day and a timed one ends when it starts. An end before the start counts as missing, and a duration gives the end | `. "$TEMP/miles-pr264/env.sh"; check ends` | Four lines. The first runs from `2031-04-01` to `2031-04-02`. The other three start at `2031-03-31 20:00:00+00:00`; the second and third end at that same time, and the fourth at `2031-03-31 21:30:00+00:00` | cli |
+| 8 | The owner's answer to an invite is read whatever the case of the address, a declined invite is dropped, and someone else's answer is ignored | `. "$TEMP/miles-pr264/env.sh"; check answers` | Five lines: three ending `busy accepted`, `busy tentative` and `busy needs_action`, then `no events`, then one ending `busy none` | cli |
+| 9 | An event marked as not blocking time is `free`. Cancelled events and tasks are dropped | `. "$TEMP/miles-pr264/env.sh"; check drops` | Three lines: one ending `free none`, then `no events` twice | cli |
+| 10 | A file with one unreadable event is refused as a whole, with an error that shows none of its text | `. "$TEMP/miles-pr264/env.sh"; check unreadable` | Three tracebacks, each ending `UnreadableCalendarText: calendar text can't be read`. `Secret title` and `During handling` appear nowhere, and no event line is printed | cli |
+| 11 | The automated tests for the parser pass | `uv run --frozen pytest -q tests/test_calendar_icloud_parse.py; echo "exit $?"` | Every test passes (95 at the time of writing) and the last line is `exit 0` | cli |
+| 12 | Only the parser module imports the two calendar parsing libraries | `uv run --frozen pytest -q tests/test_calendar_imports.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 13 | A length given as a `DURATION` is right over the clock change on 6 April: hours are elapsed time, and days keep the local time | `. "$TEMP/miles-pr264/env.sh"; check duration` | Two lines. The first runs from `2031-04-05 12:00:00+00:00` to `2031-04-05 15:00:00+00:00`, the second from `2031-04-04 20:00:00+00:00` to `2031-04-05 21:00:00+00:00` | cli |
+| 14 | A default zone named by the calendar itself (`X-WR-TIMEZONE`) is ignored, so a time with no zone stays in the owner's zone | `. "$TEMP/miles-pr264/env.sh"; check default-zone` | One line, starting at `2031-03-31 20:00:00+00:00` | cli |
+| 15 | A repeat rule with no frequency, a part with no value, or an interval of 0 is refused, without hanging | `. "$TEMP/miles-pr264/env.sh"; check bad-rules` | `refused`, three times, within a few seconds | cli |
+
+## 61. Manual Form Parts Testing (dev/test-only)
+
+Covers the shared form parts in `frontend/src/forms/` (PR #154, issue #116), on a preview page that only the UI dev server serves.
+
+Start the UI as in "Local verification setup" and open `/forms-preview.html`. No backend is needed. `cli` rows run in Git Bash from the worktree root.
+
+**Reload the page before each row, unless the row says otherwise.** "The **List** card" is the card headed `List`; its rows start as `Sweep the floor`, `Dust the shelves`, `Sort the tools`. To press a button by keyboard, move to it with Tab, then press Enter. To see which control has focus, run `document.activeElement` in the page. The number of controls in row 1 changes when the preview page does.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Controls are at least 44px high and text at least 15px | Open `/forms-preview.html` at 1280 x 800 and run in the page: `(()=>{const c=[...document.querySelectorAll('input:not([type=checkbox]),select,textarea,button,.checkbox')].map(e=>e.getBoundingClientRect().height);const f=[...document.querySelectorAll('body *')].filter(e=>!['SCRIPT','STYLE'].includes(e.tagName)).map(e=>parseFloat(getComputedStyle(e).fontSize));return JSON.stringify({controls:c.length,minHeight:Math.min(...c),minFont:Math.min(...f)})})()` | Returns `{"controls":69,"minHeight":44,"minFont":15}` | browser |
+| 2 | Tab reaches every control in order, with a visible outline | Press Tab from the top of the page to the last button | Focus goes through each card in turn, top to bottom, skipping disabled controls, and ends on `add area`. Each focused control has a green outline. On fields and buttons it has rounded corners | browser |
+| 3 | A field's error is tied to it | Run in the page: `(()=>{const i=document.querySelector('#text-field-error input');return i.getAttribute('aria-invalid')+' '+document.getElementById(i.getAttribute('aria-describedby')).textContent})()` | Returns `true Another household already has this name.` On the page that text is orange, under the field, and the field's border is orange | browser |
+| 4 | Alt+Down moves the row while typing, and stops at the end | In the **List** card, click at the end of the text in the first **Name** field. Press Alt+Down twice, type `X`, then press Alt+Down again | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floorX`. The cursor is still in that field and the field is on screen. The last Alt+Down changes nothing | browser |
+| 5 | Alt+Up moves it back | Directly after row 4, without reloading, press Alt+Up | The names read `Dust the shelves`, `Sweep the floorX`, `Sort the tools`. The cursor is still in `Sweep the floorX` | browser |
+| 6 | The move buttons keep focus and stop at the end | In the **List** card, focus the first row's `down` button and press Enter three times | The names read `Dust the shelves`, `Sort the tools`, `Sweep the floor`. Focus is still on the `down` button of `Sweep the floor`, now greyed out. The third press changes nothing | browser |
+| 7 | Alt+Down on a number moves the row and leaves the number alone | In the **List** card, click into the first row's **Minutes** field (`15`) and press Alt+Down | `Sweep the floor` is now the second row and its **Minutes** is still `15`, with focus | browser |
+| 8 | Removing a row moves focus to the next row, or to the add button | In the **List** card, focus the second row's `remove` button and press Enter once. Note the focus. Then focus the second row's `remove` button again and press Enter once | First: `Dust the shelves` is gone and the cursor is in the **Name** field of `Sort the tools`. Then: only `Sweep the floor` is left and focus is on `add step` | browser |
+| 9 | In a nested list, only the inner row moves | In the **Nested list** card, click into the **Job name** field `Kitchen` and press Alt+Down twice. Then click into the **Area name** field `Ground floor` and press Alt+Down once | After the first part: `Hallway` is above `Kitchen`, and `Ground floor` is still above `Outside`. The second press changed nothing. After the second part: `Outside` with `Garden shed` is first, then `Ground floor` with `Hallway` and `Kitchen`, and the cursor is still in `Ground floor` | browser |
+| 10 | Adding a row puts the cursor in it | In the **Empty list** card, focus `add step` and press Enter once | A row appears with an empty **Name**, **Room** set to `Kitchen` and an empty **Minutes**. The cursor is in **Name** | browser |
+| 11 | Nothing overflows at the window's smallest size | Set the page to 800 x 600 and run: `document.documentElement.scrollWidth <= document.documentElement.clientWidth` | Returns `true` | browser |
+| 12 | The preview isn't in the built app | `npm run build >/dev/null 2>&1; echo "exit=$?"; ls frontend/dist; grep -rl "Sample household" frontend/dist \| wc -l` | Prints `exit=0`, then `assets` and `index.html`, then `0` | cli |
+| 13 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human |
+| 14 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in PR #154 | The owner approves it or lists changes | human |
+| 15 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser |

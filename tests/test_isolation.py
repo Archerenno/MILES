@@ -5,6 +5,7 @@ It also hides the developer's own service variables, and the suite-wide guard in
 """
 
 import asyncio
+import errno
 import os
 import socket
 from collections.abc import Iterator
@@ -128,7 +129,14 @@ def listening_port() -> Iterator[int]:
     ids=["tcp", "udp", "ipv6"],
 )
 def test_outside_socket_connection_is_refused(method, family, kind, address) -> None:
-    with socket.socket(family, kind) as sock:
+    try:
+        sock = socket.socket(family, kind)
+    except OSError as error:
+        # Claude Code's cloud machines have no IPv6, so nothing can use it there.
+        if family == socket.AF_INET6 and error.errno == errno.EAFNOSUPPORT:
+            pytest.skip("this computer has no IPv6")
+        raise
+    with sock:
         with pytest.raises(OutsideConnectionRefused):
             getattr(sock, method)(address)
 

@@ -112,7 +112,6 @@ class CalendarService:
         unless its sign-in was refused since MILES started.
         """
         rows = {row.source: row for row in session.exec(select(CalendarSource))}
-        now = base.utc_now()
         due = []
         for source in self._configured():
             if self._coordinator.refused(source):
@@ -123,7 +122,12 @@ class CalendarService:
                 self._coordinator.last_attempt(source),
                 row.last_attempt_at if row else None,
             ]
-            attempted = max((time for time in attempts if time), default=None)
+            # Read after the times, so none of this run's can look later.
+            now = base.utc_now()
+            # A future time would hide an earlier one that still counts.
+            attempted = max(
+                (time for time in attempts if time and time <= now), default=None
+            )
             if is_due(now, attempted, row.last_success_at if row else None):
                 due.append(source)
         # Starts nothing while a run is already under way.
