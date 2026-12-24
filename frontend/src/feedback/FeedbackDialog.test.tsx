@@ -293,7 +293,7 @@ describe("the Feedback section", () => {
     onSend = () => json({}, 500);
     const user = renderApp("/feedback");
     await user.click(await screen.findByRole("button", { name: "Send" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("MILES couldn't send the note.");
+    expect(await screen.findByText("MILES couldn't send the note.")).toBeInTheDocument();
 
     onList = () => json({}, 500);
     await act(async () => void window.dispatchEvent(new Event("miles:feedback-changed")));

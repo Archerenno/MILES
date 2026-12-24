@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getNotes, sendNote, type FeedbackNote } from "../api/feedback";
 import { Button } from "../forms/Button";
+import StatusMessage, { useStatusMessage } from "../ui/StatusMessage";
 import { FEEDBACK_CHANGED } from "./events";
 import { reasonFor } from "./reasons";
 
@@ -17,9 +18,8 @@ const WHEN = new Intl.DateTimeFormat("en-NZ", {
 /** The Feedback section: every note, newest first, with `send` for any not sent. */
 export default function Feedback() {
   const [notes, setNotes] = useState<FeedbackNote[] | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [sending, setSending] = useState<ReadonlySet<number>>(new Set());
-  const [problem, setProblem] = useState("");
+  const { message, show, clear } = useStatusMessage();
   const underWay = useRef(new Set<number>());
   // The last load asked for is the one shown, so a slow old answer can't undo a newer one.
   const asked = useRef(0);
@@ -30,16 +30,15 @@ export default function Feedback() {
       (answer) => {
         if (turn === asked.current) {
           setNotes(answer.notes);
-          setLoadFailed(false);
         }
       },
       () => {
         if (turn === asked.current) {
-          setLoadFailed(true);
+          show("Couldn't load your notes.", "error");
         }
       },
     );
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     load();
@@ -53,7 +52,7 @@ export default function Feedback() {
     }
     underWay.current.add(id);
     setSending(new Set(underWay.current));
-    setProblem("");
+    clear();
     // Taken now: the button goes away once the note is sent.
     const row = button.closest("li");
     try {
@@ -65,7 +64,7 @@ export default function Feedback() {
         setTimeout(() => row?.querySelector("a")?.focus());
       }
     } catch {
-      setProblem("MILES couldn't send the note.");
+      show("MILES couldn't send the note.", "error");
     }
     underWay.current.delete(id);
     setSending(new Set(underWay.current));
@@ -78,16 +77,7 @@ export default function Feedback() {
         Press <kbd className="key">Alt F</kbd> anywhere to write a note. Sending one makes a public
         GitHub issue.
       </p>
-      {loadFailed && (
-        <p className="feedback-attention" role="alert">
-          Couldn't load your notes.
-        </p>
-      )}
-      {problem && (
-        <p className="feedback-attention" role="alert">
-          {problem}
-        </p>
-      )}
+      <StatusMessage message={message} />
       {notes?.length === 0 && <p>No notes yet.</p>}
       {notes && notes.length > 0 && (
         <ul className="rows" aria-label="Notes">
