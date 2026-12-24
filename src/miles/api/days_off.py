@@ -64,11 +64,14 @@ def _refusal(start: date, end: date, *where: str) -> JSONResponse | None:
 
 @router.get("", response_model=DaysResponse)
 def get_days_off(
-    start: Day, end: Day, session: SessionDep
+    start: Day, session: SessionDep, end: Day | None = None
 ) -> DaysResponse | JSONResponse:
-    refused = _refusal(start, end, "query")
+    """The marked days in the range, or from ``start`` onwards without an ``end``."""
+    refused = _refusal(start, start if end is None else end, "query")
     if refused is not None:
         return refused
+    if end is None:
+        return DaysResponse(days=days_off.marked_from(session, start))
     return DaysResponse(days=days_off.marked_between(session, start, end))
 
 
