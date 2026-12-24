@@ -162,7 +162,9 @@ class SendResponse(_Model):
 
 
 class StatusResponse(_Model):
-    ai: Literal["ready", "no_key"]
+    ai: Literal["ready", "no_key", "bad_key"]
+    """``bad_key``: a key is set but malformed. Neither says anything about it."""
+
     document: Literal[
         "loaded", "missing", "empty", "unreadable", "too_large", "unsafe_location"
     ]
@@ -236,8 +238,11 @@ def _send_response(result: SendResult) -> SendResponse:
 def get_status(
     settings: SettingsDep, engine: EngineDep, ai: AIServiceDep
 ) -> StatusResponse:
+    state: Literal["ready", "no_key", "bad_key"] = "ready"
+    if not ai.has_client:
+        state = "bad_key" if ai.key_unusable else "no_key"
     return StatusResponse(
-        ai="ready" if ai.has_client else "no_key",
+        ai=state,
         document=load_system_document(settings).state.value,
         budget=budget_response(budget_status(settings, engine)),
     )
