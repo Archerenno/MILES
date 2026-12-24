@@ -74,11 +74,14 @@ def _create(shortcut: Shortcut, target: Path, folder: Path) -> None:
         "SHORTCUT_FOLDER": str(folder),
     }
     command = [str(powershell), "-NoProfile", "-NonInteractive", "-Command"]
+    # PowerShell 7 puts its own modules first in PSModulePath, and Windows
+    # PowerShell then can't load New-Object. Without it, it builds its own.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     try:
         shortcut.path.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(
             [*command, _CREATE_SCRIPT],
-            env={**os.environ, **values},
+            env={**env, **values},
             check=True,
             capture_output=True,
             timeout=60,

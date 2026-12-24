@@ -328,6 +328,18 @@ def test_add_makes_both_shortcuts_and_remove_leaves_none(windows, capsys) -> Non
     assert "no MILES shortcuts" in capsys.readouterr().out
 
 
+def test_powershell_is_not_given_the_module_path_of_another_version(
+    windows, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PSModulePath", "made-up")
+
+    assert main(["shortcuts", "add"]) == 0
+
+    assert len(windows.calls) == 2
+    for _, kwargs in windows.calls:
+        assert "PSMODULEPATH" not in {name.upper() for name in kwargs["env"]}
+
+
 def test_add_without_pythonw_changes_nothing(windows, capsys) -> None:
     (windows.scripts / "pythonw.exe").unlink()
     assert main(["shortcuts", "add"]) == 1
