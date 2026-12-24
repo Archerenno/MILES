@@ -4951,7 +4951,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 
 ### The spend line and notices
 
-Build the UI (`npm run build`), then start the script with the options in each row and open `http://127.0.0.1:8765/chat` (issue #105). Stop it with Ctrl+C. Rows N6 to N8 use a folder of their own, so the invented document can be changed: the page reads it again on reload.
+Build the UI (`npm run build`), then start the script with the options in each row and open `http://127.0.0.1:8765/chat` (issue #105). Stop it with Ctrl+C. Rows N6 and N7 use a folder of their own, so the invented document can be changed: the page reads it again on reload.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
