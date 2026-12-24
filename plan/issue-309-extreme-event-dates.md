@@ -18,7 +18,7 @@ From its "Expected" section:
 - `localtime.py`: add `to_local_held`. It returns `to_local`'s answer, and when that raises `OverflowError`, `OSError` or `ValueError`, searches by halving between the instant and 2000-01-01 UTC for the convertible instant nearest to it. No per-platform limits are hard-coded, because they differ by system and zone. `to_local` stays strict for other callers.
 - `events.py`: use it for a timed event's start, end and sort day. The overlap query and the order within a day still use the stored instants.
 - Nothing is logged.
-- Tests: real overflow in named zones and in the computer's zone, plus a stand-in zone that raises `OSError` outside 1970 to 3000 as Windows does, so CI covers that failure.
+- Tests: real overflow in named zones and in the computer's zone, plus a stand-in zone that fails as the computer's zone does on Windows with Python 3.15 (`OverflowError` before 1601, `OSError` after 3000), so CI covers both failures.
 - Docs: one sentence in `docs/conventions/backend.md`, and remove the `docs/TODO.md` entry.
 
 ## Assumptions

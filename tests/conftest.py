@@ -281,12 +281,16 @@ def upgrade():
 
 
 class WindowsLike(tzinfo):
-    """UTC+12, failing as Windows does outside 1970 to 3000."""
+    """UTC+12, failing as the computer's zone does on Windows with Python 3.15.
 
-    first = datetime(1970, 1, 2)
+    Before 1601 that is an ``OverflowError``, and after 3000 an ``OSError``.
+    ``error`` replaces both, to try another type on each side.
+    """
+
+    first = datetime(1601, 1, 1)
     last = datetime(3000, 12, 31)
 
-    def __init__(self, error: type[Exception] = OSError) -> None:
+    def __init__(self, error: type[Exception] | None = None) -> None:
         self.error = error
 
     def utcoffset(self, when: datetime | None) -> timedelta:
@@ -296,8 +300,11 @@ class WindowsLike(tzinfo):
         return timedelta(0)
 
     def fromutc(self, when: datetime) -> datetime:
-        if not self.first <= when.replace(tzinfo=None) <= self.last:
-            raise self.error("out of range")
+        utc = when.replace(tzinfo=None)
+        if utc < self.first:
+            raise (self.error or OverflowError)("out of range")
+        if utc > self.last:
+            raise (self.error or OSError)("out of range")
         return when + timedelta(hours=12)
 
 

@@ -92,14 +92,14 @@ def test_a_time_with_no_local_time_is_held_to_the_nearest(
     ("instant", "held"),
     [
         (datetime(1, 1, 1, tzinfo=UTC), WindowsLike.first),
-        (datetime(1969, 6, 1, tzinfo=UTC), WindowsLike.first),
+        (datetime(1600, 12, 31, 23, tzinfo=UTC), WindowsLike.first),
         (datetime(3001, 6, 1, tzinfo=UTC), WindowsLike.last),
         (datetime(9999, 12, 31, 23, tzinfo=UTC), WindowsLike.last),
     ],
 )
-@pytest.mark.parametrize("error", [OSError, ValueError])
+@pytest.mark.parametrize("error", [None, OSError, ValueError])
 def test_an_operating_system_error_is_held_too(
-    instant: datetime, held: datetime, error: type[Exception]
+    instant: datetime, held: datetime, error: type[Exception] | None
 ) -> None:
     shown = to_local_held(instant, zone=WindowsLike(error))
     assert shown.replace(tzinfo=None) == held + timedelta(hours=12)
