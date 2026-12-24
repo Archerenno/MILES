@@ -81,7 +81,7 @@ EOF
 echo ready
 ```
 
-Rows 2 to 15 print two lines each. Row 1 needs port 8775 free. Lengths are in seconds: 3600 is an hour. The average and `working_days` cover finished days only, never today. 16 January 2030 is a Wednesday. When finished, `rm -rf "$TEMP/miles-pr305"`.
+Rows 2 to 15 and row 17 print two lines each. Row 1 needs port 8775 free. Lengths are in seconds: 3600 is an hour. The average and `working_days` cover finished days only, never today. 16 January 2030 is a Wednesday. When finished, `rm -rf "$TEMP/miles-pr305"`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -101,3 +101,4 @@ Rows 2 to 15 print two lines each. Row 1 needs port 8775 free. Lengths are in se
 | 14 | The day the clocks go back has 25 hours | `. "$TEMP/miles-pr305/env.sh"; h Europe/London 2030-10-27T23:30 "run 2030-10-27T00:00 2030-10-28T00:00"` | `day=2030-10-27 week_start=2030-10-21 flagged=False`, then `today=90000 week=90000 working_days=6 average=0 off_task=0` | cli |
 | 15 | With every finished day off there is no average | `. "$TEMP/miles-pr305/env.sh"; h Pacific/Auckland 2030-01-16T18:00 "dayoff 2030-01-14" "dayoff 2030-01-15" "run 2030-01-16T09:00 2030-01-16T10:00"` | `day=2030-01-16 week_start=2030-01-14 flagged=False`, then `today=3600 week=3600 working_days=0 average=None off_task=0` | cli |
 | 16 | The architecture doc lists the route | `git grep -c "GET /api/hours" -- docs/architecture.md` | `docs/architecture.md:1` | cli |
+| 17 | Marking today as a day off doesn't change the average | `. "$TEMP/miles-pr305/env.sh"; h Pacific/Auckland 2030-01-16T18:00 "dayoff 2030-01-16" "run 2030-01-14T09:00 2030-01-14T11:00" "run 2030-01-16T09:00 2030-01-16T10:00"` | `day=2030-01-16 week_start=2030-01-14 flagged=False`, then `today=3600 week=10800 working_days=2 average=3600 off_task=0` (the same without the `dayoff` step) | cli |
