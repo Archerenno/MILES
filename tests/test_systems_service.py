@@ -12,6 +12,7 @@ from sqlmodel import Session
 
 from miles.config import Settings
 from miles.db import base
+from miles.db.systems import System
 from miles.db.migrate import migrate_to_head
 from miles.systems import service
 from miles.systems.errors import SystemsError
@@ -66,6 +67,16 @@ def test_a_stale_session_cannot_overwrite_a_newer_change(
     session.rollback()
     stored = _do(db, lambda s: service.get_system(s, made.id))
     assert (stored.name, stored.version) == ("First change", 2)
+
+
+def test_a_row_the_session_already_holds_is_read_again(
+    db: Engine, session: Session
+) -> None:
+    made = _do(db, lambda s: service.create_system(s, "Sample household"))
+    held = session.get(System, made.id)
+    _do(db, lambda s: service.update_system(s, made.id, 1, "Changed", ""))
+    assert service.get_system(session, made.id).version == 2
+    assert held is not None
 
 
 def test_every_change_is_one_update_on_the_expected_version(db: Engine) -> None:
