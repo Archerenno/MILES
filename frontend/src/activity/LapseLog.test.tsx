@@ -318,6 +318,17 @@ describe("the lapse log", () => {
     expect(sent()).toHaveLength(0);
   });
 
+  it("lets a held Tab or Shift+Tab move on past its button", async () => {
+    await openLog();
+    await userEvent.keyboard("{Escape}");
+    const held = { key: "Tab", code: "Tab", repeat: true };
+
+    fireEvent.keyDown(document.body, { key: "Tab", code: "Tab" });
+
+    expect(fireEvent.keyDown(opener(), held)).toBe(true);
+    expect(fireEvent.keyDown(opener(), { ...held, shiftKey: true })).toBe(true);
+  });
+
   it("repeats a key that is typed in the dialog", async () => {
     await openLog();
 
