@@ -3,7 +3,7 @@
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: high. This is the first time real runs, pauses and permanent activity entries are stored, in tables that held no real data until now. If a shortcut stored the wrong thing (a pause of the wrong kind, a run ended by mistake, a fix with the wrong minutes), the owner's productive hours would be wrong. Reverting the PR would not put that right: the records would stay, nothing in the app edits a finished run, and a fix is permanent. The warning adds no such risk, because it stores nothing and closing it sends nothing. The code is well covered by tests. It took two review rounds, and two more after the warning was added.
+- Technical risk: high. This is the first time real runs, pauses and permanent activity entries are stored, in tables that held no real data until now. If a shortcut stored the wrong thing (a pause of the wrong kind, a run ended by mistake, a fix with the wrong minutes), the owner's productive hours would be wrong. Reverting the PR would not put that right: the records would stay, nothing in the app edits a finished run, and a fix is permanent. The warning adds no such risk, because it stores nothing and closing it sends nothing. The code is well covered by tests. It took two review rounds, and three more after the warning was added; the last one checked two merges of main and found nothing to change.
 - Design decisions: high. The focus timer works end to end for the first time (§3.1), and it feeds the main measure of the #1 goal. The warning alone would be med: a contained addition to a core part (§3.3).
 - Considered higher: critical, which a solo project doesn't have. No critical criterion is met either: nothing existing is rewritten, exposed or deleted.
 - Criteria resting only on testing-table rows: 2, 3, 8, 9, 19, 21
@@ -186,5 +186,5 @@ PR: #332
 Branch: feat/issue-294-focus-timer-shortcuts
 Base: main
 Plan: plan/issue-294-focus-timer-shortcuts.md
-Reviewed: 31b746080e334c8fa7865788ae1bdbd1aaf36681
+Reviewed: b8434a280a3986759c39e81ea9b0cdc8fade5926
 Needs Verify: none
