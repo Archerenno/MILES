@@ -5,9 +5,11 @@ iCloud read-only: it sends ``PROPFIND`` and ``REPORT`` and nothing else. It
 parses no iCalendar text.
 
 No library error leaves this module or is logged: it can hold addresses, the
-password or calendar text. A failure is a category and a class name.
+password or calendar text. A failure is a category and a class name. What the
+libraries log themselves is stopped by :func:`quiet_library_logs`.
 """
 
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -15,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import unquote, urlsplit
 
+import caldav
 from caldav import DAVClient
 from caldav.elements import cdav, dav
 from caldav.lib import error as dav_error
@@ -33,6 +36,9 @@ _FEATURES = {"base": "icloud", "http.multiplexing": {"support": "unsupported"}}
 _MULTISTATUS = "{DAV:}multistatus"
 # The window's dates are local, so this covers any time zone.
 _PADDING = timedelta(days=2)
+# Their warnings can quote an address or part of an answer.
+_LIBRARY_LOGGERS = ("caldav", "niquests", "urllib3", "urllib3_future")
+_CALDAV_SOURCE = os.path.dirname(caldav.__file__) + os.sep
 
 
 class GatewayError(Exception):
@@ -49,6 +55,22 @@ class RemoteCalendar:
     external_id: str
     name: str
     handle: object = field(repr=False)
+
+
+def quiet_library_logs() -> None:
+    """Keep what the libraries log out of every other handler."""
+    for name in _LIBRARY_LOGGERS:
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.WARNING)
+        # Each library has its own ``NullHandler``, so nothing is printed.
+        logger.propagate = False
+    # ``caldav`` also logs straight to the root logger, at ``INFO`` the whole
+    # answer. Adding the same filter twice does nothing.
+    logging.getLogger().addFilter(_not_from_caldav)
+
+
+def _not_from_caldav(record: logging.LogRecord) -> bool:
+    return not record.pathname.startswith(_CALDAV_SOURCE)
 
 
 class ICloudGateway:

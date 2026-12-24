@@ -322,7 +322,7 @@ def test_the_library_loggers_are_held_at_warning() -> None:
 
     _provider(_server())
 
-    for name in ("caldav", "niquests", "urllib3", "urllib3_future", "requests"):
+    for name in ("caldav", "niquests", "urllib3", "urllib3_future"):
         assert logging.getLogger(name).level == logging.WARNING
 
 
@@ -347,6 +347,69 @@ def test_no_credential_or_library_error_is_logged_or_kept(answers, caplog) -> No
 
     assert "ZQmarker" not in shown
     assert "ZQmarker" not in caplog.text
+
+
+_ELEMENT = response(f"{HOME}ZQmarker-cal/x.ics", "").replace(
+    "</response>", "<ZQmarker-element/></response>"
+)
+_WARNED = {
+    "redirect": (302, "", {"Location": "https://other.invalid/ZQmarker-redirect"}),
+    "element": (207, multistatus(_ELEMENT)),
+    "not-xml": (207, "ZQmarker-body <not xml"),
+}
+
+
+class _Collect(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.NOTSET)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(self.format(record))
+
+
+@pytest.fixture
+def root_log():
+    handler = _Collect()
+    logging.getLogger().addHandler(handler)
+    yield handler.messages
+    logging.getLogger().removeHandler(handler)
+
+
+@pytest.mark.parametrize("level", [logging.WARNING, logging.DEBUG])
+@pytest.mark.parametrize(
+    "order",
+    [("redirect", "element", "not-xml"), ("not-xml", "redirect", "element")],
+)
+def test_nothing_a_server_sends_is_logged(order, level, root_log, caplog) -> None:
+    caplog.set_level(level)
+
+    for name in order:
+        server = FakeICloud(
+            calendars={"ZQmarker-cal": Calendar("Home", report=_WARNED[name])}
+        )
+        assert not _pull(server)["Home"].complete
+
+    logged = "\n".join(root_log)
+    assert "an icloud calendar failed" in logged
+    assert "ZQmarker" not in logged
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "niquests",
+        "urllib3.connectionpool",
+        "urllib3_future.connectionpool",
+    ],
+)
+def test_an_http_library_warning_is_not_passed_on(name: str, root_log) -> None:
+    _provider(_server())
+
+    logging.getLogger(name).warning("Retrying: %s", "/ZQmarker-cal/")
+    logging.warning("from elsewhere")
+
+    assert root_log == ["from elsewhere"]
 
 
 def test_without_the_stand_in_the_suite_guard_stops_the_real_client() -> None:

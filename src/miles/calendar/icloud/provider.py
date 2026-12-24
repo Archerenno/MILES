@@ -9,7 +9,12 @@ from datetime import tzinfo
 
 from pydantic import SecretStr
 
-from miles.calendar.icloud.gateway import GatewayError, ICloudGateway, RemoteCalendar
+from miles.calendar.icloud.gateway import (
+    GatewayError,
+    ICloudGateway,
+    RemoteCalendar,
+    quiet_library_logs,
+)
 from miles.calendar.icloud.parse import UnreadableCalendarText, parse_events
 from miles.calendar.model import (
     ProviderError,
@@ -18,8 +23,6 @@ from miles.calendar.model import (
     Window,
 )
 from miles.calendar.text import repair_title
-
-_LIBRARY_LOGGERS = ("caldav", "niquests", "urllib3", "urllib3_future", "requests")
 
 _LOG = logging.getLogger(__name__)
 
@@ -38,8 +41,7 @@ class ICloudProvider:
         zone: tzinfo | None = None,
     ) -> None:
         """``zone`` is the owner's zone (``None`` means the computer's)."""
-        for name in _LIBRARY_LOGGERS:
-            logging.getLogger(name).setLevel(logging.WARNING)
+        quiet_library_logs()
         self._username = username
         self._password = password
         self._client_factory = client_factory
