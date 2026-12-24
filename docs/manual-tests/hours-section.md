@@ -61,7 +61,7 @@ with Session(create_db_engine(load_settings())) as session:
         session.flush()
         session.add(WorkPause(run_id=run.id, kind="off_task", started_at=ago(200), ended_at=ago(175)))
         if case == "flagged":
-            session.add(WorkRun(started_at=ago(190)))
+            session.add(WorkRun(started_at=ago(250)))
         if case == "daysoff":
             for n in range(days):
                 session.add(DayOff(day=local.date() - timedelta(days=n)))
