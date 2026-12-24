@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../api/chat";
 import type { Question } from "../api/questions";
 import App from "../App";
+import { stubFetchBesideTimer } from "../test-timer";
 import { REREAD_MS } from "./useQuestions";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -67,6 +68,7 @@ let questions: Question[];
 let messages: ChatMessage[];
 let onAnswer: (q: Question, text: string) => Response | Promise<Response>;
 let listFails: boolean;
+let ai: "ready" | "no_key";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -75,7 +77,18 @@ function backend(url: string, init?: RequestInit): Response | Promise<Response> 
     return json({ id: 1 }, 201);
   }
   if (url === "/api/chat/status") {
-    return json({ ai: "no_key" });
+    return json({
+      ai,
+      document: "loaded",
+      budget: {
+        month: "2031-04",
+        spend_nzd: "0.000000",
+        cap_nzd: "30",
+        percent_used: 0,
+        state: "normal",
+        hard_stop: false,
+      },
+    });
   }
   if (url === "/api/chat/conversations/current") {
     return json({ conversation_id: messages.length ? 1 : null, messages, older_before: null });
@@ -118,11 +131,12 @@ beforeEach(() => {
   messages = [];
   onAnswer = accept;
   listFails = false;
+  ai = "ready";
   visibility = "visible";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
   fetchMock.mockReset();
   fetchMock.mockImplementation((url, init) => Promise.resolve(backend(String(url), init)));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
   vi.useFakeTimers();
 });
 
@@ -190,16 +204,25 @@ describe("Chat questions", () => {
     expect(status()).toHaveTextContent("Answer saved.");
   });
 
-  it("still answers with no key, when MILES itself can't reply", async () => {
+  it("still answers with no key, when MILES itself can't be sent messages", async () => {
+    ai = "no_key";
     await openChat();
+    const send = () => screen.getByRole("button", { name: "Send" });
     await enter("hello");
-    expect(status()).toHaveTextContent("Couldn't send the message.");
+    expect(posts()).toHaveLength(0);
+    expect(send()).toBeDisabled();
 
     type("");
     questions = [question(1)];
     await later();
-    await enter("2");
+    expect(send()).toBeEnabled();
+    expect(box()).not.toHaveAccessibleDescription();
+    type("2");
+    fireEvent.click(send());
+    await flush();
+    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: "2" } }]);
     expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+    expect(send()).toBeDisabled();
   });
 
   it("sends the text exactly as typed", async () => {

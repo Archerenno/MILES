@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { Section } from "../sections/registry";
 import { standInForModalDialogs } from "../test-dialogs";
+import { stubFetchBesideTimer } from "../test-timer";
 
 // A section that makes no request of its own.
 const sections: readonly Section[] = [
@@ -30,7 +31,7 @@ beforeEach(() => {
   fetchMock.mockImplementation((url) =>
     url === LAPSES ? answer() : Promise.resolve(new Response('{"id": 9}', { status: 201 })),
   );
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetchBesideTimer(fetchMock);
   for (const method of consoleMethods) {
     vi.spyOn(console, method);
   }

@@ -58,6 +58,7 @@ From the mockup the owner approved on 2026-12-14. The owner called it a first dr
 - **Timer:** a ring of 60 thin ticks, with the time left in highlight and the rest in the line colour. The minutes sit in the middle in Michroma (64px), with a muted JetBrains Mono label below.
 - **Lists:** a muted JetBrains Mono time, then the task name in Geist, with line-coloured dividers.
 - **Command line (#49):** a slim card along the bottom of every screen, 44px high, with a green `>` prompt and a muted `Ctrl K` hint. It stays in view over long content.
+- **Timer line (#293, not yet confirmed by the owner):** a card of the same height to the left of the command line, on every screen, in small lower-case JetBrains Mono. Muted "timer idle" or "timer unavailable"; or the on-task minutes and seconds in text colour, then the state in muted words. From 15 minutes the time and "15 min reached" are in highlight. A run left going is one line in the attention colour with when it began.
 - **Command palette and shortcut help (#49):** dialogs. The palette sits near the top: a `>` field over a list of 44px lower-case JetBrains Mono rows, each with its shortcut muted at the right, and the selected one outlined in highlight. The help is the same rows with dividers, and a `close` button.
 
 ## Chat (proposed in #17, not yet confirmed by the owner)
@@ -70,7 +71,10 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Headings used:** one muted line under a reply, "from: ...".
 - **Waiting reply:** a muted "MILES is thinking…" line above the text box. A failure takes its place in the attention colour.
 - **Text field:** Geist 16px, no fill, a 1px line-colour border with a 12px radius, two lines high, with a visible label and the highlight focus outline.
-- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field.
+- **Button:** "send" is the main outlined button ("Buttons" above), to the right of the text field. Disabled, it has a line-colour outline and muted text. While a question waits it stays usable with no key, as answering needs none.
+- **Spend line:** to the right of the heading, small muted Geist: "NZ$4.10 of NZ$30 this month (estimated)". From 80% the text is in the attention colour and says so in words. At the cap it says replies are shorter, or that MILES is paused until next month.
+- **Meter:** 4px high and 12rem wide under the spend line, highlight for the used part and line colour for the rest, with an accessible name and value.
+- **Notices:** plain lines in main text above the text field, not pop-ups: no key, a key that looks wrong, and a system document MILES can't use.
 - **Question (#107):** a row among the messages: "miles", the time and "waiting for your answer" in the highlight colour, then the prompt in Geist. Choices are a plain list, each led by its position in square brackets, such as `[1] 2 blocks`, and written the same way wherever valid choices are shown. A resolved question shows "Your answer: ..." or "Timed out, so the default was used: ...".
 - **Answer mode (#107):** the text field's label reads "Answering: " and the question, in the highlight colour, cut to one line. A refused answer is a line in the attention colour above the box, with the choices under it.
 

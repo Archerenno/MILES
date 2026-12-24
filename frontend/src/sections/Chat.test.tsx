@@ -5,8 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatMessage, SendResult } from "../api/chat";
+import type { ChatMessage, ChatStatus, SendResult } from "../api/chat";
 import App from "../App";
+import { stubFetchBesideTimer } from "../test-timer";
 
 const BUDGET: SendResult["budget"] = {
   month: "2031-04",
@@ -66,7 +67,19 @@ const isSectionOpen = (url: unknown) => url === "/api/activity/section-opens";
 
 const isQuestions = (url: unknown) => String(url).startsWith("/api/questions");
 
-/** Answers chat's requests with `answer`, and section opens and questions apart from them. */
+const STATUS_URL = "/api/chat/status";
+
+const chatStatus = (extra: Partial<ChatStatus> = {}): ChatStatus => ({
+  ai: "ready",
+  document: "loaded",
+  budget: BUDGET,
+  ...extra,
+});
+
+/** What the status route answers. A test may replace it before opening Chat. */
+let answerStatus: () => Promise<Response>;
+
+/** Answers chat's requests with `answer`, and the status, questions and section opens apart. */
 function answerChat(answer: typeof fetch) {
   fetchMock.mockImplementation((url, init) => {
     if (isSectionOpen(url)) {
@@ -75,13 +88,14 @@ function answerChat(answer: typeof fetch) {
     if (isQuestions(url)) {
       return Promise.resolve(json({ questions: [], truncated: false }));
     }
-    return answer(url, init);
+    return url === STATUS_URL ? answerStatus() : answer(url, init);
   });
 }
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  answerStatus = () => Promise.resolve(json(chatStatus()));
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {
@@ -391,5 +405,170 @@ describe("Chat", () => {
     // Without it, each message's visually hidden text stretches the page.
     expect(styles).toMatch(/\.chat-log \{[^}]*position: relative;/);
     expect(styles).toMatch(/\.card p\.message-text \{[^}]*white-space: pre-wrap;/);
+  });
+
+  describe("spend line", () => {
+    const budget = (extra: Partial<SendResult["budget"]>) => ({ ...BUDGET, ...extra });
+    const withBudget = (extra: Partial<SendResult["budget"]>) => {
+      answerStatus = () => Promise.resolve(json(chatStatus({ budget: budget(extra) })));
+    };
+    const meter = () => screen.getByRole("meter", { name: "Claude spend this month" });
+    const line = () => meter().parentElement!;
+
+    it.each([
+      [
+        "normal",
+        { spend_nzd: "4.100000", percent_used: 13 },
+        "NZ$4.10 of NZ$30 this month (estimated)",
+        "13",
+      ],
+      [
+        "warning",
+        { spend_nzd: "24.000000", percent_used: 80 },
+        "NZ$24.00 of NZ$30 this month (estimated). Close to the cap: 80% used.",
+        "80",
+      ],
+      [
+        "degraded",
+        { spend_nzd: "30.000000", percent_used: 100 },
+        "NZ$30.00 of NZ$30 this month (estimated). Cap reached: replies are shorter.",
+        "100",
+      ],
+      [
+        "stopped",
+        { spend_nzd: "31.504000", percent_used: 105, hard_stop: true },
+        "NZ$31.50 of NZ$30 this month (estimated). Cap reached: MILES is paused until next month.",
+        "100",
+      ],
+    ] as const)("shows the %s state in words and on the meter", async (state, extra, text, used) => {
+      withBudget({ ...extra, state });
+      serve();
+      await openChat();
+
+      expect(line()).toHaveAttribute("data-state", state);
+      expect(line().querySelector("p")?.textContent).toBe(text);
+      expect(meter()).toHaveAttribute("aria-valuenow", used);
+      expect(meter()).toHaveAttribute("aria-valuemin", "0");
+      expect(meter()).toHaveAttribute("aria-valuemax", "100");
+      expect(meter()).toHaveAttribute("aria-valuetext", text);
+      expect(meter().querySelector<HTMLElement>(".spend-used")?.style.width).toBe(`${used}%`);
+    });
+
+    it("keeps the cents of a cap that has them", async () => {
+      withBudget({ cap_nzd: "12.5" });
+      serve();
+      await openChat();
+      expect(line()).toHaveTextContent("NZ$0.00 of NZ$12.50 this month");
+    });
+
+    it("updates from the budget a send returns", async () => {
+      const server = serve();
+      const user = await openChat();
+      await user.keyboard("hello{Enter}");
+      await server.answer(
+        json({
+          owner_message: owner(1, "hello"),
+          reply: miles(2, "Hi."),
+          failure_code: null,
+          budget: budget({ spend_nzd: "24.500000", percent_used: 81, state: "warning" }),
+        }),
+      );
+      expect(line()).toHaveTextContent("NZ$24.50 of NZ$30");
+      expect(line()).toHaveAttribute("data-state", "warning");
+    });
+
+    it("keeps a send's budget when the status answers after it", async () => {
+      let readStatus: (response: Response) => void = () => {};
+      answerStatus = () => new Promise<Response>((resolve) => (readStatus = resolve));
+      const server = serve();
+      const user = await openChat();
+      await user.keyboard("hello{Enter}");
+      await server.answer(
+        json({
+          owner_message: owner(1, "hello"),
+          reply: miles(2, "Hi."),
+          failure_code: null,
+          budget: budget({ spend_nzd: "5.000000" }),
+        }),
+      );
+      await act(async () => readStatus(json(chatStatus())));
+      expect(line()).toHaveTextContent("NZ$5.00 of NZ$30");
+    });
+
+    it("sends as usual once the cap is reached", async () => {
+      withBudget({ state: "stopped", percent_used: 100, hard_stop: true });
+      serve();
+      const user = await openChat();
+      await user.keyboard("hello{Enter}");
+      expect(posts()).toHaveLength(1);
+    });
+
+    it("colours the line for every state but normal", () => {
+      const styles = readFileSync("src/styles.css", "utf8").replaceAll("\r\n", "\n");
+      expect(styles).toMatch(
+        /\.card \.spend:not\(\[data-state="normal"\]\) \.spend-text \{\n  color: var\(--color-attention\);/,
+      );
+    });
+  });
+
+  describe("notices", () => {
+    const NOTICE = /MILES has no|key looks wrong|system document|private folder/;
+
+    it("shows none, and lets Enter send, when all is well", async () => {
+      serve();
+      await openChat();
+      expect(status()).not.toHaveTextContent(NOTICE);
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      expect(box()).not.toHaveAccessibleDescription();
+    });
+
+    it.each([
+      ["no_key", "MILES has no Claude key", "Set MILES_ANTHROPIC_API_KEY"],
+      ["bad_key", "The Claude key looks wrong", "Fix MILES_ANTHROPIC_API_KEY"],
+    ] as const)("with %s, says why and sends nothing", async (ai, what, variable) => {
+      answerStatus = () => Promise.resolve(json(chatStatus({ ai })));
+      serve([owner(1, "Earlier question"), miles(2, "Earlier answer.")]);
+      const user = await openChat();
+
+      for (const part of [what, variable, "restart MILES", "docs/setup/claude-api-key.md"]) {
+        expect(status()).toHaveTextContent(part);
+        expect(box()).toHaveAccessibleDescription(expect.stringContaining(part));
+      }
+      expect(rows()).toHaveLength(2);
+      const button = screen.getByRole("button", { name: "Send" });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(expect.stringContaining(what));
+      await user.keyboard("hello{Enter}");
+      expect(posts()).toHaveLength(0);
+      expect(box()).toHaveValue("hello");
+    });
+
+    it.each([
+      ["missing", "MILES has no system document"],
+      ["empty", "Your system document is empty"],
+      ["unreadable", "MILES can't read your system document"],
+      ["too_large", "Your system document is too large"],
+      ["unsafe_location", "inside the repository"],
+    ] as const)("for a %s document, says what and where, and still sends", async (document, what) => {
+      answerStatus = () => Promise.resolve(json(chatStatus({ document })));
+      serve();
+      const user = await openChat();
+
+      expect(status()).toHaveTextContent(what);
+      expect(status()).toHaveTextContent("active-system.md, in the systems folder");
+      expect(status().textContent).not.toMatch(/[\\/]/);
+      await user.keyboard("hello{Enter}");
+      expect(posts()).toHaveLength(1);
+    });
+
+    it("says when the status can't be read, and can still send", async () => {
+      answerStatus = () => Promise.resolve(json({}, 500));
+      serve();
+      const user = await openChat();
+      expect(status()).toHaveTextContent("Couldn't check MILES's status.");
+      expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+      await user.keyboard("hello{Enter}");
+      expect(posts()).toHaveLength(1);
+    });
   });
 });

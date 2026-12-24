@@ -286,6 +286,48 @@ p {
   min-height: 0;
 }
 
+.chat-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.spend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-left: auto;
+  text-align: right;
+}
+
+.spend-text {
+  font-size: var(--font-size-small);
+}
+
+.card .spend:not([data-state="normal"]) .spend-text {
+  color: var(--color-attention);
+}
+
+.spend-meter {
+  width: 12rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.spend-used {
+  height: 100%;
+  background: var(--color-highlight);
+}
+
+.card p.chat-notice {
+  color: var(--color-text);
+}
+
 /* The negative margin keeps the text in line with the heading, with room for the focus outline. */
 .chat-log {
   /* Holds each message's visually hidden text, which would otherwise stretch the page. */
@@ -523,6 +565,12 @@ p {
 .button-main {
   border-color: var(--color-highlight);
   color: var(--color-highlight);
+}
+
+.button:disabled {
+  border-color: var(--color-line);
+  color: var(--color-muted);
+  cursor: default;
 }
 
 .button-key {
@@ -807,6 +855,8 @@ p {
 /* The command line, palette and shortcut help (frontend/src/actions/Commands.tsx). The dock pulls
    up into the gap above it, so that nothing shows through while the page scrolls under it. */
 .command-dock {
+  display: flex;
+  gap: var(--space-2);
   position: sticky;
   bottom: 0;
   margin-top: calc(-1 * var(--space-1));
@@ -815,10 +865,11 @@ p {
 }
 
 .command-line {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
+  min-width: 10rem;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
   border: none;
@@ -847,6 +898,38 @@ p {
   font-family: var(--font-mono);
   font-size: var(--font-size-small);
   white-space: nowrap;
+}
+
+/* The focus timer's line (frontend/src/timer/TimerReadout.tsx), beside the command line. One
+   line, so that the dock keeps the height in --command-dock-height. */
+.timer-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.timer-value {
+  color: var(--color-text);
+}
+
+.timer-readout[data-mark] .timer-value,
+.timer-mark {
+  color: var(--color-highlight);
+}
+
+.timer-readout[data-state="flagged"] {
+  color: var(--color-attention);
 }
 
 /* Near the top, so that the field stays put while the list changes. */
@@ -922,4 +1005,51 @@ p {
 
 .palette-empty {
   color: var(--color-muted);
+}
+
+/* The Hours section (frontend/src/timer/Hours.tsx). */
+.hours {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hours > h1,
+.hours-note,
+.hours-flagged {
+  padding-inline: var(--space-1);
+}
+
+.hours-note {
+  color: var(--color-muted);
+}
+
+.hours-flagged {
+  color: var(--color-attention);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  padding: var(--space-3);
+}
+
+.tile-label {
+  margin: 0;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.card p.tile-number {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+  line-height: 1.25;
 }

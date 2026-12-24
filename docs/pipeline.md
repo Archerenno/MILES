@@ -1,6 +1,6 @@
 # Dev pipeline
 
-The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.claude/agents/`, and `.claude/hooks/guard-merge.sh` just blocks merges until the workflow is at the correct point, which means it can be easily removed if needed. `.claude/settings.json` registers that hook. Also for a conceptual overview, its a bit messy but the drawing below is how I planned the interaction between the diff agents:
+The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.claude/agents/`, and `.claude/hooks/guard-merge.sh` just blocks merges until the workflow is at the correct point, which means it can be easily removed if needed. `.claude/settings.json` registers that hook. It also runs `.claude/hooks/cloud-setup.sh` when a session starts, which gives cloud sessions New Zealand time and the right Python, and does nothing on your own computer. Also for a conceptual overview, its a bit messy but the drawing below is how I planned the interaction between the diff agents:
 <img width="1150" height="1530" alt="image" src="https://github.com/user-attachments/assets/6180cbe8-5565-4c4c-82c7-9016937b5c6a" />
 
 

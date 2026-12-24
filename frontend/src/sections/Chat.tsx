@@ -8,8 +8,16 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { getCurrentConversation, sendMessage, type ChatMessage } from "../api/chat";
+import {
+  getChatStatus,
+  getCurrentConversation,
+  sendMessage,
+  type BudgetStatus,
+  type ChatMessage,
+  type ChatStatus,
+} from "../api/chat";
 import type { Choice, Question } from "../api/questions";
+import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
 import QuestionRow, { ChoiceLines } from "./QuestionRow";
 import { useQuestions } from "./useQuestions";
@@ -18,6 +26,37 @@ const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the 
 
 /** How much of the conversation's visible height Page Up and Page Down move. */
 const PAGE_FRACTION = 0.9;
+
+const KEY_GUIDE = "docs/setup/claude-api-key.md";
+
+/** Why nothing can be sent. Neither says anything about the key itself. */
+const KEY_NOTICES: Record<Exclude<ChatStatus["ai"], "ready">, string> = {
+  no_key:
+    "MILES has no Claude key, so it can't send messages. Set MILES_ANTHROPIC_API_KEY, " +
+    `then restart MILES. How to set it up: ${KEY_GUIDE}`,
+  bad_key:
+    "The Claude key looks wrong, so MILES can't send messages. Fix MILES_ANTHROPIC_API_KEY, " +
+    `then restart MILES. How to set it up: ${KEY_GUIDE}`,
+};
+
+/** Said in words, never as a path. */
+const DOCUMENT_PLACE = "active-system.md, in the systems folder of MILES's private folder";
+
+/** Chat still works with each of these; MILES just answers without the rules. */
+const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string> = {
+  missing: `MILES has no system document, so it answers without your rules. Put it in ${DOCUMENT_PLACE}.`,
+  empty: `Your system document is empty, so MILES answers without your rules. Write them in ${DOCUMENT_PLACE}.`,
+  unreadable:
+    "MILES can't read your system document, so it answers without your rules. " +
+    `Check that you can open ${DOCUMENT_PLACE}.`,
+  too_large:
+    "Your system document is too large, so MILES answers without your rules. " +
+    `Shorten ${DOCUMENT_PLACE}.`,
+  unsafe_location:
+    "MILES's private folder is inside the repository where Git could publish it, so your " +
+    "system document isn't read. Move the folder to one named private, or outside the " +
+    `repository. The document goes in ${DOCUMENT_PLACE}.`,
+};
 
 interface Outgoing {
   text: string;
@@ -78,6 +117,9 @@ export default function Chat() {
   const [sendFailed, setSendFailed] = useState(false);
   /** A message that failed while the box held an answer: back once the box is empty. */
   const [unsent, setUnsent] = useState<string | null>(null);
+  const [status, setStatus] = useState<ChatStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [budget, setBudget] = useState<BudgetStatus | null>(null);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
   /** Fixed once text is typed, so that nothing arriving redirects it. */
@@ -91,8 +133,12 @@ export default function Chat() {
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const inputId = useId();
+  const keyNoticeId = useId();
 
   const pending = outgoing !== null || messages.some((m) => m.reply_status === "pending");
+  const keyNotice = status && status.ai !== "ready" ? KEY_NOTICES[status.ai] : undefined;
+  const documentNotice =
+    status && status.document !== "loaded" ? DOCUMENT_NOTICES[status.document] : undefined;
 
   const since = messages[0]?.created_at ?? null;
   const {
@@ -111,6 +157,8 @@ export default function Chat() {
   } else if (target !== "message") {
     label = `No longer waiting, so nothing is sent${answered ? `: ${answered.prompt}` : ""}`;
   }
+  /** The key notice stops messages only: Send still answers a question. */
+  const blocked = keyNotice !== undefined && target === "message";
 
   // Oldest first. A message still being sent is the newest thing there is.
   const items = [
@@ -134,6 +182,21 @@ export default function Chat() {
       () => {
         if (!signal.aborted) {
           setLoad("error");
+        }
+      },
+    );
+
+    getChatStatus(signal).then(
+      (read) => {
+        if (!signal.aborted) {
+          setStatus(read);
+          // A send that answered first has the newer figure.
+          setBudget((current) => current ?? read.budget);
+        }
+      },
+      () => {
+        if (!signal.aborted) {
+          setStatusFailed(true);
         }
       },
     );
@@ -238,7 +301,8 @@ export default function Chat() {
       }
       return;
     }
-    if (pending) {
+    // Only messages need Claude: an answer is sent with no key.
+    if (pending || keyNotice) {
       return;
     }
     setDraft("");
@@ -249,7 +313,9 @@ export default function Chat() {
     setAnnouncement("");
     setOutgoing({ text, sentAt: new Date().toISOString() });
     try {
-      const { owner_message, reply, failure_code } = await sendMessage(text, crypto.randomUUID());
+      const result = await sendMessage(text, crypto.randomUUID());
+      const { owner_message, reply, failure_code } = result;
+      setBudget(result.budget);
       const added = reply ? [owner_message, reply] : [owner_message];
       setMessages((current) => [
         ...current.filter((m) => !added.some((a) => a.id === m.id)),
@@ -303,7 +369,10 @@ export default function Chat() {
 
   return (
     <div className="card chat">
-      <h1>Chat</h1>
+      <div className="chat-heading">
+        <h1>Chat</h1>
+        {budget && <ChatSpend budget={budget} />}
+      </div>
       <div ref={log} className="chat-log" role="region" aria-label="Conversation" tabIndex={0}>
         <ol className="messages">
           {items.map(({ message, question }) =>
@@ -326,6 +395,13 @@ export default function Chat() {
       <div role="status" className="chat-status">
         {load === "loading" && <p>Loading the conversation…</p>}
         {load === "error" && <p className="chat-error">Couldn't load the conversation.</p>}
+        {statusFailed && <p className="chat-error">Couldn't check MILES's status.</p>}
+        {keyNotice && (
+          <p id={keyNoticeId} className="chat-notice">
+            {keyNotice}
+          </p>
+        )}
+        {documentNotice && <p className="chat-notice">{documentNotice}</p>}
         {pending && <p>MILES is thinking…</p>}
         {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
         {notice && (
@@ -355,8 +431,14 @@ export default function Chat() {
             value={draft}
             onChange={(event) => change(event.target.value)}
             onKeyDown={onKeyDown}
+            aria-describedby={blocked ? keyNoticeId : undefined}
           />
-          <button type="submit" className="button button-main">
+          <button
+            type="submit"
+            className="button button-main"
+            disabled={blocked}
+            aria-describedby={blocked ? keyNoticeId : undefined}
+          >
             Send
           </button>
         </div>
