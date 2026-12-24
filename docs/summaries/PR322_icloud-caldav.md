@@ -84,7 +84,7 @@ The iCloud library and the two HTTP libraries under it can log calendar addresse
 
 - Certificate checks that the HTTP library makes by itself aren't covered. They carry no password.
 - A proxy set on the computer sees where the traffic goes.
-- A `.netrc` entry for an `icloud.com` host could replace the password after a redirect.
+- A `.netrc` entry for an `icloud.com` host could replace the password only after a redirected `GET`, which the gateway never sends.
 
 All three are in `docs/TODO.md`.
 
@@ -100,18 +100,32 @@ A repeat rule that can never match, such as hourly on 30 February, can hold up a
 
 If iCloud's list request fails with a 5xx answer that claims to be XML but is broken, Calendar says the answer couldn't be read instead of that iCloud couldn't be reached. No events are lost. Not fixed; it is in `docs/TODO.md`.
 
+### 4.6 An event file with an unusual name is skipped
+
+iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. The thorough review confirmed this by running it against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
+
+### 4.7 The timeout is per network wait
+
+The 30 seconds limit each wait for the network, not the whole request. A server that sends data very slowly can make a pull take longer. It is in `docs/TODO.md`.
+
+### 4.8 A deprecated library call
+
+The gateway reads a calendar's name with `calendar.name`, which `caldav` has deprecated. `get_display_name()` replaces it. If a later version removes the old name before MILES changes, iCloud pulls would fail. It is in `docs/TODO.md`.
+
 ## 5. Check before merging
 
 - The checklist in §1.1.
-- Review took two rounds. Round 1 was declined for the logging leak in §4.1; round 2 approved with no required changes.
-- Verify hasn't run yet, so every row in §7 is pending.
+- **Decide on the skipped event file in §4.6.** It doesn't block the merge, but you can ask for the small fix first.
+- Review took three rounds. Round 1 was declined for the logging leak in §4.1. Round 2 approved. Round 3 was a fresh, thorough review of commit 443c80f and approved with no required changes. It found the gaps in §4.6 to §4.8.
+- The cloud orchestrator ran the commands of rows 1 to 8 on Linux against the invented iCloud, and the output matched the table (row 3 after the correction below). This was not the Verify stage, so the rows stay pending.
+- Row 3's expected text was corrected from `ReportError` to `HTTPError`. The documented class name was wrong, not the code.
 
 ## 6. Docs updated
 
 - `docs/manual-tests/icloud-provider.md`: new, the rows in §7 with their setup.
 - `docs/architecture.md`: which module may import the iCloud library, where iCloud reading lives, and that both providers are now built.
 - `docs/TESTING_AND_EVALUATION.md`: section 60 no longer says that nothing uses the parser.
-- `docs/TODO.md`: the decisions in §3.2 and the mislabel in §4.5. The build had already added the other follow-ups.
+- `docs/TODO.md`: the decisions in §3.2, the mislabel in §4.5, the gaps in §4.6 to §4.8, and a corrected `.netrc` note. The build had already added the other follow-ups.
 
 ## 7. Manual testing for this branch
 
@@ -119,9 +133,9 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A pull reads every event calendar and leaves reminder lists out. It only reads, moves to the account's numbered host, and gives up on any request after 30 seconds | `. "$TEMP/miles-pr322/env.sh"; check pull` | `Gym complete 1`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']`, `hosts: ['caldav.icloud.com', 'p07-caldav.icloud.com']`, `timeouts: {30}`. `Reminders` doesn't appear | cli | pending |
+| 1 | A pull reads every event calendar and leaves reminder lists out. It only reads, moves to the account's numbered host, and limits each network wait to 30 seconds | `. "$TEMP/miles-pr322/env.sh"; check pull` | `Gym complete 1`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']`, `hosts: ['caldav.icloud.com', 'p07-caldav.icloud.com']`, `timeouts: {30}`. `Reminders` doesn't appear | cli | pending |
 | 2 | A refused password, a refused request and an unavailable server give three different failures, and none is retried | `. "$TEMP/miles-pr322/env.sh"; check failures` | `failed: auth_failed AuthorizationError`, `failed: rejected AuthorizationError`, `failed: unreachable PropfindError`, each followed by `sent: 3 ['PROPFIND']` | cli | pending |
-| 3 | One failing calendar is marked incomplete and the others are still read | `. "$TEMP/miles-pr322/env.sh"; check one-bad` | `log: miles.calendar.icloud.provider: an icloud calendar failed: unreachable (ReportError)`, `Gym incomplete 0`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']` | cli | pending |
+| 3 | One failing calendar is marked incomplete and the others are still read | `. "$TEMP/miles-pr322/env.sh"; check one-bad` | `log: miles.calendar.icloud.provider: an icloud calendar failed: unreachable (HTTPError)`, `Gym incomplete 0`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']` | cli | pending |
 | 4 | Nothing is sent to another host, over plain HTTP, or to a host that only ends in the same letters | `. "$TEMP/miles-pr322/env.sh"; check hosts` | Three times: `failed: rejected RefusedAddress`, `sent: 2 ['PROPFIND']`, `reached: False` | cli | pending |
 | 5 | An account that lists no calendars is a failure, not an empty account | `. "$TEMP/miles-pr322/env.sh"; check empty` | `failed: rejected NoCalendars`, `sent: 3 ['PROPFIND']` | cli | pending |
 | 6 | Two very dense repeat rules make only their own calendar incomplete, and an ordinary daily rule is read | `. "$TEMP/miles-pr322/env.sh"; check dense` | Twice: `log: miles.calendar.icloud.provider: an icloud calendar failed: UnreadableCalendarText`, `Gym incomplete 0`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']`. Then `Gym complete 2`, `Home complete 1`, `sent: 8 ['PROPFIND', 'REPORT']` | cli | pending |
@@ -130,6 +144,10 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 | 9 | **Owner only, real Apple account.** The first real pull works | Follow the iCloud part of `docs/setup/calendar-credentials.md`, start MILES normally, open **Calendar** and press `r` | The `personal · icloud` line shows `updated` and the time. Events from every iCloud calendar appear, the same as in Apple's Calendar app. Reminder lists don't, and invites you declined don't. Nothing in Apple's Calendar changed | human | 👤 human |
 | 10 | **Owner only, real Apple account.** A wrong password is reported. Do this once only: repeated tries could make Apple lock the password | Change one letter of `MILES_ICLOUD_APP_PASSWORD` in `.env`, restart MILES and open **Calendar**. Then put the right password back and restart | The `personal · icloud` line says `the sign-in was refused`. After the right password is back, it shows `updated` and the time | human | 👤 human |
 
+### Verification run
+
+- Skipped (--skip-verify: cloud run; Verify runs on the laptop)
+
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is needed first. Rows 9 and 10 need real iCloud credentials and don't block the merge.
+Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first; the fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
