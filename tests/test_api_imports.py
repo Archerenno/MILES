@@ -58,6 +58,7 @@ def _is_allowed(name: str) -> bool:
             "miles.activity",
             "miles.ai",
             "miles.calendar",
+            "miles.timer",
             "miles.api",
         )
     )
@@ -104,6 +105,8 @@ import miles.api.router
         ("miles.ai.pricing.cost", True),
         ("miles.calendar", True),
         ("miles.calendar.model.ProviderError", True),
+        ("miles.timer", True),
+        ("miles.timer.runs.start", True),
         ("miles.config.Settings", True),
         ("miles.db.session", True),
         ("miles.__version__", True),
@@ -114,6 +117,7 @@ import miles.api.router
         ("miles.aim", False),
         ("miles.activityx", False),
         ("miles.calendarx", False),
+        ("miles.timerx", False),
     ],
 )
 def test_api_import_rule(name: str, allowed: bool) -> None:

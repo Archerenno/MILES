@@ -18,7 +18,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticCustomError
-from sqlmodel import Session
 
 from miles.activity.entries import (
     KINDS,
@@ -31,6 +30,7 @@ from miles.activity.errors import AlreadyAnswered, EntryNotFound, InvalidEntry
 from miles.activity.lapses import add_lapse
 from miles.activity.reads import MAX_ID, read_entries
 from miles.activity.reasons import set_reason
+from miles.api.commit import guarded_commit
 from miles.api.deps import EngineDep, SessionDep
 from miles.api.errors import (
     VALIDATION_DETAIL,
@@ -188,26 +188,6 @@ class LapseBody(BaseModel):
     time: str | None = None
 
 
-def _commit(session: Session) -> None:
-    """Commit, and leave nothing behind if it fails.
-
-    A commit can fail because another connection is reading. SQLAlchemy then
-    rolls nothing back, so the pool's next user would commit the row.
-    """
-    session.flush()  # A failed flush is rolled back by SQLAlchemy itself.
-    # The session holds its connection until it closes, also after a failed commit.
-    connection = session.connection()
-    driver = connection.connection.driver_connection
-    try:
-        session.commit()
-    except BaseException:
-        try:
-            driver.rollback()
-        except Exception:
-            connection.invalidate()
-        raise
-
-
 @router.post("/lapses", status_code=201, response_model=EntryResponse)
 def post_lapse(
     body: LapseBody, session: SessionDep, zone: ZoneDep
@@ -225,7 +205,7 @@ def post_lapse(
         # Its text is fixed and never holds a sent value.
         item = ErrorItem(loc=[], msg=str(error), type="invalid_entry")
         return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
-    _commit(session)
+    guarded_commit(session)
     return entry_response(entry)
 
 
@@ -283,5 +263,5 @@ def post_reason(
     # Built before the commit, which would make it read the entry again. If that
     # failed, the client would see an error for an answer it can't send twice.
     answer = entry_response(entry)
-    _commit(session)
+    guarded_commit(session)
     return answer
