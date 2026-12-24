@@ -289,6 +289,62 @@ def test_a_duration_gives_the_end() -> None:
     assert event.ends_at - event.starts_at == timedelta(minutes=90)
 
 
+# The clocks go back at 03:00 on 6 April 2031, so 01:00 that day is at 12:00 UTC
+# on the 5th and three elapsed hours later is 15:00.
+@pytest.mark.parametrize("tzid", [AKL, ""], ids=["zoned", "floating"])
+def test_a_durations_hours_are_elapsed_time_over_a_clock_change(tzid) -> None:
+    event = one(f"DTSTART{tzid}:20310406T010000", "DURATION:PT3H")
+    assert event.starts_at == utc(4, 5, 12)
+    assert event.ends_at == utc(4, 5, 15)
+
+
+@pytest.mark.parametrize("tzid", [AKL, ""], ids=["zoned", "floating"])
+@pytest.mark.parametrize(
+    "duration, ends",
+    [("P1D", utc(4, 5, 21)), ("P1DT1H", utc(4, 5, 22))],
+)
+def test_a_durations_days_keep_the_wall_clock_time(tzid, duration, ends) -> None:
+    event = one(f"DTSTART{tzid}:20310405T090000", f"DURATION:{duration}")
+    assert event.starts_at == utc(4, 4, 20)
+    assert event.ends_at == ends
+
+
+@pytest.mark.parametrize("tzid", [AKL, ""], ids=["zoned", "floating"])
+def test_each_repeat_takes_its_duration_from_its_own_start(tzid) -> None:
+    events = parse(
+        vevent(
+            f"DTSTART{tzid}:20310330T010000",
+            "DURATION:PT3H",
+            "RRULE:FREQ=WEEKLY;COUNT=3",
+        )
+    )
+    assert [e.ends_at - e.starts_at for e in events] == [timedelta(hours=3)] * 3
+    assert events[1].ends_at == utc(4, 5, 15)
+
+
+def test_an_added_period_keeps_its_own_end() -> None:
+    events = parse(
+        vevent(
+            f"DTSTART{AKL}:20310401T090000",
+            "DURATION:PT1H",
+            f"RDATE;VALUE=PERIOD{AKL}:20310402T090000/20310402T110000",
+        )
+    )
+    assert [e.ends_at - e.starts_at for e in events] == [
+        timedelta(hours=1),
+        timedelta(hours=2),
+    ]
+
+
+def test_a_duration_the_file_cannot_forge() -> None:
+    event = one(
+        "DTSTART:20310406T010000",
+        "DTEND:20310406T040000",
+        "X-MILES-DURATION:0,10800",
+    )
+    assert event.ends_at == utc(4, 5, 16)
+
+
 def test_an_end_in_a_time_the_clocks_skip_is_not_before_the_start() -> None:
     # 02:30 is skipped on 28 September and lands after 03:10.
     window = Window(start=date(2031, 9, 1), end=date(2031, 10, 1))

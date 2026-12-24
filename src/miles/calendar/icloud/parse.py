@@ -27,6 +27,9 @@ _PADDING = timedelta(days=2)
 # ``icalendar`` caches the zone definitions it reads, for the whole process.
 _PARSE_LOCK = threading.Lock()
 
+# Carries a ``DURATION`` onto each occurrence, as "days,seconds".
+_DURATION = "X-MILES-DURATION"
+
 
 class UnreadableCalendarText(Exception):
     """A text couldn't be read, so what it holds is unknown."""
@@ -161,13 +164,16 @@ def _set_end(component: Component, zone: tzinfo | None) -> None:
 
     An all-day event then lasts one day, and a timed one ends when it starts.
     """
+    component.pop(_DURATION, None)  # Only this function may set it.
     start = component["DTSTART"].dt
     end = None
     if "DTEND" in component:
         if not _is_broken(component, "DTEND"):
             end = component["DTEND"].dt
     elif "DURATION" in component and not _is_broken(component, "DURATION"):
-        end = start + component["DURATION"].dt
+        duration = component["DURATION"].dt
+        end = start + duration  # Wall-clock time; _event corrects it.
+        component.add(_DURATION, f"{duration.days},{duration.seconds}")
 
     if not isinstance(start, datetime):
         if type(end) is not date or end <= start:
@@ -186,6 +192,23 @@ def _instant(value: datetime, zone: tzinfo | None) -> datetime:
     return value.astimezone(UTC)
 
 
+def _ends_at(component: Component, zone: tzinfo | None) -> datetime:
+    """When a timed occurrence ends.
+
+    A ``DURATION``'s days keep the wall-clock time, and the rest of it is
+    elapsed time, so the two differ over a clock change (RFC 5545).
+    """
+    start = component["DTSTART"].dt
+    end = component["DTEND"].dt
+    if _DURATION in component:
+        days, seconds = map(int, str(component[_DURATION]).split(","))
+        nominal = timedelta(days=days)
+        # An RDATE period gives its occurrence a length of its own.
+        if end - start == nominal + timedelta(seconds=seconds):
+            return _instant(start + nominal, zone) + timedelta(seconds=seconds)
+    return _instant(end, zone)
+
+
 def _event(
     component: Component,
     repeating: set[str],
@@ -201,15 +224,15 @@ def _event(
 
     uid = str(component["UID"])
     start = component["DTSTART"].dt
-    end = component["DTEND"].dt
     all_day = not isinstance(start, datetime)
     times = {}
     if all_day:
-        times = {"start_date": start, "end_date": end}
+        times = {"start_date": start, "end_date": component["DTEND"].dt}
     else:
         starts_at = _instant(start, zone)
         # A skipped wall-clock time can put the end before the start.
-        times = {"starts_at": starts_at, "ends_at": max(starts_at, _instant(end, zone))}
+        ends_at = max(starts_at, _ends_at(component, zone))
+        times = {"starts_at": starts_at, "ends_at": ends_at}
 
     series_key = uid if uid in repeating else None
     external_key = uid
