@@ -3048,9 +3048,9 @@ def show():
     print(q.status, q.answer_value, q.answer_text, q.answered_by)
 
 
-def attempt(text):
+def attempt(text, **more):
     try:
-        ask.answer_question(engine, 1, text)
+        ask.answer_question(engine, 1, text, **more)
         print("stored")
     except Exception as error:
         print(type(error).__name__, error)
@@ -3066,7 +3066,7 @@ elif mode == "read":
     show()
 elif mode == "wrong":
     raise_break()
-    attempt("4")
+    attempt("5")
     show()
     attempt(" NONE ")
     show()
@@ -3086,6 +3086,26 @@ elif mode == "digits":
     raise_break(("2", "4", "6"))
     attempt("2")
     show()
+elif mode == "other":
+    raise_break()
+    attempt("4")
+    attempt("Other")
+    show()
+    attempt("  Twenty minutes ", other=True)
+    show()
+    print("own words:", ask.own_words(ask.read_question(engine, 1)))
+elif mode == "listed":
+    raise_break(("2", "4", "6"))
+    attempt("4")
+    attempt("2", other=True)
+    show()
+    print("own words:", ask.own_words(ask.read_question(engine, 1)))
+elif mode == "reserved":
+    try:
+        raise_break(("Yes", "other", "none"))
+    except ask.InvalidQuestion as error:
+        print(error)
+    print("stored questions:", len(ask.pending_questions(engine)))
 engine.dispose()
 PROBE
 ```
@@ -3156,6 +3176,9 @@ A shown question is its status, answer value, typed text and who answered. When 
 | After its timeout a question has its default, and a late answer is refused | `uv run --frozen python "$TEMP/miles-issue100/probe.py" timeout` | `pending None None None`, then about a second later `timed_out none None default` and `AnswerRefused question 1: already_resolved` | cli |
 | Two equal labels are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
 | Choices may be numbers, and a typed number means the position | `uv run --frozen python "$TEMP/miles-issue100/probe.py" digits` | `stored`, then `answered 4 2 owner`: `2` picked the second choice, "4" | cli |
+| Picking "Other" stores nothing; the words sent next are the answer | `uv run --frozen python "$TEMP/miles-issue100/probe.py" other` | `AnswerRefused question 1: other_needs_text` twice, `pending None None None`, `stored`, `answered Twenty minutes   Twenty minutes  owner` (the typed text keeps its spaces), `own words: Twenty minutes` | cli |
+| With "2 / 4 / 6", `4` is "Other", and `2` written for it means the choice "2" | `uv run --frozen python "$TEMP/miles-issue100/probe.py" listed` | `AnswerRefused question 1: other_needs_text`, `stored`, `answered 2 2 owner`, `own words: None` | cli |
+| A choice can't be called "Other" | `uv run --frozen python "$TEMP/miles-issue100/probe.py" reserved` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
 | A choice can be named by number, label or value in any case, but not loosely | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" names` | Five lines: `[1] -> [2h]`, `[ONE HOUR] -> [1h]`, `[ 2H ] -> [2h]`, `[02] -> AnswerRefused question 4: no_matching_choice`, `[one] -> AnswerRefused question 5: no_matching_choice` | cli |
 | A free-text question refuses a blank answer, stays open, and trims the next one | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" free` | Two lines: `[   ] -> InvalidAnswer the answer is not valid: empty`, `[  Invented answer  ] -> [Invented answer]` | cli |
 | Open questions, and all recent questions, are listed oldest first | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" lists` | Three lines: `[done] -> [done]`, `pending: [2, 3]`, `all: [(1, 'answered'), (2, 'pending'), (3, 'pending')]` | cli |
@@ -3647,7 +3670,7 @@ EOF
 |---|---|---|---|---|
 | 1 | Waiting questions are listed oldest first, without the one that timed out | `. "$TEMP/miles-issue101/env.sh"; start list; get "?status=pending"; stop` | `200 truncated: False`, then `#1 pending, value None, typed [None], by None, matched None` and the same for `#2` | cli |
 | 2 | A choice is answered by its number, and the answer shows which choice was matched | `. "$TEMP/miles-issue101/env.sh"; start number; answer 1 2; get /1; get "?status=pending"; stop` | `200 #1 answered, value short, typed [2], by owner, matched One hour` twice, then `200 truncated: False` and only `#2 pending, ...` | cli |
-| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
+| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break 4=Other`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
 | 4 | A second answer is refused and the first one stays | `. "$TEMP/miles-issue101/env.sh"; start twice; answer 2 "  Invented answer"; answer 2 other; get /2; stop` | `200 #2 answered, value Invented answer, typed [  Invented answer], by owner, matched None`, `409 already_resolved This question already has an outcome.`, then the first line again | cli |
 | 5 | After its timeout a question has its default, and a late answer is refused | `. "$TEMP/miles-issue101/env.sh"; start timeout; get "?since=2020-01-01T00:00:00Z"; answer 3 1; stop` | `200 truncated: False`, `#1 pending, ...`, `#2 pending, ...`, `#3 timed_out, value none, typed [None], by default, matched No break`, then `409 already_resolved This question already has an outcome.` | cli |
 | 6 | An unknown id is not found, and an impossible one is refused | `. "$TEMP/miles-issue101/env.sh"; start ids; get /99; answer 99 1; get /0; get /invented; stop` | `404 not_found No question has this id.` twice, then `422 validation_failed The request isn't valid.` twice, each with `['path', 'question_id']`: first `greater_than_equal`, then `int_parsing` | cli |
@@ -3656,6 +3679,7 @@ EOF
 | 9 | A locked database gives 503 on every route after about 5 seconds, stores nothing, and works again afterwards | `. "$TEMP/miles-issue101/env.sh"; start locked; py "$W/lock.py" "$URL"; grep -c "OperationalError" "$LOG"; grep -c "sqlite3.OperationalError" "$LOG"; stop` | `locked: ['503 True', '503 True', '503 True', '503 True'] pending`, `free: [200, 200, 200, 200] answered`, `4`, `0` | cli |
 | 10 | The log shows the requests but no question or answer text | `. "$TEMP/miles-issue101/env.sh"; start log; answer 2 "Invented answer"; answer 2 "Invented again"; stop; grep -c "POST /api/questions/2/answer" "$LOG"; grep -ci "invented" "$LOG"` | `200 #2 answered, value Invented answer, ...`, `409 already_resolved ...`, `2`, `0` | cli |
 | 11 | The automated cases pass, including the import rules | `. "$TEMP/miles-issue101/env.sh"; uv run pytest -q tests/test_api_questions.py tests/test_ai_ask.py tests/test_api_imports.py` | The last line contains `passed` and no `failed` or `error` | cli |
+| 12 | "Other" is refused until the words are sent, which match no choice | `. "$TEMP/miles-issue101/env.sh"; start other; answer 1 4; answer 1 Other; send 1 '{"text": "2", "other": true}'; stop` | `409 other_needs_text Write your own answer for Other.` twice, then `200 #1 answered, value 2, typed [2], by owner, matched None` | cli |
 
 ## 39. Manual Recording Contract Testing (dev/test-only)
 
@@ -5020,9 +5044,9 @@ Build the UI (`npm run build`), then start `npm run fake-claude -- --port 8775 -
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| Q1 | A waiting choice question | Open `/chat` | Three rows marked `waiting for your answer` in green. The first lists `[1] Two hours`, `[2] One hour`, `[3] No break`. The label above the focused box reads `Answering: How long a break before polishing the lamp?` | browser |
+| Q1 | A waiting choice question | Open `/chat` | Three rows marked `waiting for your answer` in green. The first lists `[1] Two hours`, `[2] One hour`, `[3] No break`, `[4] Other`. The label above the focused box reads `Answering: How long a break before polishing the lamp?` | browser |
 | Q2 | One digit and Enter answers | Type `2`, press Enter | The first row shows `Your answer: [2] One hour`. The box empties and its label names the tide log question | browser |
-| Q3 | A mismatch shows the choices | Type `9`, press Enter | Above the box, `That isn't one of the choices.` in orange and the three numbered choices. The question is still waiting, and `9` is selected in the box | browser |
+| Q3 | A mismatch shows the choices | Type `9`, press Enter | Above the box, `That isn't one of the choices.` in orange and the four numbered choices, ending `[4] Other`. The question is still waiting, and `9` is selected in the box | browser |
 | Q4 | Esc leaves answer mode and returns | Press Esc, then Esc again | The label reads `Message to MILES`, then `Answering: ...` again. The question stays waiting | browser |
 | Q5 | A message after Esc goes to MILES | Press Esc, type `hello`, press Enter | A `you` row and the canned reply appear. The box then answers the waiting question again | browser |
 | Q6 | A timeout shows the default | Wait 75 seconds with the page open and visible | The third row shows `Timed out, so the default was used: [2] No` | browser |
@@ -5039,6 +5063,11 @@ Build the UI (`npm run build`), then start `npm run fake-claude -- --port 8775 -
 | Q17 | Esc while the questions load aims at MILES | In DevTools, under Network, add a custom throttling profile with 10000 ms latency and select it. Reload `/chat` and, as soon as the text box shows, press Esc. Once the questions show, type `hello` and press Enter. Then start the script afresh, reload, and this time type `hello` before pressing Esc, wait for the questions and press Enter | Both times the label still reads `Message to MILES` when the questions show, and Enter adds a `you` row `hello`, not an answer. The first question is still waiting | human |
 | Q18 | Text typed while the questions load goes to the oldest question | Throttle the network as in Q17. Reload `/chat` and, as soon as the text box shows, type `2` and press Enter, without Esc. Wait for the questions, then press Enter again | The label reads `Message to MILES` while loading, and the first Enter does nothing. Once the questions show, the label reads `Answering: How long a break before polishing the lamp?` and `2` is still in the box. The second Enter shows `Your answer: [2] One hour`, and no `you` row appears | human |
 | Q19 | With no key, `send` is greyed out only for messages | Start with `--no-key --questions`. Press Esc, type `hello` and press Enter. Then delete `hello` and press Esc again | After Esc the label reads `Message to MILES` and `send` is greyed out. Enter sends nothing: `hello` stays in the box and no `you` row appears. After the second Esc the label reads `Answering: ...` and `send` is no longer greyed out | browser |
+| Q20 | "Other" takes the owner's own words | Type `4`, press Enter. Then type `2`, press Enter | After the first Enter the box is empty, its label reads `Your own answer to: How long a break before polishing the lamp?` and the question is still waiting. After the second the first row shows `Your own answer: 2`, and the box moves to the tide log question | browser |
+| Q21 | Esc leaves "Other", and returning starts from the choices | Type `other`, press Enter. Press Esc, then Esc again. Type `2`, press Enter | The label reads `Your own answer to: ...`, then `Message to MILES`, then `Answering: ...`. The first row then shows `Your answer: [2] One hour` | browser |
+| Q22 | A typo is not an own answer | Type `Othr`, press Enter | `That isn't one of the choices.` with the four choices. The label still reads `Answering: ...` and the question is waiting | browser |
+| Q23 | A timeout while writing sends nothing | Within 50 seconds of the start, answer the first question with `1` and the second with `Invented answer`, then type `3` and press Enter. Wait until 75 seconds after the start, type `later` and press Enter | `3` is `Other` for the third question. After the timeout the label reads `No longer waiting, so nothing is sent: Water the ferns now? This one times out.`, Enter shows `That question already has an outcome.`, and no `you` row appears | browser |
+| Q24 | A failed own answer keeps the words | Type `4`, press Enter. In DevTools, under Network, select Offline. Type `Invented words`, press Enter. Select No throttling and press Enter again | Offline, `Couldn't send the answer.` shows and the words stay in the box. The second Enter shows `Your own answer: Invented words` | browser |
 
 For Q7 and Q13, from the worktree root in Git Bash:
 
