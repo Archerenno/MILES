@@ -20,6 +20,7 @@ from miles.calendar.model import PulledEvent, Response, Window
 from miles.calendar.text import repair_description, repair_location, repair_title
 
 _RESPONSES: dict[str, Response] = {"ACCEPTED": "accepted", "TENTATIVE": "tentative"}
+_TOO_DENSE = ("SECONDLY", "MINUTELY")
 # The library compares dates in each event's own zone, so the query is wider
 # than the window and the exact edges are applied here.
 _PADDING = timedelta(days=2)
@@ -80,7 +81,7 @@ def _parse(
 
 
 def _check_rules(text: str) -> None:
-    """Refuse a repeat rule that would be misread or would never end."""
+    """Refuse a repeat rule that would be misread, never end or stall a pull."""
     for line in Contentlines.from_ical(text):
         if not line.upper().startswith(("RRULE:", "RRULE;")):
             continue
@@ -89,9 +90,15 @@ def _check_rules(text: str) -> None:
             if not part:  # A stray semicolon.
                 continue
             name, value = part.split("=")  # Raises unless there is one "=".
-            names.add(name.upper())
-            if name.upper() == "INTERVAL" and int(value) < 1:
+            name = name.upper()
+            names.add(name)
+            if name == "INTERVAL" and int(value) < 1:
                 raise ValueError("a repeat interval must be at least 1")
+            # So dense that one invite could expand to millions of events.
+            if (name == "FREQ" and value.upper() in _TOO_DENSE) or (
+                name in ("BYSECOND", "BYMINUTE") and "," in value
+            ):
+                raise ValueError("a repeat rule is too dense")
         if "FREQ" not in names:
             raise ValueError("a repeat rule needs a frequency")
 

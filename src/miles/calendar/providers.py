@@ -14,11 +14,17 @@ from miles.config import Settings
 def build_providers(
     settings: Settings, configs: Mapping[Source, SourceConfig]
 ) -> list[CalendarProvider]:
-    """The real providers of the configured sources. iCloud has none yet."""
+    """The real providers of the configured sources."""
     providers: list[CalendarProvider] = []
     if configs["google"].configured:
         # Imported here, so an unconfigured source loads no library.
         from miles.calendar.google.provider import GoogleProvider
 
         providers.append(GoogleProvider(settings.private_dir))
+    if configs["icloud"].configured:
+        from miles.calendar.icloud.provider import ICloudProvider
+
+        providers.append(
+            ICloudProvider(settings.icloud_username, settings.icloud_app_password)
+        )
     return providers

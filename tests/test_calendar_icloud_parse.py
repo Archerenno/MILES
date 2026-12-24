@@ -524,3 +524,23 @@ def test_unreadable_text_is_reported_without_its_contents(text) -> None:
     assert str(caught.value) == "calendar text can't be read"
     assert caught.value.__context__ is None
     assert caught.value.__cause__ is None
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "FREQ=SECONDLY",
+        "freq=minutely;count=2",
+        "FREQ=DAILY;BYSECOND=1,2",
+        "FREQ=DAILY;BYMINUTE=0,30",
+    ],
+)
+def test_a_very_dense_repeat_rule_is_unreadable(rule) -> None:
+    with pytest.raises(UnreadableCalendarText):
+        parse(vevent("DTSTART:20310310T090000Z", f"RRULE:{rule}"))
+
+
+def test_an_hourly_rule_with_one_minute_is_read() -> None:
+    rule = "RRULE:FREQ=HOURLY;BYMINUTE=15;BYSECOND=0;COUNT=3"
+
+    assert len(parse(vevent("DTSTART:20310310T091500Z", rule))) == 3
