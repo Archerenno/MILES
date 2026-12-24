@@ -49,7 +49,8 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.activity` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_activity_imports.py` |
 | `miles.ai` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_ai_imports.py` |
 | `miles.calendar` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview`. Only `miles.calendar.google.provider` imports `google.*`; the same test pins which module may import each calendar library | `tests/test_calendar_imports.py` |
-| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.__version__` | `tests/test_api_imports.py` |
+| `miles.timer` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_timer_imports.py` |
+| `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
 | `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
@@ -69,6 +70,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/`, with its own guard test copied from `tests/test_ai_imports.py` |
+| Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 3-hour cap, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored |
 | Calendar providers (ML-07) | follow `CalendarProvider` in `miles.calendar.model`; tests use `tests/fake_calendar.py` |
 | Storing a calendar pull (ML-07) | `pull_source` in `miles.calendar.store`, the only module that writes the calendar tables. It asks the provider with no transaction open, then writes everything in one |
 | Whether a calendar source is set up (ML-07) | `check_sources` and `has_usable_token` in `miles.calendar.sources`, which also holds the paths of the Google client and token files and the read-only scope. Its results hold fixed names only, so they are safe to show. The calendar service (`miles.calendar.service`) calls `check_sources` once at start and `has_usable_token` at each status call |
