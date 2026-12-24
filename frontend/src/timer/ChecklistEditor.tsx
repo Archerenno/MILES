@@ -59,6 +59,9 @@ function isFreshEnter(event: KeyboardEvent): boolean {
 /** What gets focus once the changed rows are in the DOM. */
 type FocusTarget = { kind: "element"; element: Element | null } | { kind: "row"; index: number };
 
+/** What to scroll back into view, clear of the command line, once a change is in the DOM. */
+type Reveal = { key: number | "add"; part: "field" | "message" };
+
 /** The owner's pre-session checklist: add, change, reorder and remove, all by keyboard. */
 export function ChecklistEditor() {
   const headingId = useId();
@@ -74,6 +77,7 @@ export function ChecklistEditor() {
   const [orderError, setOrderError] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
 
   /** The list on screen, readable by a request that is sent later. */
   const shown = useRef<PresessionItem[]>([]);
@@ -145,6 +149,30 @@ export function ChecklistEditor() {
     (row?.querySelector("input") ?? addRef.current)?.focus();
   }, [focusTarget]);
 
+  useLayoutEffect(() => {
+    if (reveal === null) {
+      return;
+    }
+    const { key, part } = reveal;
+    const input =
+      key === "add"
+        ? addRef.current
+        : rowsRef.current?.children[
+            shown.current.findIndex((item) => item.id === key)
+          ]?.querySelector("input");
+    // Never pulls the page back to a place the owner has left.
+    const area = part === "field" ? input : input?.closest("li, form");
+    if (!input || !area?.contains(document.activeElement)) {
+      return;
+    }
+    const target =
+      part === "field"
+        ? input
+        : document.getElementById(input.getAttribute("aria-describedby") ?? "");
+    // jsdom has no scrolling.
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [reveal]);
+
   function add(event: FormEvent) {
     event.preventDefault();
     addRef.current?.focus();
@@ -154,6 +182,7 @@ export function ChecklistEditor() {
     const problem = problemWith(newText);
     setAddError(problem);
     if (problem) {
+      setReveal({ key: "add", part: "message" });
       return;
     }
     setBusy("add", true);
@@ -163,8 +192,10 @@ export function ChecklistEditor() {
         stored.current = [...stored.current, item];
         show([...shown.current, item]);
         setNewText("");
+        setReveal({ key: "add", part: "field" });
       } catch (error) {
         setAddError(saveFailure(error));
+        setReveal({ key: "add", part: "message" });
       } finally {
         setBusy("add", false);
       }
@@ -184,6 +215,7 @@ export function ChecklistEditor() {
     const problem = problemWith(draft);
     if (problem) {
       setErrors((all) => ({ ...all, [item.id]: problem }));
+      setReveal({ key: item.id, part: "message" });
       return;
     }
     if (draft.trim() === item.text) {
@@ -201,6 +233,7 @@ export function ChecklistEditor() {
         cancel(item.id);
       } catch (error) {
         setErrors((all) => ({ ...all, [item.id]: saveFailure(error) }));
+        setReveal({ key: item.id, part: "message" });
       } finally {
         setBusy(item.id, false);
       }
@@ -220,6 +253,7 @@ export function ChecklistEditor() {
         // Already gone, from another window: the row goes too.
         if (!(error instanceof ApiError && error.status === 404)) {
           setErrors((all) => ({ ...all, [id]: NOT_REMOVED }));
+          setReveal({ key: id, part: "message" });
           return;
         }
       } finally {

@@ -518,6 +518,131 @@ describe("the checklist editor", () => {
     });
   });
 
+  describe("staying clear of the command line", () => {
+    /** Every element scrolled into view, with what it held at that moment. */
+    let scrolled: { element: Element; text: string | null }[];
+
+    beforeEach(() => {
+      scrolled = [];
+      // jsdom has no scrolling, so there is nothing to spy on.
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push({ element: this, text: this.textContent });
+      };
+    });
+
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    const message = (input: HTMLElement) =>
+      document.getElementById(input.getAttribute("aria-describedby")!)!;
+    const expectShown = (input: HTMLElement, says: string | RegExp) =>
+      waitFor(() => {
+        expect(scrolled.at(-1)?.element).toBe(message(input));
+        expect(scrolled.at(-1)?.text).toMatch(says);
+      });
+
+    it("scrolls the add field back after each add", async () => {
+      await open();
+      await tabTo(addField());
+      await user.keyboard("Water{Enter}");
+      await waitFor(() => expect(scrolled.map((each) => each.element)).toEqual([addField()]));
+      expect(texts()).toEqual(["Water"]);
+      await user.keyboard("Desk{Enter}");
+      await waitFor(() =>
+        expect(scrolled.map((each) => each.element)).toEqual([addField(), addField()]),
+      );
+    });
+
+    it("scrolls to the add field's message, each time it is refused", async () => {
+      await open();
+      await tabTo(addField());
+      await user.keyboard("{Enter}");
+      await expectShown(addField(), "The item is empty.");
+      await user.keyboard("{Enter}");
+      expect(scrolled).toHaveLength(2);
+    });
+
+    const errors = [{ loc: ["text"], msg: "A broken character.", type: "x" }];
+    const refusal = { detail: "d", code: "c", errors };
+
+    it.each([
+      { status: 500, body: undefined, says: /Couldn't save/ },
+      { status: 422, body: refusal, says: "A broken character." },
+    ])("scrolls to the message of a failed add ($status)", async ({ status, body, says }) => {
+      seed("Water");
+      await open();
+      failures = [{ method: "POST", status, body }];
+      await tabTo(addField());
+      await user.keyboard("Desk{Enter}");
+      await expectShown(addField(), says);
+    });
+
+    it("scrolls to the message of an emptied item", async () => {
+      seed("Water", "Desk");
+      await open();
+      await tabTo(field(2));
+      await user.clear(field(2));
+      await user.keyboard("{Enter}");
+      await expectShown(field(2), "The item is empty.");
+    });
+
+    it.each([
+      { status: 500, body: undefined, says: /Couldn't save/ },
+      { status: 422, body: refusal, says: "A broken character." },
+    ])("scrolls to the message of a failed edit ($status)", async ({ status, body, says }) => {
+      seed("Water", "Desk");
+      await open();
+      failures = [{ method: "PATCH", status, body }];
+      await tabTo(field(2));
+      await user.keyboard("{End}s{Enter}");
+      await expectShown(field(2), says);
+    });
+
+    it("scrolls to the message of a failed removal", async () => {
+      seed("Water", "Desk");
+      await open();
+      failures = [{ method: "DELETE", status: 500 }];
+      await tabTo(button("Remove item 2"));
+      await user.keyboard("{Enter}");
+      await expectShown(field(2), /Couldn't remove/);
+    });
+
+    it.each([
+      { after: "an add", method: "", start: "Loft{Enter}" },
+      { after: "a failed add", method: "POST", start: "Loft{Enter}" },
+    ])("doesn't scroll after $after once focus has moved", async ({ method, start }) => {
+      seed("Water");
+      await open();
+      held = [];
+      failures = method ? [{ method, status: 500 }] : [];
+      await tabTo(addField());
+      await user.keyboard(start);
+      await user.click(field(1));
+      await release();
+      expect(scrolled).toEqual([]);
+    });
+
+    it.each([
+      { after: "a failed edit", method: "PATCH" },
+      { after: "a failed removal", method: "DELETE" },
+    ])("doesn't scroll after $after once focus has moved", async ({ method }) => {
+      seed("Water");
+      await open();
+      held = [];
+      failures = [{ method, status: 500 }];
+      if (method === "PATCH") {
+        await user.type(field(1), "s{Enter}");
+      } else {
+        await user.click(button("Remove item 1"));
+      }
+      await user.click(addField());
+      await release();
+      expect(message(field(1))).not.toBeEmptyDOMElement();
+      expect(scrolled).toEqual([]);
+    });
+  });
+
   it("puts only ids in URLs, and writes nothing to the console", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((name) =>
       vi.spyOn(console, name),
