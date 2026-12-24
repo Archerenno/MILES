@@ -412,7 +412,9 @@ assert sys.modules["webview"] is None
 def window(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
     """Replaces the window. Holds the arguments of each call."""
     calls = []
-    monkeypatch.setattr(desktop, "open_window", lambda *args: calls.append(args))
+    monkeypatch.setattr(
+        desktop, "open_window", lambda *args, **kwargs: calls.append(args)
+    )
     return calls
 
 
@@ -491,7 +493,7 @@ def test_desktop_mode_reports_a_startup_failure_inside_uvicorn(
 def test_a_window_error_shows_only_its_type(
     monkeypatch: pytest.MonkeyPatch, port: int, capsys
 ) -> None:
-    def fail(url: str, storage_dir: Path) -> None:
+    def fail(url: str, storage_dir: Path, **kwargs) -> None:
         raise ValueError("made-up-secret")
 
     monkeypatch.setattr(desktop, "open_window", fail)
@@ -534,7 +536,7 @@ def test_a_storage_folder_that_is_not_ours_is_reported_and_kept(
 def test_an_interrupt_while_the_window_is_open_exits_cleanly(
     monkeypatch: pytest.MonkeyPatch, port: int, capsys
 ) -> None:
-    def interrupt(url: str, storage_dir: Path) -> None:
+    def interrupt(url: str, storage_dir: Path, **kwargs) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(desktop, "open_window", interrupt)

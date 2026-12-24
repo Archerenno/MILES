@@ -60,7 +60,7 @@ def test_the_window_opens_on_a_ready_server_which_stops_when_it_closes(
 ) -> None:
     seen = []
 
-    def look(url: str, storage: Path) -> None:
+    def look(url: str, storage: Path, **kwargs) -> None:
         seen.append(threading.current_thread())
         seen.append(httpx.get(f"{url}api/health", trust_env=False).status_code)
 
@@ -70,7 +70,9 @@ def test_the_window_opens_on_a_ready_server_which_stops_when_it_closes(
     with bind_socket(port) as sock:
         desktop.run(build_server(desktop_settings), sock, storage_dir)
     assert seen == [threading.main_thread(), 200]
-    open_window.assert_called_once_with(f"http://127.0.0.1:{port}/", storage_dir)
+    open_window.assert_called_once_with(
+        f"http://127.0.0.1:{port}/", storage_dir, minimised=False, claim=None
+    )
     _assert_stopped(port, threads)
 
 
@@ -83,7 +85,7 @@ def test_a_lost_connection_does_not_hold_up_closing(
 ) -> None:
     lose_connections(monkeypatch)
     closed_at = []
-    open_window.side_effect = lambda *args: closed_at.append(time.monotonic())
+    open_window.side_effect = lambda *args, **kwargs: closed_at.append(time.monotonic())
     threads = set(threading.enumerate())
     with bind_socket(desktop_settings.port) as sock:
         desktop.run(build_server(desktop_settings), sock, storage_dir)
@@ -360,6 +362,7 @@ def test_open_window_uses_exactly_the_planned_settings(
                 "min_size": (800, 600),
                 "background_color": "#1a1b1d",
                 "text_select": True,
+                "minimized": False,
             },
         ),
         ("start", (), {"private_mode": True, "storage_path": str(storage_dir)}),
