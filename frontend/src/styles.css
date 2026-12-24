@@ -976,3 +976,50 @@ p {
 .palette-empty {
   color: var(--color-muted);
 }
+
+/* The Hours section (frontend/src/timer/Hours.tsx). */
+.hours {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hours > h1,
+.hours-note,
+.hours-flagged {
+  padding-inline: var(--space-1);
+}
+
+.hours-note {
+  color: var(--color-muted);
+}
+
+.hours-flagged {
+  color: var(--color-attention);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  padding: var(--space-3);
+}
+
+.tile-label {
+  margin: 0;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.card p.tile-number {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+  line-height: 1.25;
+}

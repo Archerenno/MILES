@@ -1,6 +1,6 @@
 # Manual Productive Hours Testing (dev/test-only)
 
-Covers `GET /api/hours` (PR #305, issue #290): on-task time today and this week, the average per working day, and today's off-task time. No screen shows them yet. How a run itself behaves is in [`focus-timer-runs.md`](focus-timer-runs.md).
+Covers `GET /api/hours` (PR #305, issue #290): on-task time today and this week, the average per working day, and today's off-task time. The screen that shows them is in [`hours-section.md`](hours-section.md). How a run itself behaves is in [`focus-timer-runs.md`](focus-timer-runs.md).
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. All data is invented and lives in `$TEMP/miles-pr305`, never in a real database. Run this block once; it must end with `ready`.
 
