@@ -160,6 +160,7 @@ The routes so far:
 - `GET /api/questions?status=pending`, `GET /api/questions?since=<time>`, `GET /api/questions/{question_id}` and `POST /api/questions/{question_id}/answer` show what MILES asks the owner and take the answer; see [Question routes](#question-routes).
 - `GET /api/calendar/status` says how both calendar sources stand, and `POST /api/calendar/refresh` starts a pull and answers at once. Neither returns event data.
 - `GET /api/calendar/events?start=YYYY-MM-DD&end=YYYY-MM-DD` returns the stored events of up to 62 local days. It is the only calendar route that returns event text. Details of all three: the "Calendar routes" bullet in [Backend conventions](conventions/backend.md).
+- `GET /api/days-off?start=YYYY-MM-DD&end=YYYY-MM-DD` gives the marked days off in a range of up to 62 days, both ends included. `POST /api/days-off` marks a range and `POST /api/days-off/remove` unmarks one; each takes `{start, end}`, is safe to repeat, and answers with every marked day from today onwards.
 
 ### Settings
 
