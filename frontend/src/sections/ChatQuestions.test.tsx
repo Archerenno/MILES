@@ -436,7 +436,8 @@ describe("Chat questions", () => {
     await openChat();
     expect(log()).not.toHaveTextContent("waiting");
     questions = [question(1)];
-    await later(REREAD_MS - 1);
+    // The owner's 15 seconds, written out so that changing the interval fails here.
+    await later(14_999);
     expect(log()).not.toHaveTextContent("Invented question 1?");
     await later(1);
 
@@ -952,6 +953,123 @@ describe("Chat questions: Other", () => {
     await reply();
     expect(box()).toHaveValue("Seven");
     expect(label()).toBe(ownLabel);
+  });
+
+  /** Sends `text` to question 1 and holds the reply back until the returned function is called. */
+  async function sendSlowly(text: string) {
+    let reply: (response: Response) => void = () => {};
+    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
+    await openChat();
+    await enter(text);
+    return (response: Response) => act(async () => reply(response));
+  }
+
+  /** Empties the box, lets question 1 time out, and types for question 2. */
+  async function moveOn(text: string) {
+    type("");
+    questions = [answered(question(1), 1, "default"), question(2)];
+    await later();
+    type(text);
+    expect(label()).toBe("Answering: Invented question 2?");
+  }
+
+  it.each(["2", "4"])(
+    "ignores a late request for own words once %s is typed for another question",
+    async (typed) => {
+      questions = [question(1), question(2)];
+      const reply = await sendSlowly("4");
+      await moveOn(typed);
+      await reply(needsText());
+
+      expect(box()).toHaveValue(typed);
+      expect(label()).toBe("Answering: Invented question 2?");
+      onAnswer = accept;
+      await press("Enter");
+      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: typed } });
+    },
+  );
+
+  it("ignores a late request for own words once its question has timed out", async () => {
+    questions = [question(1)];
+    const reply = await sendSlowly("4");
+    questions = [answered(question(1), 1, "default")];
+    await later();
+    await reply(needsText());
+
+    expect(box()).toHaveValue("4");
+    expect(label()).toBe("No longer waiting, so nothing is sent: Invented question 1?");
+    expect(status()).not.toHaveTextContent("Other picked.");
+  });
+
+  it("doesn't turn a returned message into an own answer on a late reply", async () => {
+    let fail: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>((resolve) => (fail = resolve))
+        : Promise.resolve(backend(String(url), init)),
+    );
+    let reply: (response: Response) => void = () => {};
+    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
+    await openChat();
+    await enter("a private message");
+    questions = [question(1)];
+    await later();
+    await enter("4");
+    await act(async () => fail(json({ detail: "No.", code: "no_api_key" }, 409)));
+    type("");
+    expect(box()).toHaveValue("a private message");
+    await act(async () => reply(needsText()));
+
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveValue("a private message");
+    await press("Enter");
+    expect(posts().at(-1)?.url).toBe("/api/chat/messages");
+  });
+
+  it.each(["2", "Seven"])(
+    "doesn't select %s typed for another question when a late mismatch arrives",
+    async (typed) => {
+      const sent = "2";
+      questions = [question(1), question(2)];
+      const reply = await sendSlowly(sent);
+      await moveOn(typed);
+      await reply(json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409));
+
+      expect(box()).toHaveValue(typed);
+      expect(box().selectionStart).toBe(box().selectionEnd);
+    },
+  );
+
+  it("doesn't select the same text typed for another question on a late refusal", async () => {
+    questions = [question(1), question(2)];
+    const reply = await sendSlowly("2");
+    await moveOn("2");
+    await reply(json({ detail: "Done.", code: "already_resolved" }, 409));
+
+    expect(box()).toHaveValue("2");
+    expect(box().selectionStart).toBe(box().selectionEnd);
+  });
+
+  it("doesn't erase the same text typed for another question on a late success", async () => {
+    questions = [question(1), question(2)];
+    const reply = await sendSlowly("2");
+    await moveOn("2");
+    await reply(json(answered(question(1))));
+
+    expect(box()).toHaveValue("2");
+    expect(label()).toBe("Answering: Invented question 2?");
+  });
+
+  it("releases a box emptied while the own answer is saved", async () => {
+    questions = [question(1), question(2)];
+    await pickOther();
+    let reply: (response: Response) => void = () => {};
+    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
+    await enter("Seven");
+    type("");
+    await act(async () => reply(server(question(1), "Seven", true)));
+
+    expect(label()).toBe("Answering: Invented question 2?");
   });
 
   it("doesn't send a message that failed as the own answer", async () => {

@@ -133,6 +133,8 @@ export default function Chat() {
   const ownRef = useRef(own);
   /** Counts Esc, so that a late reply doesn't undo it. */
   const escapes = useRef(0);
+  /** Counts changes to the box, so that a late reply leaves what was typed since. */
+  const edits = useRef(0);
   const answering = useRef(false);
   const selectDraft = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -150,6 +152,7 @@ export default function Chat() {
     state: questionsState,
     questions,
     answer,
+    isPending,
   } = useQuestions(since, (question) =>
     setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
   );
@@ -248,6 +251,7 @@ export default function Chat() {
   }, [unsent, draft, own]);
 
   function change(text: string) {
+    edits.current += 1;
     setDraft(text);
     if (text === "") {
       setHeld(null);
@@ -281,21 +285,28 @@ export default function Chat() {
     setNotice(null);
     setAnnouncement("");
     const escapesBefore = escapes.current;
+    const editsBefore = edits.current;
+    // The same words typed again may be meant for another question, or for MILES.
+    const untouched = () => edits.current === editsBefore && input.current?.value === text;
     const result = await answer(question.id, text, own === question.id);
     answering.current = false;
     if (result.kind === "answered") {
       // Anything typed meanwhile stays, still aimed at the question just answered.
-      if (input.current?.value === text) {
+      if (untouched()) {
         setDraft("");
         setHeld(null);
+        setOwn(null);
+      } else if (input.current?.value === "") {
         setOwn(null);
       }
       setAnnouncement("Answer saved.");
     } else if (result.kind === "needs_text") {
-      // Not if Esc was pressed meanwhile, or the box now holds a message to MILES.
-      if (escapes.current === escapesBefore && heldRef.current !== "message") {
+      // Not if Esc was pressed meanwhile, the box is now held for another question or for
+      // MILES, or this question has stopped waiting.
+      const free = heldRef.current === null || heldRef.current === question.id;
+      if (escapes.current === escapesBefore && free && isPending(question.id)) {
         // What picked "Other" is not the answer. Anything typed since stays.
-        if (input.current?.value === text) {
+        if (untouched()) {
           setDraft("");
           setHeld(null);
         }
@@ -303,10 +314,10 @@ export default function Chat() {
         setAnnouncement("Other picked. Write your own answer.");
       }
     } else if (result.kind === "mismatch") {
-      selectDraft.current = true;
+      selectDraft.current = untouched();
       setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
     } else if (result.kind === "resolved") {
-      refuse(input.current?.value === text);
+      refuse(untouched());
     } else {
       setNotice({ error: result.detail ?? "Couldn't send the answer." });
     }

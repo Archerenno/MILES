@@ -214,6 +214,9 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
     }
   }
 
+  /** As known now, which a reply that took a while can't tell from what it was sent with. */
+  const isPending = (id: number) => knownRef.current.get(id)?.status === "pending";
+
   const questions = [...known.values()].sort((a, b) => a.id - b.id);
-  return { state, questions, answer };
+  return { state, questions, answer, isPending };
 }
