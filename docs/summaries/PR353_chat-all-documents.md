@@ -17,7 +17,7 @@ Criticality: high
 3. Confirm the low bar for a match: one shared word is enough (§3.2).
 4. Confirm the order of precedence (§3.3) and the known gaps in "what's next?" (§5).
 5. Risky code, if you read any: the link and folder checks in `_Reader` (`src/miles/ai/files.py`), and `_score` and `_excerpt` (`src/miles/ai/search.py`).
-6. Run rows 17 to 20 of the table in §6 yourself. Rows 19 and 20 are the only check of what the real Claude does.
+6. Run rows 16 to 20 of the table in §6 yourself. Row 16 is the only check that the docs match the code. Rows 19 and 20 are the only check of what the real Claude does.
 
 ### 1.2 How it works now
 
@@ -118,3 +118,12 @@ The setup and the `probe` command are in `docs/manual-tests/chat-other-files.md`
 ## 8. Ready to merge? Suggested further changes?
 
 Ready once you have confirmed §1.1. No change is needed first. Two to consider later: a minimum match strength, if unrelated titles show up under replies, and more date formats for the tickets copy, if yours isn't one MILES reads.
+
+## Cloud handoff
+Issue: #326
+PR: #353
+Branch: feat/issue-326-chat-all-documents
+Base: main
+Plan: plan/issue-326-chat-all-documents.md
+Reviewed: 8b417bb43b40269c4cdf985b9299e38f33c960db
+Needs Verify: none
