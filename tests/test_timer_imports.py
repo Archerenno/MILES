@@ -99,6 +99,7 @@ def test_importing_the_timer_loads_no_http_window_or_higher_layer() -> None:
     code = (
         "import sys, miles.timer, miles.timer.errors\n"
         "import miles.timer.rules, miles.timer.runs, miles.timer.days_off\n"
+        "import miles.timer.items\n"
         "banned = ('fastapi', 'starlette', 'miles.ai', 'miles.calendar',\n"
         "          'miles.api', 'miles.cli', 'miles.server', 'miles.desktop',\n"
         "          'webview')\n"
