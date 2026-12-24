@@ -31,6 +31,8 @@ It's ready when `http://127.0.0.1:8775/api/health` returns 200. Ctrl+C stops it.
 
 `--strictPort` makes the start fail if port 5173 is already in use. Without it, Vite silently moves to the next port, and Verify could test another worktree's app. Use `localhost` rather than `127.0.0.1` for the UI, because on Windows the dev server may listen on IPv6 only.
 
+Where a row says to hold a key, keep it down for about two seconds. In Playwright, call `keyboard.down(key)` about ten times and then `keyboard.up(key)`: every `down` after the first is sent as a repeat. `keyboard.press` with a delay sends none.
+
 For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
 For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:

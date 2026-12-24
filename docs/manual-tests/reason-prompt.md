@@ -35,3 +35,7 @@ It adds an empty **Test box** at the end of the page and the function `ask(id)`,
 | 14 | No id, no prompt | Run `ask(null)` | No strip appears | browser |
 | 15 | It outlives a section change | Run `ask(7)`, then click **Calendar** in the navigation | Calendar opens, and the strip is still at the bottom | browser |
 | 16 | The look | Run `ask(7)` at 1280 x 800 and 800 x 600, then press `n` | The strip fits the MILES style in `docs/design.md` and looks clean, with and without the note | human |
+| 17 | Holding `N` opens an empty note | Run `ask(7)`, click an empty part of the page and hold `n`. Release it, then type `nn` | The **Note** field opens, has focus and is still empty when `n` is released. After typing it holds `nn` | browser |
+| 18 | Holding `N` to go back to the note adds nothing | Run `ask(7)`, click an empty part of the page, press `n`, type `plan`, click the option `no time`, then hold `n` | Focus returns to the **Note** field, which still holds `plan`. No reason request is sent | browser |
+| 19 | Holding Enter on "add a note" doesn't send | Run `ask(7)`, click the option `no time`, press Tab until "add a note" is outlined, then hold Enter | The **Note** field opens empty, the strip stays, and no reason request is sent | browser |
+| 20 | A key held to type in the note still repeats | Run `ask(7)`, click an empty part of the page, press `n`, then hold `x`. Then hold Backspace | Several `x`s appear, then several are deleted | browser |
