@@ -79,3 +79,12 @@ Run everything in Git Bash from the worktree root, after `npm run setup`. No row
 ## 8. Ready to merge?
 
 Yes. The review approved it in one round (at commit `7c9aa04`), and I suggest no further changes.
+
+## Cloud handoff
+Issue: #181
+PR: #351
+Branch: feat/issue-181-recurrence-arithmetic
+Base: main
+Plan: plan/issue-181-recurrence-arithmetic.md
+Reviewed: 7c9aa04415af478d2985f8a15ada5022b995feea
+Needs Verify: none
