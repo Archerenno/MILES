@@ -154,8 +154,20 @@ def test_sending_a_sent_note_again_makes_no_second_issue(client, fake) -> None:
     assert len(fake.issues) == 1
 
 
-def test_two_sends_at_once_make_one_issue(client, fake) -> None:
-    fake.mode("slow")
+def test_two_sends_at_once_make_one_issue(client, fake, monkeypatch) -> None:
+    created = []
+    original = github.GitHub.create_issue
+    second_arrived = threading.Event()
+
+    def slow_create(self, title, body):
+        created.append(title)
+        if len(created) > 1:
+            second_arrived.set()
+        # Held open long enough for the other send to get here, if it can.
+        second_arrived.wait(2)
+        return original(self, title, body)
+
+    monkeypatch.setattr(github.GitHub, "create_issue", slow_create)
     note_id = save(client)["id"]
     answers = []
     threads = [
@@ -166,6 +178,7 @@ def test_two_sends_at_once_make_one_issue(client, fake) -> None:
         thread.start()
     for thread in threads:
         thread.join()
+    assert len(created) == 1
     assert len(fake.issues) == 1
     assert [answer["issue_number"] for answer in answers] == [101, 101]
 

@@ -24,14 +24,12 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
   const { pathname } = useLocation();
   // The section that was open when the dialog was, or null while it's closed.
   const [open, setOpen] = useState<{ section: string | null } | null>(null);
-  const openedFrom = useRef<Element | null>(null);
   // Text that couldn't be saved, so that closing the dialog doesn't lose it.
   const kept = useRef<Draft>(EMPTY);
   const section = sectionFor(sections, pathname)?.id ?? null;
 
   const show = useCallback(() => {
     if (!document.querySelector("dialog[open]")) {
-      openedFrom.current = document.activeElement;
       setOpen({ section });
     }
   }, [section]);
@@ -54,14 +52,8 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
             kept.current = EMPTY;
           }
         }}
-        onClose={() => {
-          setOpen(null);
-          // Back to where the owner was.
-          const from = openedFrom.current;
-          if (from instanceof HTMLElement && from.isConnected) {
-            from.focus();
-          }
-        }}
+        // The browser gives focus back to where the owner was.
+        onClose={() => setOpen(null)}
       />
     )
   );
