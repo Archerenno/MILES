@@ -5,7 +5,7 @@ Issue #321, epic #121 (T16). Plan: [`plan/issue-321-forgotten-timer-4-hours.md`]
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The code change is two constants and one error message, and tests cover both sides of each limit. It is med only because one acceptance criterion, that no text still states the old limit, has no automated test (row 9 is its only check). If the limit were wrong, real work would be flagged too early, or a forgotten timer would be counted for longer. No stored data is rewritten, and reverting the PR restores the old limit.
+- Technical risk: med. The code change is two constants and one error message, and tests cover both sides of each limit. It is med for two reasons only: one acceptance criterion, that no text still states the old limit, has no automated test (row 9 is its only check), and more than one review round was needed. If the limit were wrong, real work would be flagged too early, or a forgotten timer would be counted for longer. No stored data is rewritten, and reverting the PR restores the old limit.
 - Design decisions: med. It moves a limit in how productive time is counted, which is core, but the way flagging and fixing work stays the same (§3.1).
 - Considered higher: high on design, because a rule the owner relies on changes. It doesn't apply: the owner chose this value, and how the timer works is the same with a different number.
 - Criteria resting only on testing-table rows: 9
@@ -18,7 +18,7 @@ The old limit was 3 hours. The owner normally works up to 4 hours without a brea
 
 Both numbers are constants in `src/miles/timer/rules.py`, and the API's own limit follows from them. The message for a refused number now takes its limit from the constant too, so it can't go out of date.
 
-**Against the plan:** no divergence. The review took one round and was approved.
+**Against the plan:** no divergence. After the first approval, a later review asked for current main to be merged in. That merge had one conflict, in docs/architecture.md, and both sides' text was kept. The review after it approved the branch.
 
 ## 3. Design decisions
 
@@ -38,14 +38,14 @@ From the issue: up to 240 minutes, where it was 180. It still keeps 0 unless the
 
 - **It applies at once to a run already going.** The flag is worked out on each read and never stored. A run flagged at 3.5 hours stops being flagged after the update, until it passes 4 hours. Finished and fixed runs don't change.
 - **The planning files changed too.** The epic's scope and tasks now say 4 hours, and the scope marks the question as answered. ASSUMED by the planner: this includes the text of finished tasks, because the issue wants no doc to state the old limit.
-- **PR #332 (#294, timer shortcuts) is open and conflicts with this one.** A trial merge of the two branches conflicts in `docs/architecture.md` and `docs/manual-tests/focus-timer-readout.md`. The code merges without a conflict, and #332's dialog reads its limit from the backend, so it needs no code change. Its manual tests do: they make a flagged run with `back=11400` (3 hours 10 minutes), which is no longer flagged. This affects rows 8 and 13 of the readout page and rows 7 to 11, 13, 14 and 16 of its new shortcuts page. The full list is in `docs/TODO.md`.
+- **PR #332 (#294, timer shortcuts) is open and conflicts with this one.** A trial merge of the two branches conflicts in `docs/TODO.md`, `docs/architecture.md` and `docs/manual-tests/focus-timer-readout.md`. The code merges without a conflict, and #332's dialog reads its limit from the backend, so it needs no code change. Its manual tests do: they make a flagged run with `back=11400` (3 hours 10 minutes), which is no longer flagged. This affects rows 8 and 13 of the readout page and rows 7 to 11, 13, 14 and 16 of its new shortcuts page. The full list is in `docs/TODO.md`.
 
 ## 5. Check before merging
 
 - **Merge order with #332.** Whichever merges second has to make the changes listed in `docs/TODO.md`.
 - **Verify was skipped** (cloud run). The `browser` rows below haven't been run with the new times. The PR says the changed `cli` rows in the runs, routes and productive hours pages passed on Linux.
 - **The 4-hour limit on a pause** (§3.2), if you want pauses flagged sooner.
-- `npm run check` passed on this branch when this summary was written: 3637 Python tests (7 skipped) and 491 frontend tests.
+- `npm run check` passed on this branch after main was merged in (f24dff6): 3690 Python tests (7 skipped) and 628 frontend tests. The backend and frontend CI checks passed too.
 
 ## 6. Docs updated
 
