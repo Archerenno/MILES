@@ -112,3 +112,12 @@ Setup: run `npm run build`, then start `npm run fake-claude` afresh for each row
 ## 8. Ready to merge?
 
 Yes, once Verify passes on the laptop, S10 to S12 above all. No further changes are needed before merging; the gaps in §4.1 can wait.
+
+## Cloud handoff
+Issue: #106
+PR: #300
+Branch: feat/issue-106-chat-recovery-history
+Base: main
+Plan: plan/issue-106-chat-recovery-history.md
+Reviewed: fb7f97e2da4c58e49c5afbce0459d9bf8370962b
+Needs Verify: none
