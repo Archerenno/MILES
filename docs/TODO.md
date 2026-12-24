@@ -26,7 +26,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Test gap: `isolation_level = None` in `create_migration_engine`.** No test fails if it's removed, because the explicit `BEGIN` is enough on the current driver. It's kept because SQLAlchemy recommends the two together. (From PR #77.)
 - **Small test gap in the migration runner.** `NullPool` or `dispose()` in `src/miles/db/migrate.py` can be removed without a test failing. (From PR #77.)
 - **Home checks the backend only when it opens.** There is no "Try again" button and no repeated check; reloading the page does it. There is no timeout either, so a backend that accepts the request but never answers leaves Home on "Checking the backend…". Decide whether it needs any of these, now that `miles serve` starts the backend. (From PR #76.)
-- **The API client doesn't check response shapes.** On Home, a missing field shows as blank, but a `null` body would crash the page, because Home isn't wrapped in the shared error boundary (`frontend/src/shell/ErrorBoundary.tsx`), which only Calendar uses so far. (From PR #76.)
+- **The API client doesn't check response shapes.** On Home, a missing field shows as blank, but a `null` body would crash the page, because Home isn't wrapped in the shared error boundary (`frontend/src/shell/ErrorBoundary.tsx`), which Calendar, Hours and the timer line use so far. (From PR #76.)
 - **A real MILES error hasn't been seen in the UI yet.** The backend's error body and `ApiError` were tested separately, with made-up answers, because no screen triggers such an error. Check them together on the first Systems page (#117). (From PR #153.)
 - **Home's error wording is loose in two cases.** "Can't reach the backend" also appears when the backend answered with an error status, and a successful answer that isn't JSON is reported as "got no answer". Tidy it if the wording is revised. (From PR #76's review.)
 - **Test gap: a cancelled health request.** `Home.test.tsx` proves the request is cancelled when Home closes, but not that its late result is ignored. Rendering Home in `StrictMode` would cover it. (From PR #76's review.)
@@ -64,7 +64,6 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to review the look of the choice list (#231), now that #232 and #233 use it.** Is a wrapping row of 44px options, with a 2px green outline and green text on the chosen one, right? The screenshots are in PR #237's description. A change now alters the reason prompt and the lapse dialog too. (From PR #237.)
 - **No test covers that the reason route builds its reply before it commits.** If the order were swapped, a failed read after the commit would show an error for an answer that was saved and can't be sent again. A comment in `post_reason` in `src/miles/api/activity.py` explains the order. (From PR #248.)
 - **The choice list has keys for nine options only.** A tenth would show a number that has no key. The planned lists have four and six. (From PR #237.)
-- **PR #154 adds the same two style tokens.** `--color-outline` and `--radius-control` are now in `frontend/src/styles.css`, with the names and values #154 uses. When it merges, keep one copy. (From PR #237.)
 - **Owner to review the look of the reason prompt.** The screenshots are in #232's PR. Nothing on `main` shows it until a feature calls `askReason` (#7, #70), so it can't be tried in the app yet. (From #232.)
 - **The reason prompt can hide a focused control.** While it shows, it sits over the bottom of long content, so something reached with Tab there can be behind it until the prompt closes. Consider `scroll-padding-bottom` if that bothers. (From #232.)
 - **Holding `N` can type into the reason prompt's note.** The first press opens the field, and the repeats of a held key then type "n"s into it. Ignoring repeats in the field until the key is released would fix it. (From PR #279's review.)
@@ -105,6 +104,22 @@ Open follow-ups that were deferred rather than fixed.
 - **ML-04 (#10) and the catch-up (#51): don't read hand-added notes as deleted.** A catch-up export holds only what the Shortcut makes. A note file that was added to `private/notes/` by hand, whose name doesn't start with `NotesExport`, won't be in it. The comparison must not report such a note as deleted. (From PR #83.)
 - **ML-04 (#10): match records between exports by their fields, not by `id`.** Ids are file names and shift between exports, and note titles aren't unique. See "What staging can't tell ML-04" in [`extract-package.md`](extract-package.md). (From the ML-03 scope.)
 - **Small gaps in the export guide, if wanted.** It doesn't say when the `private/old-exports-<date>/` folders are safe to delete. It doesn't say outright when to redo an export (the first one was wrong) rather than do a catch-up (newer data); a redo replaces the baseline `private/staging/`. A second redo on the same day suggests the same folder name; Windows asks before replacing, but the guide could say to add a suffix. (From PR #83's review.)
+
+## Systems framework (ML-02)
+
+- **Owner to review the form look.** It was built without a mockup. Screenshots are in PR #154. Changes go in `frontend/src/styles.css` and the "Forms" part of [`design.md`](design.md). (From PR #154.)
+- **Remove the "first draft" mark** from the "Forms" part of `design.md` once the owner has approved the look. (From PR #154.)
+- **Two field looks exist.** The lapse log, the reason prompt and Chat have unfilled fields. The form parts are filled and higher. Decide with the look whether the older ones should change to the parts. (From PR #154.)
+- **The outline colour is faint as a field border.** By calculation it's about 3.0:1 against the field's fill and 2.7:1 against the card. The label and the darker fill also mark a field. Decide with the look whether fields need a lighter border. (From PR #154.)
+- **A moved row isn't announced.** Focus stays on the same control, so a screen reader says nothing after Alt+Up or Alt+Down. Add a status message if it's wanted. (From PR #154.)
+- **Nobody has listened to the form errors with a screen reader.** Tests check only that each error is linked to its field and sits in a live region. (From PR #154's review.)
+- **Alt+Up and Alt+Down are local to list rows.** They don't clash with any shortcut registered in #49's action registry today. Decide whether its help should list them. (From PR #154.)
+- **A half-typed number looks empty to the page.** `NumberField` gives `null` for text such as `-1.5e`, the same as for an empty field. The editors (#118) must not save that as empty; `validity.badInput` on the control tells the two apart. (From PR #154's review.)
+- **A select whose `value` isn't in its `options` probably shows the first option while the page holds the old value**, for example a reference to something archived. Not confirmed by running it. The editors (#118) must handle it, or the owner could see one choice and save another. (From PR #154's review.)
+- **Holding Enter on the last row's remove button adds a blank row**, because focus goes to the add button and the key repeats. Ignoring repeated key presses on the list's buttons would fix it. (From PR #154's review.)
+- **Test gap: focus and scrolling after a row moves.** jsdom keeps focus when a row moves and has no scrolling, so no test fails if that code in `ListEditor.tsx` is removed. The manual rows in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md) (§61) cover it. (From PR #154's review.)
+- **A moved row's focus outline can be clipped.** A row scrolled into view after a move sits flush with the edge of the screen. A `scroll-margin` in `frontend/src/styles.css` would fix it. (From PR #154's review.)
+- **The wheel guard on number fields also blocks sideways scrolling and Ctrl+wheel zoom** while the field has focus and the pointer is over it. Let those through in `NumberField` if it gets in the way. (From PR #154's review.)
 
 ## Chat core (ML-16)
 
@@ -231,3 +246,9 @@ Open follow-ups that were deferred rather than fixed.
 - **For T9 (#294): an open Hours page doesn't notice a start, pause or stop.** `useHours` reloads only on opening, on focus and every 60 seconds, so its tiles can be up to a minute behind the readout. Decide whether an action should also reload them. (From PR #317.)
 - **Owner to confirm the look of the timer line.** It was merged as a proposal: beside the command line in the bar along the bottom, "timer idle" when nothing runs, and "left going since" with the weekday, date and time for a flagged run. (From PR #318.)
 - **The timer line can be slightly wrong until its next load.** If the PC's clock is set forward, the time shown is too high for up to about a minute. After that, or if a reload lands within milliseconds of 15:00, it can step back below 15:00, and the mark is then announced twice. The stored time is never affected. (From PR #318's review.)
+
+## Tasks (ML-05)
+
+- **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)
+- **Owner to confirm the look of the status message.** It is a proposal, under "Proposed in #6" in [`design.md`](design.md). (From PR #216.)
+- **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. (From PR #216's review.)
