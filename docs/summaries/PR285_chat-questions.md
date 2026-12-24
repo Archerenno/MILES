@@ -3,7 +3,7 @@
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. The change spans the ask service and the Chat screen, and took three review rounds: the first two each found a way for an answer to be aimed at the wrong place (§4.1). If it is still wrong somewhere, an answer could be stored for a question you didn't mean, or a short answer could be sent to Claude as a message. No feature raises real questions yet, there is no migration, and reverting the PR would put things right.
+- Technical risk: med. The change spans the ask service and the Chat screen, and two fixes were needed after the first build, each for an answer that could be aimed at the wrong place (§4.1). If it is still wrong somewhere, an answer could be stored for a question you didn't mean, or a short answer could be sent to Claude as a message. No feature raises real questions yet, there is no migration, and reverting the PR would put things right.
 - Design decisions: high. This is where MILES asking you something first works end to end on screen, and the Chat text box now has two jobs (§3.1, §3.2).
 - Considered higher: no level above high exists for a solo project, and no critical criterion is met. Med was considered for the design axis, because no feature raises a question yet. High was kept because this task completes the ask channel that later features will use without explaining it again.
 - Criteria resting only on testing-table rows: none
@@ -40,6 +40,8 @@ Chat reads questions when it opens, and reads waiting ones again every 15 second
 
 The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. If the connection fails during an answer, the text stays in the box, and Chat checks the question's state before sending again.
 
+You can start an answer while a message to MILES is still being sent. If that message then fails, it isn't mixed into your answer: Chat says it couldn't be sent, and puts it back once the box is empty. An automated test covers this; it needs a failure at the right moment, so it has no manual row.
+
 ### 2.3 Choices that are numbers
 
 Previously a question offering "2 / 4 / 6" was refused, because "2" could mean the label or the second choice. The ask service now treats a typed number as a position first, so the question is allowed. Two choices that share a label or value are still refused.
@@ -75,7 +77,7 @@ Component: the conversation view. All waiting questions show. Answered ones show
 
 ### 4.1 Risk: an answer going to the wrong place
 
-Round 1 found that a second Enter could send an answer to the next question. Round 2 found that text typed before the first load had no fixed destination. Both are fixed and have tests, and round 3 approved. Any later change to the text box must keep this rule, which is now in `docs/architecture.md`.
+Two faults were fixed after the first build. A second Enter could send an answer to the next question (`1b7f51f`), and text typed before the first load had no fixed destination (`1f11420`). Both have tests. The earlier version of this summary counted three review rounds, the third approving; the latest run reports one round, approved with no declines. Any later change to the text box must keep this rule, which is now in `docs/architecture.md`.
 
 ### 4.2 Known lesser gaps, not blocking
 
@@ -86,7 +88,7 @@ Both are in `docs/TODO.md`.
 
 ### 4.3 Overlap with sibling PRs
 
-#105 and #106 edit the same Chat screen and its tests. Whichever merges later has to resolve the conflicts and keep the rule in §4.1.
+#105 (PR #284) and #106 (PR #300) are still open and edit the same Chat screen and its tests. Whichever merges later has to resolve the conflicts and keep the rule in §4.1.
 
 ### 4.4 Libraries and data
 
@@ -96,7 +98,7 @@ No new dependency, migration, route or Claude call.
 
 - The items in §1.1.
 - The look of the question rows and the label. It is a proposal in `docs/design.md`; the screenshot is in the PR.
-- CI passes on `1f11420` (backend and frontend). The commit that adds this summary changes only docs.
+- CI passes on `6c1f3f3` (backend and frontend). Later commits change only docs. The branch is behind `main` but merges without conflicts as of 2026-12-24.
 
 ## 6. Docs updated
 

@@ -4976,7 +4976,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude -- --port 8775 -
 | Q15 | Reloading keeps waiting questions, not answered ones with no conversation | Send no message. Type `2`, press Enter, then reload the page within 50 seconds of the start | Only the tide log and fern questions show, both waiting. The answered question is no longer listed | browser |
 | Q16 | A failed first read is shown | With no fake-Claude running, start only the UI dev server ("Local verification setup") and open `http://localhost:5173/chat` | `Couldn't load the questions.` shows in orange above the box | browser |
 
-For Q7, from the worktree root in Git Bash:
+For Q7 and Q13, from the worktree root in Git Bash:
 
 ```bash
 MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db" uv run python -c "from miles.ai.ask import raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?')"
