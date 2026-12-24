@@ -72,7 +72,7 @@ None of these blocks the merge. The first two are also in `docs/TODO.md`.
 - `docs/architecture.md`: the clash rule names the prompt's keys and says they win over Calendar's `N` (made with the build).
 - `docs/TESTING_AND_EVALUATION.md`: section 56 no longer says focus must be inside the card (made with the build).
 - `docs/manual-tests/calendar-shortcuts.md`: new with the build. This summary added the held-key row, the wait a script needs, and where to run the prompt's script.
-- `docs/TODO.md`: the finished entry and an outdated line on `n` went with the build. This summary added the owner's confirmation and the limit in §4.3, and corrected the shortcut entry, which missed Hours' `Alt+H`.
+- `docs/TODO.md`: the finished entry and an outdated line on `n` went with the build. This summary added an open item asking the owner to confirm the key behaviour, and the limit in §4.3, and corrected the shortcut entry, which missed Hours' `Alt+H`.
 
 ## 7. Manual testing for this branch
 
@@ -99,3 +99,12 @@ Set up as in [`calendar-shortcuts.md`](../manual-tests/calendar-shortcuts.md), w
 ## 8. Ready to merge?
 
 Yes. Every criterion is met and tested. Suggested further changes: none.
+
+## Cloud handoff
+Issue: #313
+PR: #352
+Branch: feat/issue-313-calendar-shortcuts
+Base: main
+Plan: plan/issue-313-calendar-shortcuts.md
+Reviewed: 58b27cf044ccf2990ac5fd71702df4014ad1ee52
+Needs Verify: none
