@@ -350,7 +350,11 @@ export default function Chat() {
       event.preventDefault();
       void send();
     } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-      if (target !== "message") {
+      if (questionsState === "loading" && draft === "") {
+        // No question is known yet, so what Esc would switch away from isn't either.
+        event.preventDefault();
+        setLeft(!left);
+      } else if (questionsState === "loading" || target !== "message") {
         event.preventDefault();
         setLeft(true);
         setHeld(draft === "" ? null : "message");

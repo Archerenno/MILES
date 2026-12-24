@@ -76,7 +76,7 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Meter:** 4px high and 12rem wide under the spend line, highlight for the used part and line colour for the rest, with an accessible name and value.
 - **Notices:** plain lines in main text above the text field, not pop-ups: no key, a key that looks wrong, and a system document MILES can't use.
 - **Question (#107):** a row among the messages: "miles", the time and "waiting for your answer" in the highlight colour, then the prompt in Geist. Choices are a plain list, each led by its position in square brackets, such as `[1] 2 blocks`, and written the same way wherever valid choices are shown. A resolved question shows "Your answer: ..." or "Timed out, so the default was used: ...".
-- **Answer mode (#107):** the text field's label reads "Answering: " and the question, in the highlight colour, cut to one line. A refused answer is a line in the attention colour above the box, with the choices under it.
+- **Answer mode (#107):** the text field's label reads "Answering: " and the question, in the highlight colour, cut to one line. Esc switches the label to "Message to MILES", also while the questions are still loading, and Esc again on an empty box switches back. A refused answer is a line in the attention colour above the box, with the choices under it.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 

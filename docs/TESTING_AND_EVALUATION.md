@@ -5035,6 +5035,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude -- --port 8775 -
 | Q14 | Esc aims text already typed at MILES | Type `hello`, press Esc, then press Enter | After Esc the label reads `Message to MILES` and `hello` is still in the box. Enter sends it as a `you` row, and the first question is still waiting | browser |
 | Q15 | Reloading keeps waiting questions, not answered ones with no conversation | Send no message. Type `2`, press Enter, then reload the page within 50 seconds of the start | Only the tide log and fern questions show, both waiting. The answered question is no longer listed | browser |
 | Q16 | A failed first read is shown | With no fake-Claude running, start only the UI dev server ("Local verification setup") and open `http://localhost:5173/chat` | `Couldn't load the questions.` shows in orange above the box | browser |
+| Q17 | Esc while the questions load aims at MILES | In DevTools, under Network, add a custom throttling profile with 10000 ms latency and select it. Reload `/chat` and, as soon as the text box shows, press Esc. Once the questions show, type `hello` and press Enter. Then start the script afresh, reload, and this time type `hello` before pressing Esc, wait for the questions and press Enter | Both times the label still reads `Message to MILES` when the questions show, and Enter adds a `you` row `hello`, not an answer. The first question is still waiting | human |
 
 For Q7 and Q13, from the worktree root in Git Bash:
 

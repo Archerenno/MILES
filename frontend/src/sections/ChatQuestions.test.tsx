@@ -525,6 +525,106 @@ describe("Chat questions", () => {
     expect(posts()[0]?.url).toBe("/api/questions/1/answer");
   });
 
+  const sentTo = () => posts().map((p) => p.url);
+
+  it("aims the next message at MILES after Esc on an empty box before the read", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    await press("Escape");
+    await read();
+
+    expect(label()).toBe("Message to MILES");
+    await enter("something private");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("aims text already typed at MILES with Esc before the read", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    type("something private");
+    await press("Escape");
+    await read();
+
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveValue("something private");
+    await press("Enter");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("aims text typed after Esc at MILES, then answers again", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    await press("Escape");
+    type("something private");
+    await read();
+
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+    type("");
+    expect(label()).toBe("Answering: Invented question 1?");
+  });
+
+  it("returns to answering with a second Esc on an empty box before the read", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    await press("Escape");
+    await press("Escape");
+    await read();
+
+    expect(label()).toBe("Answering: Invented question 1?");
+  });
+
+  it("stays with MILES on a second Esc while the box holds text before the read", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    type("something private");
+    await press("Escape");
+    await press("Escape");
+    await read();
+
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("stays with MILES when text aimed by Esc before the read is deleted", async () => {
+    questions = [question(1)];
+    const read = await openUnread();
+    type("something");
+    await press("Escape");
+    type("");
+    await read();
+
+    expect(label()).toBe("Message to MILES");
+    await enter("something private");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("keeps Esc from before a first read that fails", async () => {
+    listFails = true;
+    const read = await openUnread();
+    await press("Escape");
+    await read();
+    listFails = false;
+    questions = [question(1)];
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    await enter("something private");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("keeps Esc from before a read that finds nothing waiting", async () => {
+    const read = await openUnread();
+    await press("Escape");
+    await read();
+    questions = [question(1)];
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    await enter("something private");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
   const storedButLost = (q: Question) => {
     accept(q);
     return json({ detail: "The database is busy.", code: "database_busy" }, 503);
