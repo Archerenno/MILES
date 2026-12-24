@@ -118,6 +118,18 @@ def test_startup_stops_on_any_other_migration_error(
     assert current_revision(engine) == baseline
 
 
+def test_a_shutdown_error_is_not_recorded_as_a_startup_error(
+    app: FastAPI,
+) -> None:
+    def fail() -> None:
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with TestClient(app, base_url=BASE_URL):
+            app.state.calendar.stop = fail
+    assert app.state.startup_error is None
+
+
 def test_shutdown_disposes_the_engine(app: FastAPI, settings: Settings) -> None:
     with TestClient(app, base_url=BASE_URL) as client:
         assert client.get("/api/health").status_code == 200

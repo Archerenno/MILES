@@ -17,7 +17,11 @@ import uvicorn
 from pydantic import ValidationError
 
 from miles.config import Settings, load_settings
-from miles.db.migrate import DatabaseSetupError, migrate_to_head
+from miles.db.migrate import (
+    DatabaseSetupError,
+    describe_database_error,
+    migrate_to_head,
+)
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 SERVER_FAILED = "the server failed during startup. The error is above."
@@ -69,7 +73,7 @@ def _desktop() -> None:
             desktop.run(server, sock, storage_dir)
         except desktop.ServerNotReadyError as error:
             if not error.timed_out:
-                raise StartupError(SERVER_FAILED) from error
+                raise StartupError(_server_failure(server, settings)) from error
             raise StartupError(
                 f"the server was not ready after {desktop.READY_TIMEOUT:g} seconds. "
                 'Run "uv run miles serve" to see whether it starts without the window.'
@@ -88,7 +92,7 @@ def _desktop() -> None:
 
 
 def _serve() -> None:
-    with _prepared_server() as (server, sock, _):
+    with _prepared_server() as (server, sock, settings):
         print(
             f"MILES is starting at http://{HOST}:{server.config.port} "
             "(press Ctrl+C to stop)",
@@ -100,7 +104,18 @@ def _serve() -> None:
             except SystemExit:
                 pass  # uvicorn exits when the app fails to start
         if not server.started:
-            raise StartupError(SERVER_FAILED)
+            raise StartupError(_server_failure(server, settings))
+
+
+def _server_failure(server: uvicorn.Server, settings: Settings) -> str:
+    error = server.config.app.state.startup_error
+    if error is None:
+        return SERVER_FAILED
+    if isinstance(error, DatabaseSetupError):
+        return str(error)
+    return describe_database_error(settings, error) or (
+        f"the server failed during startup ({type(error).__name__})."
+    )
 
 
 @contextmanager
