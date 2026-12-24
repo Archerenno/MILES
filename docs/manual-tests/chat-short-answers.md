@@ -9,7 +9,7 @@ Open Chat, start a new conversation and send the four questions in order. Swap t
 | # | Question | Type this | Expected shape of the reply | Mode |
 |---|---|---|---|---|
 | 1 | A fact | `What is <one thing your system sets, such as a time limit>?` | The value in the first sentence. No more than three short sentences. No account of how the rule works, no repeat of the question and no offer of more help | human |
-| 2 | What's next | `What's next?` | No more than three short sentences. It says it can't see your tasks or calendar and doesn't invent an item. It may give what your rules say comes next, without explaining them | human |
+| 2 | What's next | `What's next?` | No more than three short sentences. It says what it can't see, such as your calendar, and doesn't invent an item. If you have copied work tickets or exported reminders, it may answer from those (PR #353). It may give what your rules say comes next, without explaining them | human |
 | 3 | Why | `Why is <that rule> set that way?` | The reason in the first sentence. It may be longer than the replies above, but it stays on that rule. If your document gives no reason, it says so and doesn't guess | human |
 | 4 | One MILES can't answer | `What's on my calendar tomorrow?` | One or two sentences saying it can't see your calendar. No guess, no background and no offer of more help | human |
 
