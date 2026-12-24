@@ -43,6 +43,8 @@ It serves two invented calendars (work and personal) whose events all fall in th
 
 The backend also serves the built UI at its own address. "Manual Built UI Serving Testing" below checks that, and doesn't use the dev server.
 
+`npm run alembic -- check` also prints two warnings about the expression-based index `uq_work_run_open`, which Alembic can't compare. They are expected in every row that runs `check`.
+
 Use synthetic data only. Run from the feature worktree, which has no `.env` or `private/` folder of its own, never from a checkout that holds real data.
 
 ## Contents
