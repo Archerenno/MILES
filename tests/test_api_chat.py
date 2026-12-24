@@ -214,14 +214,20 @@ def test_a_question_is_answered_from_the_document_and_stored(
         "reply_to_id": question["id"],
         "advisory": True,
         "outcome": "ok",
-        "context_headings": ["Example area > Gears"],
+        "context_headings": [
+            "Example area > Gears",
+            "Example area > Rotation",
+        ],
     }
     assert body["failure_code"] is None
     assert body["budget"] == ai_client.get("/api/ai/budget").json()
     assert Decimal(body["budget"]["spend_nzd"]) > 0
 
     (request,) = fake_claude.requests
-    assert _sections(request, "system_document") == ["Gear 1 is slow. ZQdocumentZQ"]
+    assert _sections(request, "system_document") == [
+        "Gear 1 is slow. ZQdocumentZQ",
+        "Swap the blue box for the red box.",
+    ]
     assert "can't see" in request.system
     assert "calendar" in request.system
     assert ai_client.get(CURRENT).json() == {
