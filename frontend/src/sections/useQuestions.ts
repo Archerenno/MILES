@@ -15,6 +15,8 @@ export const REREAD_MS = 15_000;
 export type AnswerOutcome =
   | { kind: "answered" }
   | { kind: "mismatch" }
+  /** "Other" was picked. Nothing was stored: the owner's own words are wanted. */
+  | { kind: "needs_text" }
   /** It had an outcome already, or no longer exists. Nothing was stored. */
   | { kind: "resolved" }
   | { kind: "failed"; detail?: string };
@@ -182,7 +184,7 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
     }
   }
 
-  async function answer(id: number, text: string): Promise<AnswerOutcome> {
+  async function answer(id: number, text: string, other: boolean): Promise<AnswerOutcome> {
     try {
       if (unsure.current.has(id)) {
         const done = await settled(id);
@@ -191,12 +193,15 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
           return { kind: "resolved" };
         }
       }
-      store([await answerQuestion(id, text)]);
+      store([await answerQuestion(id, text, other)]);
       return { kind: "answered" };
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === "no_matching_choice") {
         return { kind: "mismatch" };
+      }
+      if (code === "other_needs_text") {
+        return { kind: "needs_text" };
       }
       if (code === "already_resolved" || isGone(error)) {
         // Shows the outcome. If this read fails too, the next re-read does it.

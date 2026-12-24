@@ -12,6 +12,7 @@ export interface Question {
   source: string;
   prompt: string;
   kind: "choice" | "free_text";
+  /** The last one is "Other", which the server adds. */
   choices: Choice[] | null;
   default_value: string | null;
   expires_at: string | null;
@@ -22,7 +23,7 @@ export interface Question {
   answered_by: "owner" | "default" | null;
   resolved_at: string | null;
   created_at: string;
-  /** The choice that is the outcome. */
+  /** The choice that is the outcome. Null for the owner's own words. */
   matched_choice: Choice | null;
 }
 
@@ -45,7 +46,11 @@ export function getQuestion(id: number, signal?: AbortSignal): Promise<Question>
   return apiFetch<Question>(`/questions/${id}`, { signal });
 }
 
-/** `text` is what the owner typed, as is: the server does the matching. */
-export function answerQuestion(id: number, text: string): Promise<Question> {
-  return apiWrite<Question>("POST", `/questions/${id}/answer`, { text });
+/**
+ * `text` is what the owner typed, as is: the server does the matching. `other` says that
+ * they picked "Other" and `text` is their own answer.
+ */
+export function answerQuestion(id: number, text: string, other = false): Promise<Question> {
+  const body = other ? { text, other } : { text };
+  return apiWrite<Question>("POST", `/questions/${id}/answer`, body);
 }

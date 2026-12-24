@@ -14,6 +14,8 @@ const CHOICES = [
   { number: 1, value: "2", label: "2 blocks" },
   { number: 2, value: "4", label: "4 blocks" },
   { number: 3, value: "6", label: "6 blocks" },
+  // The server adds this one to every choice question.
+  { number: 4, value: "Other", label: "Other" },
 ];
 
 function question(id: number, extra: Partial<Question> = {}): Question {
@@ -66,7 +68,7 @@ function message(id: number, created_at: string, text: string): ChatMessage {
 /** A made-up backend: `questions` is what it holds, and each test changes it. */
 let questions: Question[];
 let messages: ChatMessage[];
-let onAnswer: (q: Question, text: string) => Response | Promise<Response>;
+let onAnswer: (q: Question, text: string, other?: boolean) => Response | Promise<Response>;
 let listFails: boolean;
 let ai: "ready" | "no_key";
 
@@ -112,7 +114,8 @@ function backend(url: string, init?: RequestInit): Response | Promise<Response> 
     return json({ detail: "No question has this id.", code: "not_found" }, 404);
   }
   if (init?.method === "POST") {
-    return onAnswer(found, (JSON.parse(init.body as string) as { text: string }).text);
+    const body = JSON.parse(init.body as string) as { text: string; other?: boolean };
+    return onAnswer(found, body.text, body.other);
   }
   return json(found);
 }
@@ -188,9 +191,9 @@ describe("Chat questions", () => {
 
     expect(log()).toHaveTextContent("waiting for your answer");
     expect(log()).toHaveTextContent("Invented question 1?");
-    for (const line of ["[1] 2 blocks", "[2] 4 blocks", "[3] 6 blocks"]) {
-      expect(within(log()).getByText(line)).toBeInTheDocument();
-    }
+    const lines = ["[1] 2 blocks", "[2] 4 blocks", "[3] 6 blocks", "[4] Other"];
+    const shown = within(log()).getAllByRole("listitem").map((item) => item.textContent);
+    expect(shown.slice(-lines.length)).toEqual(lines);
     expect(label()).toBe("Answering: Invented question 1?");
     expect(box()).toHaveFocus();
 
@@ -770,5 +773,208 @@ describe("Chat questions", () => {
     await enter("2");
     expect(status()).toHaveTextContent("That question already has an outcome.");
     expect(log()).toHaveTextContent("Timed out, so the default was used: [1] 2 blocks");
+  });
+});
+
+describe("Chat questions: Other", () => {
+  const needsText = () =>
+    json({ detail: "Write your own answer for Other.", code: "other_needs_text" }, 409);
+  const ownLabel = "Your own answer to: Invented question 1?";
+  const ownPost = (text: string) => ({
+    url: "/api/questions/1/answer",
+    body: { text, other: true },
+  });
+
+  /** As the server: "4" or "other" asks for words, which are then stored as they are. */
+  const server = (q: Question, text: string, other?: boolean) => {
+    if (other) {
+      const done: Question = {
+        ...q,
+        status: "answered",
+        answer_value: text.trim(),
+        answered_by: "owner",
+      };
+      questions = questions.map((old) => (old.id === q.id ? done : old));
+      return json(done);
+    }
+    return text === "4" || text.toLowerCase() === "other" ? needsText() : accept(q);
+  };
+
+  beforeEach(() => {
+    onAnswer = server;
+  });
+
+  async function pickOther(text = "4") {
+    await openChat();
+    await enter(text);
+  }
+
+  it.each(["4", "Other"])("picks Other with %s, then stores the owner's words", async (typed) => {
+    questions = [question(1)];
+    await pickOther(typed);
+
+    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: typed } }]);
+    expect(label()).toBe(ownLabel);
+    expect(box()).toHaveValue("");
+    expect(box()).toHaveFocus();
+    expect(log()).toHaveTextContent("waiting for your answer");
+    expect(status()).toHaveTextContent("Other picked. Write your own answer.");
+
+    await enter("Seven, after lunch");
+    expect(posts().at(-1)).toEqual(ownPost("Seven, after lunch"));
+    expect(log()).toHaveTextContent("Your own answer: Seven, after lunch");
+    expect(log()).not.toHaveTextContent("Your answer:");
+    expect(box()).toHaveValue("");
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("sends a number written for Other as words, with no key", async () => {
+    ai = "no_key";
+    questions = [question(1)];
+    await pickOther();
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    await enter("2");
+    expect(posts().at(-1)).toEqual(ownPost("2"));
+    expect(log()).toHaveTextContent("Your own answer: 2");
+  });
+
+  it("doesn't turn a typo into an own answer", async () => {
+    questions = [question(1)];
+    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
+    await openChat();
+    await enter("Othr");
+    expect(within(status()).getByText("[4] Other")).toBeInTheDocument();
+    expect(label()).toBe("Answering: Invented question 1?");
+    await press("Enter");
+    expect(posts().map((p) => p.body)).toEqual([{ text: "Othr" }, { text: "Othr" }]);
+  });
+
+  it("doesn't answer anything when Enter is pressed again", async () => {
+    questions = [question(1), question(2)];
+    await pickOther();
+    await press("Enter");
+    expect(posts()).toHaveLength(1);
+    await enter("Seven");
+    await press("Enter");
+    expect(posts()).toHaveLength(2);
+    expect(label()).toBe("Answering: Invented question 2?");
+  });
+
+  it("keeps the box on the question while another arrives, even when emptied", async () => {
+    questions = [question(1)];
+    await pickOther();
+    questions = [question(1), question(2)];
+    await later();
+    type("Sev");
+    type("");
+    expect(label()).toBe(ownLabel);
+    await enter("Seven");
+    expect(posts().at(-1)).toEqual(ownPost("Seven"));
+  });
+
+  it("aims at MILES after Esc, and starts from the choices again", async () => {
+    questions = [question(1)];
+    await pickOther();
+    type("Seven");
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    type("");
+    await press("Escape");
+    expect(label()).toBe("Answering: Invented question 1?");
+    await enter("2");
+    expect(posts().at(-1)).toEqual({ url: "/api/questions/1/answer", body: { text: "2" } });
+  });
+
+  it("leaves Other with one Esc on an empty box", async () => {
+    questions = [question(1)];
+    await pickOther();
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    await press("Escape");
+    expect(label()).toBe("Answering: Invented question 1?");
+  });
+
+  it("sends nothing once the question times out while the answer is written", async () => {
+    questions = [question(1), question(2)];
+    await pickOther();
+    questions = [answered(question(1), 1, "default"), question(2)];
+    await later();
+
+    // Even with nothing typed yet, what is typed next doesn't go to the next question.
+    expect(label()).toBe("No longer waiting, so nothing is sent: Invented question 1?");
+    await enter("2");
+    await press("Enter");
+    expect(posts()).toHaveLength(1);
+    expect(box()).toHaveValue("2");
+
+    type("");
+    expect(label()).toBe("Answering: Invented question 2?");
+  });
+
+  it("keeps the words after a failed send and re-reads before sending them again", async () => {
+    questions = [question(1)];
+    await pickOther();
+    onAnswer = () => Promise.reject(new TypeError("offline"));
+    await enter("Seven");
+    expect(box()).toHaveValue("Seven");
+    expect(label()).toBe(ownLabel);
+
+    onAnswer = server;
+    const before = reads("/api/questions/1");
+    await press("Enter");
+    expect(reads("/api/questions/1")).toBe(before + 1);
+    expect(posts().at(-1)).toEqual(ownPost("Seven"));
+    expect(log()).toHaveTextContent("Your own answer: Seven");
+  });
+
+  /** Sends "4" and holds the reply back until the returned function is called. */
+  async function pickSlowly() {
+    let reply: (response: Response) => void = () => {};
+    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
+    await openChat();
+    await enter("4");
+    return () => act(async () => reply(needsText()));
+  }
+
+  it("doesn't undo an Esc pressed before the reply", async () => {
+    questions = [question(1)];
+    const reply = await pickSlowly();
+    await press("Escape");
+    type("");
+    await reply();
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("keeps what was typed before the reply, aimed at the own answer", async () => {
+    questions = [question(1)];
+    const reply = await pickSlowly();
+    type("Seven");
+    await reply();
+    expect(box()).toHaveValue("Seven");
+    expect(label()).toBe(ownLabel);
+  });
+
+  it("doesn't send a message that failed as the own answer", async () => {
+    let fail: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>((resolve) => (fail = resolve))
+        : Promise.resolve(backend(String(url), init)),
+    );
+    await openChat();
+    await enter("a message");
+    questions = [question(1)];
+    await later();
+    await enter("4");
+    await act(async () => fail(json({ detail: "No.", code: "no_api_key" }, 409)));
+
+    expect(box()).toHaveValue("");
+    expect(label()).toBe(ownLabel);
+    expect(status()).toHaveTextContent("It comes back after your answer.");
+
+    await enter("Seven");
+    expect(posts().at(-1)).toEqual(ownPost("Seven"));
+    expect(box()).toHaveValue("a message");
+    expect(label()).toBe("Message to MILES");
   });
 });

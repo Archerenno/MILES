@@ -8,6 +8,12 @@ the background: every read, list and answer first resolves what is overdue.
 An outcome is written once, by one of two guarded updates, and never changes.
 Answers are matched by code. This module never calls Claude and needs no key.
 
+Every choice question also offers "Other", which MILES adds and no caller can
+switch off: it is numbered after the caller's choices and lets the owner answer in
+their own words. It is not stored in ``Question.choices``. **A caller that raises
+a choice question must cope with such an answer**: ``answer_value`` then holds the
+owner's text and is none of the values. Use :func:`own_words` to tell.
+
 Prompts, choices, defaults and answers are the owner's private words: never log
 them, put them in an error, or format a ``Question``.
 """
@@ -27,6 +33,10 @@ from miles.db.question import Question
 
 MIN_CHOICES = 2
 MAX_CHOICES = 6
+"""The limits on a caller's choices. "Other" is added on top."""
+
+OTHER_LABEL = "Other"
+"""The label, and the value, of the choice MILES adds to every choice question."""
 
 MAX_SOURCE_CHARS = 50
 
@@ -41,7 +51,10 @@ MAX_ANSWER_CHARS = 4_000
 
 CODE_NO_MATCHING_CHOICE = "no_matching_choice"
 CODE_ALREADY_RESOLVED = "already_resolved"
-REFUSAL_CODES = frozenset({CODE_NO_MATCHING_CHOICE, CODE_ALREADY_RESOLVED})
+CODE_OTHER_NEEDS_TEXT = "other_needs_text"
+REFUSAL_CODES = frozenset(
+    {CODE_NO_MATCHING_CHOICE, CODE_ALREADY_RESOLVED, CODE_OTHER_NEEDS_TEXT}
+)
 """Every value of ``AnswerRefused.code``."""
 
 _MAX_ID = 2**63 - 1
@@ -65,8 +78,9 @@ class InvalidQuestion(ValueError):
 
 
 class InvalidAnswer(ValueError):
-    """A free-text answer is ``empty``, ``too_long`` or ``not_text`` (``reason``).
+    """An answer in the owner's own words is refused: see ``reason``.
 
+    ``reason`` is ``empty``, ``too_long`` or ``not_text``.
     Never holds the text.
     """
 
@@ -104,10 +118,12 @@ def raise_question(
     """Store a pending question and return it.
 
     ``source`` names the feature that asks. Without ``choices`` the owner answers
-    in free text. ``timeout`` and ``default`` go together; for a choice question the
-    default is one of the values. Raises :class:`InvalidQuestion`, also when two
-    choices could be confused: no label or value of one may equal one of another,
-    ignoring case. A label or value may be a number: see :func:`answer_question`.
+    in free text. With them, MILES also offers "Other", so the answer may be the
+    owner's own text: see :func:`own_words`. ``timeout`` and ``default`` go
+    together; for a choice question the default is one of the values, never "Other".
+    Raises :class:`InvalidQuestion`, also when two choices could be confused: no
+    label or value of one may equal one of another, ignoring case, or equal
+    "Other". A label or value may be a number: see :func:`answer_question`.
     """
     now = base.utc_now()
     _check_source_and_prompt(source, prompt)
@@ -184,15 +200,23 @@ def questions_since(
         return list(session.exec(newest_first))[::-1]
 
 
-def answer_question(engine: Engine, question_id: int, text: str) -> Question:
+def answer_question(
+    engine: Engine, question_id: int, text: str, *, other: bool = False
+) -> Question:
     """Resolve a pending question from what the owner typed, and return it.
 
     A choice is named by its number (1 for the first), label or value. A number
     that is a position in the list always means that position, even when it is also
-    a label or value. Raises
-    :class:`QuestionNotFound`; :class:`AnswerRefused` when the question already has
-    an outcome or the text names no choice; and :class:`InvalidAnswer` for free
-    text that can't be stored. Nothing changes when an answer is refused.
+    a label or value. "Other" is the position after the last choice, or its name.
+
+    ``other`` says that the owner picked "Other" and ``text`` is their own answer:
+    it is never read as a number. Text that equals a choice's label or value still
+    means that choice. A free-text question takes ``text`` the same either way.
+
+    Raises :class:`QuestionNotFound`; :class:`AnswerRefused` when the question
+    already has an outcome, the text names no choice, or it only picks "Other";
+    and :class:`InvalidAnswer` for own words that can't be stored. Nothing changes
+    when an answer is refused.
     """
     _check_id(question_id)
     now = base.utc_now()
@@ -201,9 +225,7 @@ def answer_question(engine: Engine, question_id: int, text: str) -> Question:
     if question.status != "pending":
         raise AnswerRefused(CODE_ALREADY_RESOLVED, question_id)
 
-    value = _answer_value(question, text)
-    if value is None:
-        raise AnswerRefused(CODE_NO_MATCHING_CHOICE, question_id)
+    value = _answer_value(question, text, other)
 
     if not _store_answer(engine, question_id, value, text, now):
         # Another answer or a timeout got there first, or the row is gone.
@@ -300,14 +322,44 @@ def _check_id(question_id: int) -> None:
         raise QuestionNotFound(question_id)
 
 
-def _answer_value(question: Question, text: str) -> str | None:
-    """The value to store, or ``None`` when the text names no choice."""
-    if question.choices is not None:
-        return _match(question.choices, text)
+def own_words(question: Question) -> str | None:
+    """What the owner wrote for "Other" on a choice question, or ``None``.
+
+    ``None`` means the outcome is one of the choices, the question is still
+    pending, or it was asked as free text (its ``answer_value`` is the answer).
+    """
+    if question.choices is None or question.answer_value is None:
+        return None
+    if question.answer_value in [choice["value"] for choice in question.choices]:
+        return None
+    return question.answer_value
+
+
+def _answer_value(question: Question, text: str, other: bool) -> str:
+    """The value to store. Raises when the text can't be the answer."""
+    if question.choices is not None and not other:
+        value = _match(question.choices, text)
+        if value is not None:
+            return value
+        code = CODE_NO_MATCHING_CHOICE
+        if _picks_other(question.choices, text):
+            code = CODE_OTHER_NEEDS_TEXT
+        raise AnswerRefused(code, question.id)
+
     reason = _free_text_problem(text)
     if reason is not None:
         raise InvalidAnswer(reason)
+    if question.choices is not None:
+        named = _named(question.choices, _key(text))
+        if named is not None:
+            return named
     return text.strip()
+
+
+def _picks_other(choices: list[dict[str, str]], text: str) -> bool:
+    if not _is_text(text) or len(text) > MAX_ANSWER_CHARS:
+        return False
+    return _key(text) in (str(len(choices) + 1), _key(OTHER_LABEL))
 
 
 def _match(choices: list[dict[str, str]], text: str) -> str | None:
@@ -325,6 +377,14 @@ def _match(choices: list[dict[str, str]], text: str) -> str | None:
     for number, choice in enumerate(choices, start=1):
         if typed == str(number):
             return choice["value"]
+    # The position of "Other" comes before a value or label that is that number.
+    if typed == str(len(choices) + 1):
+        return None
+    return _named(choices, typed)
+
+
+def _named(choices: list[dict[str, str]], typed: str) -> str | None:
+    """The value of the one choice with ``typed`` as its value or label."""
     matches = [
         choice["value"]
         for choice in choices
@@ -394,7 +454,7 @@ def _check_choices(choices: tuple[Choice, ...]) -> None:
     if len({choice.value for choice in choices}) < len(choices):
         raise InvalidQuestion("duplicate_values")
 
-    taken: set[str] = set()
+    taken = {_key(OTHER_LABEL)}
     for choice in choices:
         keys = _choice_keys(choice.value, choice.label)
         if keys & taken:

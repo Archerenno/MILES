@@ -128,6 +128,11 @@ export default function Chat() {
   /** Set by Esc: the next message goes to MILES although a question waits. */
   const [left, setLeft] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  /** The question "Other" was picked for: the box holds the owner's own answer to it. */
+  const [own, setOwn] = useState<number | null>(null);
+  const ownRef = useRef(own);
+  /** Counts Esc, so that a late reply doesn't undo it. */
+  const escapes = useRef(0);
   const answering = useRef(false);
   const selectDraft = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -149,11 +154,11 @@ export default function Chat() {
     setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
   );
   const waiting = questions.filter((question) => question.status === "pending");
-  const target: Target = held ?? (left ? "message" : (waiting[0]?.id ?? "message"));
+  const target: Target = own ?? held ?? (left ? "message" : (waiting[0]?.id ?? "message"));
   const answered = questions.find((question) => question.id === target);
   let label = "Message to MILES";
   if (answered?.status === "pending") {
-    label = `Answering: ${answered.prompt}`;
+    label = `${own === null ? "Answering" : "Your own answer to"}: ${answered.prompt}`;
   } else if (target !== "message") {
     label = `No longer waiting, so nothing is sent${answered ? `: ${answered.prompt}` : ""}`;
   }
@@ -223,6 +228,10 @@ export default function Chat() {
     heldRef.current = held;
   }, [held]);
 
+  useEffect(() => {
+    ownRef.current = own;
+  }, [own]);
+
   // Text typed before the first read of the questions ended is aimed as it ends.
   useEffect(() => {
     if (questionsState !== "loading" && held === null && draft !== "") {
@@ -231,17 +240,21 @@ export default function Chat() {
   }, [questionsState, held, draft, target]);
 
   useEffect(() => {
-    if (unsent !== null && draft === "") {
+    if (unsent !== null && draft === "" && own === null) {
       setUnsent(null);
       setHeld("message");
       setDraft(unsent);
     }
-  }, [unsent, draft]);
+  }, [unsent, draft, own]);
 
   function change(text: string) {
     setDraft(text);
     if (text === "") {
       setHeld(null);
+      // Emptying the box keeps "Other" picked only while its question still waits.
+      if (answered?.status !== "pending") {
+        setOwn(null);
+      }
     } else if (held === null && questionsState !== "loading") {
       setHeld(target);
     }
@@ -267,15 +280,28 @@ export default function Chat() {
     answering.current = true;
     setNotice(null);
     setAnnouncement("");
-    const result = await answer(question.id, text);
+    const escapesBefore = escapes.current;
+    const result = await answer(question.id, text, own === question.id);
     answering.current = false;
     if (result.kind === "answered") {
       // Anything typed meanwhile stays, still aimed at the question just answered.
       if (input.current?.value === text) {
         setDraft("");
         setHeld(null);
+        setOwn(null);
       }
       setAnnouncement("Answer saved.");
+    } else if (result.kind === "needs_text") {
+      // Not if Esc was pressed meanwhile, or the box now holds a message to MILES.
+      if (escapes.current === escapesBefore && heldRef.current !== "message") {
+        // What picked "Other" is not the answer. Anything typed since stays.
+        if (input.current?.value === text) {
+          setDraft("");
+          setHeld(null);
+        }
+        setOwn(question.id);
+        setAnnouncement("Other picked. Write your own answer.");
+      }
     } else if (result.kind === "mismatch") {
       selectDraft.current = true;
       setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
@@ -325,7 +351,7 @@ export default function Chat() {
     } catch {
       // Nothing typed is lost: it goes back in the box, ahead of anything typed since
       // for MILES. An answer being typed keeps the box to itself.
-      if (typeof heldRef.current === "number") {
+      if (typeof heldRef.current === "number" || ownRef.current !== null) {
         setUnsent(text);
       } else {
         setHeld("message");
@@ -350,6 +376,8 @@ export default function Chat() {
       event.preventDefault();
       void send();
     } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+      escapes.current += 1;
+      setOwn(null);
       if (questionsState === "loading" && draft === "") {
         // No question is known yet, so what Esc would switch away from isn't either.
         event.preventDefault();
@@ -417,7 +445,10 @@ export default function Chat() {
         {sendFailed && (
           <p className="chat-error">
             Couldn't send the message.
-            {unsent !== null && " It comes back when the box is empty."}
+            {unsent !== null &&
+              (own === null
+                ? " It comes back when the box is empty."
+                : " It comes back after your answer.")}
           </p>
         )}
         {announcement && <p className="visually-hidden">{announcement}</p>}

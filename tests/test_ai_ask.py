@@ -21,6 +21,7 @@ from miles.ai.ask import (
     InvalidQuestion,
     QuestionNotFound,
     answer_question,
+    own_words,
     pending_questions,
     questions_since,
     raise_question,
@@ -335,7 +336,7 @@ NUMBERS = [Choice("2", "2"), Choice("4", "4"), Choice("6", "6")]
 
 @pytest.mark.parametrize(
     ("typed", "value"),
-    [("1", "2"), ("2", "4"), ("３", "6"), ("4", "4"), ("6", "6")],
+    [("1", "2"), ("2", "4"), ("３", "6"), ("6", "6")],
 )
 def test_a_typed_number_is_a_position_before_it_is_a_label(
     db: Engine, typed: str, value: str
@@ -403,7 +404,9 @@ def test_a_choice_is_named_by_number_label_or_value(
         "",
         "  ",
         "0",
-        "4",
+        "5",
+        "othr",
+        "another",
         "-1",
         "1 2",
         "the cafe",
@@ -446,6 +449,147 @@ def test_text_matching_two_stored_choices_picks_neither(db: Engine) -> None:
     assert _row(db, question_id)["status"] == "pending"
     # "2" is also the first choice's label: the position wins.
     assert answer_question(db, question_id, "2").answer_value == "b"
+
+
+# Other
+
+
+def _own(engine: Engine, question_id: int, typed: str) -> Question:
+    return answer_question(engine, question_id, typed, other=True)
+
+
+@pytest.mark.parametrize("count", [2, 6])
+def test_every_choice_question_offers_other_after_its_choices(
+    db: Engine, count: int
+) -> None:
+    question_id = _ask(db, choices=_numbered(count))
+    _refused(db, question_id, str(count + 1), "other_needs_text")
+    _refused(db, question_id, "other", "other_needs_text")
+    _refused(db, question_id, str(count + 2), "no_matching_choice")
+
+
+@pytest.mark.parametrize("typed", ["4", "４", "other", "OTHER", " Other\n"])
+def test_picking_other_stores_nothing(db: Engine, typed: str) -> None:
+    question_id = _ask(db, choices=NUMBERS)
+    before = _row(db, question_id)
+    _refused(db, question_id, typed, "other_needs_text")
+    assert _row(db, question_id) == before
+
+
+def test_other_is_offered_on_a_question_stored_without_it(db: Engine) -> None:
+    with Session(db) as session:
+        question = Question(
+            source="synthetic_plan",
+            prompt="How many?",
+            kind="choice",
+            choices=[{"value": "3", "label": "a"}, {"value": "b", "label": "c"}],
+            status="pending",
+        )
+        session.add(question)
+        session.commit()
+        question_id = question.id
+    assert question_id is not None
+    # The position of "Other" comes before a value that is that number.
+    _refused(db, question_id, "3", "other_needs_text")
+    assert _own(db, question_id, "Neither").answer_value == "Neither"
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        (" Twenty minutes \n", "Twenty minutes"),
+        ("2", "2"),
+        ("1", "1"),
+        ("Other", "Other"),
+        ("a" * 4000, "a" * 4000),
+    ],
+)
+def test_an_other_answer_is_taken_as_words(db: Engine, typed: str, stored: str) -> None:
+    question_id = _ask(db)
+    answered = _own(db, question_id, typed)
+    assert (answered.status, answered.answered_by) == ("answered", "owner")
+    assert (answered.answer_value, answered.answer_text) == (stored, typed)
+    assert own_words(read_question(db, question_id)) == stored
+
+
+@pytest.mark.parametrize(
+    ("typed", "value"), [("ONE... ", None), (" 1H ", "1h"), ("None", "none")]
+)
+def test_own_words_equal_to_a_listed_choice_are_that_choice(
+    db: Engine, typed: str, value: str | None
+) -> None:
+    answered = _own(db, _ask(db), typed)
+    assert answered.answer_value == (value or typed.strip())
+    assert own_words(answered) == (None if value else typed.strip())
+
+
+def test_a_number_written_for_other_is_a_value_and_not_a_position(db: Engine) -> None:
+    # "2" is the first choice's value; typed as a position it would be the second.
+    answered = _own(db, _ask(db, choices=NUMBERS), "2")
+    assert answered.answer_value == "2"
+    assert own_words(answered) is None
+
+
+def test_own_words_is_none_without_an_own_answer(db: Engine, clock: Clock) -> None:
+    picked = answer_question(db, _ask(db), "1")
+    free = answer_question(db, _ask(db, choices=None), "Anything")
+    pending = read_question(db, _ask(db))
+    timed = _ask_timed(db)
+    clock.now = START + HOUR
+    for question in (picked, free, pending, read_question(db, timed)):
+        assert own_words(question) is None
+
+
+def test_other_changes_nothing_on_a_free_text_question(db: Engine) -> None:
+    answered = _own(db, _ask(db, choices=None), " 2 ")
+    assert answered.answer_value == "2"
+
+
+@pytest.mark.parametrize(
+    ("reason", "typed"),
+    [
+        ("empty", " \n"),
+        ("too_long", "a" * 4001),
+        ("not_text", LONE_SURROGATE),
+    ],
+)
+def test_an_other_answer_that_cannot_be_stored_leaves_the_question_open(
+    db: Engine, reason: str, typed: str
+) -> None:
+    question_id = _ask(db)
+    before = _row(db, question_id)
+    with pytest.raises(InvalidAnswer) as caught:
+        _own(db, question_id, typed)
+    assert caught.value.reason == reason
+    assert _row(db, question_id) == before
+
+
+def test_a_question_times_out_while_other_is_being_written(
+    db: Engine, clock: Clock
+) -> None:
+    question_id = _ask_timed(db)
+    _refused(db, question_id, "4", "other_needs_text")
+    clock.now = START + HOUR
+    with pytest.raises(AnswerRefused) as caught:
+        _own(db, question_id, "Later")
+    assert caught.value.code == "already_resolved"
+    _assert_timed_out(read_question(db, question_id))
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        Choice("Other", "Something else"),
+        Choice("x", "other"),
+        Choice("x", "ＯＴＨＥＲ"),
+    ],
+)
+def test_a_callers_choice_called_other_is_refused(db: Engine, choice: Choice) -> None:
+    with pytest.raises(InvalidQuestion) as caught:
+        _ask(db, choices=[Choice("a", "b"), choice])
+    assert caught.value.reason == "ambiguous_choices"
+    with pytest.raises(InvalidQuestion):
+        _ask(db, timeout=HOUR, default="Other")
 
 
 # Free text

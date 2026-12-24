@@ -17,9 +17,12 @@ export function ChoiceLines({ choices }: { choices: readonly Choice[] }) {
 function outcome(question: Question): string {
   const choice = question.matched_choice;
   const answer = choice ? choiceText(choice) : (question.answer_value ?? "");
-  return question.answered_by === "default"
-    ? `Timed out, so the default was used: ${answer}`
-    : `Your answer: ${answer}`;
+  if (question.answered_by === "default") {
+    return `Timed out, so the default was used: ${answer}`;
+  }
+  // On a choice question, no matched choice means the owner picked "Other".
+  const ownWords = question.choices !== null && !choice;
+  return `${ownWords ? "Your own answer" : "Your answer"}: ${answer}`;
 }
 
 export default function QuestionRow({ question }: { question: Question }) {
