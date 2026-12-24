@@ -33,3 +33,4 @@ Issue #298. Scope `plan/epics/issue-121-focus-timer/scope.md`: §2.6, §2.7, §3
 - ASSUMED: removing asks for no confirmation (because that is the rule for list rows in `docs/design.md`).
 - ASSUMED: each row also has `up`, `down` and `remove` buttons, and the add field an `add` button (because `docs/design.md` lists use them and they serve the mouse; the keyboard needs only the keys above and `Tab`).
 - ASSUMED: the list loads when the page opens, with a `try again` button if that fails, and isn't polled (because only the owner changes it, and a reorder against a stale list is refused and reloads).
+- ASSUMED: `useRowGrid` and `StatusMessage` from `frontend/src/ui/` (merged from PR #216 during the build) aren't used (because a row grid takes the arrow keys and makes the list one `Tab` stop, which doesn't suit text fields and `ListEditor`'s keys, and a move's announcement is for screen readers only, so a visible status line doesn't suit it).
