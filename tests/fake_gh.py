@@ -6,8 +6,9 @@ behave. No ``mode`` file means ``ok``.
 
 Modes: ``ok``; ``signed-out``; ``offline``; ``refused``; ``broken`` (an unknown
 failure that echoes what it was sent); ``lost`` (the issue is made and the reply
-is lost, once); ``hang-after-create`` (made, then no answer); ``garbled`` (a reply that isn't JSON); ``label-only`` (the label
-works, creating the issue finds no network). Calls that overlap aren't kept apart.
+is lost, once); ``hang-after-create`` (made, then no answer); ``garbled`` (a
+reply that isn't JSON); ``label-only`` (the label works, creating the issue finds
+no network). Calls that overlap aren't kept apart.
 """
 
 import json
