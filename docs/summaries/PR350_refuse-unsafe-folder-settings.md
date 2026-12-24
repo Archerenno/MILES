@@ -80,3 +80,12 @@ The exports keep every row away from a real database. A `warning:` line from uv 
 ## 8. Ready to merge?
 
 Yes. The acceptance criteria are met and nothing further is suggested. Look at §5.1 first.
+
+## Cloud handoff
+Issue: #310
+PR: #350
+Branch: feat/issue-310-refuse-unsafe-folder-settings
+Base: main
+Plan: plan/issue-310-refuse-unsafe-folder-settings.md
+Reviewed: fb20f42e2f357263d0c204195fd3c3e7e082149d
+Needs Verify: none
