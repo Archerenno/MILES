@@ -122,7 +122,7 @@ Run the `cli` rows in Git Bash from the root of this branch's worktree, after `n
 
 ## 8. Ready to merge?
 
-Yes. Review and the thorough review approved it, and the thorough review checked the criteria behind rows 3, 4 and 5 itself. The rows above haven't been run by Verify and the build matches the plan. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks of the new pieces belong to the screen tasks.
+Yes. Review and the thorough review approved it, and the build matches the plan. The thorough review checked the criteria behind rows 3, 4 and 5 itself. Verify has not run the table above. No further code change is suggested for this PR. The held `Enter` on buttons and the real-browser checks of the new pieces belong to the screen tasks.
 
 ## Cloud handoff
 Issue: #194
