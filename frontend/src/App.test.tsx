@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import App from "./App";
 import { sections as defaultSections, type Section } from "./sections/registry";
+import { stubFetchBesideTimer } from "./test-timer";
 
 const withSynthetic: readonly Section[] = [
   ...defaultSections,
@@ -50,9 +51,13 @@ function expectNotFoundInsideFrame() {
   }
 }
 
+const fetchMock = vi.fn<typeof fetch>();
+
 // Home calls the backend on load. No test may make a real request.
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {
@@ -71,7 +76,7 @@ describe("App", () => {
   it("shows the backend's version from the API in the main area", async () => {
     const health = { status: "ok", name: "MILES", version: "0.1.0", db_revision: "abc123def456" };
     // A new Response for each request: a body can be read only once.
-    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(health)));
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(health)));
     renderApp("/");
     expect(await main().findByText("0.1.0")).toBeInTheDocument();
   });

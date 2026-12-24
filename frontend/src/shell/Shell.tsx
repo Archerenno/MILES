@@ -6,6 +6,7 @@ import { LapseLog } from "../activity/LapseLog";
 import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
+import TimerReadout from "../timer/TimerReadout";
 
 interface ShellProps {
   sections: readonly Section[];
@@ -38,7 +39,7 @@ export default function Shell({ sections, actions }: ShellProps) {
           <Outlet />
         </main>
       </ReasonPromptProvider>
-      <Commands sections={sections} actions={actions} />
+      <Commands sections={sections} actions={actions} beside={<TimerReadout />} />
     </div>
   );
 }
