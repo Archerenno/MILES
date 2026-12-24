@@ -47,6 +47,12 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
         onKeep={(draft) => {
           kept.current = draft;
         }}
+        onReplace={(old, next) => {
+          // Only the kept text this dialog holds: other kept text isn't its to change.
+          if (old !== EMPTY && kept.current === old) {
+            kept.current = next;
+          }
+        }}
         onSaved={(token) => {
           if (kept.current.token === token) {
             kept.current = EMPTY;
@@ -63,12 +69,13 @@ interface NoteDialogProps {
   section: string | null;
   initial: Draft;
   onKeep: (draft: Draft) => void;
+  onReplace: (old: Draft, next: Draft) => void;
   onSaved: (token: string) => void;
   onClose: () => void;
 }
 
 /** Mounted only while open, so each opening starts fresh. */
-function NoteDialog({ section, initial, onKeep, onSaved, onClose }: NoteDialogProps) {
+function NoteDialog({ section, initial, onKeep, onReplace, onSaved, onClose }: NoteDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<HTMLDivElement>(null);
@@ -114,7 +121,10 @@ function NoteDialog({ section, initial, onKeep, onSaved, onClose }: NoteDialogPr
     let note = saved;
     if (!note) {
       if (draft.current.text !== text || !draft.current.token) {
-        draft.current = { text, token: crypto.randomUUID() };
+        const next = { text, token: crypto.randomUUID() };
+        // So that saving the new text also clears what was kept of the old.
+        onReplace(draft.current, next);
+        draft.current = next;
       }
       const sending = draft.current;
       try {
@@ -142,8 +152,16 @@ function NoteDialog({ section, initial, onKeep, onSaved, onClose }: NoteDialogPr
     setWorking(false);
   }
 
+  function closed() {
+    // A box left empty discards the text it was opened with.
+    if (!saved && text.trim() === "") {
+      onReplace(draft.current, EMPTY);
+    }
+    onClose();
+  }
+
   function leaveForPastNotes() {
-    if (!saved) {
+    if (!saved && text.trim() !== "") {
       // The same text keeps its token, in case a save of it got no answer.
       const token = draft.current.text === text ? draft.current.token : "";
       onKeep({ text, token });
@@ -174,7 +192,7 @@ function NoteDialog({ section, initial, onKeep, onSaved, onClose }: NoteDialogPr
       ref={dialog}
       className="dialog feedback-dialog"
       aria-labelledby={`${id}-title`}
-      onClose={onClose}
+      onClose={closed}
       onKeyDown={onKeyDown}
     >
       <div className="dialog-body">

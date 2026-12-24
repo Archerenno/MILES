@@ -60,4 +60,4 @@ Non-functional (manual steps): from any screen, `Alt F`, type, `Ctrl Enter`, `En
 - ASSUMED: notes can't be edited or deleted in MILES (because neither is asked for).
 - ASSUMED: saving or sending a note records no activity entry (because it isn't asked for).
 - ASSUMED: past notes are reached by a "past notes" link in the dialog to the `/feedback` page, which is in neither the navigation nor the palette (because the issue still requires the list and the owner only asked for the navigation link to go).
-- ASSUMED: text left through that link is kept like text that couldn't be saved: it comes back when the dialog is next opened, also after `Esc`, until it is saved or MILES is reloaded (because losing it is worse than having to clear it).
+- ASSUMED: text left through that link is kept like text that couldn't be saved: it comes back when the dialog is next opened, also after `Esc`, until it is saved, the dialog is closed with its box cleared, or MILES is reloaded (because losing it is worse than having to clear it).

@@ -324,6 +324,114 @@ describe("past notes from the dialog", () => {
   });
 });
 
+describe("text kept for the next opening", () => {
+  /** Sends what's in the box, closes the dialog and opens it again. */
+  async function sendThenReopen(user: ReturnType<typeof userEvent.setup>) {
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByRole("link", { name: "issue #101" });
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+  }
+
+  it.each([
+    ["unchanged", "", "half a thought"],
+    ["after finishing it", ", finished", "half a thought, finished"],
+  ])("is gone once sent %s after past notes", async (_, more, sent) => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}half a thought");
+    await followPastNotes(user);
+    await user.keyboard("{Alt>}f{/Alt}");
+    if (more) {
+      await user.keyboard(more);
+    }
+    await sendThenReopen(user);
+    expect(saves().map((c) => (c.body as { text: string }).text)).toEqual([sent]);
+    expect(box()).toHaveValue("");
+  });
+
+  it("is gone once sent after a failed save and an edit", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}one{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    onSave = () => json(note());
+    await user.keyboard(" and two");
+    await sendThenReopen(user);
+    expect(box()).toHaveValue("");
+  });
+
+  it.each([
+    ["nothing", ""],
+    ["only spaces", "   "],
+  ])("is discarded when the box is left with %s and Esc pressed", async (_, left) => {
+    onSave = () => json({}, 500);
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}unwanted{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("unwanted");
+    fireEvent.change(box(), { target: { value: left } });
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+  });
+
+  it.each([
+    ["nothing", ""],
+    ["only spaces", "   "],
+  ])("is discarded when the box is left with %s for past notes", async (_, left) => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}unwanted");
+    await followPastNotes(user);
+    await user.keyboard("{Alt>}f{/Alt}");
+    fireEvent.change(box(), { target: { value: left } });
+    await followPastNotes(user);
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+  });
+
+  it("isn't cleared by an older save that answers late", async () => {
+    const saving = held();
+    onSave = () => saving.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}older{Control>}{Enter}{/Control}{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+    await user.keyboard("newer");
+    await followPastNotes(user);
+    await act(async () => saving.answer(note()));
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("newer");
+  });
+
+  it("isn't discarded by clearing a box that showed other text", async () => {
+    let fail!: () => void;
+    onSave = () =>
+      new Promise<Response>((_, reject) => {
+        fail = () => reject(new Error("no answer"));
+      });
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}unseen{Control>}{Enter}{/Control}{Escape}{Alt>}f{/Alt}");
+    await user.keyboard("shown");
+    await followPastNotes(user);
+    await user.keyboard("{Alt>}f{/Alt}");
+    await act(async () => fail());
+    await user.clear(box());
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("unseen");
+  });
+
+  it("isn't discarded by closing an empty box that never showed it", async () => {
+    let fail!: () => void;
+    onSave = () =>
+      new Promise<Response>((_, reject) => {
+        fail = () => reject(new Error("no answer"));
+      });
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}unseen{Control>}{Enter}{/Control}{Escape}{Alt>}f{/Alt}");
+    await act(async () => fail());
+    await user.keyboard("{Escape}{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("unseen");
+  });
+});
+
 describe("the past notes page", () => {
   it("has no navigation link and lists notes in the order given, newest first", async () => {
     onList = () =>
