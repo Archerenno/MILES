@@ -2,7 +2,7 @@
 
 Issue: #180 (T2 of epic #6, ML-05 tasks core). Milestone: M2. Depends on: nothing.
 Scope: `plan/epics/issue-6-tasks-core/scope.md` §2.3, §3.1, §3.3 point 5, §3.4 "Today", §3.9 "Errors from the service", §6.3 item 10.
-Branch: `feat/issue-180-tasks-package`, from `origin/main` at `31e75d5`.
+Branch: `feat/issue-180-tasks-package`, from `origin/main` at `31e75d5`, with `main` merged in on 2026-12-24.
 
 ## Problem statement
 
@@ -30,11 +30,11 @@ This task creates the package with only the parts that need no table, plus the g
    - `today` and `now` are independent, so no zone is involved.
 4. `miles.tasks.runtime.TasksRuntime(clock=None)` holds exactly two things: `clock` (the given one, or a new default `Clock`) and `lock`, one `threading.Lock` created with the runtime. Two runtimes have different locks.
 5. `miles.tasks.errors.TaskError` is the package's one error type. It is an `Exception` carrying `status` (int), `code` (snake_case string) and `detail` (one sentence). `str(error)` is the detail. It imports nothing from FastAPI.
-6. `tests/test_tasks_imports.py` enforces that, from MILES, `miles.tasks` imports only `miles.config`, `miles.db` and itself, and never `fastapi`, `starlette` or `webview`, at any depth, and proves the guard with planted offenders.
+6. `tests/test_tasks_imports.py` enforces that, from MILES, `miles.tasks` imports only `miles.config`, `miles.db`, `miles.activity` and itself, and never `fastapi`, `starlette` or `webview`, at any depth, and proves the guard with planted offenders.
 7. `tests/test_api_imports.py` allows `miles.api` to import `miles.tasks`: the name is added to `_is_allowed` and to the cases of `test_api_import_rule`.
 8. A time guard test fails if any file in `src/miles/tasks/` other than `clock.py`, or `src/miles/api/tasks.py` or `src/miles/api/checklists.py` once they exist, reads the time directly: `date.today`, `datetime.today`, `datetime.now`, `datetime.utcnow` or `utc_now`. It proves itself with planted offenders.
 9. `tests/conftest.py` gains a `fixed_clock` fixture and the date it is fixed to.
-10. README "Backend conventions" and `docs/architecture.md` (dependency rule and table, "Where code goes", "Service packages") name `miles.tasks` and say that "today" comes from the clock.
+10. "Backend conventions" (`docs/conventions/backend.md`, moved there from the README on `main`) and `docs/architecture.md` (dependency rule and table, "Where code goes", "Service packages") name `miles.tasks` and say that "today" comes from the clock.
 
 ### Non-functional
 
@@ -95,10 +95,10 @@ class FixedClock(Clock):
 
 **`tests/test_tasks_imports.py`**: a copy of `tests/test_ai_imports.py` down to and including `test_importing_ai_loads_no_http_window_or_higher_layer`, with the Claude SDK and `httpx` tests left out. Differences:
 
-- `TASKS_PACKAGE = SRC / "miles" / "tasks"`; `ALLOWED_MILES = ("miles.config", "miles.db", "miles.tasks")`. `miles.privatefiles` is not allowed here, unlike in `miles.ai` (see the assumptions).
-- The planted cases write into a temporary `miles/tasks/_tmp.py` and add, to the list copied from the AI guard: `import miles.ai`, `from miles.ai import pricing`, `from ..ai import pricing`, `from miles import ai`, `from miles.privatefiles import check_private_dir`.
-- The allowed case imports from `miles.config`, `miles.db`, `miles.tasks`, a relative sibling (`from . import clock`) and the standard library.
-- The subprocess test imports `miles.tasks`, `miles.tasks.clock`, `miles.tasks.runtime` and `miles.tasks.errors`, and asserts none of `fastapi`, `starlette`, `miles.api`, `miles.cli`, `miles.server`, `miles.desktop`, `webview` or `miles.ai` is in `sys.modules`.
+- `TASKS_PACKAGE = SRC / "miles" / "tasks"`; `ALLOWED_MILES = ("miles.config", "miles.db", "miles.activity", "miles.tasks")`. `miles.privatefiles` is not allowed here, unlike in the other service packages (see the assumptions).
+- The planted cases write into a temporary `miles/tasks/_tmp.py` and add, to the list copied from the AI guard: `import miles.ai`, `from miles.ai import pricing`, `from ..ai import pricing`, `from miles import ai`, `from miles.privatefiles import check_private_dir`, `from miles.calendar import localtime`, `from miles.timer import runs`.
+- The allowed case imports from `miles.config`, `miles.db`, `miles.activity`, `miles.tasks`, a relative sibling (`from . import clock`) and the standard library.
+- The subprocess test imports `miles.tasks`, `miles.tasks.clock`, `miles.tasks.runtime` and `miles.tasks.errors`, and asserts none of `fastapi`, `starlette`, `miles.api`, `miles.cli`, `miles.server`, `miles.desktop`, `webview`, `miles.ai`, `miles.calendar` or `miles.timer` is in `sys.modules`.
 
 **`tests/test_tasks_time_guard.py`**
 
@@ -128,16 +128,16 @@ def fixed_clock() -> FixedClock:
 
 placed after the `free_port` fixture. The autouse fixture and the module docstring aren't touched (see "Work in flight").
 
-**`README.md`, "Backend conventions"**
+**`docs/conventions/backend.md`** (the README keeps `main`'s short form)
 
-- The "API" bullet: where it describes service packages, name `miles.tasks` beside `miles.ai` as a service package with its guard `tests/test_tasks_imports.py`.
+- The "API" bullet: name `miles.tasks` with its guard `tests/test_tasks_imports.py`, and say it doesn't allow `miles.privatefiles`.
 - A new bullet, "Today and the clock", after "API": task code gets "today" and "now" only from a `Clock` in `miles.tasks.clock`; today is the date in the computer's own time zone and the day starts at local midnight; there is no time zone setting; no other file in `miles.tasks`, and no task route, may call `date.today`, `datetime.now` or `utc_now` (`tests/test_tasks_time_guard.py`); tests use the `fixed_clock` fixture or `FixedClock`, never the real date.
 
 **`docs/architecture.md`**
 
-- "Dependency rule": the sentence says `miles.ai` and `miles.tasks` are the service layer's packages. A new table row: `miles.tasks` | `miles.config`, `miles.db`; never `fastapi`, `starlette` or `webview` | `tests/test_tasks_imports.py`. The `miles.api` row gains `miles.tasks`.
+- "Dependency rule": the sentence names the service layer's packages, `miles.tasks` among them. A new table row: `miles.tasks` | `miles.config`, `miles.db`, `miles.activity`; never `fastapi`, `starlette` or `webview` | `tests/test_tasks_imports.py`. The `miles.api` row gains `miles.tasks`.
 - "Where code goes": the service row names `src/miles/tasks/` beside `src/miles/ai/`. Two new rows: "Today's date, or the current time, in task code" goes through "a `Clock` from `miles.tasks.clock`, handed in; never `date.today`, `datetime.now` or `utc_now`", and "An error a task rule raises" is "`TaskError` from `miles.tasks.errors` (status, code, fixed sentence)".
-- "Service packages": a paragraph on `miles.tasks`. It holds the clock, `TasksRuntime` (one clock and one lock per app; wired into the app by a later task) and `TaskError`; its allow-list is narrower than `miles.ai`'s (no `miles.privatefiles`); "today" is the local date from the clock and only `clock.py` reads the time, enforced by `tests/test_tasks_time_guard.py`; the default clock sits on `miles.db.base.utc_now`, so patching that still controls it.
+- "Service packages": a paragraph on `miles.tasks`. It holds the clock, `TasksRuntime` (one clock and one lock per app; wired into the app by a later task) and `TaskError`; it may import `miles.activity` but, unlike the other services, not `miles.privatefiles`; "today" is the local date from the clock and only `clock.py` reads the time, enforced by `tests/test_tasks_time_guard.py`; the default clock sits on `miles.db.base.utc_now`, so patching that still controls it.
 - "Test isolation": add `fixed_clock` to the list of fixtures.
 
 ### Key decisions
@@ -165,6 +165,7 @@ placed after the `free_port` fixture. The autouse fixture and the module docstri
 - `src/miles/api/errors.py` (#109, PR #149) is not on `main`. Nothing here needs it.
 - `feat/issue-156-calendar-packages` (#156) has no commits yet. Its issue edits the autouse fixture in `tests/conftest.py`, "Test isolation" in `docs/architecture.md` and the README test bullets. This plan adds a separate fixture and separate sentences, so any conflict is textual and small. It adds `tzdata`; this task still must not rely on it.
 - PR #210 (#91) adds `miles.ai.budget` with its own zone parameter. No shared code, same shape.
+- Update, 2026-12-24: `miles.activity`, `miles.calendar`, `miles.timer` and `src/miles/api/errors.py` are now on `main`, and the coding conventions moved to `docs/conventions/`. The bullets above are as first planned.
 - #112 (`miles.systems`), the calendar's service package and this task each add a name to the same tuple in `tests/test_api_imports.py` and rows to the same doc table. Whoever merges second resolves a one-line conflict by keeping both names.
 - T1 (#179) adds `miles.db.tasks`. Nothing here imports it, and the two PRs share no file except possibly `README.md` and `docs/architecture.md` (different bullets and sections).
 
@@ -182,7 +183,7 @@ placed after the `free_port` fixture. The autouse fixture and the module docstri
 - [ ] `tests/conftest.py` has the `fixed_clock` fixture, and at least one test uses it.
 - [ ] No test depends on the real date or the machine's zone; the suite passes on Windows and on CI.
 - [ ] `pyproject.toml`, `uv.lock`, `src/miles/config.py`, `.env.example` and everything under `.claude/` and `src/miles/api/` are unchanged.
-- [ ] README "Backend conventions" and `docs/architecture.md` (dependency rule and table, "Where code goes", "Service packages", "Test isolation") name `miles.tasks` and say "today" comes from the clock.
+- [ ] "Backend conventions" (`docs/conventions/backend.md`) and `docs/architecture.md` (dependency rule and table, "Where code goes", "Service packages", "Test isolation") name `miles.tasks` and say "today" comes from the clock.
 - [ ] Tests written and passing; `npm run check` passes; CI green.
 
 ## Design notes
@@ -231,11 +232,12 @@ None block the work. Assumptions made in pipeline mode (none changes what the ow
 - ASSUMED: `FixedClock` holds `today` and `now` separately, with `now` defaulting to 12:00 UTC on `today`, and has one method, `move_to`, to change them (because deriving one from the other would make tests depend on the machine's zone, and later tests need to move the day forward).
 - ASSUMED: the lock is a plain `threading.Lock`, not an `RLock` (because T11's dependency may release it from a different worker thread than the one that took it).
 - ASSUMED: the error type is named `TaskError`, in `src/miles/tasks/errors.py`, with no code constants or subclasses (because the issue asks for one type carrying status, code and detail, and nothing more).
-- ASSUMED: `miles.tasks` may not import `miles.privatefiles`, although `miles.ai` may since #94 (because the issue lists only `miles.config`, `miles.db` and itself, and task code reads no file from the private folder).
+- ASSUMED: `miles.tasks` may import `miles.activity`, although nothing in it does yet (because the rule now on `main` lets every service package import it so that each can record history, with `miles.calendar` the exception as it records none, and completing or missing a task is something #68 and #72 will record).
+- ASSUMED: `miles.tasks` may not import `miles.privatefiles`, although every other service package on `main` may (because the issue doesn't list it, task code reads no file from the private folder, and the narrower list can be widened when something needs it).
 - ASSUMED: the time guard also reports `datetime.utcnow` and `datetime.today`, and follows import aliases, beyond the three names the issue lists (because they are the same hole, and a guard that an `as` alias defeats gives false comfort).
 - ASSUMED: the time guard is its own file, `tests/test_tasks_time_guard.py` (because it also covers two files under `miles.api`, and T11 and T14 refer to it).
 - ASSUMED: the fixture is named `fixed_clock` and is fixed at 2031-06-03 through a constant `FIXED_TODAY` (because the scope's examples use that date and later tasks name "the fixed clock" in `tests/conftest.py`).
 - ASSUMED: `now()` raises `ValueError` if `utc_now` returns a naive value (because `UTCDateTime` refuses naive values the same way, and guessing a zone would move "today" silently).
-- ASSUMED: the README gets a new "Today and the clock" bullet as well as the mention in the "API" bullet (because the issue asks that the README say where "today" comes from, and the "API" bullet is already long).
+- ASSUMED: the issue's criterion about README "Backend conventions" is met by `docs/conventions/backend.md`, with a new "Today and the clock" bullet as well as the mention in the "API" bullet (because `main` moved the conventions there, and the "API" bullet is already long).
 - ASSUMED: `src/miles/api/__init__.py`'s out-of-date docstring is left for T11 (because T11's acceptance names it, and this task changes nothing under `src/miles/api/`).
 - ASSUMED: the local-time lines aren't shared with `miles.ai.budget` (PR #210) or the calendar's `localtime` module (because a service package can't import a sibling, and a shared lower module would mean changing two unmerged branches for three lines).
