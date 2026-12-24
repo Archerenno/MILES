@@ -94,6 +94,9 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 ## Proposed in #6, not yet confirmed by the owner
 
 - **Status message:** one line of 16px Geist that confirms an action or gives an error. Confirmations are muted and errors use the attention colour. The words always say what happened, so the colour is never the only sign. The line keeps its height when empty, so nothing below it jumps. A message stays until the next one replaces it or the screen clears it.
+- **Date field:** the browser's own date input, built like the other fields under "Forms" and at most 12rem wide like a number field. The order of day, month and year and the calendar popup are the browser's.
+- **Shared dialog:** the look of "Dialog" above, centred. A confirmation opens with its cancel button focused.
+- **Page that can't be shown:** in place of the section, a card with the heading "Something went wrong", one muted line and an underlined "Reload the page" link, 44px high. The navigation and the bottom line stay.
 
 ## Forms
 

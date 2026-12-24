@@ -30,8 +30,10 @@ From the issue's description:
 - **`Dialog`** (`ui/Dialog.tsx`): open for as long as it is mounted. The caller stops rendering it
   in `onClose`, or after its own button. Opening and closing are in a layout effect, so `close()`
   runs while the element is still in the page and the browser gives focus back on every path.
-- **Tab:** a modal `<dialog>` lets `Tab` leave for the browser's own controls, so the part wraps
-  focus from the last control to the first and back.
+- **Tab:** a modal `<dialog>` lets `Tab` leave for the browser's own controls, so a hidden focus
+  guard at each end sends focus to the other end. Checking the key on the first or last control
+  was tried first and failed in Chromium: a date input's month, day and year are one
+  `activeElement`, so it was left part way through.
 - **First focus:** an `initialFocus` ref. `autoFocus` can't work, because React focuses before
   the dialog is shown.
 - **Keys:** plain keys don't bubble out of the dialog, as in the lapse log's dialog. `Esc` is left

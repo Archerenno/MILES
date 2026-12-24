@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, StrictMode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -207,27 +207,40 @@ describe("Dialog", () => {
     expect(button("Save")).toHaveFocus();
   });
 
-  it.each([
-    ["without a choice", undefined],
-    ["with a choice", "Later"],
-  ])("treats a radio group at either end as one stop, %s", async (_, chosen) => {
+  it("wraps to the chosen radio of a group, which is its one stop", async () => {
     const radios = ["Today", "Later", "Never"].map((label) => (
       <label key={label}>
-        <input type="radio" name="when" defaultChecked={label === chosen} />
+        <input type="radio" name="when" defaultChecked={label === "Later"} />
         {label}
       </label>
     ));
     const user = await show(
       <>
-        <button>Save</button>
         {radios}
+        <button>Save</button>
       </>,
     );
-    const stop = screen.getByRole("radio", { name: chosen ?? "Today" });
+    const chosen = screen.getByRole("radio", { name: "Later" });
+    expect(chosen).toHaveFocus();
 
-    stop.focus();
+    button("Save").focus();
     await user.tab();
-    expect(button("Save")).toHaveFocus();
+    expect(chosen).toHaveFocus();
+  });
+
+  it("leaves Tab on the first and last control to the browser, which may move inside it", async () => {
+    await show(
+      <>
+        <input type="date" aria-label="From" />
+        <input type="date" aria-label="Until" />
+      </>,
+    );
+
+    // True: not prevented, so a date input's own parts stay reachable.
+    expect(fireEvent.keyDown(screen.getByLabelText("From"), { key: "Tab", shiftKey: true })).toBe(
+      true,
+    );
+    expect(fireEvent.keyDown(screen.getByLabelText("Until"), { key: "Tab" })).toBe(true);
   });
 
   it("holds Tab when it has nothing to focus", async () => {
