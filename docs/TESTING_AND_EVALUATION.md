@@ -4355,7 +4355,7 @@ echo ready
 | 8 | Repeated calls give the same events in the same order | `. "$TEMP/miles-pr256/env.sh"; check repeat` | `1` (20 calls gave one distinct answer) | cli |
 | 9 | Today is the current date in the zone passed in, checked in two zones 26 hours apart | `. "$TEMP/miles-pr256/env.sh"; check today` | `True` twice | cli |
 | 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
-| 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (18 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 47. Manual Calendar Service Testing (dev/test-only)
 
@@ -5213,9 +5213,9 @@ echo ready
 
 ## 53. Manual Calendar Events Route Testing (dev/test-only)
 
-`GET /api/calendar/events`, from #165 (PR #271). The automated tests are in `tests/test_api_calendar_events.py`. No network or calendar account is needed. All data is invented and lives in `$TEMP/miles-pr271`, never in a real database.
+`GET /api/calendar/events`, from #165 (PR #271), with extreme dates from #309 (PR #343). The automated tests are in `tests/test_api_calendar_events.py`. No network or calendar account is needed. All data is invented and lives in `$TEMP/miles-pr271`, never in a real database.
 
-Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `stored: 4` and `ready`. Run it while no server uses that database, because it makes a new one.
+Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `stored: 6` and `ready`. Run it while no server uses that database, because it makes a new one.
 
 ```bash
 mkdir -p "$TEMP/miles-pr271"
@@ -5238,7 +5238,7 @@ SHARED = {"shows_as": "busy", "response": "accepted"}
 
 
 def timed(key, title, start, end, **more):
-    return PulledEvent(external_key=key, title=title, all_day=False, starts_at=start.astimezone(), ends_at=end if end.tzinfo else end.astimezone(), **SHARED, **more)
+    return PulledEvent(external_key=key, title=title, all_day=False, starts_at=start if start.tzinfo else start.astimezone(), ends_at=end if end.tzinfo else end.astimezone(), **SHARED, **more)
 
 
 def all_day(key, title, start, end):
@@ -5250,6 +5250,8 @@ events = (
     all_day("k2", "ZQ holiday", date(2031, 3, 20), date(2031, 3, 21)),
     all_day("k3", "ZQ unreadable", date(2032, 3, 2), date(2032, 3, 3)),
     timed("k4", "ZQ far", datetime(2033, 3, 2, 9, 0), datetime(9999, 12, 30, tzinfo=UTC)),
+    timed("k5", "ZQ ancient", datetime(1, 1, 1, tzinfo=UTC), datetime(1950, 3, 2, 12, 0, tzinfo=UTC)),
+    all_day("k6", "ZQ ordinary", date(1950, 3, 4), date(1950, 3, 5)),
 )
 folder = Path(sys.argv[1])
 (folder / "miles.db").unlink(missing_ok=True)
@@ -5271,7 +5273,7 @@ EOF
 uv run --frozen python "$TEMP/miles-pr271/fill.py" "$TEMP/miles-pr271" 2>/dev/null && echo ready
 ```
 
-Then start the real backend on that database, from the worktree root, and leave it running for rows 1 to 10. Its output goes to `server.log`, which row 9 reads:
+Then start the real backend on that database, from the worktree root, and leave it running for rows 1 to 11. Its output goes to `server.log`, which row 9 reads:
 
 ```bash
 MILES_DB_PATH="$TEMP/miles-pr271/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-pr271/private" MILES_PORT=8765 uv run --frozen miles serve > "$TEMP/miles-pr271/server.log" 2>&1
@@ -5293,8 +5295,9 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 | 7 | Dates before 1900 or after 3000 are refused, not a server error | `. "$TEMP/miles-pr271/env.sh"; week 1899-12-31 1900-01-02; week 0001-01-01 0001-01-02; week 9999-12-30 9999-12-31` | Three lines ending `422`: `date_too_early`, `date_too_early`, `date_too_late` | cli |
 | 8 | A request with a foreign `Host` gets no event data | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-17 2031-03-24 -H "Host: attacker.invalid"` | `"code":"host_not_allowed"`, ending `400`. No `ZQ` | cli |
 | 9 | A stored value the database code can't read gives a plain error that shows and logs nothing of it | `. "$TEMP/miles-pr271/env.sh"; week 2032-03-01 2032-03-08; grep "get_events failed" "$TEMP/miles-pr271/server.log"; grep -c ZQ "$TEMP/miles-pr271/server.log"` | `{"detail":"Something went wrong. Try again.","code":"internal_error"} 500`, then at least one line `get_events failed: ` followed only by a class name, then `0` | cli |
-| 10 | Known defect on Windows (`docs/TODO.md`): an event ending near year 9999 makes every week from its start onwards fail, and nothing leaks | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | On Windows, the same `internal_error` body ending `500` with no `ZQ`, then `"events":[]` ending `200`. Once the defect is fixed, the first line lists `ZQ far` and ends `200` | cli |
-| 11 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar_events.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 10 | An event ending near year 9999 is listed, and doesn't make its weeks fail | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | The first line lists `ZQ far` and ends `200`; the second has `"events":[]` and ends `200` | cli |
+| 11 | An event starting in year 1 doesn't hide the other events of a week it overlaps, and nothing of it is logged | `. "$TEMP/miles-pr271/env.sh"; week 1950-02-27 1950-03-06; grep -c ZQ "$TEMP/miles-pr271/server.log"` | One line ending `200` with two events: `ZQ ancient`, whose `"start"` is in the year 1 (on Windows, a much later year), then `ZQ ordinary`, `"start":"1950-03-04"`. Then `0` | cli |
+| 12 | The automated tests pass, including held times | `uv run --frozen pytest -q tests/test_api_calendar_events.py tests/test_calendar_events.py tests/test_calendar_localtime.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 
 ## 54. Manual Fake Calendar Start Testing (dev/test-only)
 
