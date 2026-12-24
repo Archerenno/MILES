@@ -33,7 +33,14 @@ _DURATION = "X-MILES-DURATION"
 
 
 class UnreadableCalendarText(Exception):
-    """A text couldn't be read, so what it holds is unknown."""
+    """A text couldn't be read, so what it holds is unknown.
+
+    ``cause`` is the class name of the error that stopped the reading.
+    """
+
+    def __init__(self, message: str, cause: str) -> None:
+        super().__init__(message)
+        self.cause = cause
 
 
 def parse_events(
@@ -50,10 +57,10 @@ def parse_events(
     """
     try:
         return _parse(text, window, apple_id, zone)
-    except Exception:
-        pass
+    except Exception as error:
+        cause = type(error).__name__
     # Raised outside the handler, so the library's error isn't kept on it.
-    raise UnreadableCalendarText("calendar text can't be read")
+    raise UnreadableCalendarText("calendar text can't be read", cause)
 
 
 def _parse(

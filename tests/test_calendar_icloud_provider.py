@@ -4,11 +4,14 @@ import ast
 import io
 import logging
 import os
+import subprocess
+import sys
 from datetime import UTC, date
 from pathlib import Path
 
 import niquests
 import pytest
+from caldav.elements import cdav
 from caldav.lib import error as dav_error
 from pydantic import SecretStr
 
@@ -200,15 +203,21 @@ def test_a_source_failure_has_a_category_and_a_class_name(
 
 
 @pytest.mark.parametrize(
-    ("status", "category"), [(500, "unreachable"), (403, "rejected")]
+    ("status", "category", "error"),
+    [(500, "unreachable", "HTTPError"), (403, "rejected", "AuthorizationError")],
 )
-def test_a_failing_calendar_is_logged_by_category(status, category, caplog) -> None:
+def test_a_failing_calendar_is_logged_by_category(
+    status, category, error, caplog
+) -> None:
     server = _server()
     server.calendars["home"].report = (status, "")
 
     _pull(server)
 
-    assert f"an icloud calendar failed: {category}" in caplog.text
+    assert (
+        "an icloud calendar failed: calendar=1 name='Home' stage=request_events "
+        f"category={category} error={error} status={status}"
+    ) in caplog.text
     assert "/123/" not in caplog.text
 
 
@@ -324,92 +333,421 @@ def test_the_library_loggers_are_held_at_warning() -> None:
 
     for name in ("caldav", "niquests", "urllib3", "urllib3_future"):
         assert logging.getLogger(name).level == logging.WARNING
-
-
-@pytest.mark.parametrize(
-    "answers",
-    [
-        {("PROPFIND", HOME): (401, f"{USERNAME} {PASSWORD}")},
-        {("PROPFIND", HOME): niquests.ConnectionError(f"{USERNAME} {PASSWORD}")},
-        {("REPORT", f"{HOME}home/"): (500, f"{USERNAME} {PASSWORD}")},
-        {("REPORT", f"{HOME}home/"): ValueError(f"{USERNAME} {PASSWORD}")},
-    ],
-)
-def test_no_credential_or_library_error_is_logged_or_kept(answers, caplog) -> None:
-    # At the levels MILES runs with: nothing configures the root logger.
-    server = _server(answers=answers)
-
-    try:
-        shown = repr(_pull(server))
-    except ProviderError as error:
-        assert error.__context__ is None
-        shown = f"{error!r} {error} {error.args}"
-
-    assert "ZQmarker" not in shown
-    assert "ZQmarker" not in caplog.text
-
-
-_ELEMENT = response(f"{HOME}ZQmarker-cal/x.ics", "").replace(
-    "</response>", "<ZQmarker-element/></response>"
-)
-_WARNED = {
-    "redirect": (302, "", {"Location": "https://other.invalid/ZQmarker-redirect"}),
-    "element": (207, multistatus(_ELEMENT)),
-    "not-xml": (207, "ZQmarker-body <not xml"),
-}
+        assert logging.getLogger(name).propagate
 
 
 class _Collect(logging.Handler):
+    """Every record, formatted in full and with all it carries."""
+
     def __init__(self) -> None:
         super().__init__(logging.NOTSET)
-        self.messages: list[str] = []
+        self.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        self.lines: list[str] = []
+        self.records: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.messages.append(self.format(record))
+        self.lines.append(self.format(record))
+        self.records.append(repr(record.__dict__))
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.lines + self.records)
 
 
 @pytest.fixture
 def root_log():
     handler = _Collect()
     logging.getLogger().addHandler(handler)
-    yield handler.messages
+    yield handler
     logging.getLogger().removeHandler(handler)
 
 
-@pytest.mark.parametrize("level", [logging.WARNING, logging.DEBUG])
-@pytest.mark.parametrize(
-    "order",
-    [("redirect", "element", "not-xml"), ("not-xml", "redirect", "element")],
+_SECRET = f"ZQmarker-body {USERNAME} {PASSWORD} ZQmarker-title"
+# As an error page is served: the library reads a body typed as XML as XML.
+_PAGE = {"Content-Type": "text/html"}
+_CALENDAR = "ZQmarker-address"
+_REDIRECT = (302, "", {"Location": "https://other.invalid/ZQmarker-redirect"})
+_EVENT = ("REPORT", f"{HOME}{_CALENDAR}/")
+_COMPONENTS = ("PROPFIND", f"{HOME}{_CALENDAR}/")
+_SIGN_IN = (("PROPFIND", ""), ("PROPFIND", "/"))
+
+
+def _marked(answers: dict, *events: str) -> FakeICloud:
+    return FakeICloud(
+        calendars={_CALENDAR: Calendar("Home", events)}, answers=dict(answers)
+    )
+
+
+def _line(stage: str, category: str, error: str, status, *, one=True) -> str:
+    what = "an icloud calendar failed" if one else "the icloud pull failed"
+    which = "calendar=1 name='Home' " if one else ""
+    return (
+        f"{what}: {which}stage={stage} category={category} "
+        f"error={error} status={status}"
+    )
+
+
+def _sign_in(answer) -> dict:
+    return dict.fromkeys(_SIGN_IN, answer)
+
+
+_ELEMENT = response(f"{HOME}{_CALENDAR}/x.ics", "").replace(
+    "</response>", "<ZQmarker-element/></response>"
 )
-def test_nothing_a_server_sends_is_logged(order, level, root_log, caplog) -> None:
+_NO_DATA = response(f"{HOME}{_CALENDAR}/x.ics", "<getetag>ZQmarker-tag</getetag>")
+_BAD_EVENT = event_response(
+    _CALENDAR,
+    "ZQmarker-uid",
+    "SUMMARY:ZQmarker-title",
+    "DESCRIPTION:ZQmarker-text",
+    "DTSTART:ZQmarker-start",
+)
+_LOST = niquests.ConnectionError(_SECRET)
+
+# Name: (answers, the line MILES logs)
+_FAILURES = {
+    "sign-in refused": (
+        _sign_in((401, _SECRET, _PAGE)),
+        _line("find_account", "auth_failed", "AuthorizationError", 401, one=False),
+    ),
+    "sign-in error": (
+        _sign_in((500, _SECRET, _PAGE)),
+        _line("find_account", "unreachable", "PropfindError", 500, one=False),
+    ),
+    "unreachable": (
+        _sign_in(_LOST),
+        _line("find_account", "unreachable", "ConnectionError", "none", one=False),
+    ),
+    "listing error": (
+        {("PROPFIND", HOME): (503, _SECRET, _PAGE)},
+        _line("list_calendars", "unreachable", "PropfindError", 503, one=False),
+    ),
+    "no calendars": (
+        {("PROPFIND", HOME): (207, multistatus())},
+        _line("list_calendars", "rejected", "NoCalendars", 207, one=False),
+    ),
+    "listing redirected": (
+        {("PROPFIND", HOME): _REDIRECT},
+        _line("list_calendars", "rejected", "PropfindError", 302, one=False),
+    ),
+    "components error": (
+        {_COMPONENTS: (500, _SECRET, _PAGE)},
+        _line("read_components", "unreachable", "PropfindError", 500),
+    ),
+    "components lost": (
+        {_COMPONENTS: _LOST},
+        _line("read_components", "unreachable", "ConnectionError", "none"),
+    ),
+    "events error": (
+        {_EVENT: (500, _SECRET, _PAGE)},
+        _line("request_events", "unreachable", "HTTPError", 500),
+    ),
+    "events lost": (
+        {_EVENT: _LOST},
+        _line("request_events", "unreachable", "ConnectionError", "none"),
+    ),
+    "events library error": (
+        {_EVENT: ValueError(_SECRET)},
+        _line("request_events", "rejected", "ValueError", "none"),
+    ),
+    "events redirected": (
+        {_EVENT: _REDIRECT},
+        _line("request_events", "rejected", "HTTPError", 302),
+    ),
+    "answer not XML": (
+        {_EVENT: (207, "ZQmarker-body <not xml")},
+        _line("read_answer", "rejected", "XMLSyntaxError", 207),
+    ),
+    "answer not a multistatus": (
+        {_EVENT: (207, "<ZQmarker-body/>")},
+        _line("read_answer", "rejected", "UnexpectedAnswer", 207),
+    ),
+    "answer without data": (
+        {_EVENT: (207, multistatus(_NO_DATA))},
+        _line("read_answer", "rejected", "MissingCalendarData", 207),
+    ),
+    "answer with an extra element": (
+        {_EVENT: (207, multistatus(_ELEMENT))},
+        _line("read_answer", "rejected", "MissingCalendarData", 207),
+    ),
+    "event text": (
+        {_EVENT: (207, multistatus(_BAD_EVENT))},
+        _line(
+            "parse_events",
+            "rejected",
+            "UnreadableCalendarText cause=BrokenCalendarProperty",
+            "none",
+        ),
+    ),
+    "refused at a calendar": (
+        {_EVENT: (401, _SECRET, _PAGE)},
+        "the icloud pull failed: calendar=1 name='Home' stage=request_events "
+        "category=auth_failed error=AuthorizationError status=401",
+    ),
+}
+
+
+@pytest.mark.parametrize("level", [logging.WARNING, logging.DEBUG])
+@pytest.mark.parametrize("case", _FAILURES)
+def test_a_failure_is_logged_once_with_safe_facts(
+    case: str, level: int, root_log, caplog
+) -> None:
+    answers, line = _FAILURES[case]
     caplog.set_level(level)
+    provider = _provider(_marked(answers))
+    for name in ("caldav", "niquests", "urllib3_future"):
+        caplog.set_level(level, logger=name)  # As if a developer lowered them.
 
-    for name in order:
-        server = FakeICloud(
-            calendars={"ZQmarker-cal": Calendar("Home", report=_WARNED[name])}
-        )
-        assert not _pull(server)["Home"].complete
+    shown = ""  # What a status is made from.
+    try:
+        provider.pull(WINDOW)
+    except ProviderError as error:
+        assert error.__context__ is None
+        shown = f"{error!r} {error} {error.args} {vars(error)}"
 
-    logged = "\n".join(root_log)
-    assert "an icloud calendar failed" in logged
-    assert "ZQmarker" not in logged
+    ours = [r for r in caplog.records if r.name.startswith("miles.")]
+    assert [r.getMessage() for r in ours] == [line]
+    assert "ZQmarker" not in root_log.text + caplog.text
+    assert "other.invalid" not in root_log.text
+    assert "ZQmarker" not in shown
+    assert "stage" not in shown
+
+
+@pytest.mark.parametrize(
+    ("case", "source"),
+    [
+        ("events redirected", "logger=caldav level=WARNING at=base_client."),
+        ("answer with an extra element", "logger=caldav level=WARNING at=error."),
+    ],
+)
+def test_the_librarys_own_warnings_arrive_without_their_text(
+    case: str, source: str, root_log
+) -> None:
+    _pull(_marked(_FAILURES[case][0]))
+
+    assert any(
+        f"icloud library message, text withheld: {source}" in line
+        for line in root_log.lines
+    )
+
+
+def _raise_and_log(name: str) -> None:
+    logger = logging.getLogger(name)
+    try:
+        raise dav_error.ReportError(url=_SECRET, reason=_SECRET, status=507)
+    except dav_error.ReportError as error:
+        logger.warning("ZQmarker %s", _SECRET, exc_info=True, stack_info=True)
+        logger.warning("Retrying (%r): %s", error, _SECRET)
+        logger.warning(error)
+        logger.warning("%(path)s", {"path": _SECRET})
 
 
 @pytest.mark.parametrize(
     "name",
     [
+        "caldav",
+        "caldav.response",
         "niquests",
-        "urllib3.connectionpool",
         "urllib3_future.connectionpool",
+        "urllib3_future._async.connectionpool",
     ],
 )
-def test_an_http_library_warning_is_not_passed_on(name: str, root_log) -> None:
+def test_a_library_record_keeps_only_safe_facts(name: str, root_log, caplog) -> None:
+    _provider(_server())
+    _provider(_server())  # Installed again.
+    own = _Collect()
+    logging.getLogger(name).addHandler(own)
+
+    _raise_and_log(name)
+
+    logging.getLogger(name).removeHandler(own)
+    start = (
+        f"WARNING {name} icloud library message, text withheld: logger={name} "
+        "level=WARNING at=test_calendar_icloud_provider._raise_and_log:"
+    )
+    ends = [line.rpartition(" error=")[2] for line in own.lines]
+    assert ends == ["ReportError status=507"] * 3 + ["none status=none"]
+    assert own.lines == root_log.lines
+    assert all(line.startswith(start) for line in own.lines)
+    assert "ZQmarker" not in own.text + root_log.text + caplog.text
+    assert all("\n" not in line for line in own.lines)
+
+
+def test_caldavs_writes_to_the_root_logger_are_made_safe(root_log) -> None:
+    _provider(_server())
+    # As several of its modules do: the module-level call, from a caldav file.
+    source = "def write(value):\n    logging.error('object %s', value)\n"
+    names = {"logging": logging}
+    exec(compile(source, cdav.__file__, "exec"), names)
+
+    names["write"](_SECRET)
+
+    (line,) = root_log.lines
+    assert line == (
+        "ERROR root icloud library message, text withheld: logger=root "
+        "level=ERROR at=cdav.write:2 error=none status=none"
+    )
+
+
+def test_other_records_are_left_alone(root_log) -> None:
     _provider(_server())
 
-    logging.getLogger(name).warning("Retrying: %s", "/ZQmarker-cal/")
+    logging.getLogger("urllib3.connectionpool").warning("Retrying: %s", "/google/")
+    logging.getLogger("caldavish").warning("kept %s", "as is")
     logging.warning("from elsewhere")
+    assert logging.makeLogRecord({"msg": "rebuilt"}).msg == "rebuilt"
 
-    assert root_log == ["from elsewhere"]
+    assert root_log.lines == [
+        "WARNING urllib3.connectionpool Retrying: /google/",
+        "WARNING caldavish kept as is",
+        "WARNING root from elsewhere",
+    ]
+
+
+def test_icloud_uses_the_fork_of_urllib3_under_its_own_name() -> None:
+    """So ``urllib3``'s records are never iCloud's, and are left readable."""
+    from niquests import adapters
+
+    assert adapters.PoolManager.__module__.startswith("urllib3_future.")
+
+
+def test_a_library_warning_that_is_handled_isnt_printed_again(
+    root_log, monkeypatch
+) -> None:
+    spare = _Collect()
+    spare.setLevel(logging.WARNING)
+    monkeypatch.setattr(logging, "lastResort", spare)
+    _provider(_server())
+
+    logging.getLogger("niquests").warning("once")
+
+    assert len(root_log.lines) == 1
+    assert spare.lines == []
+
+
+_APP = """
+import logging, sys
+from datetime import UTC, date
+
+sys.path.insert(0, "tests")
+from fake_icloud import HOME, Calendar, FakeICloud
+from pydantic import SecretStr
+
+from miles.calendar.icloud.provider import ICloudProvider
+from miles.calendar.model import Window
+
+server = FakeICloud(
+    calendars={"gym": Calendar("Gym")},
+    answers={("REPORT", HOME + "gym/"): (
+        302, "", {"Location": "https://other.invalid/ZQmarker-redirect"}
+    )},
+)
+provider = ICloudProvider(
+    SecretStr("made-up-user"), SecretStr("made-up-pass"),
+    client_factory=server.client, zone=UTC,
+)
+provider.pull(Window(start=date(2031, 3, 1), end=date(2031, 6, 1)))
+logging.getLogger("urllib3_future.pool").warning("ZQmarker-path")
+assert not logging.getLogger().handlers
+"""
+
+
+def test_library_warnings_are_printed_when_no_log_is_set_up() -> None:
+    """As in the app, which configures no handler."""
+    done = subprocess.run(
+        [sys.executable, "-c", _APP],
+        cwd=SRC.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert "logger=caldav level=WARNING at=base_client." in done.stderr
+    assert "logger=urllib3_future.pool level=WARNING" in done.stderr
+    assert "stage=request_events" in done.stderr
+    assert "ZQmarker" not in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "logged"),
+    [
+        ("Gym", "name='Gym'"),
+        ("Bo's 2031 plans", 'name="Bo\'s 2031 plans"'),
+        ("Two\n\nlines\u2028here\u202e", "name='Two lines here\\u202e'"),
+        ("x" * 80, f"name='{'x' * 60}'"),
+        ("", ""),
+        ("   ", ""),
+        ("someone@example.invalid", ""),
+        ("mailto:someone", ""),
+        ("/123/calendars/home", ""),
+        ("someone%40example.invalid", ""),
+        ("+64 21 000 0000", ""),
+        ("Zqmarker-User's", ""),
+        ("old zqmarker-password", ""),
+    ],
+)
+def test_a_calendar_name_is_logged_only_if_it_cant_be_private(
+    name: str, logged: str, caplog
+) -> None:
+    server = FakeICloud(calendars={"one": Calendar(name, report=(500, ""))})
+
+    _pull(server)
+
+    which = f"calendar=1 {logged}".rstrip()
+    assert f"an icloud calendar failed: {which} stage=" in caplog.text
+
+
+def test_the_index_is_the_calendars_place_in_the_accounts_list(caplog) -> None:
+    server = _server()
+    server.calendars["work"].report = (500, "")
+
+    _pull(server)
+
+    assert "calendar=2 name='Work' " in caplog.text
+
+
+def test_a_refused_address_is_logged_by_stage(caplog) -> None:
+    _failure(_server(home="https://other.invalid/ZQmarker-home/"))
+
+    line = _line("list_calendars", "rejected", "RefusedAddress", "none", one=False)
+    assert line in caplog.text
+    assert "other.invalid" not in caplog.text
+
+
+def test_a_failure_outside_the_gateways_calls_is_logged(caplog) -> None:
+    def factory(**kwargs):
+        client = _server().client(**kwargs)
+
+        def fail():
+            raise KeyError(_SECRET)
+
+        client.close = fail
+        return client
+
+    provider = ICloudProvider(
+        SecretStr(USERNAME), SecretStr(PASSWORD), client_factory=factory, zone=UTC
+    )
+
+    with pytest.raises(ProviderError):
+        provider.pull(WINDOW)
+
+    assert _line("unknown", "rejected", "KeyError", "none", one=False) in caplog.text
+    assert "ZQmarker" not in caplog.text
+
+
+def test_a_client_that_cant_be_built_is_logged_at_set_up(caplog) -> None:
+    def factory(**kwargs):
+        raise TypeError(_SECRET)
+
+    provider = ICloudProvider(
+        SecretStr(USERNAME), SecretStr(PASSWORD), client_factory=factory, zone=UTC
+    )
+
+    with pytest.raises(ProviderError):
+        provider.pull(WINDOW)
+
+    assert _line("set_up", "rejected", "TypeError", "none", one=False) in caplog.text
+    assert "ZQmarker" not in caplog.text
 
 
 def test_without_the_stand_in_the_suite_guard_stops_the_real_client() -> None:

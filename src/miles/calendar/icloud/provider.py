@@ -1,9 +1,12 @@
 """The iCloud Calendar provider: the read-only gateway plus the parser.
 
-Nothing here logs an address, a calendar's name or id, or event text.
+A failure is logged with the calendar's place in the account's list and its
+name, the stage, the category, the error's class name and the HTTP status.
+Nothing here logs an address, the Apple ID, the password or event text.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from datetime import tzinfo
 
@@ -13,7 +16,7 @@ from miles.calendar.icloud.gateway import (
     GatewayError,
     ICloudGateway,
     RemoteCalendar,
-    quiet_library_logs,
+    make_library_logs_safe,
 )
 from miles.calendar.icloud.parse import UnreadableCalendarText, parse_events
 from miles.calendar.model import (
@@ -25,6 +28,11 @@ from miles.calendar.model import (
 from miles.calendar.text import repair_title
 
 _LOG = logging.getLogger(__name__)
+_NAME_LIMIT = 60
+# An address, a path or an encoded one.
+_ADDRESS_CHARACTERS = frozenset("@/\\:%")
+# A phone number can be an Apple ID.
+_PHONE_NUMBER = re.compile(r"\d(?:[ ().+-]*\d){6,}")
 
 
 class ICloudProvider:
@@ -41,7 +49,7 @@ class ICloudProvider:
         zone: tzinfo | None = None,
     ) -> None:
         """``zone`` is the owner's zone (``None`` means the computer's)."""
-        quiet_library_logs()
+        make_library_logs_safe()
         self._username = username
         self._password = password
         self._client_factory = client_factory
@@ -52,8 +60,11 @@ class ICloudProvider:
             return self._pull(window)
         except GatewayError as error:
             failure = (error.category, error.error_class)
+            where = (error.calendar, error.stage, error.status)
         except Exception as error:
             failure = ("rejected", type(error).__name__)
+            where = ("", "unknown", None)
+        _log_failure("the icloud pull failed", *where, *failure)
         # Raised outside the handler, so no library error is kept.
         raise ProviderError(*failure)
 
@@ -68,15 +79,19 @@ class ICloudProvider:
         )
         try:
             pulled = [
-                self._calendar(gateway, calendar, window)
-                for calendar in gateway.calendars()
+                self._calendar(gateway, number, calendar, window)
+                for number, calendar in enumerate(gateway.calendars(), start=1)
             ]
         finally:
             gateway.close()
         return [calendar for calendar in pulled if calendar is not None]
 
     def _calendar(
-        self, gateway: ICloudGateway, calendar: RemoteCalendar, window: Window
+        self,
+        gateway: ICloudGateway,
+        number: int,
+        calendar: RemoteCalendar,
+        window: Window,
     ) -> PulledCalendar | None:
         """One calendar, or ``None`` if it doesn't hold events."""
         name = repair_title(calendar.name)
@@ -96,14 +111,25 @@ class ICloudProvider:
             )
         except GatewayError as error:
             if error.category == "auth_failed":
+                error.calendar = self._label(number, name)
                 raise
-            _LOG.warning(
-                "an icloud calendar failed: %s (%s)",
+            _log_failure(
+                "an icloud calendar failed",
+                self._label(number, name),
+                error.stage,
+                error.status,
                 error.category,
                 error.error_class,
             )
         except UnreadableCalendarText as error:
-            _LOG.warning("an icloud calendar failed: %s", type(error).__name__)
+            _log_failure(
+                "an icloud calendar failed",
+                self._label(number, name),
+                "parse_events",
+                None,
+                "rejected",
+                f"{type(error).__name__} cause={error.cause}",
+            )
         else:
             return PulledCalendar(
                 external_id=calendar.external_id,
@@ -114,3 +140,43 @@ class ICloudProvider:
         return PulledCalendar(
             external_id=calendar.external_id, name=name, complete=False
         )
+
+    def _label(self, number: int, name: str) -> str:
+        """Which calendar, for the log.
+
+        The server chooses the name, so it is kept to one bounded line, and left
+        out if it could be an address or the sign-in.
+        """
+        line = " ".join(name.split())
+        folded = line.casefold()
+        private = (
+            self._username.get_secret_value().partition("@")[0],
+            self._password.get_secret_value(),
+        )
+        if (
+            not line
+            or _ADDRESS_CHARACTERS & set(line)
+            or _PHONE_NUMBER.search(line)
+            or any(part and part.casefold() in folded for part in private)
+        ):
+            return f"calendar={number}"
+        return f"calendar={number} name={line[:_NAME_LIMIT]!r}"
+
+
+def _log_failure(
+    what: str,
+    calendar: str,
+    stage: str,
+    status: int | None,
+    category: str,
+    error: str,
+) -> None:
+    _LOG.warning(
+        "%s: %sstage=%s category=%s error=%s status=%s",
+        what,
+        f"{calendar} " if calendar else "",
+        stage,
+        category,
+        error,
+        status or "none",
+    )

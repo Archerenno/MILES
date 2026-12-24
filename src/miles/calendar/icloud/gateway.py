@@ -5,8 +5,9 @@ iCloud read-only: it sends ``PROPFIND`` and ``REPORT`` and nothing else. It
 parses no iCalendar text.
 
 No library error leaves this module or is logged: it can hold addresses, the
-password or calendar text. A failure is a category and a class name. What the
-libraries log themselves is stopped by :func:`quiet_library_logs`.
+password or calendar text. A failure is a category, a class name, the stage that
+failed and the HTTP status. What the libraries log themselves can hold the same
+private text, so :func:`make_library_logs_safe` replaces it.
 """
 
 import logging
@@ -15,6 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from functools import cache
 from urllib.parse import unquote, urlsplit
 
 import caldav
@@ -36,18 +38,26 @@ _FEATURES = {"base": "icloud", "http.multiplexing": {"support": "unsupported"}}
 _MULTISTATUS = "{DAV:}multistatus"
 # The window's dates are local, so this covers any time zone.
 _PADDING = timedelta(days=2)
-# Their warnings can quote an address or part of an answer.
-_LIBRARY_LOGGERS = ("caldav", "niquests", "urllib3", "urllib3_future")
+# What only iCloud uses: their messages can quote addresses or part of an answer.
+_LIBRARIES = ("caldav", "niquests", "urllib3_future")
+# ``urllib3`` is Google's. It is held at the level, and its records are left alone.
+_HELD_AT_WARNING = (*_LIBRARIES, "urllib3")
 _CALDAV_SOURCE = os.path.dirname(caldav.__file__) + os.sep
 
 
 class GatewayError(Exception):
-    """A call or an answer failed."""
+    """A call or an answer failed.
+
+    Every field is safe to log. ``calendar`` says which one, if one did.
+    """
 
     def __init__(self, category: Category, error_class: str) -> None:
         super().__init__(category, error_class)
         self.category: Category = category
         self.error_class = error_class
+        self.stage = ""
+        self.status: int | None = None
+        self.calendar = ""
 
 
 @dataclass(frozen=True)
@@ -57,20 +67,76 @@ class RemoteCalendar:
     handle: object = field(repr=False)
 
 
-def quiet_library_logs() -> None:
-    """Keep what the libraries log out of every other handler."""
-    for name in _LIBRARY_LOGGERS:
-        logger = logging.getLogger(name)
-        logger.setLevel(logging.WARNING)
-        # Each library has its own ``NullHandler``, so nothing is printed.
-        logger.propagate = False
-    # ``caldav`` also logs straight to the root logger, at ``INFO`` the whole
-    # answer. Adding the same filter twice does nothing.
-    logging.getLogger().addFilter(_not_from_caldav)
+def make_library_logs_safe() -> None:
+    """Keep the libraries' warnings in the log, without their text.
+
+    Safe to call again.
+    """
+    for name in _HELD_AT_WARNING:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    for name in _LIBRARIES:
+        # Adding the same handler twice does nothing.
+        logging.getLogger(name).addHandler(_PRINTER)
+    _replace_library_records()
 
 
-def _not_from_caldav(record: logging.LogRecord) -> bool:
-    return not record.pathname.startswith(_CALDAV_SOURCE)
+@cache  # Once for the process.
+def _replace_library_records() -> None:
+    """Replace a library record's text as the record is made.
+
+    A logger's filter is not run for its children's records, and a handler's only
+    for its own. Every record is made here, ``caldav``'s writes to the root
+    logger included.
+    """
+    make = logging.getLogRecordFactory()
+
+    def safe_record(*args, **kwargs) -> logging.LogRecord:
+        record = make(*args, **kwargs)
+        # ``logging.makeLogRecord`` passes no name.
+        library = (record.name or "").partition(".")[0] in _LIBRARIES
+        if library or record.pathname.startswith(_CALDAV_SOURCE):
+            _withhold(record)
+        return record
+
+    logging.setLogRecordFactory(safe_record)
+
+
+def _withhold(record: logging.LogRecord) -> None:
+    """Keep only what can't hold private text."""
+    values = record.args.values() if isinstance(record.args, dict) else record.args
+    raised = record.exc_info[1] if record.exc_info else None
+    for value in (record.msg, *(values or ())):
+        if raised is None and isinstance(value, BaseException):
+            raised = value
+    record.msg = (
+        "icloud library message, text withheld: "
+        "logger=%s level=%s at=%s.%s:%d error=%s status=%s"
+    )
+    record.args = (
+        record.name,
+        record.levelname,
+        record.module,
+        record.funcName,
+        record.lineno,
+        "none" if raised is None else type(raised).__name__,
+        _status_of(raised) or "none",
+    )
+    record.exc_info = record.exc_text = record.stack_info = None
+
+
+class _Printer(logging.Handler):
+    """Print a library warning as MILES's own are when no log is set up.
+
+    The libraries have handlers that do nothing, which would swallow it.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        last = logging.lastResort
+        if last and record.levelno >= last.level and not logging.getLogger().handlers:
+            last.handle(record)
+
+
+_PRINTER = _Printer()
 
 
 class ICloudGateway:
@@ -86,25 +152,31 @@ class ICloudGateway:
         # Both, because the library reads the variable once, at import.
         os.environ.pop(_DUMP_VARIABLE, None)
         dav_error.debug_dump_communication = False
-        self._client = client_factory(
-            url=ADDRESS,
-            username=username,
-            password=password,
-            # Sent at once, so no ``.netrc`` entry is used in its place.
-            auth_type="basic",
-            timeout=TIMEOUT_SECONDS,
-            features=_FEATURES,
-            # Discovery sends requests that don't pass the session below.
-            enable_rfc6764=False,
+        self._stage = ""
+        # Of the last answer in this stage.
+        self._status: int | None = None
+        self._client = self._call(
+            "set_up",
+            lambda: client_factory(
+                url=ADDRESS,
+                username=username,
+                password=password,
+                # Sent at once, so no ``.netrc`` entry is used in its place.
+                auth_type="basic",
+                timeout=TIMEOUT_SECONDS,
+                features=_FEATURES,
+                # Discovery sends requests that don't pass the session below.
+                enable_rfc6764=False,
+            ),
         )
-        _guard(self._client.session)
+        self._guard(self._client.session)
 
     def close(self) -> None:
         self._client.close()
 
     def calendars(self) -> list[RemoteCalendar]:
         """Every calendar of the account. Raises only :class:`GatewayError`."""
-        return _call(self._calendars)
+        return self._call("find_account", self._calendars)
 
     def event_texts(
         self, calendar: RemoteCalendar, start: date, end: date
@@ -114,10 +186,49 @@ class ICloudGateway:
         ``None`` if the calendar doesn't hold events. Raises only
         :class:`GatewayError`.
         """
-        return _call(lambda: self._event_texts(calendar.handle, start, end))
+        return self._call(
+            "read_components",
+            lambda: self._event_texts(calendar.handle, start, end),
+        )
+
+    def _begin(self, stage: str) -> None:
+        self._stage, self._status = stage, None
+
+    def _guard(self, session) -> None:
+        """Check the address of everything the session sends, redirects included."""
+        send = session.send
+
+        def guarded_send(prepared, **kwargs):
+            self._status = None
+            _check_address(prepared.url)
+            response = send(prepared, **kwargs)
+            self._status = response.status_code
+            return response
+
+        session.send = guarded_send
+
+    def _call(self, stage: str, action: Callable):
+        """Run ``action``, turning any failure into a :class:`GatewayError`."""
+        self._begin(stage)
+        try:
+            return action()
+        except GatewayError as error:
+            error.stage = error.stage or self._stage
+            error.status = error.status or self._status
+            raise
+        except Exception as error:
+            failure = GatewayError(_category(error), type(error).__name__)
+            # The events were answered, so it is the reading that failed.
+            answered = self._stage == "request_events" and self._status == 207
+            failure.stage = "read_answer" if answered else self._stage
+            failure.status = self._status
+        # Raised outside the handler, so the library's error isn't kept on it.
+        raise failure
 
     def _calendars(self) -> list[RemoteCalendar]:
-        found = self._client.principal().get_calendars()
+        principal = self._client.principal()
+        self._begin("list_calendars")
+        found = principal.get_calendars()
         # A real account lists something, and believing nothing deletes it all.
         if not found:
             raise GatewayError("rejected", "NoCalendars")
@@ -133,11 +244,13 @@ class ICloudGateway:
     def _event_texts(self, calendar, start: date, end: date) -> list[str] | None:
         if "VEVENT" not in calendar.get_supported_components():
             return None
+        self._begin("request_events")
         response = self._client.report(
             str(calendar.url), _query(start - _PADDING, end + _PADDING), depth=1
         )
         if response.status != 207:
             raise GatewayError(_status_category(response.status), "HTTPError")
+        self._stage = "read_answer"
         if response.tree is None or response.tree.tag != _MULTISTATUS:
             raise GatewayError("rejected", "UnexpectedAnswer")
         texts = []
@@ -169,17 +282,6 @@ def _path(url: str) -> str:
     return unquote(urlsplit(url).path).rstrip("/")
 
 
-def _guard(session) -> None:
-    """Check the address of everything the session sends, redirects included."""
-    send = session.send
-
-    def guarded_send(prepared, **kwargs):
-        _check_address(prepared.url)
-        return send(prepared, **kwargs)
-
-    session.send = guarded_send
-
-
 def _check_address(url: str) -> None:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
@@ -191,16 +293,10 @@ def _check_address(url: str) -> None:
         raise GatewayError("rejected", "RefusedAddress")
 
 
-def _call(action: Callable):
-    """Run ``action``, turning any failure into a :class:`GatewayError`."""
-    try:
-        return action()
-    except GatewayError:
-        raise
-    except Exception as error:
-        failure = GatewayError(_category(error), type(error).__name__)
-    # Raised outside the handler, so the library's error isn't kept on it.
-    raise failure
+def _status_of(error: BaseException | None) -> int | None:
+    """The HTTP status a library error carries, if it carries one."""
+    status = getattr(error, "status", None)
+    return status if isinstance(status, int) else None
 
 
 def _category(error: Exception) -> Category:
