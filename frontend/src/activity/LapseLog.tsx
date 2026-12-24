@@ -57,7 +57,7 @@ export function LapseLog() {
         className="button"
         aria-haspopup="dialog"
         onClick={show}
-        onKeyDownCapture={guardButton}
+        {...guardButton}
       >
         Log a lapse
       </button>
@@ -168,7 +168,7 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
       aria-labelledby={`${id}-title`}
       onClose={onClose}
       onKeyDown={onKeyDown}
-      onKeyDownCapture={guardHeldKeys}
+      {...guardHeldKeys}
     >
       <form className="dialog-body" autoComplete="off" onSubmit={save}>
         <h2 id={`${id}-title`}>Log a lapse</h2>

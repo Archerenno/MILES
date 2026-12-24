@@ -195,7 +195,7 @@ function ReasonStrip({ entryId, onClose }: ReasonStripProps) {
               maxLength={NOTE_MAX_LENGTH}
               autoComplete="off"
               onChange={(event) => setNote(event.target.value)}
-              onKeyDownCapture={guardNote}
+              {...guardNote}
             />
           </label>
         )}

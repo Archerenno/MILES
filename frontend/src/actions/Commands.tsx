@@ -145,7 +145,7 @@ function Modal({ className, label, onClosed, children }: ModalProps) {
       className={`dialog ${className}`}
       aria-label={label}
       onClose={finish}
-      onKeyDownCapture={guardHeldKeys}
+      {...guardHeldKeys}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

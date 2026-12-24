@@ -243,6 +243,28 @@ describe("reason prompt", () => {
     expect(noteField()).toHaveValue("");
   });
 
+  it("types nothing when N is held to get back to the note field", async () => {
+    const user = setup();
+    await press(user, "Skip");
+    // The note ends in the letter that is held later.
+    await user.keyboard("nplan");
+    await user.click(radio("1 No time"));
+
+    await user.keyboard("{n>}");
+    expect(noteField()).toHaveFocus();
+    for (let repeat = 0; repeat < 3; repeat++) {
+      const typed = fireEvent.keyDown(noteField(), { key: "n", code: "KeyN", repeat: true });
+      expect(typed).toBe(false);
+      // What the browser does with a letter nobody took: it types it.
+      if (typed) {
+        fireEvent.change(noteField(), { target: { value: `${(noteField() as HTMLInputElement).value}n` } });
+      }
+    }
+    await user.keyboard("{/n}");
+
+    expect(noteField()).toHaveValue("plan");
+  });
+
   it("repeats a key first pressed in the note field", async () => {
     const user = setup();
     await press(user, "Skip");
