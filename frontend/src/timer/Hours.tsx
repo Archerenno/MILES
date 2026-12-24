@@ -1,4 +1,5 @@
 import ErrorBoundary from "../shell/ErrorBoundary";
+import { ChecklistEditor } from "./ChecklistEditor";
 import { useHours } from "./useHours";
 
 /** "3h 05m". Rounded down, so it never claims time that wasn't worked. */
@@ -43,7 +44,8 @@ function HoursPage() {
           </div>
         </>
       )}
-      {/* Days off (T12) and the checklist editor (T13) go here. */}
+      {/* Days off (T12) go here. */}
+      <ChecklistEditor />
     </div>
   );
 }
