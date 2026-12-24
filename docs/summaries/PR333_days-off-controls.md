@@ -78,7 +78,7 @@ Built as planned. Review round 1 found one bug: holding `Enter` on the last `rem
 - **The look has no approved design.** The owner needs to review the card: row 13, and the screenshots in `plan/issue-297-days-off-controls-screenshots/`.
 - **The three planner choices the owner will notice:** §3.2, §3.3 and §3.4.
 - **Verify was skipped**, so nobody has run the table in §7. Rows 1 and 12 matter most.
-- **The screenshot links in the PR description may not open:** they contain stray backticks when read from this cloud session. The files are on the branch.
+- **The screenshots aren't shown in the PR description**, because a cloud session can't save image links there. Open them under "Files changed".
 
 ## 6. Docs updated
 
