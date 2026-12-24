@@ -255,9 +255,10 @@ Open follow-ups that were deferred rather than fixed.
 ## Feedback notes (#329)
 
 - **Owner to send one real note** (row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md)). Every test uses a fake `gh`, so creating a label and an issue with the real one is unproven. (From PR #342.)
-- **Owner to confirm the look** of the dialog, with its "past notes" link, and of the past notes page. It wasn't checked in a browser at review. (From PR #342.)
+- **Owner to confirm the look** of the dialog, with its "past notes" link, and of the past notes page (row 11 in the same file). The builder used the keyboard path in Chromium, but the owner hasn't judged the look. (From PR #342.)
 - **`Esc` during the save doesn't stop the send.** After `Ctrl+Enter`, while the note is still being saved, the button still reads "Cancel" and `Esc` closes the dialog, but the note is then sent and becomes public. Show "Close" as soon as sending starts, or make it a real cancel. (From PR #342's review.)
 - **The dialog can show an old reason.** If a send fails with a reason and sending again fails with a 500, the earlier reason stays on screen. (From PR #342's review.)
+- **An older save that fails late replaces newer kept text.** Send a note, press `Esc` before the save answers, open the dialog again, type something new and follow "past notes": if the first save then fails, its text replaces the new text. Keep the newer text, or both. (From PR #342's review.)
 - **A second issue is possible after an edit.** After a lost reply, MILES finds its own issue by exact title and body, so one edited on GitHub before the note is sent again is created twice. A hidden id in the issue would fix it, but #329 says nothing else is added. (From PR #342.)
 - **Notes can't be edited or deleted in MILES,** and saving or sending one adds no activity entry. #329 asked for neither. (From PR #342.)
 
