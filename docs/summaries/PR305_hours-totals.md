@@ -77,7 +77,7 @@ Run the setup block in `docs/manual-tests/productive-hours.md` first. Lengths ar
 | 15 | The architecture doc lists the route | `git grep -c "GET /api/hours" -- docs/architecture.md` | `docs/architecture.md:1` | cli | ✅ auto: `docs/architecture.md:1` |
 
 ### Verification run
-- Commit: 5df5d57 · Date: 2026-12-24 · Result: PASS
+- Commit: c77c175 · Date: 2026-12-24 · Result: PASS (re-run of all rows after a merge revision)
 - ✅ 15 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge?
