@@ -106,7 +106,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
 | ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | In progress |
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
-| ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the final Notes catch-up (#51), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
+| ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the same-day pull (#355), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
 | ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | Issued |
 | ML-43 | Orbit tickets in the chat | **Early value.** MILES reads my Orbit tickets (read-only), works out my ARRO order in code, and answers "what's next at ARRO?" in the chat. The small, early version of ML-19. | #260 | ML-16 | Issued |
@@ -123,7 +123,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 43, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
 | **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 38, 40, 41, 44, 45 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Notes and Reminders catch-up (#51) is done. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Reminders catch-up (#51) is done. Notes was retired earlier (#355). |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
@@ -150,7 +150,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 1g. **Straight after ML-16 (2026-12-19):** ML-42 Design a system in chat (#220), ahead of everything else not yet finished. ← first time MILES can create a system for me
 1h. **Straight after ML-42 (2026-12-23):** ML-43 Orbit tickets in the chat (#260), then ML-44 Learning mode (#261).
 1e. **Brought forward (2026-12-19), after ML-42:** ML-30 Activity history (#68), then ML-28 Command palette (#49), then ML-38 Focus timer (#121), because productive hours that weren't recorded can't be recovered. They keep their milestones. **After ML-38 and ML-11:** ML-39 "Losing focus" button (#122).
-1f. **After ML-16 and ML-30:** ML-40 System changes by request (#146), so it's ready before the final Notes catch-up (#51).
+1f. **After ML-16 and ML-30:** ML-40 System changes by request (#146), so it's ready before Notes is retired. **Then, once ML-21 backups (#40) is in too (manual, me and the planning session):** export Notes and Reminders on the same day, update my system documents, and stop using Notes (#355).
 1d. **After ML-05:** ML-20 Phone capture bridge (#39).
 2. **After ML-01's API and app shell tasks (#24 and #30), without waiting for the rest of ML-01:** ML-16 Chat core (#17), ML-02 Framework (#3), ML-05 Tasks core (#6), ML-07 Calendar (#5) and ML-30 Activity history (#68). Order set on 2026-12-19: chat (#17) first, then calendar (#5), with tasks (#6) later. Updated the same day: chat, then ML-42 (#220), then 1e, then calendar, then the rest. ← first time I can type to MILES
 3. **After ML-07, ML-16, ML-30 and desktop mode (#27):** ML-35 Voice & calendar (#73). ← first time I can talk to MILES
@@ -164,7 +164,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 6b. **After ML-13:** ML-26 Sick mode (#45). ML-27 Purchase permission (#46) and ML-33 Personal CRM (#71) are Later.
 6c. **In M4:** ML-22 System designer (#41), best after ML-04 so it has my real systems to copy the style of, then ML-23 (#42) after ML-13.
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
-8. **After ML-04, before Reminders is retired (manual, me):** final Notes & Reminders catch-up (#51). I look over both for anything that changed since the original exports (Notes 2026-12-05, Reminders 2026-12-12), export them again, and hand the changes to MILES to update my systems and tasks.
+8. **After ML-04, before Reminders is retired (manual, me):** final Reminders catch-up (#51), which also needs phone capture (#39). I look over Reminders for anything that changed since the same-day pull (#355), export it again, and hand the changes to MILES to update my tasks.
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
 
@@ -328,6 +328,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-24: The systems and learning lists copied from OneNote are imported once, the same way as Notes and Reminders, with a fresh copy just before (#10).
 - 2026-12-24: Workspaces (ML-06, #8) is dropped, which replaces the 2026-12-05 decision to separate work and personal fully. ARRO tasks get an `arro` tag, because the plan, priorities and "Now" card need to see everything together.
 - 2026-12-24: Planning keeps at least 5 days of work that isn't stuck ready to build, and at most 14 days, or 6 weeks including features not yet split. Over the maximum, new feature planning pauses. This replaces the 7-day minimum of 2026-12-23.
+- 2026-12-26: Notes and Reminders are exported on the same day, because some reminders hold system changes that haven't been made yet, but they're retired at different times. Notes goes first (#355), after #146 and backups (#40). Reminders goes once tasks and phone capture exist (#51). One note I read only on my phone stays in Notes until MILES works on the phone.
+- 2026-12-26: The focus timer flags a run after 4 hours, as decided on 2026-12-24, and warns me at 3 h 30 min (#294). This replaces the 3 hours and 2 h 30 min in #341.
 
 ## Open questions
 
