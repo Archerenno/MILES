@@ -54,12 +54,14 @@ Set up and start the backend as in section 53 of `docs/TESTING_AND_EVALUATION.md
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | An event ending near year 9999 is listed, and doesn't make its weeks fail | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | The first line lists `ZQ far` and ends `200`; the second has `"events":[]` and ends `200` | cli | pending |
-| 2 | An event starting in year 1 doesn't hide the other events of a week it overlaps, and nothing of it is logged | `. "$TEMP/miles-pr271/env.sh"; week 1950-02-27 1950-03-06; grep -c ZQ "$TEMP/miles-pr271/server.log"` | One line ending `200` with two events: `ZQ ancient`, whose `"start"` is in the year 1 (on Windows, a much later year), then `ZQ ordinary`, `"start":"1950-03-04"`. Then `0` | cli | pending |
-| 3 | The automated tests pass, including held times | `uv run --frozen pytest -q tests/test_api_calendar_events.py tests/test_calendar_events.py tests/test_calendar_localtime.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | pending |
+| 1 | An event ending near year 9999 is listed, and doesn't make its weeks fail | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | The first line lists `ZQ far` and ends `200`; the second has `"events":[]` and ends `200` | cli | ✅ auto: `ZQ far` listed (end held at 3001-01-19), 200; second week `"events":[]`, 200 (port 8793) |
+| 2 | An event starting in year 1 doesn't hide the other events of a week it overlaps, and nothing of it is logged | `. "$TEMP/miles-pr271/env.sh"; week 1950-02-27 1950-03-06; grep -c ZQ "$TEMP/miles-pr271/server.log"` | One line ending `200` with two events: `ZQ ancient`, whose `"start"` is in the year 1 (on Windows, a much later year), then `ZQ ordinary`, `"start":"1950-03-04"`. Then `0` | cli | ✅ auto: 200 with `ZQ ancient` (start 1601-01-01T13:00:00+13:00) then `ZQ ordinary` (1950-03-04); grep count `0` (port 8793) |
+| 3 | The automated tests pass, including held times | `uv run --frozen pytest -q tests/test_api_calendar_events.py tests/test_calendar_events.py tests/test_calendar_localtime.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli | ✅ auto: 69 passed, 1 warning, `exit 0` |
 
 ### Verification run
-- Skipped (--skip-verify: this is a cloud run, so the table is left for the laptop)
+- Commit: 186a77f · Date: 2026-12-26 · Result: PASS
+- ✅ 3 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+- Run on the Windows laptop. Port 8765 was already held by another process, so the section 53 setup and backend used port 8793 instead.
 
 ## 8. Recommendation
 
