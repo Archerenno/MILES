@@ -11,30 +11,46 @@
 
 - Added by the owner: a closed-choice question always includes an extra option where the owner can pick "Other" and write their own text. It is on every choice question. The 15-second re-read is unchanged.
 
-The owner's criterion overrides the issue's "one change to the ask service" limit, only as far as "Other" needs.
+- Added by the owner on 2026-12-25, verbatim: "make the waiting questions in Chat look and behave closer to Claude Code. (a) Show only one waiting question at a time. (b) Choose an answer with the up and down arrows or by typing its number. While the choices are showing, the text box is temporarily disabled. (c) When the owner selects the \"Other\" option, they can start typing free text straight away in the box. (d) If there are several questions, the owner can go back to the previous question, and there is a final confirm step before the answers are sent. Keep the 15-second re-read. Update the tests, the manual test rows and the summary, and push."
+
+The owner's criteria override the issue, the scope and earlier assumptions where they conflict. So the two frontend criteria above that type an answer into the box are now met by the keys: "2" chooses the second choice, and a mismatch can't be typed. The owner's "Other" criterion also overrides the issue's "one change to the ask service" limit, only as far as "Other" needs.
 
 ## Approach
 
 - `src/miles/ai/ask.py`: match a typed number as a position first, then values and labels. `raise_question` compares only values and labels between choices, not numbers.
-- `frontend/src/api/questions.ts`: types and calls. A mismatch is told apart by `ApiError.code`; the choices come from the question already held (they never change), so `client.ts` is untouched.
-- `frontend/src/sections/useQuestions.ts` (loading, 15-second re-read, answering) and `QuestionRow.tsx` (row and choice list), so that `Chat.tsx`, which #105 and #106 also edit, changes little.
-- A pending question that leaves the pending list is read by id, so its outcome (including a default) shows.
-- `since` is the time of the oldest loaded message. No backend change is needed, and older pages move it back.
-- A failed answer keeps the text, and the question is read again before the next send (`database_busy`, `docs/TODO.md`).
-- "Other": MILES adds it as the position after the caller's choices. It isn't stored in `question.choices`, so questions already stored have it too, and there is no migration. Picking it (number or name) is refused with `other_needs_text`; the words are then sent with `other: true`. `answer_value` holds them, and `ask.own_words` tells a caller that the answer is none of the values.
-- Keyboard-first (hard rule 7): one digit and Enter answers; Esc switches mode and back. No new global keys.
+- "Other": MILES adds it as the position after the caller's choices. It isn't stored in `question.choices`, so there is no migration. The words are sent with `other: true`. `answer_value` holds them, and `ask.own_words` tells a caller that the answer is none of the values. The server's `other_needs_text` rule stays for other callers; Chat never sends the position of "Other".
+- `frontend/src/sections/questionSet.ts`: a pure reducer for the set (place, unsent picks, what the box is for). `useQuestionBox.ts` connects it to the box and sends. `QuestionPanel.tsx` is the panel. `Chat.tsx`, which #106 also edits, holds only the box and its keys.
+- The message draft and each question's words are kept apart, so no text can move from one to another by itself.
+- The set is brought up to date while rendering, so no key meets a question that has gone.
+- Sending a set uses the answer route once per question, oldest first, with choices sent as their position. No new route or migration.
+- `frontend/src/api/questions.ts` and `useQuestions.ts` read as before, with the same 15-second re-read. A pending question that leaves the list is read by id, so its outcome shows. A failed answer is read again before the next send.
+- `since` is the time of the oldest loaded message. No backend change is needed.
+- Keyboard-first (hard rule 7): one question needs one key (its number). Several need one key each and Enter. No new global keys and no registry actions, as these keys act only on the panel and the box.
 
 ## Assumptions
 
 - ASSUMED: "Other" is refused as a caller's label or value (`ambiguous_choices`), and the API lists it with the value `Other` (because typing it would otherwise name two choices).
 - ASSUMED: own words that equal a choice's label or value, ignoring case, count as that choice (because the owner named it, and a caller can then rely on "none of the values" meaning "Other").
-- ASSUMED: once "Other" is picked, the box stays on that question, also when emptied, until the answer is sent or Esc is pressed. If the question resolves meanwhile, Enter sends nothing, and emptying the box releases it (because words meant for one question must never answer the next).
-- ASSUMED: a reply asking for own words is ignored if Esc was pressed while it was on its way (because Esc is the owner's later choice).
 - ASSUMED: `other` has no effect on a free-text question (because its text is already the owner's own words).
 - ASSUMED: the resolved row reads "Your own answer: ..." for an "Other" answer (because it must not look like a listed choice).
-- ASSUMED: a label equal to another choice's value is still refused, as are equal labels and equal values (because the decision only concerns numbers, and typing such a text would name two choices).
-- ASSUMED: the box's target is fixed once text is typed, until the box is emptied or sent. A question arriving or resolving mid-typing never redirects the text (because the owner must always know what Enter does). If the target has since resolved, Enter says so and sends nothing.
-- ASSUMED: after Esc and one message sent to MILES, the box returns to answering the waiting question (because the scope says "the next message goes to MILES" and that a waiting question puts the box in answer mode).
-- ASSUMED: Enter does nothing until the first read of the questions has finished (because a quick "2" must not be sent to Claude).
-- ASSUMED: "since the current conversation began" means since its oldest loaded message; a question seen resolving on screen stays until Chat is left (because the API gives no conversation start time, and an answer must not vanish as it is given).
+- ASSUMED: a label equal to another choice's value is still refused, as are equal labels and equal values (because typing such a text would name two choices).
+- ASSUMED: a set is the waiting questions from the first until none waits. Once it has held two, it ends in the confirm view, also after a send that left some unanswered (because a second press of Enter must not send the next one).
+- ASSUMED: after a send, unanswered questions come straight up again, the oldest first (because they still wait, and Esc is there).
+- ASSUMED: words count as the answer only after Enter, and changing them needs Enter again. The confirm view says when words weren't entered (because only what was chosen on purpose may be sent).
+- ASSUMED: while a message is being typed, or after Esc, the panel still shows the question with nothing highlighted and a line saying how to get back. A click on a choice answers after Esc, but not while a message is in the box (because the box belongs to the message).
+- ASSUMED: Esc from a box holding words takes them to the message, and they leave the question. A numbered pick stays (because Esc has always taken the box's text to MILES).
+- ASSUMED: when the question on screen stops waiting, the one that takes its place shows, or else the one before, never the confirm view (because a press of Enter already on its way must not send anything).
+- ASSUMED: a line says so when a question stops waiting unanswered, if it was on screen, listed for sending, or had a pick or words. It stays until the next send or Esc.
+- ASSUMED: words left in the box from a question that stopped waiting keep the box until emptied or taken by Esc, and the next question takes no keys meanwhile. An empty box is released at once (because there is nothing to misdirect).
+- ASSUMED: an answer on its way makes the box read-only and the keys do nothing, Esc included (because late replies then can't meet changed text).
+- ASSUMED: a refusal the server shouldn't give (`no_matching_choice`, `other_needs_text`) drops that pick, says so and stops the send (because sending it again would fail again).
+- ASSUMED: a failed message waits while the box belongs to a question, also an empty one, and comes back after Esc or once nothing waits (because it must never land in an answer).
+- ASSUMED: after Esc and one message sent to MILES, the box returns to the question (confirmed by the owner on 2026-12-25).
+- ASSUMED: Enter sends no message until the first read of the questions has finished (because the owner should see what waits before anything is sent).
+- ASSUMED: "since the current conversation began" means since its oldest loaded message; a question seen resolving on screen stays until Chat is left (because the API gives no conversation start time).
 - ASSUMED: answering is allowed while a reply from MILES is pending (because answers make no Claude call).
+- ASSUMED: unsent picks are not stored, so leaving Chat loses them and the questions stay waiting.
+
+## Known limits
+
+In `docs/TODO.md`: Enter twice on the last of several questions sends them; a dialog closing onto the disabled box can leave the focus on the page; a held number types into a following free-text box; after Esc the box can stay on the message when a later question arrives.
