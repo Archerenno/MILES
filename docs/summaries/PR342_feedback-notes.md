@@ -48,7 +48,7 @@ A test that ran the real `gh` could publish something. The tests run a stand-in 
 ### 2.6 Compared with the plan
 Built as the revised plan says, with no divergence. The issue asked for a Feedback section; the owner's later request to take feedback out of the navigation overrides that part, and the plan records it as criteria 12 and 13.
 
-There were three review rounds. The first version was approved. After the owner's change, the next round was declined: text kept by the dialog came back after it had been sent and could be published twice, cleared text came back after `Esc`, and the branch conflicted with `main` with no CI result. All were fixed, and the third round approved it, with §5 items 1 to 3 noted.
+There were four review rounds. The first version was approved. After the owner's change, the next round was declined: text kept by the dialog came back after it had been sent and could be published twice, cleared text came back after `Esc`, and the branch conflicted with `main` with no CI result. All were fixed, and the third round approved it, with §5 items 1 to 3 noted. A fourth round was declined because `main` conflicted again after PR #339, in `docs/conventions/backend.md` only. Merging `main` and keeping both sides of its API rule resolved it.
 
 ## 3. Design decisions
 
@@ -75,7 +75,7 @@ There were three review rounds. The first version was approved. After the owner'
 2. **An old reason can stay on screen.** If sending again from the dialog fails with a 500 after an earlier failure, the dialog shows the earlier reason.
 3. **An older save that fails late replaces newer kept text.** It takes sending a note, pressing `Esc` before the save answers, typing something new, and following "Past notes". If the first save then fails, the newer text is lost.
 4. **`Esc` drops edits to text that came back** (§3.3). This includes text edited after a failed save, although the dialog says "It's kept here": only the version MILES tried to save is kept.
-5. **Focus is lost after sending from the past notes page.** It should move to the new issue link, but in Chromium it went to the page itself in 8 of 8 tries. The automated test passes, because it doesn't run in a real browser.
+5. **Focus is lost after sending from the past notes page.** It should move to the new issue link, but in Chromium it went to the page itself in 8 of 8 tries. The next Tab reaches the link. The cause is confirmed: the focus call runs before React has drawn the link. The automated test passes, because it doesn't run in a real browser.
 6. **A second issue is possible after an edit on GitHub** between a lost reply and the next try (§3.5).
 7. **The real `gh` create call is unproven** until you run row O1.
 8. **You haven't judged the look** of the dialog and the past notes page (row 11).
