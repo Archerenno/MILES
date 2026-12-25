@@ -66,8 +66,11 @@ interface Outgoing {
 /** Where the text box's Enter goes: a waiting question's id, or MILES. */
 type Target = number | "message";
 
-/** What became of the last answer, shown until the next Enter or Esc. */
-type Notice = { error: string; choices?: Choice[] } | null;
+/**
+ * What became of the last answer, kept until the next Enter or Esc. One that lists a
+ * question's choices names it, and shows only while the box is aimed there.
+ */
+type Notice = { error: string; question?: number; choices?: Choice[] } | null;
 
 /** Text is only ever rendered as text: model output is never read as HTML or Markdown. */
 function MessageRow({
@@ -165,6 +168,8 @@ export default function Chat() {
   } else if (target !== "message") {
     label = `No longer waiting, so nothing is sent${answered ? `: ${answered.prompt}` : ""}`;
   }
+  // Never another question's choices: a number read from them would answer this one.
+  const shownNotice = notice?.question === undefined || notice.question === target ? notice : null;
   /** The key notice stops messages only: Send still answers a question. */
   const blocked = keyNotice !== undefined && target === "message";
 
@@ -315,7 +320,11 @@ export default function Chat() {
       }
     } else if (result.kind === "mismatch") {
       selectDraft.current = untouched();
-      setNotice({ error: "That isn't one of the choices.", choices: question.choices ?? [] });
+      setNotice({
+        error: "That isn't one of the choices.",
+        question: question.id,
+        choices: question.choices ?? [],
+      });
     } else if (result.kind === "resolved") {
       refuse(untouched());
     } else {
@@ -447,10 +456,10 @@ export default function Chat() {
         {documentNotice && <p className="chat-notice">{documentNotice}</p>}
         {pending && <p>MILES is thinking…</p>}
         {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
-        {notice && (
+        {shownNotice && (
           <div className="chat-notice">
-            <p className="chat-error">{notice.error}</p>
-            {notice.choices && <ChoiceLines choices={notice.choices} />}
+            <p className="chat-error">{shownNotice.error}</p>
+            {shownNotice.choices && <ChoiceLines choices={shownNotice.choices} />}
           </div>
         )}
         {sendFailed && (

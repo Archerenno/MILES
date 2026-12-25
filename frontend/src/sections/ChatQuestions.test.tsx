@@ -265,6 +265,38 @@ describe("Chat questions", () => {
     expect(label()).toBe("Answering: Invented question 1?");
   });
 
+  const MISMATCH = "That isn't one of the choices.";
+  const noMatch = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
+
+  it.each(["before", "after"])(
+    "drops the choices when the box, emptied %s the timeout, moves to the next question",
+    async (emptied) => {
+      questions = [question(1), question(2)];
+      onAnswer = noMatch;
+      await openChat();
+      await enter("9");
+      if (emptied === "before") {
+        type("");
+        expect(status()).toHaveTextContent("[2] 4 blocks");
+      }
+      questions = [answered(question(1), 1, "default"), question(2)];
+      await later();
+      if (emptied === "after") {
+        // The text still holds the box to the first question, so its choices stay.
+        expect(status()).toHaveTextContent("[2] 4 blocks");
+      }
+      type("");
+
+      expect(label()).toBe("Answering: Invented question 2?");
+      expect(status()).not.toHaveTextContent(MISMATCH);
+      expect(status()).not.toHaveTextContent("[2] 4 blocks");
+
+      onAnswer = accept;
+      await enter("2");
+      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: "2" } });
+    },
+  );
+
   it("leaves answer mode with Esc and returns with Esc on an empty box", async () => {
     questions = [question(1)];
     await openChat();
@@ -1039,6 +1071,40 @@ describe("Chat questions: Other", () => {
       expect(box().selectionStart).toBe(box().selectionEnd);
     },
   );
+
+  const mismatch = () =>
+    json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
+
+  it.each(["", "2"])(
+    "shows no choices for a late mismatch once the box has moved on (holding '%s')",
+    async (typed) => {
+      questions = [question(1), question(2)];
+      const reply = await sendSlowly("9");
+      await moveOn(typed);
+      await reply(mismatch());
+
+      expect(status()).not.toHaveTextContent("That isn't one of the choices.");
+      expect(status()).not.toHaveTextContent("[2] 4 blocks");
+      expect(box()).toHaveValue(typed);
+      onAnswer = accept;
+      await enter("2");
+      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: "2" } });
+    },
+  );
+
+  it("shows the choices for a late mismatch only while the box answers that question", async () => {
+    questions = [question(1)];
+    const reply = await sendSlowly("9");
+    await press("Escape");
+    type("");
+    await reply(mismatch());
+    expect(label()).toBe("Message to MILES");
+    expect(status()).not.toHaveTextContent("[2] 4 blocks");
+
+    await press("Escape");
+    expect(label()).toBe("Answering: Invented question 1?");
+    expect(status()).toHaveTextContent("[2] 4 blocks");
+  });
 
   it("doesn't select the same text typed for another question on a late refusal", async () => {
     questions = [question(1), question(2)];
