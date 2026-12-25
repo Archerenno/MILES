@@ -199,7 +199,7 @@ Look and feel: [`docs/design.md`](design.md).
 - `run` gets `navigate`, `openPalette` and `openHelp`. An action that needs a component's state asks it through a window event, as `openLapseLog` in `frontend/src/activity/openLapseLog.ts` does.
 - An action with a `section` exists, in the palette, help and keyboard alike, only while that section is open. The component itself may not be ready yet (still loading), so `run` must cope with that.
 - A `shortcut` is `{ key, ctrl?, alt? }`, with a letter in lower case. Without `ctrl` or `alt` it is a plain key: it does nothing while typing in a text field, and a letter needs Shift up. Frequent actions get one.
-- Two actions on one shortcut in one scope fail `Commands.test.tsx`; a section's shortcut also clashes with a global one. The test sees only the registry, so check the section's own key handlers too: Calendar uses `D W P T N R`, and the reason prompt `1` to `4`, `N` and `Esc`.
+- Two actions on one shortcut in one scope fail `Commands.test.tsx`; a section's shortcut also clashes with a global one. The test sees only the registry, so check other key handlers too: the reason prompt uses `1` to `4`, `N` and `Esc`, and while it shows these win, its `N` over Calendar's.
 - Don't use what the browser reserves (`Ctrl+T`, `Ctrl+N`, `Ctrl+W`) or text editing uses (such as `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
 - One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone, and so is a held key. While a modal dialog is open nothing runs, so open dialogs with `showModal`.
 
