@@ -3,7 +3,7 @@
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: high. This is the first time real runs, pauses and permanent activity entries are stored, in tables that held no real data until now. If a shortcut stored the wrong thing (a pause of the wrong kind, a run ended by mistake, a fix with the wrong minutes), the owner's productive hours would be wrong. Reverting the PR would not put that right: the records would stay, nothing in the app edits a finished run, and a fix is permanent. The warning adds no such risk, because it stores nothing and closing it sends nothing. The code is well covered by tests. It took two review rounds, and three more after the warning was added; the last one checked two merges of main and found nothing to change.
+- Technical risk: high. This is the first time real runs and pauses are stored, in tables that held no real data until now, and each finished run adds a permanent activity entry. If a shortcut stored the wrong thing (a pause of the wrong kind, a run ended by mistake, a fix with the wrong minutes), the owner's productive hours would be wrong. Reverting the PR would not put that right: the records would stay, nothing in the app edits a finished run, and a fix is permanent. The warning adds no such risk, because it stores nothing and closing it sends nothing. The code is well covered by tests. It took two review rounds, and three more after the warning was added; the last one approved it. Main has changed the limit since, so the merge with main needs another review (§3.4).
 - Design decisions: high. The focus timer works end to end for the first time (§3.1), and it feeds the main measure of the #1 goal. The warning alone would be med: a contained addition to a core part (§3.3).
 - Considered higher: critical, which a solo project doesn't have. No critical criterion is met either: nothing existing is rewritten, exposed or deleted.
 - Criteria resting only on testing-table rows: 2, 3, 8, 9, 19, 21
@@ -14,8 +14,8 @@ Those six are all `browser` rows. The automated tests use an invented text box, 
 
 - **Irreversible: what gets stored.** Run rows 2, 6 and 8 and read what `last` prints: the right pause kinds, one run for a double press, and one activity entry per finished run.
 - **Irreversible: from the merge on, every press in the real app is real data.** Try the timer on a temporary database first (the setup in §7 does that).
-- **Run rows 2, 3, 8, 9, 19 and 21 by hand.** Nothing else checks those criteria, and Verify was skipped.
-- **Decide the limit: 3 or 4 hours.** You asked to keep 3 hours, but #321 is still open, records 4 hours as your decision of 2026-12-24, and would raise it. With a 4-hour limit, a warning at 2 h 30 min would come 90 minutes before the flag, not 30. Close #321, or have it move the warning point too (§3.4).
+- **Run rows 2, 3, 8, 9, 19 and 21 by hand,** after main is merged in, because the merge changes the times some of them use (§3.4). Nothing else checks those criteria, and Verify was skipped.
+- **Decide the limit and the warning point before main is merged in.** Your request for this PR keeps 3 hours; main now has 4. The choices and what each one changes are in §3.4.
 - **Confirm `Alt W`.** It closes the warning, and you didn't ask for it (§3.3).
 - **Confirm that the warning isn't a modal dialog,** unlike the Dialog in `docs/design.md` (§3.3).
 - **Confirm the model in §1.2**, above all what a fix keeps when the run was left paused (§3.2).
@@ -55,7 +55,7 @@ The backend says how long is left until the warning and until the flag. When a c
 
 **Hints.** The line shows "Alt S start" when idle and "Alt S fix" when flagged.
 
-**Compared to the plan:** no divergence. The warning was added to the plan and to this PR at the owner's request after the first build, and all its stated points are met. Reviews of the first build found the failure note cut off at 800 px and key names in lower case; both are fixed. The first review after the warning declined only for a merge conflict and a missing CI run, and found no defect in the warning.
+**Compared to the plan:** no divergence. The issue asks for a fix of 0 to 240 minutes, taken from the backend's constant. That constant is 180 on this branch, so the dialog accepts 0 to 180 here, as the plan assumed (§3.5). The warning was added to the plan and to this PR at the owner's request, and all its stated points are met.
 
 ## 3. Design decisions
 
@@ -63,10 +63,10 @@ The backend says how long is left until the warning and until the flag. When a c
 Component: the focus timer, a core part of MILES. Before, the owner couldn't record any work time. After, starting, pausing and stopping take one key press each on any screen. The issue and the epic scope chose this. While any dialog is open the shortcuts do nothing, and the owner presses `Esc` first (scope A11). The warning is not such a dialog.
 
 ### 3.2 A run left going is settled by the owner, with 0 as the default
-Component: what counts as productive time, which is core. MILES never guesses how long the owner worked; the default errs low. The scope chose this over ending the run at the 3-hour cap, which could add up to 3 hours nobody worked. **One consequence isn't said on screen:** if the run was left *paused*, the minutes kept lengthen the pause and add no working time, but "Minutes to keep" could be read as work.
+Component: what counts as productive time, which is core. MILES never guesses how long the owner worked; the default errs low. The scope chose this over ending the run at the limit, which could count hours nobody worked. **One consequence isn't said on screen:** if the run was left *paused*, the minutes kept lengthen the pause and add no working time, but "Minutes to keep" could be read as work.
 
 ### 3.3 MILES warns before it flags
-Component: the limit on a run, part of the core timer. Before, a run was flagged with no notice, and all of it stopped counting until fixed. After, the owner has 30 minutes to press a key and keep the time. The owner chose the point, the pop-up and how it closes. Three choices are the planner's:
+Component: the limit on a run, part of the core timer. Before, a run was flagged with no notice, and all of it stopped counting until fixed. After, the owner has 30 minutes to press a key and keep the time (90 with main's limit, §3.4). The owner chose the point, the pop-up and how it closes. Three choices are the planner's:
 
 - **`Alt W` also closes it.** Not asked for. CLAUDE.md rule 7 wants a keyboard route, and Tab to the button is slower.
 - **It isn't a modal dialog,** unlike `docs/design.md`. A modal one would take the keys being typed, switch off pause and stop, and close on a second `Esc`.
@@ -84,8 +84,24 @@ The planner's assumptions, word for word from the plan:
 - ASSUMED: it appears only inside MILES, with no system notification or sound, and a window that was hidden shows it on return if the run is not yet flagged (because neither was asked for).
 - ASSUMED: it is shown near the top of the window and may cover the navigation until closed (because the text box, the reason prompt and the command dock are at the bottom).
 
-### 3.4 The limit: 3 hours now, and #321 is still open
-The 3-hour limit and the default of 0 are unchanged, as asked. #321 would make the limit 4 hours and let a fix keep 240 minutes. The fix dialog and the countdown would follow by themselves, but the warning point is its own constant and would stay at 2 h 30 min. The issue for the shortcuts mentions 0 to 240 minutes; until #321 merges the dialog accepts 0 to 180.
+Note on the first one: the limit is still 3 hours on this branch, but 4 on main (§3.4).
+
+### 3.4 The limit: 3 hours here, 4 hours on main
+On this branch a run is flagged past 3 hours, a fix keeps at most 180 minutes, and the warning comes at 2 h 30 min. This PR sets only the warning point.
+
+Main is different. PR #336 (issue #321) has merged and made them 4 hours and 240 minutes. `plan/MASTER_PLAN.md` records 4 hours as the owner's decision of 2026-12-24. The owner's request for this PR (#341) says to keep 3 hours. Which one holds is for the owner to say.
+
+**What changes when main is merged in, keeping main's values:**
+
+- A run is flagged past 4 hours, and the fix dialog accepts 0 to 240. Both follow the backend, with no change to the screens.
+- The warning still comes at 2 h 30 min, so 90 minutes before the flag, not 30. To keep 30 minutes, `WARN_AFTER` has to become 3 h 30 min.
+- **Five files conflict:** `src/miles/timer/rules.py`, `tests/test_timer_runs.py`, `docs/TODO.md`, `docs/architecture.md` and `docs/manual-tests/focus-timer-readout.md`.
+- **Backend tests that assume 3 hours fail.** In a trial merge these did: `test_a_run_from_start_to_stop` and all four cases of `test_the_countdown_to_the_warning_and_the_flag` in `tests/test_api_timer.py`, and `test_each_pause_and_resume_starts_the_countdown_again`, `test_the_countdown_follows_a_clock_set_back` and `test_the_warning_point_is_read_from_the_rules` in `tests/test_timer_runs.py`. `test_the_constants` is in the conflict itself. The frontend's timer tests pass either way, because their 180 is invented data.
+- **Rows of §7 that need new times:** 7 to 11, 13, 14 and 16 set up a flagged run with `back=11400` (3 h 10 min) and need `back=15000`; row 7 then says 4 hours 10 minutes, and row 10's limit is 240. Rows 18 and 23 show about `90:00`. Row 26 needs `back=14390`. In [`focus-timer-readout.md`](../manual-tests/focus-timer-readout.md), main already has the new time in row 13, and row 8 is in the conflict: take main's time and keep this branch's `Alt S fix`.
+- **If the warning also moves to 3 h 30 min,** rows 18 and 23 stay at about `30:00`, but `back=8990` becomes `12590` (rows 18, 19 and 27), `back=9000` becomes `12600` (rows 21 to 25), and the 2 h 30 min in rows 18 and 21 and in the tests changes.
+- The Hours page gets the days off card of PR #333. It doesn't touch the timer's shortcuts, and the page can still be a minute behind (§4).
+
+**To keep 3 hours instead,** the merge has to undo #336's change on main: the two constants, and the tests and docs that state them.
 
 ### 3.5 Smaller choices of the first build
 The planner's assumptions, word for word from the plan ("chord" means a shortcut with `Alt`):
@@ -97,6 +113,8 @@ The planner's assumptions, word for word from the plan ("chord" means a shortcut
 - ASSUMED: a fix that fails keeps the dialog open with an error line and can be retried (because that is how the lapse dialog fails, and nothing was stored).
 - ASSUMED: the readout words are "Alt S start" when idle and "Alt S fix" when flagged, taken from the registry (because one chord is enough to show, and any of the four opens the fix).
 - ASSUMED: while the failed note shows, a flagged line says only "flagged", without "left going since …" (because both don't fit at 800 px, and the fix dialog still says when the stretch began).
+
+Note on the first one: #321 has merged into main, but not into this branch, so the maximum is still 180 here (§3.4).
 
 ## 4. Technical notes
 
@@ -118,7 +136,8 @@ The open points are in `docs/TODO.md`.
 - **Not tested by anyone:** the desktop window (row 15), a screen reader (rows 16 and 28), and Chrome or Edge themselves.
 - **The warning only shows inside MILES.** With the window hidden there is no sound or system notification, so a run can still be flagged unseen.
 - **An open dialog can hide it.** The palette covers most of the warning at 800 x 600, and `Alt W` does nothing until the palette closes.
-- **Verify was skipped.** While writing this summary, row 1 passed, and rows 2 to 14, 18 to 27, 29 and 30 were run by script in headless Chromium at 800 x 600 on Linux, against the real backend and a temporary database. All gave the expected result. That checks the rows; it doesn't replace Verify on the laptop.
+- **It can't merge yet:** it conflicts with main (§3.4).
+- **Verify was skipped.** Row 1 passes on the current code. Rows 2 to 14, 18 to 27, 29 and 30 were run by script once, when the warning was added, in headless Chromium at 800 x 600 on Linux, against the real backend and a temporary database. All gave the expected result, and the timer's screens and routes haven't changed since. That checks the rows; it doesn't replace Verify on the laptop.
 
 ## 6. Docs updated
 
@@ -128,12 +147,12 @@ The open points are in `docs/TODO.md`.
 - `docs/manual-tests/command-palette.md`: the five new actions in the palette and the help.
 - `docs/architecture.md`: where the shortcuts, the dialog and the warning live, the warning point, and the new fields.
 - `docs/design.md`: the hints and the failure note on the timer line, and the look of the warning.
-- `docs/TODO.md`: the open points of §3 and §4, among them the conflict with #321.
+- `docs/TODO.md`: the open points of §3 and §4. Its item on the limit still calls #321 open, and has to be corrected when main is merged in.
 - `docs/TESTING_AND_EVALUATION.md` needs no change, because newer features have their own page.
 
 ## 7. Manual testing for this branch
 
-Setup, `t`, `last`, "break the writes" and "mend the writes": [`docs/manual-tests/focus-timer-shortcuts.md`](../manual-tests/focus-timer-shortcuts.md), which has rows 1 to 28 under the same numbers. Rows 29 and 30 are rows 2 and 8 of [`command-palette.md`](../manual-tests/command-palette.md).
+Setup, `t`, `last`, "break the writes" and "mend the writes": [`docs/manual-tests/focus-timer-shortcuts.md`](../manual-tests/focus-timer-shortcuts.md), which has rows 1 to 28 under the same numbers. The times are for this branch's 3-hour limit; §3.4 lists the rows that change with main's. Rows 29 and 30 are rows 2 and 8 of [`command-palette.md`](../manual-tests/command-palette.md).
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -146,7 +165,7 @@ Setup, `t`, `last`, "break the writes" and "mend the writes": [`docs/manual-test
 | 7 | Every shortcut opens the fix dialog while flagged | Run `t reset start back=11400` and reload `/`. Press Alt+S, then Esc. Do the same with Alt+N, Alt+O and Alt+X | Each time a dialog `Fix the timer` opens and says `This stretch began` with the weekday, day, month and time of 3 hours 10 minutes ago, then `and was left going.` It has one field, `Minutes to keep`, holding `0`, selected. After each Esc the timer line is still orange and flagged | browser | pending |
 | 8 | Confirming a fix, and focus comes back | Run `t reset start back=11400` and `last`. Open `/chat`, click into the text box, press Alt+S, type `30` and press Enter. Run `last` | The dialog closes, the text box has focus, and the timer line shows `timer idle`. `last` shows the same `runs`, `entries` 1 higher, and `last=fixed minutes=30 pauses=none` | browser | pending |
 | 9 | Esc doesn't fix, and focus comes back | Run `t reset start back=11400`. Open `/chat`, click into the text box, press Alt+X, type `30`, press Esc. Press Alt+X again, look, and press Esc. Run `last` | The text box has focus after each Esc. The second time the field holds `0` again. `last` ends with `last=open minutes=- pauses=none` | browser | pending |
-| 10 | Only whole minutes up to the limit are accepted | Run `t reset start back=11400` and `curl -s http://127.0.0.1:8775/api/timer`, and note `fix_max_minutes` (180, or 240 once #321 has merged). Reload `/`, press Alt+S, and enter in turn: the limit plus 1, `-1`, `1.5`, and an empty field, pressing Enter after each. Then enter the limit itself and press Enter. Run `last` | Each of the first four keeps the dialog open with `Enter a whole number from 0 to` and the limit. The limit itself closes it, and `last` ends with `last=fixed`, `minutes=` the limit, and `pauses=none` | browser | pending |
+| 10 | Only whole minutes up to the limit are accepted | Run `t reset start back=11400` and `curl -s http://127.0.0.1:8775/api/timer`, and note `fix_max_minutes` (180). Reload `/`, press Alt+S, and enter in turn: the limit plus 1, `-1`, `1.5`, and an empty field, pressing Enter after each. Then enter the limit itself and press Enter. Run `last` | Each of the first four keeps the dialog open with `Enter a whole number from 0 to` and the limit. The limit itself closes it, and `last` ends with `last=fixed`, `minutes=` the limit, and `pauses=none` | browser | pending |
 | 11 | A held key doesn't confirm the dialog it opened | Run `t reset start back=11400` and reload `/`. Press Ctrl+K, type `stop the`, then press Enter and hold it for 3 seconds. Release it. Press Esc. Then hold Alt+S for 3 seconds | Both times the fix dialog opens and stays open with `0` in the field and no error line, and the run is still flagged | browser | pending |
 | 12 | A failed action is quiet and changes nothing | Run `t reset start`. Open `/chat`, break the writes, click into the text box, press Alt+X and type `ab`. Mend the writes and press Alt+X | After the first Alt+X: the time, `running` and a muted `timer action failed`, with no dialog or popup, and `ab` in the box. After the second: `timer idle`, without the note | browser | pending |
 | 13 | A failed fix can be retried | Run `t reset start back=11400`. Reload `/`, press Alt+S, break the writes, type `5` and press Enter. Run `t`. Then run `window.fetch = window.real` in the page, put focus back in the field and press Enter | First `The run wasn't fixed. Try again.` in the dialog, which stays open with `5`, and `t` prints `flagged`. Then the dialog closes and the timer line shows `timer idle` | browser | pending |
@@ -173,12 +192,14 @@ Setup, `t`, `last`, "break the writes" and "mend the writes": [`docs/manual-test
 
 ## 8. Ready to merge?
 
-Yes, once the owner has done the formal review in §1.1. It is rated high, so it is merged by hand.
+Not yet. The branch conflicts with main. Before it can merge:
 
-Suggested, not blocking:
+1. The owner decides the limit and the warning point (§3.4).
+2. Main is merged in, with the tests, test pages and docs of §3.4 brought in line.
+3. The result is reviewed again.
+4. The owner does the formal review in §1.1. It is rated high, so it is merged by hand.
 
-- Settle #321 before or right after the merge (§3.4).
-- Say in the fix dialog, when the run was left paused, that the minutes kept are pause time (§3.2).
+Suggested, not blocking: say in the fix dialog, when the run was left paused, that the minutes kept are pause time (§3.2).
 
 ## Cloud handoff
 Issue: #294
