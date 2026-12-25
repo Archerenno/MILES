@@ -273,5 +273,5 @@ PR: #285
 Branch: feat/issue-107-chat-questions
 Base: main
 Plan: plan/issue-107-chat-questions.md
-Reviewed: a2d452db81cfdd13d51aebe07c59817dddc2fb38
-Needs Verify: Q1, Q3, Q8, Q16, Q19, Q20, Q21, Q22, Q23, Q24, A3, A4, A5, A6, B1, B2
+Reviewed: 15fb60725dade4ef26139c4fb92448e55badb35c
+Needs Verify: Q1, Q3, Q8, Q16, Q19, Q20, Q21, Q22, Q23, Q24, Q25, A3, A4, A5, A6, B1, B2
