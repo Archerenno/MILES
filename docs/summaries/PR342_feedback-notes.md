@@ -48,7 +48,7 @@ A test that ran the real `gh` could publish something. The tests run a stand-in 
 ### 2.6 Compared with the plan
 Built as the revised plan says, with no divergence. The issue asked for a Feedback section; the owner's later request to take feedback out of the navigation overrides that part, and the plan records it as criteria 12 and 13.
 
-There were five review rounds. The first version was approved. After the owner's change, the next round was declined: text kept by the dialog came back after it had been sent and could be published twice, cleared text came back after `Esc`, and the branch conflicted with `main` with no CI result. All were fixed, and the third round approved it, with §5 items 1 to 3 noted. A fourth round was declined because `main` conflicted again after PR #339, in `docs/conventions/backend.md` only. Merging `main` and keeping both sides of its API rule resolved it. The fifth was declined for one false sentence in §5 item 5, about which key reaches the link. It is corrected.
+There were six review rounds. The first version was approved. After the owner's change, the next round was declined: text kept by the dialog came back after it had been sent and could be published twice, cleared text came back after `Esc`, and the branch conflicted with `main` with no CI result. All were fixed, and the third round approved it, with §5 items 1 to 3 noted. A fourth round was declined because `main` conflicted again after PR #339, in `docs/conventions/backend.md` only. Merging `main` and keeping both sides of its API rule resolved it. The fifth was declined for one false sentence in §5 item 5, about which key reaches the link. It was corrected, and the sixth round approved the PR.
 
 ## 3. Design decisions
 
@@ -135,5 +135,5 @@ PR: #342
 Branch: feat/issue-329-feedback-notes
 Base: main
 Plan: plan/issue-329-feedback-notes.md
-Reviewed: de85e31b78524491dcf8b75a6918c95ff9a2131c
+Reviewed: d21b3c2b43c7f78a7ae8422051d57bac352af4a4
 Needs Verify: none
