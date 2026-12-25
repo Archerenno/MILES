@@ -433,7 +433,8 @@ export default function Chat() {
             ref={input}
             id={inputId}
             className="text-field"
-            rows={2}
+            // One line while it is off, to leave the panel room.
+            rows={boxOff ? 1 : 2}
             value={value}
             disabled={boxOff}
             // An answer on its way is for these words, so they stay as they are.

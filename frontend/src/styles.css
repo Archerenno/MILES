@@ -424,7 +424,6 @@ p {
   flex: 0 1 auto;
   flex-direction: column;
   gap: var(--space-1);
-  max-height: 60%;
   min-height: 0;
   margin-inline: calc(-1 * var(--space-1));
   padding: var(--space-2) var(--space-1) var(--space-1);
@@ -531,6 +530,31 @@ p {
   padding: 0;
   list-style: none;
   overflow-y: auto;
+}
+
+/* The move or send buttons, then the keys that work now. */
+.question-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* At the smallest window the space goes to the panel. */
+@media (max-height: 43.75rem) {
+  .card.chat {
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .chat h1 {
+    font-size: 1.25rem;
+  }
+
+  .question-panel {
+    padding-top: var(--space-1);
+  }
 }
 
 .question-buttons {

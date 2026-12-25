@@ -1,4 +1,10 @@
-import { useId, useLayoutEffect, type KeyboardEvent, type Ref } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  type KeyboardEvent,
+  type MouseEvent,
+  type Ref,
+} from "react";
 
 import { current, type Entry } from "./questionSet";
 import { choiceText } from "./QuestionRow";
@@ -117,15 +123,21 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
     }
   }
 
-  function step(by: 1 | -1) {
-    if (!sending) {
-      box.dispatch({ type: "step", by });
+  /**
+   * For every click in the panel. The second click of a double click does nothing: what is
+   * under the pointer has changed by then.
+   */
+  const once = (act: () => void) => (event: MouseEvent) => {
+    if (event.detail <= 1 && !sending) {
+      act();
     }
-  }
+  };
+
+  const step = (by: 1 | -1) => once(() => box.dispatch({ type: "step", by }));
 
   function clickChoice(index: number) {
     // A message or left-over words keep the box. Esc alone doesn't stop a click.
-    if (sending || set.gone || (view === "message" && !set.left)) {
+    if (set.gone || (view === "message" && !set.left)) {
       return;
     }
     if (set.left) {
@@ -168,27 +180,24 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
         {listedAnswers.length === 0 && (
           <p className="question-keys">Nothing to send. Go back to answer.</p>
         )}
-        {!paused && (
-          <div className="question-buttons">
-            <button
-              type="button"
-              className="button button-main"
-              aria-disabled={sending || listedAnswers.length === 0}
-              onClick={(event) => {
-                // The second click of a double click does nothing.
-                if (event.detail <= 1 && !sending) {
-                  box.confirm();
-                }
-              }}
-            >
-              {listedAnswers.length === 1 ? "send 1 answer" : `send ${listedAnswers.length} answers`}
-            </button>
-            <button type="button" className="button" aria-disabled={sending} onClick={() => step(-1)}>
-              back
-            </button>
-          </div>
-        )}
-        <p className="question-keys">{keysLine(box)}</p>
+        <div className="question-footer">
+          {!paused && (
+            <div className="question-buttons">
+              <button
+                type="button"
+                className="button button-main"
+                aria-disabled={sending || listedAnswers.length === 0}
+                onClick={once(box.confirm)}
+              >
+                {listedAnswers.length === 1 ? "send 1 answer" : `send ${listedAnswers.length} answers`}
+              </button>
+              <button type="button" className="button" aria-disabled={sending} onClick={step(-1)}>
+                back
+              </button>
+            </div>
+          )}
+          <p className="question-keys">{keysLine(box)}</p>
+        </div>
       </section>
     );
   }
@@ -196,7 +205,13 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
   const place = set.order.indexOf(set.at) + 1;
 
   return (
-    <section className="question-panel" aria-label="Waiting question" onKeyDown={onKeyDown}>
+    // A new one for each question: it starts at its top, and its list is read out anew.
+    <section
+      key={set.at}
+      className="question-panel"
+      aria-label="Waiting question"
+      onKeyDown={onKeyDown}
+    >
       <p className="question-panel-meta">
         <span className="question-waiting">waiting for your answer</span>
         {set.several && <span>{`question ${place} of ${set.order.length}`}</span>}
@@ -206,8 +221,6 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
       </p>
       {entry!.choices && (
         <ul
-          // A new list for each question, so that focusing it reads the new prompt out.
-          key={set.at}
           ref={choicesRef}
           className="question-options"
           role="listbox"
@@ -223,11 +236,7 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
               className="question-option"
               role="option"
               aria-selected={!paused && index === entry!.highlight}
-              onClick={(event) => {
-                if (event.detail <= 1) {
-                  clickChoice(index);
-                }
-              }}
+              onClick={once(() => clickChoice(index))}
             >
               <span className="question-marker" aria-hidden="true">
                 ›
@@ -243,22 +252,24 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
       {entry!.picked === "words" && (
         <p className="question-picked">{sending ? "sending" : "words taken, not sent"}</p>
       )}
-      {set.several && !paused && (
-        <div className="question-buttons">
-          <button
-            type="button"
-            className="button"
-            aria-disabled={sending || place === 1}
-            onClick={() => step(-1)}
-          >
-            previous question
-          </button>
-          <button type="button" className="button" aria-disabled={sending} onClick={() => step(1)}>
-            {place === set.order.length ? "check answers" : "next question"}
-          </button>
-        </div>
-      )}
-      <p className="question-keys">{keysLine(box)}</p>
+      <div className="question-footer">
+        {set.several && !paused && (
+          <div className="question-buttons">
+            <button
+              type="button"
+              className="button"
+              aria-disabled={sending || place === 1}
+              onClick={step(-1)}
+            >
+              previous question
+            </button>
+            <button type="button" className="button" aria-disabled={sending} onClick={step(1)}>
+              {place === set.order.length ? "check answers" : "next question"}
+            </button>
+          </div>
+        )}
+        <p className="question-keys">{keysLine(box)}</p>
+      </div>
     </section>
   );
 }

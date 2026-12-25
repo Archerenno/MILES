@@ -793,6 +793,15 @@ describe("Chat questions: several", () => {
     expect(posts()).toEqual([post(1, "2"), post(2, "1")]);
   });
 
+  it("moves no further on a double click, whatever is under the second one", async () => {
+    questions = [question(1), free(2), question(3)];
+    await openChat();
+    await click(options()[1]!);
+    await click(button("next question"), 2);
+    await click(button("previous question"), 2);
+    expect(panel()).toHaveTextContent("question 2 of 3");
+  });
+
   it("leaves Enter on a button to the button", async () => {
     questions = [question(1), question(2)];
     await openChat();
