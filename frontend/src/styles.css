@@ -1108,7 +1108,8 @@ p {
   font: inherit;
 }
 
-.field-control[type="number"] {
+.field-control[type="number"],
+.field-control[type="date"] {
   max-width: 12rem;
 }
 
