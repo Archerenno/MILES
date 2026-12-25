@@ -48,10 +48,10 @@ Text needs a contrast ratio of at least 4.5:1, and focus outlines 3:1.
 From the mockup the owner approved on 2026-12-14. The owner called it a first draft, so expect small refinements.
 
 - **Main card:** a small highlight line in Geist, such as "Now, until 11:00", then the current task as a page heading in Michroma.
-- **Buttons** (`.button`): a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text. A pressed toggle (`aria-pressed`) has a 2px highlight outline and highlight text. A single-key shortcut is shown after the label in muted text (`.button-key`). Built as `Button` in `frontend/src/forms/`, which also has a small size (44px high, 15px text) for the buttons in list rows.
+- **Buttons** (`.button`): a 1px outline with no fill, 12px radius, 52px high, 16px lower-case JetBrains Mono. The main action has a highlight outline and text. Others have the outline colour and main text. A pressed toggle (`aria-pressed`) has a 2px highlight outline and highlight text. A single-key shortcut is shown after the label in muted text (`.button-key`). Built as `Button` in `frontend/src/forms/`, which also has a small size (44px high, 15px text) for the buttons in list rows and beside 44px fields.
 - **Choice list (#68):** for picking one of a few options with one key. A muted label, then outlined options in a wrapping row: 44px high, 12px radius, 15px lower-case JetBrains Mono, each led by its key number in muted text. The chosen option has a 2px highlight outline and highlight text.
 - **Dialog (#68):** the native `<dialog>`, modal, opened only by the owner. A card with no border over a page dimmed with the background colour, at most 42rem wide, 24px inside. A Michroma heading (18px), the fields 16px apart, then the buttons in a row, the main action first. An error is a line in the attention colour above the buttons. `Esc` closes it and focus returns to what opened it.
-- **Fields (#68), in the lapse log only:** a muted 15px label above an outlined native input: 44px high, 12px radius, no fill. Say "(optional)" in the label of a field that may be left empty.
+- **Fields (#68), in the lapse log and the days off card only:** a muted 15px label above an outlined native input: 44px high, 12px radius, no fill. Say "(optional)" in the label of a field that may be left empty.
 - **Header button (#68):** "Log a lapse" follows the sections: a `.button` cut to the 44px and 15px of the navigation beside it, with a muted line after it that says what came of the last save.
 - **Prompt strip (#68):** how MILES asks something without stopping the owner, such as why something was skipped. A slim card along the bottom of the window, under the section, held in view over long content with a strip of page above it. Inside: a choice list, then the buttons at the right, 44px high like the options: `add a note` `N`, `dismiss` `Esc`, and `send` `Enter` (the main action) once there is something to send. A note opens as a full-width field, 44px high with a 1px outline, under a muted label. The strip never takes focus, isn't modal, and goes away after 30 seconds unless focus is inside it.
 - **Tiles:** a muted Michroma heading, then a big Michroma number, then an optional small meter or note.
@@ -91,11 +91,15 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 - A failed load is a line in the attention colour, and the events already loaded stay.
 - Under the buttons, one small muted JetBrains Mono line per source, such as `work · google · updated 08:12`, with the date when that wasn't today. A source that needs attention has its line in the attention colour, with the reason in words. A muted line says when some of the dates shown haven't been fetched. When no source is set up, "No calendar is connected" and what is missing replace the lists.
 
+## Proposed in #6, not yet confirmed by the owner
+
+- **Status message:** one line of 16px Geist that confirms an action or gives an error. Confirmations are muted and errors use the attention colour. The words always say what happened, so the colour is never the only sign. The line keeps its height when empty, so nothing below it jumps. A message stays until the next one replaces it or the screen clears it.
+
 ## Forms
 
 **First draft, built without a mockup. The owner hasn't seen it yet** (screenshots in PR #154).
 
-Use the parts in `frontend/src/forms/` for Systems pages and new forms, and don't style a control anywhere else. The lapse log, the reason prompt and Chat have their own earlier fields (above). Those have no fill: 44px high in the lapse log and the reason prompt, two lines high with a line-colour border in Chat. The parts here are 48px high and filled, with an outline-colour border.
+Use the parts in `frontend/src/forms/` for Systems pages and new forms, and don't style a control anywhere else. The lapse log, the days off card, the reason prompt and Chat have their own earlier fields (above). Those have no fill: 44px high in the lapse log, the days off card and the reason prompt, two lines high with a line-colour border in Chat. The parts here are 48px high and filled, with an outline-colour border.
 
 `npm run dev:ui` serves every part in every state at `http://localhost:5173/forms-preview.html`. A new kind of control is added there too, with invented text only.
 

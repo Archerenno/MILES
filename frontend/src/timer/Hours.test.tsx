@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { Hours } from "../api/hours";
 import { standInForModalDialogs } from "../test-dialogs";
-import { RELOAD_MS } from "./useHours";
+import { RELOAD_MS } from "./useReloaded";
 
 const synthetic: Hours = {
   day: "2030-01-09",
