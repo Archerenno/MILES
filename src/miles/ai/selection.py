@@ -1,9 +1,10 @@
-"""Choose the parts of the system document that a question needs.
+"""Choose the parts of the system document to send with a question.
 
-:func:`select_parts` is the whole contract: the owner's message, their previous
-message, the document's parts and a character limit in; the chosen parts out.
-It matches words and nothing else, so it is the one piece to replace if
-selection does badly on the real document.
+:func:`parts_to_send` sends every part if they all fit, and otherwise leaves the
+choice to :func:`select_parts`. Both take the owner's message, their previous
+message, the document's parts and a character limit, and return the chosen parts.
+:func:`select_parts` matches words and nothing else, so it is the one piece to
+replace if selection does badly on the real document.
 
 It is pure and deterministic. It never logs, because part text is private.
 """
@@ -44,6 +45,23 @@ _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 _CONTRACTIONS = ("n't", "'m", "'ll", "'re", "'ve", "'d")
 """Endings of words that say nothing about the topic, such as "don't"."""
+
+
+def parts_to_send(
+    message: str,
+    previous_message: str | None,
+    parts: Sequence[DocumentPart],
+    limit: int,
+) -> tuple[DocumentPart, ...]:
+    """Every part with text, in document order, if together they fit ``limit``.
+
+    Otherwise :func:`select_parts` chooses. A part costs the same as it does
+    there.
+    """
+    eligible = tuple(part for part in parts if part.text)
+    if sum(map(_cost, eligible)) <= limit:
+        return eligible
+    return select_parts(message, previous_message, parts, limit)
 
 
 def select_parts(

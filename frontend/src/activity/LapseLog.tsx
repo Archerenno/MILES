@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
+import { localToday } from "../localToday";
 import { ChoiceList } from "./ChoiceList";
 import { digitHandler, type Choice } from "./keys";
 import { OPEN_LAPSE_LOG } from "./openLapseLog";
@@ -19,14 +20,6 @@ const NOT_SAVED = "The lapse wasn't saved";
 
 /** Older days are taken for a mistyped year. */
 const FIRST_DAY = "2000-01-01";
-
-/** Today in the computer's zone as `YYYY-MM-DD`. `toISOString` would give the UTC day. */
-function localToday(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 /** The "Log a lapse" button, its dialog and the line that says what came of it. */
 export function LapseLog() {
