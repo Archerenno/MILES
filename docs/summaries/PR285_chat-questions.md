@@ -14,13 +14,13 @@ These are your decisions already, so they aren't listed: a waiting question take
 
 Decide:
 
-- **Fix the stale choices before merging, or after?** After a mismatch, the old question's choices can stay above the box when that question times out and the box moves to the next one. The label is correct, but a number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. The fix is small. It must be done before #18, #43 or #73 raise questions (§4.2).
+- **Fix the stale choices before merging, or after?** After a mismatch, the old question's choices can stay above the box if that question times out and you then empty the box, which moves it to the next question. The label is correct, but a number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. The fix is small. It must be done before #18, #43 or #73 raise questions (§4.2).
 - **The label while the questions load.** Should it be neutral, such as "Loading the questions"? Today it says "Message to MILES", then can change to "Answering: ..." with your text in the box. That is in tension with the rule that nothing arriving redirects typed text (§4.2).
 
 Confirm, for "Other" (§3.3, §3.4):
 
 - For a "2 / 4 / 6" question, typing `4` picks `[4] Other`, not the choice labelled "4".
-- Once "Other" is picked, the box stays on that question while it waits, even when emptied, until you answer or press Esc. If you press Esc while the pick is on its way, Esc wins.
+- Once "Other" is picked, the box stays on that question, even when emptied, until you answer or press Esc. If the question times out meanwhile, nothing is sent, and the box stays on it until you press Esc or delete what you typed. If you press Esc while the pick is on its way, Esc wins.
 - Own words that equal a listed choice count as that choice.
 - No feature may name one of its own choices "Other".
 - The answered row reads `Your own answer: ...`.
@@ -64,7 +64,7 @@ Chat reads questions when it opens, and reads waiting ones again every 15 second
 
 The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. If sending an answer fails, the text stays in the box, and Chat checks the question's state before sending again.
 
-If you change the box while an answer is being sent, the reply leaves what you typed alone: it doesn't clear it, select it or aim it somewhere else. If the question already has an outcome, Chat says so and stores nothing. These cases need a slow reply at the right moment, so they have automated tests and no manual row.
+If you change the box while an answer is being sent, the reply leaves what you typed alone: it doesn't clear it, select it or aim it somewhere else. If the question already has an outcome, Chat says so and stores nothing. Rows Q12 and Q23 cover a question that already has an outcome. The late replies need a slow reply at the right moment, so they have automated tests and no manual row.
 
 Esc works even before the questions have loaded, and aims your next message at MILES, whether or not you have started typing. Text typed during loading without Esc goes to the oldest waiting question once they load (§4.2).
 
@@ -84,10 +84,12 @@ Picking it, by number or by typing "other", stores nothing: the server replies t
 
 "Other" goes beyond the issue, which allowed one change to the ask service. You asked for it, and the plan now includes it.
 
-Four behaviours are in the code but not in the plan. The issue asked for the first after the build, and review added the second:
+Six behaviours are in the code but not in the plan. The issue asked for the first after the build, and review added the second and third:
 
 - Esc works while the questions load.
 - Text typed before the questions have loaded gets its fixed destination as soon as they load.
+- A late reply to an answer leaves alone whatever you have typed since (§2.2).
+- A message that fails while you are writing an answer is held back, then returned to the box (§2.2).
 - Esc pressed during loading stays in force if the read fails or finds nothing waiting (§3.2).
 - Without a key, Send stops messages only (§3.6).
 
@@ -108,7 +110,7 @@ These are still assumptions (`ASSUMED:`):
 - The destination is fixed once you type, until you empty the box, send, or press Esc. During the first load it is fixed only when that read ends (§4.2). After you pick "Other", emptying the box doesn't free it (§3.3). The alternative, always following the newest state, could send an answer to the wrong question.
 - Enter does nothing until the questions have first been read, or that read has failed. Otherwise a quick "2" could go to Claude.
 - You can answer while MILES is still writing a reply.
-- Esc pressed while the questions load stays in force if the read then fails or finds nothing waiting, until you send a message, or press Esc again on an empty box with a question waiting. The alternative, forgetting the Esc, could store a private message as an answer.
+- Esc pressed while the questions load stays in force if the read then fails or finds nothing waiting, until you send a message, or press Esc again on an empty box, either during loading or with a question waiting. The alternative, forgetting the Esc, could store a private message as an answer.
 
 ### 3.3 Every closed question accepts your own words
 
@@ -116,7 +118,7 @@ Component: the ask service and Chat, a core part, because every later feature th
 
 - "Other" is reserved: a feature can't use it as a label or value of its own, because typing it would then name two choices.
 - Own words that equal a listed choice, ignoring case, count as that choice. A feature can then rely on "none of the values" meaning a real own answer.
-- Once "Other" is picked, the box stays on that question, also when emptied, until you answer or press Esc. If the question is resolved meanwhile, Enter sends nothing, and emptying the box releases it. Words meant for one question must never answer the next.
+- Once "Other" is picked, the box stays on that question, also when emptied, until you answer or press Esc. If the question is resolved meanwhile, Enter sends nothing, and deleting what you typed releases the box. A box that was already empty stays on the question until you press Esc, or type and delete something (§4.2). Words meant for one question must never answer the next.
 - If you press Esc while the pick is on its way, Esc wins.
 - Marking an answer as "Other" changes nothing on a free-text question, which already takes your own words.
 - The answered row reads `Your own answer: ...`, so it doesn't look like a listed choice.
@@ -160,7 +162,7 @@ Any later change to the text box must keep the rule about where Enter goes, whic
 
 To fix before #18, #43 or #73 raise questions:
 
-- **Old choices can stay above the box after it has moved on.** You answer with something that isn't a choice, and the choices are listed above the box. If that question then times out and the box moves to the next one, the label names the next question but the old list stays until the next Enter or Esc. A number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. A mismatch reply that arrives after the box has moved on does the same. The fix is small: show the choices only while the box is aimed at their question. Decide in §1.1 whether it goes in before merging.
+- **Old choices can stay above the box after it has moved on.** You answer with something that isn't a choice, and the choices are listed above the box. If that question then times out and you empty the box, the box moves to the next question. The label names it, but the old list stays until the next Enter or Esc. A number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. A mismatch reply that arrives after the box has moved on does the same. The fix is small: show the choices only while the box is aimed at their question. Decide in §1.1 whether it goes in before merging.
 
 For you to decide:
 
@@ -168,7 +170,7 @@ For you to decide:
 
 Lesser:
 
-- If you delete your own answer while it is being sent and the reply is `already_resolved`, the empty box stays on "No longer waiting" until you press Esc, or type and delete something. Found by reading the code, not run.
+- After you pick "Other", an empty box stays on "No longer waiting" if the question times out before you type anything, until you press Esc, or type and delete something. The same happens if you delete your own answer while it is being sent and the reply is `already_resolved`; that case was found by reading the code, not run.
 - After Esc, the box can stay on "Message to MILES" when a later question arrives, until you press Esc or send a message. This happens if the question you left then times out, or if you pressed Esc during loading and nothing was waiting or the read failed.
 
 All four are in `docs/TODO.md`.
@@ -267,5 +269,5 @@ PR: #285
 Branch: feat/issue-107-chat-questions
 Base: main
 Plan: plan/issue-107-chat-questions.md
-Reviewed: db07afec8083f2b6054e08d016d06cb15be165f3
+Reviewed: a2d452db81cfdd13d51aebe07c59817dddc2fb38
 Needs Verify: Q1, Q3, Q8, Q16, Q19, Q20, Q21, Q22, Q23, Q24, A3, A4, A5, A6, B1, B2

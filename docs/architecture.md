@@ -205,7 +205,7 @@ Look and feel: [`docs/design.md`](design.md).
 
 One text box serves both messages and answers, so where Enter goes (`held` in `Chat.tsx`) is fixed as soon as text is typed, until the box is emptied or sent, or Esc aims it at MILES. Text typed while the questions are still loading is fixed only when that first read ends: it goes to the oldest waiting question if there is one, and Enter does nothing until then. Esc counts during loading too: it aims the next message at MILES before any question is known. A question that arrives, resolves or is deleted meanwhile never redirects the text: if its question is no longer waiting, Enter says so and sends nothing. Keep this rule in any change to the box, or an answer can reach the wrong question or Claude.
 
-After "Other" is picked (`own` in `Chat.tsx`), the box holds the owner's own answer to that question and stays on it, also when emptied, until the answer is sent or Esc is pressed. Once the question has an outcome, emptying the box releases it. A message that fails meanwhile waits and comes back afterwards.
+After "Other" is picked (`own` in `Chat.tsx`), the box holds the owner's own answer to that question and stays on it, also when emptied, until the answer is sent or Esc is pressed. Once the question has an outcome, deleting the typed text releases the box; a box that is already empty stays on the question until Esc, or until something is typed and deleted. A message that fails meanwhile waits and comes back afterwards.
 
 A late reply to an answer clears or selects the text only if the box hasn't changed since Enter (`edits` in `Chat.tsx`). A late "Other" reply does nothing if Esc was pressed meanwhile, the box is held for something else, or the question has stopped waiting.
 
