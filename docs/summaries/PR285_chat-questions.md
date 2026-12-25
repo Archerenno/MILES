@@ -10,7 +10,7 @@ Criticality: high
 
 ### 1.1 Formal review checklist
 
-These are your decisions already, so they aren't listed: a waiting question takes the text box; after Esc and one message the box returns to the question; every choice question offers "Other"; the 15-second re-read stays.
+These are your decisions already, so they aren't listed: a waiting question takes the text box; after Esc and one message the box returns to the question; Esc works while the questions load; a typed number means the position; every choice question offers "Other"; the 15-second re-read stays.
 
 Decide:
 
@@ -20,7 +20,7 @@ Decide:
 Confirm, for "Other" (§3.3, §3.4):
 
 - For a "2 / 4 / 6" question, typing `4` picks `[4] Other`, not the choice labelled "4".
-- Once "Other" is picked, the box stays on that question, even when emptied, until you answer or press Esc.
+- Once "Other" is picked, the box stays on that question while it waits, even when emptied, until you answer or press Esc. If you press Esc while the pick is on its way, Esc wins.
 - Own words that equal a listed choice count as that choice.
 - No feature may name one of its own choices "Other".
 - The answered row reads `Your own answer: ...`.
@@ -42,27 +42,31 @@ Check:
 
 ### 1.2 How it works now
 
-MILES can ask you something and get a definite answer without interrupting you. Questions appear in Chat among the messages, marked as waiting. Some take free text. Others offer numbered choices, and the last is always "Other".
+MILES can ask you something and get an answer without interrupting you. Questions appear in Chat among the messages. Some take free text. Others offer numbered choices, the last always "Other".
 
-While a question waits, the text box answers the oldest one, and the label above names it. Type a number, a choice's name or your own text, and press Enter. If you pick "Other", the box empties and your next words are the answer. Code matches the answer, never Claude. If nothing matches, the choices are shown again and the question stays open.
+While a question waits, the text box answers the oldest one, and the label above names it. Type a number or a choice's name, or your own text if the question has no choices, and press Enter. If you pick "Other", the box empties and your next words are the answer. Code matches the answer, never Claude. If nothing matches, the choices are shown again and the question stays open.
 
 To talk to MILES instead, press Esc. Your next message goes to MILES, then the box returns to the question. Once the questions have loaded, nothing that arrives or expires changes where typed text goes.
 
 A question may have a time limit with a default. If time runs out, the default is used and Chat says so. Answering never needs a Claude key.
 
-You could adjust how often Chat looks for new questions (15 seconds), what the label says during loading, and whether answered questions stay visible for longer. Questions show only in Chat; notifications and speech come later (#73).
+You could adjust how often Chat looks for new questions (15 seconds), what the label says during loading, and whether answered questions stay visible for longer. Notifications and speech come later (#73).
 
 ## 2. What was built, compared with the plan
 
 ### 2.1 Seeing questions
 
-Until now a feature could store a question, but you had no way to see it. Chat now places questions in the conversation by time (`QuestionRow.tsx`). A waiting one has a green "waiting for your answer" mark and lists choices as `[1] Two hours`, ending with "Other". A resolved one shows your answer, your own answer after "Other", or the default that was used.
+Until now a feature could store a question, but you had no way to see it. Chat now places questions in the conversation by time (`QuestionRow.tsx`). A waiting one has a green "waiting for your answer" mark and lists choices as `[1] Two hours`, ending with a numbered "Other". A resolved one shows your answer, your own answer after "Other", or the default that was used.
 
 Chat reads questions when it opens, and reads waiting ones again every 15 seconds while the window is visible (`useQuestions.ts`). New ones are announced to screen readers. If a read fails, what is on screen stays and the next read tries again.
 
 ### 2.2 Answering
 
-The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. If the connection fails during an answer, the text stays in the box, and Chat checks the question's state before sending again.
+The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. If sending an answer fails, the text stays in the box, and Chat checks the question's state before sending again.
+
+If you change the box while an answer is being sent, the reply leaves what you typed alone: it doesn't clear it, select it or aim it somewhere else. If the question already has an outcome, Chat says so and stores nothing. These cases need a slow reply at the right moment, so they have automated tests and no manual row.
+
+Esc works even before the questions have loaded, and aims your next message at MILES, whether or not you have started typing. Text typed during loading without Esc goes to the oldest waiting question once they load (§4.2).
 
 You can start an answer while a message to MILES is still being sent. If that message then fails, it isn't mixed into your answer: Chat says it couldn't be sent, and puts it back once the box is empty, or after your own answer if "Other" is picked. An automated test covers this; it needs a failure at the right moment, so it has no manual row.
 
@@ -72,21 +76,22 @@ Previously a question offering "2 / 4 / 6" was refused, because "2" could mean t
 
 ### 2.4 Your own answer to a closed question
 
-A fixed list can miss the answer you want to give. You asked, after the last summary, for "Other" on every closed question. MILES adds it on the server after the feature's own choices, so no feature can leave it out, and it also appears on questions stored earlier.
+A fixed list can miss the answer you want to give. You asked for "Other" on every closed question. MILES adds it on the server after the feature's own choices, so no feature can leave it out, and it also appears on questions stored earlier.
 
 Picking it, by number or by typing "other", stores nothing: the server replies that it needs your words (409 `other_needs_text`). The box empties, its label changes to `Your own answer to: ...`, and what you send next is stored as your answer. Inside that step a number is just text, unless it equals a listed choice. A typo such as `Othr` is still a mismatch, so it never becomes an answer by accident.
 
-### 2.5 Changes since the last summary
+### 2.5 Divergence from the plan
 
-The last summary described `dd797b0`.
+"Other" goes beyond the issue, which allowed one change to the ask service. You asked for it, and the plan now includes it.
 
-- **`main` is merged in (`1dd4afd`)**, without conflicts.
-- **"Other" (`be7611e`, `6b5ddda`)**: §2.4.
-- **Late replies (`db07afe`)**: a reply that arrives after you have typed something else no longer redirects, erases or selects that text. This also fixes a gap the last summary listed. A box emptied while your own answer is being saved is now released. A test pins the re-read at exactly 15 seconds. These need a slow reply at the right moment, so they have automated tests and no manual row.
+Four behaviours are in the code but not in the plan. The issue asked for the first after the build, and review added the second:
 
-### 2.6 Divergence from the plan
+- Esc works while the questions load.
+- Text typed before the questions have loaded gets its fixed destination as soon as they load.
+- Esc pressed during loading stays in force if the read fails or finds nothing waiting (§3.2).
+- Without a key, Send stops messages only (§3.6).
 
-"Other" goes beyond the issue, which allowed one change to the ask service. You asked for it, and the plan now includes it. Otherwise none in scope. Review added two refinements that are not in the plan: text typed before the questions have loaded gets its fixed destination as soon as they load, and Esc works during loading. The assumptions about Esc during loading (§3.2) and Send without a key (§3.6) are not in the plan either; they are recorded in `docs/TODO.md`.
+The last two are assumptions, recorded in `docs/TODO.md`.
 
 ## 3. Design decisions
 
@@ -100,7 +105,7 @@ Component: the Chat text box. Before, Enter always sent a message to MILES. Now 
 
 These are still assumptions (`ASSUMED:`):
 
-- The destination is fixed once you type, until you empty the box, send, or press Esc. The alternative, always following the newest state, could send an answer to the wrong question.
+- The destination is fixed once you type, until you empty the box, send, or press Esc. During the first load it is fixed only when that read ends (§4.2). After you pick "Other", emptying the box doesn't free it (§3.3). The alternative, always following the newest state, could send an answer to the wrong question.
 - Enter does nothing until the questions have first been read, or that read has failed. Otherwise a quick "2" could go to Claude.
 - You can answer while MILES is still writing a reply.
 - Esc pressed while the questions load stays in force if the read then fails or finds nothing waiting, until you send a message, or press Esc again on an empty box with a question waiting. The alternative, forgetting the Esc, could store a private message as an answer.
@@ -120,13 +125,13 @@ Component: the ask service and Chat, a core part, because every later feature th
 
 Component: the ask service. With `[1] 2`, `[2] 4`, `[3] 6`, `[4] Other`, typing `2` picks "4". You decided this on 2026-12-22; the numbers in brackets are there to make it clear.
 
-"Other" has a side effect here: typing `4` now picks `[4] Other`, not the choice labelled "4". In the version you last read about, `4` was no position, so it matched the label. Nothing is stored by the slip, because the box asks for your words first, and typing `4` there does give the choice labelled "4".
+"Other" has a side effect here: typing `4` picks `[4] Other`, not the choice labelled "4". Nothing is stored by the slip, because the box asks for your words first, and typing `4` there does give the choice labelled "4".
 
 The planner assumed that a label equal to another choice's value is still refused.
 
 ### 3.5 Which answered questions stay visible
 
-Component: the conversation view. All waiting questions show. Answered ones show only if they were raised after the oldest loaded message, so with no conversation an answered question is gone after a reload. The answer itself is still stored. This was a planner assumption, because the API gives no start time for a conversation.
+Component: the conversation view. All waiting questions show. Answered ones show only if they were raised after the oldest loaded message, so with no conversation an answered question is gone after a reload. One that is answered or times out while you watch stays until you leave Chat. The answer itself is still stored. This was a planner assumption, because the API gives no start time for a conversation.
 
 ### 3.6 Without a key, only messages stop
 
@@ -141,9 +146,13 @@ These faults were found and fixed after the first build, each with tests:
 - A second Enter could send an answer to the next question (`1b7f51f`).
 - Text typed before the first load had no fixed destination (`1f11420`).
 - Esc was ignored during the first load (`dd797b0`).
-- A late "Other" reply could redirect or erase text typed for another question (`db07afe`).
+- A late reply to an answer could redirect, erase or select text typed for another question (`db07afe`).
 
-Review history: an earlier version of this summary counted three rounds, the third approving. A later refresh reported one round, approved with no declines. Nothing more is known about those. The revision up to `dd797b0` had one round, approved. This revision had two: round 1 declined, for the late "Other" reply and because the guard that keeps a private message out of an answer had no test; round 2 approved at `db07afe`.
+Review rounds, by stage:
+
+- First build: the records disagree. One counted three rounds with the third approving, another one round with no declines.
+- Esc during loading, up to `dd797b0`: one round, approved.
+- "Other", up to `db07afe`: two rounds. The first declined, for the late "Other" reply and because the guard that keeps a private message out of an answer had no test. The second approved, and no code has changed since.
 
 Any later change to the text box must keep the rule about where Enter goes, which is in `docs/architecture.md`.
 
@@ -151,7 +160,7 @@ Any later change to the text box must keep the rule about where Enter goes, whic
 
 To fix before #18, #43 or #73 raise questions:
 
-- **Old choices can stay above the box after it has moved on.** You answer with something that isn't a choice, and the choices are listed above the box. If that question then times out and the box moves to the next one, the label names the next question but the old list stays until the next Enter or Esc. A number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. The fix is small: show the choices only while the box is aimed at their question. Decide in §1.1 whether it goes in before merging.
+- **Old choices can stay above the box after it has moved on.** You answer with something that isn't a choice, and the choices are listed above the box. If that question then times out and the box moves to the next one, the label names the next question but the old list stays until the next Enter or Esc. A number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. A mismatch reply that arrives after the box has moved on does the same. The fix is small: show the choices only while the box is aimed at their question. Decide in §1.1 whether it goes in before merging.
 
 For you to decide:
 
@@ -170,24 +179,25 @@ A feature that asks a closed question can now get back text that is none of its 
 
 ### 4.4 Overlap with sibling PRs
 
-#105 (PR #284) is merged and combined with this branch. #106 (PR #300) is still an open draft, checked on 2026-12-24 at `007794c`. A trial merge of the two branches conflicts in `frontend/src/sections/Chat.tsx`, `docs/architecture.md` and `docs/design.md`. Whichever merges later has to resolve that and keep the rule in §4.1.
+#105 (PR #284) is merged and combined with this branch. #106 (PR #300) is still an open draft, checked on 2026-12-25 at `007794c`. A trial merge of the two branches conflicts in `frontend/src/sections/Chat.tsx`, `docs/architecture.md` and `docs/design.md`. Whichever merges later has to resolve that and keep the rule in §4.1.
 
 ### 4.5 Libraries and data
 
-No new dependency, migration, route or Claude call. "Other" isn't stored with the question. The answer route accepts one new optional field, `other`.
+No new dependency, migration, route or Claude call. "Other" isn't stored with the question. The question routes now list "Other" as the last choice. The answer route accepts one new optional field, `other`, and has one new refusal, `other_needs_text`.
 
 ## 5. Check before merging
 
 - The items in §1.1.
-- The look of the question rows and the label. It is a proposal in `docs/design.md`. The screenshot in the PR was retaken with "Other" and the spend line.
-- CI passes on `db07afe` (backend and frontend). The commit after it changes only docs. The branch contains all of `main` as of 2026-12-24.
+- The look of the question rows and the label. It is a proposal in `docs/design.md`. The screenshot in the PR shows the current screen, with "Other".
+- CI passes on `db07afe` (backend and frontend). Every commit after it changes only docs.
+- `main` has moved on by 66 commits since it was last merged in (`1dd4afd`). A trial merge on 2026-12-25 has no conflicts, but the tests haven't run on the combined code.
 - Verify has not run on the current code (§7).
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the ask service's number, overlap and "Other" rules, `own_words`, the answer route, how Chat fixes where Enter goes, what a late reply may change, and that a missing key stops only messages.
 - `docs/design.md`: the look of questions, answer mode and "Other", and when Send is greyed out.
-- `docs/TODO.md`: what is left for you to confirm or decide, and the gaps in §4.2. The entry about text overwritten during a send is gone, because `db07afe` fixed it.
+- `docs/TODO.md`: what is left for you to confirm or decide, the gaps in §4.2, and what #18, #43 and #73 must handle. The entry asking #107 to handle a busy database is removed, because this PR does it.
 - `docs/TESTING_AND_EVALUATION.md`: rows Q1 to Q24 in §51, and the ask service and question route rows in §34 and §38. The question rows use port 8775, because the script's default port is the one your own MILES uses.
 
 The rows stay in that file rather than in `docs/manual-tests/`, because the issue names it and they extend existing sections.
@@ -214,16 +224,16 @@ Compared with the last verification, at `6eba073`:
 | Q4 | Esc leaves answer mode and returns | Press Esc, then Esc again | The label reads `Message to MILES`, then `Answering: ...` again. The question stays waiting | browser | pending |
 | Q5 | A message after Esc goes to MILES | Press Esc, type `hello`, press Enter | A `you` row and the canned reply appear. The box then answers the waiting question again | browser | pending |
 | Q6 | A timeout shows the default | Wait 75 seconds with the page open and visible | The third row shows `Timed out, so the default was used: [2] No` | browser | pending |
-| Q7 | A new question appears without a reload | Start with `--folder "$TEMP/miles-q7"` (new or empty) and without `--questions`, open `/chat`, then run the command below this table. Wait 15 seconds | The question appears in the conversation as waiting, with no reload | browser | pending |
+| Q7 | A new question appears without a reload | Start with `--folder "$TEMP/miles-q7"` (new or empty) and without `--questions`, open `/chat`, then run the command under the table in §51. Wait 15 seconds | The question appears in the conversation as waiting, with no reload | browser | pending |
 | Q8 | Answering needs no key | Start with `--no-key --questions`, type `1`, press Enter | A notice says MILES has no Claude key, and `send` is not greyed out while the box answers. The first row shows `Your answer: [1] Two hours` | browser | pending |
 | Q9 | A new question is announced | With a screen reader on, repeat Q7 | It reads `MILES is waiting for your answer:` and the question | human | 👤 human |
 | Q10 | A free-text question takes the text as typed | Type `1`, press Enter, type `Invented answer`, press Enter | The second row shows `Your answer: Invented answer` | browser | pending |
 | Q11 | A second Enter doesn't answer the next question | Type `1` and press Enter twice quickly | The first row shows `Your answer: [1] Two hours`. The tide log question is still marked `waiting for your answer`, and no `you` row appears | browser | pending |
 | Q12 | Text typed for a question that then times out is sent nowhere | Within 50 seconds of the start, answer the first question with `1` and the second with `Invented answer`. Type `1` without pressing Enter, wait until 75 seconds after the start, then press Enter. Then delete the `1` | The label changes to `No longer waiting, so nothing is sent: Water the ferns now? This one times out.` Enter shows `That question already has an outcome.` in orange, and no `you` row appears. The third row shows `Timed out, so the default was used: [2] No`. With the box empty the label reads `Message to MILES` | browser | pending |
-| Q13 | A question arriving doesn't redirect a message being typed | Delete the `miles-q7` folder and start as in Q7. Type `hello` without pressing Enter, run the command below this table, wait 15 seconds, then press Enter | The question appears, but the label stays `Message to MILES`. Enter sends `hello` as a `you` row with the canned reply. The label then reads `Answering: Is the lamp lit?` | browser | pending |
+| Q13 | A question arriving doesn't redirect a message being typed | Delete the `miles-q7` folder and start as in Q7. Type `hello` without pressing Enter, run the command under the table in §51, wait 15 seconds, then press Enter | The question appears, but the label stays `Message to MILES`. Enter sends `hello` as a `you` row with the canned reply. The label then reads `Answering: Is the lamp lit?` | browser | pending |
 | Q14 | Esc aims text already typed at MILES | Type `hello`, press Esc, then press Enter | After Esc the label reads `Message to MILES` and `hello` is still in the box. Enter sends it as a `you` row, and the first question is still waiting | browser | pending |
 | Q15 | Reloading keeps waiting questions, not answered ones with no conversation | Send no message. Type `2`, press Enter, then reload the page within 50 seconds of the start | Only the tide log and fern questions show, both waiting. The answered question is no longer listed | browser | pending |
-| Q16 | A failed first read is shown | With no fake-Claude running, start only the UI dev server ("Local verification setup") and open `http://localhost:5173/chat` | `Couldn't load the questions.` shows in orange above the box, along with the lines saying the conversation and MILES's status couldn't be read | browser | pending |
+| Q16 | A failed first read is shown | With no fake-Claude running, start only the UI dev server ("Local verification setup") and open `http://localhost:5173/chat` | `Couldn't load the questions.` shows in orange above the box, along with `Couldn't load the conversation.` and `Couldn't check MILES's status.` | browser | pending |
 | Q17 | Esc while the questions load aims at MILES | In DevTools, under Network, add a custom throttling profile with 10000 ms latency and select it. Reload `/chat` and, as soon as the text box shows, press Esc. Once the questions show, type `hello` and press Enter. Then start the script afresh, reload, and this time type `hello` before pressing Esc, wait for the questions and press Enter | Both times the label still reads `Message to MILES` when the questions show, and Enter adds a `you` row `hello`, not an answer. The first question is still waiting | human | 👤 human |
 | Q18 | Text typed while the questions load goes to the oldest question | Throttle the network as in Q17. Reload `/chat` and, as soon as the text box shows, type `2` and press Enter, without Esc. Wait for the questions, then press Enter again | The label reads `Message to MILES` while loading, and the first Enter does nothing. Once the questions show, the label reads `Answering: How long a break before polishing the lamp?` and `2` is still in the box. The second Enter shows `Your answer: [2] One hour`, and no `you` row appears | human | 👤 human |
 | Q19 | With no key, `send` is greyed out only for messages | Start with `--no-key --questions`. Press Esc, type `hello` and press Enter. Then delete `hello` and press Esc again | After Esc the label reads `Message to MILES` and `send` is greyed out. Enter sends nothing: `hello` stays in the box and no `you` row appears. After the second Esc the label reads `Answering: ...` and `send` is no longer greyed out | browser | pending |
