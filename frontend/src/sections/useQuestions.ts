@@ -14,9 +14,8 @@ export const REREAD_MS = 15_000;
 
 export type AnswerOutcome =
   | { kind: "answered" }
-  | { kind: "mismatch" }
-  /** "Other" was picked. Nothing was stored: the owner's own words are wanted. */
-  | { kind: "needs_text" }
+  /** The server wouldn't take it as an answer, which Chat's own picks shouldn't cause. */
+  | { kind: "refused" }
   /** It had an outcome already, or no longer exists. Nothing was stored. */
   | { kind: "resolved" }
   | { kind: "failed"; detail?: string };
@@ -197,11 +196,8 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
       return { kind: "answered" };
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
-      if (code === "no_matching_choice") {
-        return { kind: "mismatch" };
-      }
-      if (code === "other_needs_text") {
-        return { kind: "needs_text" };
+      if (code === "no_matching_choice" || code === "other_needs_text") {
+        return { kind: "refused" };
       }
       if (code === "already_resolved" || isGone(error)) {
         // Shows the outcome. If this read fails too, the next re-read does it.
@@ -214,9 +210,12 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
     }
   }
 
-  /** As known now, which a reply that took a while can't tell from what it was sent with. */
-  const isPending = (id: number) => knownRef.current.get(id)?.status === "pending";
+  /** What a question that stopped waiting came to, as known now. "gone" was deleted. */
+  const outcomeOf = (id: number) => {
+    const status = knownRef.current.get(id)?.status;
+    return status === "answered" || status === "timed_out" ? status : "gone";
+  };
 
   const questions = [...known.values()].sort((a, b) => a.id - b.id);
-  return { state, questions, answer, isPending };
+  return { state, questions, answer, outcomeOf };
 }

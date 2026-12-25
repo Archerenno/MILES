@@ -74,6 +74,8 @@ let ai: "ready" | "no_key";
 
 const fetchMock = vi.fn<typeof fetch>();
 
+const json409 = (code: string) => json({ detail: "Made up.", code }, 409);
+
 function backend(url: string, init?: RequestInit): Response | Promise<Response> {
   if (url === "/api/activity/section-opens") {
     return json({ id: 1 }, 201);
@@ -120,9 +122,12 @@ function backend(url: string, init?: RequestInit): Response | Promise<Response> 
   return json(found);
 }
 
-/** Stores the second choice, as the server would for "2". */
-const accept = (q: Question) => {
-  const done = answered(q);
+/** Stores what was sent, as the server would: a position, or the owner's words. */
+const accept = (q: Question, text: string, other?: boolean): Response => {
+  const number = !other && q.choices ? Number(text) : 0;
+  const done: Question = number
+    ? answered(q, number)
+    : { ...q, status: "answered", answer_value: text.trim(), answered_by: "owner" };
   questions = questions.map((old) => (old.id === q.id ? done : old));
   return json(done);
 };
@@ -167,290 +172,138 @@ const box = () => screen.getByRole<HTMLTextAreaElement>("textbox");
 const label = () => box().labels![0]!.textContent;
 const status = () => within(screen.getByRole("main")).getByRole("status");
 const log = () => screen.getByRole("region", { name: "Conversation" });
-
-const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
-const press = async (key: string) => {
-  fireEvent.keyDown(box(), { key });
-  await flush();
+const panel = () => screen.getByRole("region", { name: "Waiting question" });
+const review = () => screen.getByRole("region", { name: "Check your answers" });
+const noPanel = () => {
+  expect(screen.queryByRole("region", { name: "Waiting question" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Check your answers" })).not.toBeInTheDocument();
 };
+const list = () => within(panel()).getByRole("listbox");
+const options = () => within(list()).getAllByRole("option");
+const highlighted = () => within(list()).getByRole("option", { selected: true });
+const button = (name: string) => screen.getByRole("button", { name });
+const prompt = (id: number) => `Invented question ${id}?`;
+/** What the confirm view lists: each question and what becomes of it. */
+const listed = () =>
+  within(review())
+    .getAllByRole("listitem")
+    .map((item) => [...item.querySelectorAll("p")].map((p) => p.textContent).join(" | "));
+
+/** A key on whatever has the focus, as from a keyboard. False if it was prevented. */
+async function press(key: string, extra: KeyboardEventInit = {}) {
+  const allowed = fireEvent.keyDown(document.activeElement!, { key, ...extra });
+  await flush();
+  return allowed;
+}
+async function keys(...pressed: string[]) {
+  for (const key of pressed) {
+    await press(key);
+  }
+}
+const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
 async function enter(text: string) {
   type(text);
   await press("Enter");
 }
+async function click(element: HTMLElement, detail = 1) {
+  fireEvent.click(element, { detail });
+  await flush();
+}
+const caret = (from: number, to = from) => box().setSelectionRange(from, to);
 
 const posts = () =>
   fetchMock.mock.calls
     .filter(([url, init]) => init?.method === "POST" && url !== "/api/activity/section-opens")
     .map(([url, init]) => ({ url, body: JSON.parse(init?.body as string) }));
 const reads = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path).length;
+const post = (id: number, text: string, other?: boolean) => ({
+  url: `/api/questions/${id}/answer`,
+  body: other ? { text, other } : { text },
+});
+const sentTo = () => posts().map((p) => p.url);
 
-describe("Chat questions", () => {
-  it("shows a choice question as waiting, numbered, and answers it from the box", async () => {
-    questions = [question(1)];
+const timeOut = (id: number) => {
+  questions = questions.map((q) => (q.id === id ? answered(q, 1, "default") : q));
+};
+const remove = (id: number) => {
+  questions = questions.filter((q) => q.id !== id);
+};
+const arrive = (...added: Question[]) => {
+  questions = [...questions, ...added];
+};
+const TIMED_OUT = "Timed out, so the default was used and nothing of yours was sent";
+const REMOVED = "It was removed, so nothing was sent";
+const HAS_ANSWER = "It already has an answer, so nothing more was sent";
+const GONE = "No longer waiting, so nothing is sent";
+
+/** Holds each answer back until the test lets it through, in order. */
+function holdAnswers() {
+  const held: (() => void)[] = [];
+  onAnswer = (q, text, other) =>
+    new Promise<Response>((resolve) => held.push(() => resolve(accept(q, text, other))));
+  const replies: ((response: Response) => void)[] = [];
+  return {
+    replies,
+    release: () => act(async () => held.shift()!()),
+  };
+}
+
+/** Holds each answer back; the test gives the reply itself. */
+function deferAnswers() {
+  const waiting: ((response: Response) => void)[] = [];
+  onAnswer = () => new Promise<Response>((resolve) => waiting.push(resolve));
+  return (response: Response) => act(async () => waiting.shift()!(response));
+}
+
+describe("Chat questions: the panel", () => {
+  it("shows one waiting question above the box, with its place, and no other anywhere", async () => {
+    questions = [question(1), question(2), free(3)];
     await openChat();
 
-    expect(log()).toHaveTextContent("waiting for your answer");
-    expect(log()).toHaveTextContent("Invented question 1?");
-    const lines = ["[1] 2 blocks", "[2] 4 blocks", "[3] 6 blocks", "[4] Other"];
-    const shown = within(log()).getAllByRole("listitem").map((item) => item.textContent);
-    expect(shown.slice(-lines.length)).toEqual(lines);
-    expect(label()).toBe("Answering: Invented question 1?");
-    expect(box()).toHaveFocus();
-
-    await enter("2");
-
-    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: "2" } }]);
-    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
-    expect(log()).not.toHaveTextContent("waiting for your answer");
-    expect(box()).toHaveValue("");
-    expect(label()).toBe("Message to MILES");
-    expect(status()).toHaveTextContent("Answer saved.");
-  });
-
-  it("still answers with no key, when MILES itself can't be sent messages", async () => {
-    ai = "no_key";
-    await openChat();
-    const send = () => screen.getByRole("button", { name: "Send" });
-    await enter("hello");
-    expect(posts()).toHaveLength(0);
-    expect(send()).toBeDisabled();
-
-    type("");
-    questions = [question(1)];
-    await later();
-    expect(send()).toBeEnabled();
-    expect(box()).not.toHaveAccessibleDescription();
-    type("2");
-    fireEvent.click(send());
-    await flush();
-    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: "2" } }]);
-    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
-    expect(send()).toBeDisabled();
-  });
-
-  it("sends the text exactly as typed", async () => {
-    questions = [free(1)];
-    onAnswer = (q, text) => json({ ...q, status: "answered", answer_value: text.trim() });
-    await openChat();
-    await enter("  Two Words  ");
-    expect(posts()[0]?.body).toEqual({ text: "  Two Words  " });
-    expect(log()).toHaveTextContent("Your answer: Two Words");
-  });
-
-  it("answers the oldest waiting question, then the next", async () => {
-    questions = [question(1), question(2)];
-    await openChat();
-    expect(label()).toBe("Answering: Invented question 1?");
-    await enter("2");
-    expect(label()).toBe("Answering: Invented question 2?");
-    await enter("2");
-    expect(posts().map((p) => p.url)).toEqual([
-      "/api/questions/1/answer",
-      "/api/questions/2/answer",
-    ]);
-  });
-
-  it("shows the choices on a mismatch, keeps the question waiting and posts nothing else", async () => {
-    questions = [question(1)];
-    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
-    await openChat();
-    await enter("9");
-
-    expect(status()).toHaveTextContent("That isn't one of the choices.");
-    expect(within(status()).getByText("[2] 4 blocks")).toBeInTheDocument();
-    expect(log()).toHaveTextContent("waiting for your answer");
-    expect(posts()).toHaveLength(1);
-    expect(box()).toHaveValue("9");
-    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 1]);
-    expect(label()).toBe("Answering: Invented question 1?");
-  });
-
-  const MISMATCH = "That isn't one of the choices.";
-  const noMatch = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
-
-  it.each(["before", "after"])(
-    "drops the choices when the box, emptied %s the timeout, moves to the next question",
-    async (emptied) => {
-      questions = [question(1), question(2)];
-      onAnswer = noMatch;
-      await openChat();
-      await enter("9");
-      if (emptied === "before") {
-        type("");
-        expect(status()).toHaveTextContent("[2] 4 blocks");
-      }
-      questions = [answered(question(1), 1, "default"), question(2)];
-      await later();
-      if (emptied === "after") {
-        // The text still holds the box to the first question, so its choices stay.
-        expect(status()).toHaveTextContent("[2] 4 blocks");
-      }
-      type("");
-
-      expect(label()).toBe("Answering: Invented question 2?");
-      expect(status()).not.toHaveTextContent(MISMATCH);
-      expect(status()).not.toHaveTextContent("[2] 4 blocks");
-
-      onAnswer = accept;
-      await enter("2");
-      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: "2" } });
-    },
-  );
-
-  it("leaves answer mode with Esc and returns with Esc on an empty box", async () => {
-    questions = [question(1)];
-    await openChat();
-
-    await press("Escape");
-    expect(label()).toBe("Message to MILES");
-    expect(log()).toHaveTextContent("waiting for your answer");
-
-    type("hello");
-    await press("Escape");
-    expect(label()).toBe("Message to MILES");
-    type("");
-    await press("Escape");
-    expect(label()).toBe("Answering: Invented question 1?");
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("sends the next message to MILES after Esc, then answers again", async () => {
-    questions = [question(1)];
-    await openChat();
-    await press("Escape");
-    await enter("2");
-
-    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
-    type("");
-    expect(label()).toBe("Answering: Invented question 1?");
-  });
-
-  it("keeps typed text aimed at MILES when a question arrives", async () => {
-    await openChat();
-    type("a message");
-    questions = [question(1)];
-    await later();
-
-    expect(log()).toHaveTextContent("waiting for your answer");
-    expect(label()).toBe("Message to MILES");
-    await press("Enter");
-    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
-  });
-
-  const GONE = "No longer waiting, so nothing is sent";
-  const selection = () => [box().selectionStart, box().selectionEnd];
-
-  it("doesn't pass an answer on to the next question when its own is resolved", async () => {
-    questions = [question(1), question(2)];
-    await openChat();
-    type("2");
-    questions = [answered(question(1), 1, "default"), question(2)];
-    await later();
-
-    await press("Enter");
-    expect(posts()).toHaveLength(0);
-    expect(status()).toHaveTextContent("That question already has an outcome.");
-    expect(box()).toHaveValue("2");
-    expect(selection()).toEqual([0, 1]);
-    expect(label()).toBe(`${GONE}: Invented question 1?`);
-
-    await press("Enter");
-    expect(posts()).toHaveLength(0);
-
-    type("");
-    expect(label()).toBe("Answering: Invented question 2?");
-  });
-
-  it("doesn't send an answer to MILES when its question has timed out", async () => {
-    questions = [free(1)];
-    await openChat();
-    type("something private");
-    questions = [free(1, { status: "timed_out" })];
-    await later();
-
-    await press("Enter");
-    await press("Enter");
-    expect(posts()).toHaveLength(0);
-    expect(box()).toHaveValue("something private");
-
-    // Esc is the owner's own choice to send it to MILES instead.
-    await press("Escape");
-    expect(label()).toBe("Message to MILES");
-    await press("Enter");
-    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
-  });
-
-  it("sends nothing more after a lost reply to an answer that was stored", async () => {
-    questions = [question(1), question(2)];
-    onAnswer = (q) => {
-      accept(q);
-      return json({ detail: "The database is busy.", code: "database_busy" }, 503);
-    };
-    await openChat();
-    await enter("2");
-    await press("Enter");
-    await press("Enter");
-
-    expect(posts()).toHaveLength(1);
-    expect(box()).toHaveValue("2");
-    expect(label()).toBe(`${GONE}: Invented question 1?`);
-  });
-
-  it("sends nothing more once the server says there is an outcome already", async () => {
-    questions = [question(1), question(2)];
-    onAnswer = () => {
-      questions = [answered(question(1), 1, "default"), question(2)];
-      return json({ detail: "Done.", code: "already_resolved" }, 409);
-    };
-    await openChat();
-    await enter("2");
-    expect(selection()).toEqual([0, 1]);
-    await press("Enter");
-
-    expect(posts()).toHaveLength(1);
-    expect(box()).toHaveValue("2");
-  });
-
-  it("sends nothing when the question was deleted, and says so in the label", async () => {
-    questions = [question(1), question(2)];
-    await openChat();
-    type("2");
-    questions = [question(2)];
-    await later();
-    expect(label()).toBe(GONE);
-
-    await press("Enter");
-    await press("Enter");
-    expect(posts()).toHaveLength(0);
-    expect(status()).toHaveTextContent("That question already has an outcome.");
-    expect(box()).toHaveValue("2");
-    expect(selection()).toEqual([0, 1]);
-    expect(label()).toBe(GONE);
-  });
-
-  it("keeps an answer apart from a message that fails while it is typed", async () => {
-    let reply: (response: Response) => void = () => {};
-    fetchMock.mockImplementation((url, init) =>
-      String(url) === "/api/chat/messages"
-        ? new Promise<Response>((resolve) => (reply = resolve))
-        : Promise.resolve(backend(String(url), init)),
+    expect(panel()).toHaveTextContent("waiting for your answer");
+    expect(panel()).toHaveTextContent("question 1 of 3");
+    expect(panel()).toHaveTextContent(prompt(1));
+    expect(document.body).not.toHaveTextContent(prompt(2));
+    expect(document.body).not.toHaveTextContent(prompt(3));
+    expect(log()).not.toHaveTextContent(prompt(1));
+    expect(panel()).toHaveTextContent(
+      "↑ ↓ move · Enter or a number chooses · ← → other questions · Esc write to MILES",
     );
-    await openChat();
-    await enter("a message");
+    // Directly above the box.
+    expect(panel().nextElementSibling).toBe(box().closest("form"));
+  });
+
+  it("gives a single question no place and no way to move", async () => {
     questions = [question(1)];
-    await later();
-    type("2");
-    await act(async () => reply(json({ detail: "No.", code: "no_api_key" }, 409)));
+    await openChat();
+    expect(panel()).not.toHaveTextContent("question 1 of");
+    expect(panel()).not.toHaveTextContent("other questions");
+    expect(screen.queryByRole("button", { name: "next question" })).not.toBeInTheDocument();
+    await keys("ArrowRight", "ArrowLeft");
+    expect(panel()).toHaveTextContent(prompt(1));
+  });
 
-    expect(box()).toHaveValue("2");
-    expect(label()).toBe("Answering: Invented question 1?");
-    expect(status()).toHaveTextContent("It comes back when the box is empty.");
+  it("merges resolved questions into the conversation by time, since it began", async () => {
+    messages = [
+      message(1, "2031-04-07T10:02:00Z", "first"),
+      message(2, "2031-04-07T10:04:00Z", "second"),
+    ];
+    questions = [answered(question(1)), answered(question(3)), question(5)];
+    await openChat();
 
-    await press("Enter");
-    expect(posts().at(-1)).toEqual({ url: "/api/questions/1/answer", body: { text: "2" } });
-    expect(box()).toHaveValue("a message");
-    expect(label()).toBe("Message to MILES");
-    expect(status()).not.toHaveTextContent("It comes back");
+    const text = log().textContent!;
+    expect(text).not.toContain(prompt(1));
+    expect(text).not.toContain(prompt(5));
+    const at = ["first", prompt(3), "second"].map((part) => text.indexOf(part));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it("shows a pending question older than the conversation", async () => {
+    messages = [message(1, "2031-04-07T10:05:00Z", "first")];
+    questions = [question(1)];
+    await openChat();
+    expect(panel()).toHaveTextContent(prompt(1));
   });
 
   it("shows the default for a question that timed out", async () => {
@@ -460,21 +313,24 @@ describe("Chat questions", () => {
     await later();
 
     expect(log()).toHaveTextContent("Timed out, so the default was used: [3] 6 blocks");
-    expect(log()).not.toHaveTextContent("waiting for your answer");
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+    noPanel();
     expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveFocus();
   });
 
   it("shows a question that appears on a later poll, and announces it", async () => {
     await openChat();
-    expect(log()).not.toHaveTextContent("waiting");
-    questions = [question(1)];
+    noPanel();
+    arrive(question(1));
     // The owner's 15 seconds, written out so that changing the interval fails here.
     await later(14_999);
-    expect(log()).not.toHaveTextContent("Invented question 1?");
+    noPanel();
     await later(1);
 
-    expect(log()).toHaveTextContent("Invented question 1?");
-    expect(status()).toHaveTextContent("MILES is waiting for your answer: Invented question 1?");
+    expect(panel()).toHaveTextContent(prompt(1));
+    expect(status()).toHaveTextContent(`MILES is waiting for your answer: ${prompt(1)}`);
+    expect(list()).toHaveFocus();
   });
 
   it("doesn't re-read while the window is hidden, and does when it shows again", async () => {
@@ -498,34 +354,1083 @@ describe("Chat questions", () => {
     expect(reads("/api/questions?status=pending")).toBe(1);
   });
 
-  it("merges questions into the conversation by time, resolved ones since it began", async () => {
-    messages = [
-      message(1, "2031-04-07T10:02:00Z", "first"),
-      message(2, "2031-04-07T10:04:00Z", "second"),
-    ];
-    questions = [
-      answered(question(1)),
-      answered(question(3)),
-      question(5),
-    ];
+  it("says when the questions can't be read, and tries again", async () => {
+    listFails = true;
     await openChat();
+    expect(status()).toHaveTextContent("Couldn't load the questions.");
 
-    const text = log().textContent!;
-    expect(text).not.toContain("Invented question 1?");
-    const order = ["first", "Invented question 3?", "second", "Invented question 5?"];
-    expect(order.map((part) => text.indexOf(part))).toEqual(
-      order.map((part) => text.indexOf(part)).sort((a, b) => a - b),
-    );
-    expect(text).toContain("Invented question 3?");
+    listFails = false;
+    questions = [question(1)];
+    await later();
+    expect(status()).not.toHaveTextContent("Couldn't load the questions.");
+    expect(panel()).toHaveTextContent(prompt(1));
   });
 
-  it("shows a pending question older than the conversation", async () => {
-    messages = [message(1, "2031-04-07T10:05:00Z", "first")];
+  it("keeps the panel when a re-read fails", async () => {
     questions = [question(1)];
     await openChat();
-    expect(log()).toHaveTextContent("Invented question 1?");
+    listFails = true;
+    await later();
+    expect(panel()).toHaveTextContent(prompt(1));
+    expect(status()).not.toHaveTextContent("Couldn't load");
+  });
+});
+
+describe("Chat questions: choosing", () => {
+  it("turns the box off and puts the focus on the choices", async () => {
+    questions = [question(1)];
+    await openChat();
+
+    expect(box()).toBeDisabled();
+    expect(button("Send")).toBeDisabled();
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+    expect(list()).toHaveAccessibleName(prompt(1));
+    ["[1] 2 blocks", "[2] 4 blocks", "[3] 6 blocks", "[4] Other"].forEach((name, index) =>
+      expect(options()[index]).toHaveAccessibleName(name),
+    );
+    expect(highlighted()).toHaveAccessibleName(/^\[1\] 2 blocks/);
+    expect(list()).toHaveAttribute("aria-activedescendant", highlighted().id);
+    // A mark as well as the colour. Which one shows is up to the stylesheet.
+    expect(highlighted().querySelector(".question-marker")).toHaveTextContent("›");
   });
 
+  it("moves the highlight with Up and Down, stopping at the ends, and Enter chooses", async () => {
+    questions = [question(1)];
+    await openChat();
+
+    await press("ArrowUp");
+    expect(highlighted()).toHaveAccessibleName(/^\[1\] 2 blocks/);
+    await keys("ArrowDown", "ArrowDown", "ArrowUp");
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+    expect(posts()).toHaveLength(0);
+
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "2")]);
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+    expect(status()).toHaveTextContent("Answer saved.");
+    noPanel();
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toBeEnabled();
+    expect(box()).toHaveFocus();
+  });
+
+  it("chooses at once by number, and sends the position", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("3");
+    expect(posts()).toEqual([post(1, "3")]);
+  });
+
+  it("ignores a number with no choice, and keys with a modifier", async () => {
+    questions = [question(1)];
+    await openChat();
+    await keys("5", "9", "0", "a");
+    for (const modifier of ["ctrlKey", "altKey", "metaKey", "shiftKey"]) {
+      await press("1", { [modifier]: true });
+      await press("Enter", { [modifier]: true });
+    }
+    expect(posts()).toHaveLength(0);
+    expect(highlighted()).toHaveAccessibleName(/^\[1\] 2 blocks/);
+  });
+
+  it("chooses with a click, but not with the second click of a double click", async () => {
+    questions = [question(1)];
+    await openChat();
+    await click(options()[2]!, 2);
+    expect(posts()).toHaveLength(0);
+    await click(options()[2]!);
+    expect(posts()).toEqual([post(1, "3")]);
+  });
+
+  it.each(["Enter", "2", "ArrowDown", "ArrowRight"])("ignores a held %s", async (key) => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press(key, { repeat: true });
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    expect(highlighted()).toHaveAccessibleName(/^\[1\] 2 blocks/);
+    expect(within(panel()).queryByText("picked, not sent")).not.toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("ignores keys and clicks while an answer is being sent", async () => {
+    questions = [question(1)];
+    const answers = holdAnswers();
+    await openChat();
+    await press("2");
+    await keys("1", "Enter", "ArrowDown", "Escape");
+    await click(options()[0]!);
+
+    expect(posts()).toHaveLength(1);
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+    expect(options()[1]).toHaveTextContent("sending");
+    expect(label()).toBe("Choose an answer above");
+    await answers.release();
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("scrolls the conversation with Page Up and Page Down", async () => {
+    questions = [question(1)];
+    await openChat();
+    Object.defineProperty(log(), "clientHeight", { value: 100 });
+    log().scrollTop = 500;
+    await press("PageUp");
+    expect(log().scrollTop).toBe(410);
+    await press("PageDown");
+    expect(log().scrollTop).toBe(500);
+  });
+
+  it.each([
+    ["a link in the header", () => screen.getByRole("link", { name: "Home" })],
+    ["the lapse log", () => button("Log a lapse")],
+  ])("leaves the focus on %s when a question arrives", async (_name, outside) => {
+    await openChat();
+    act(() => outside().focus());
+    arrive(question(1));
+    await later();
+    expect(panel()).toBeInTheDocument();
+    expect(outside()).toHaveFocus();
+  });
+});
+
+describe("Chat questions: Other and free text", () => {
+  const ownLabel = `Your own answer to: ${prompt(1)}`;
+
+  it.each([
+    ["the arrows", () => keys("ArrowDown", "ArrowDown", "ArrowDown")],
+    ["its number", () => press("4")],
+    ["a click", () => click(options()[3]!)],
+  ])("opens the box for Other with %s, with nothing sent", async (_name, reach) => {
+    questions = [question(1)];
+    await openChat();
+    await reach();
+
+    expect(box()).toBeEnabled();
+    expect(box()).toHaveFocus();
+    expect(box()).toHaveValue("");
+    expect(label()).toBe(ownLabel);
+    expect(highlighted()).toHaveAccessibleName(/^\[4\] Other/);
+    expect(posts()).toHaveLength(0);
+
+    await enter("Seven, after lunch");
+    expect(posts()).toEqual([post(1, "Seven, after lunch", true)]);
+    expect(log()).toHaveTextContent("Your own answer: Seven, after lunch");
+    expect(log()).not.toHaveTextContent("Your answer:");
+    expect(box()).toHaveValue("");
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("doesn't type the number that picked Other into the box", async () => {
+    questions = [question(1)];
+    await openChat();
+    expect(await press("4")).toBe(false);
+    // In the box a number is text: the key is left alone and picks nothing.
+    expect(await press("2")).toBe(true);
+    expect(posts()).toHaveLength(0);
+    await enter("2");
+    expect(posts()).toEqual([post(1, "2", true)]);
+  });
+
+  it("goes back to the choices with Up from the start of the box, keeping the words", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("4");
+    type("Seven");
+
+    caret(2);
+    expect(await press("ArrowUp")).toBe(true);
+    expect(box()).toHaveFocus();
+    caret(0, 3);
+    await press("ArrowUp");
+    expect(box()).toHaveFocus();
+
+    caret(0);
+    await press("ArrowUp");
+    expect(list()).toHaveFocus();
+    expect(highlighted()).toHaveAccessibleName(/^\[3\] 6 blocks/);
+    expect(box()).toBeDisabled();
+
+    await press("ArrowDown");
+    expect(box()).toHaveFocus();
+    expect(box()).toHaveValue("Seven");
+  });
+
+  it.each(["", "   "])("does nothing on Enter with the words '%s'", async (words) => {
+    questions = [question(1)];
+    await openChat();
+    await press("4");
+    await enter(words);
+    expect(posts()).toHaveLength(0);
+    expect(label()).toBe(ownLabel);
+  });
+
+  it("leaves Enter with Shift as a new line, and ignores a held Enter", async () => {
+    questions = [free(1)];
+    await openChat();
+    type("Seven");
+    expect(await press("Enter", { shiftKey: true })).toBe(true);
+    await press("Enter", { repeat: true });
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("answers a free-text question in the box, exactly as typed", async () => {
+    questions = [free(1)];
+    await openChat();
+    expect(box()).toBeEnabled();
+    expect(box()).toHaveFocus();
+    expect(label()).toBe(`Answering: ${prompt(1)}`);
+    expect(within(panel()).queryByRole("listbox")).not.toBeInTheDocument();
+    expect(panel()).toHaveTextContent("Enter sends · Esc write to MILES");
+    expect(await press("ArrowUp")).toBe(true);
+
+    await enter("  Two Words  ");
+    expect(posts()).toEqual([post(1, "  Two Words  ")]);
+    expect(log()).toHaveTextContent("Your answer: Two Words");
+  });
+
+  it("keeps the words still while they are sent", async () => {
+    questions = [free(1)];
+    const answers = holdAnswers();
+    await openChat();
+    await enter("Seven");
+    expect(box()).toHaveAttribute("readonly");
+    await keys("Enter", "Escape");
+    fireEvent.click(button("Send"));
+    expect(posts()).toHaveLength(1);
+    expect(label()).toBe(`Answering: ${prompt(1)}`);
+    await answers.release();
+    expect(box()).not.toHaveAttribute("readonly");
+    expect(box()).toHaveValue("");
+  });
+
+  it("answers with no key, when MILES itself can't be sent messages", async () => {
+    ai = "no_key";
+    await openChat();
+    await enter("hello");
+    expect(posts()).toHaveLength(0);
+    expect(button("Send")).toBeDisabled();
+
+    type("");
+    questions = [free(1)];
+    await later();
+    expect(button("Send")).toBeEnabled();
+    expect(box()).not.toHaveAccessibleDescription();
+    type("Seven");
+    await click(button("Send"));
+    expect(posts()).toEqual([post(1, "Seven")]);
+    expect(button("Send")).toBeDisabled();
+  });
+
+  it("chooses with no key too", async () => {
+    ai = "no_key";
+    questions = [question(1)];
+    await openChat();
+    await press("2");
+    expect(posts()).toEqual([post(1, "2")]);
+  });
+});
+
+describe("Chat questions: several", () => {
+  const three = () => [question(1), question(2), free(3)];
+
+  it("holds each pick unsent, goes on, and ends in a confirm view", async () => {
+    questions = three();
+    await openChat();
+
+    await press("2");
+    expect(panel()).toHaveTextContent("question 2 of 3");
+    expect(panel()).toHaveTextContent(prompt(2));
+    await press("4");
+    expect(button("Next")).toBeEnabled();
+    await enter("Own words");
+    expect(panel()).toHaveTextContent("question 3 of 3");
+    await enter("Invented answer");
+
+    expect(posts()).toHaveLength(0);
+    expect(listed()).toEqual([
+      `${prompt(1)} | Your answer: [2] 4 blocks`,
+      `${prompt(2)} | Your own answer: Own words`,
+      `${prompt(3)} | Your answer: Invented answer`,
+    ]);
+    expect(box()).toBeDisabled();
+    expect(label()).toBe("Check your answers above");
+    expect(within(review()).getByRole("list")).toHaveFocus();
+    expect(review()).toHaveTextContent("Enter sends · ← goes back · Esc write to MILES");
+
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "2"), post(2, "Own words", true), post(3, "Invented answer")]);
+    expect(status()).toHaveTextContent("3 answers saved.");
+    noPanel();
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveFocus();
+    expect(log()).toHaveTextContent("Your own answer: Own words");
+  });
+
+  it("goes back with Left to a pick or words that can be changed", async () => {
+    questions = three();
+    await openChat();
+    await press("2");
+    await press("ArrowLeft");
+    expect(panel()).toHaveTextContent("question 1 of 3");
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+    expect(highlighted()).toHaveTextContent("picked, not sent");
+    await press("ArrowLeft");
+    expect(panel()).toHaveTextContent("question 1 of 3");
+
+    await press("3");
+    await keys("4");
+    await enter("Own words");
+    await enter("First words");
+    await press("ArrowLeft");
+    expect(listed).toThrow();
+    expect(box()).toHaveValue("First words");
+    expect(panel()).toHaveTextContent("words taken, not sent");
+    await enter("Changed words");
+    expect(listed()[0]).toContain("[3] 6 blocks");
+    expect(listed()[2]).toContain("Changed words");
+  });
+
+  it("goes past an unanswered question and leaves it waiting", async () => {
+    questions = three();
+    await openChat();
+    await keys("ArrowRight", "1", "ArrowRight");
+
+    expect(listed()).toEqual([
+      `${prompt(1)} | No answer, so it stays waiting.`,
+      `${prompt(2)} | Your answer: [1] 2 blocks`,
+      `${prompt(3)} | No answer, so it stays waiting.`,
+    ]);
+    expect(button("send 1 answer")).toBeInTheDocument();
+    await press("Enter");
+
+    expect(posts()).toEqual([post(2, "1")]);
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    expect(panel()).toHaveTextContent(prompt(1));
+    // The same set still, so this is held too.
+    await press("1");
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("sends nothing from a confirm view with no answers", async () => {
+    questions = three();
+    await openChat();
+    await keys("ArrowRight", "ArrowRight", "ArrowRight");
+    // The free-text question's box is empty, so Right leaves it for the confirm view.
+    expect(review()).toHaveTextContent("Nothing to send. Go back to answer.");
+    await press("Enter");
+    await click(button("send 0 answers"));
+    expect(posts()).toHaveLength(0);
+    expect(review()).toBeInTheDocument();
+  });
+
+  it("doesn't send words that weren't entered", async () => {
+    questions = [free(1), question(2)];
+    await openChat();
+    type("Half a thought");
+    await press("ArrowRight");
+    await keys("1");
+    expect(listed()[0]).toBe(
+      `${prompt(1)} | No answer: your words weren't entered with Enter. It stays waiting.`,
+    );
+
+    // Words changed after being entered need entering again.
+    await keys("ArrowLeft", "ArrowLeft");
+    await enter("Whole thought");
+    await press("ArrowLeft");
+    type("Whole thought, but");
+    await keys("ArrowRight", "ArrowRight");
+    expect(listed()[0]).toContain("weren't entered");
+    await press("Enter");
+    expect(posts()).toEqual([post(2, "1")]);
+  });
+
+  it("moves with Left and Right from the box only when the caret can't", async () => {
+    questions = [question(1), free(2), question(3)];
+    await openChat();
+    await press("ArrowRight");
+    type("abc");
+
+    caret(1);
+    expect(await press("ArrowLeft")).toBe(true);
+    expect(await press("ArrowRight")).toBe(true);
+    caret(0);
+    expect(await press("ArrowRight")).toBe(true);
+    caret(3);
+    expect(await press("ArrowLeft")).toBe(true);
+    caret(0, 3);
+    await keys("ArrowLeft", "ArrowRight");
+    caret(0);
+    await press("ArrowLeft", { repeat: true });
+    expect(panel()).toHaveTextContent("question 2 of 3");
+
+    await press("ArrowLeft");
+    expect(panel()).toHaveTextContent("question 1 of 3");
+    await press("ArrowRight");
+    expect(box()).toHaveValue("abc");
+    caret(3);
+    await press("ArrowRight");
+    expect(panel()).toHaveTextContent("question 3 of 3");
+  });
+
+  it("can be driven with the mouse", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    expect(button("previous question")).toHaveAttribute("aria-disabled", "true");
+    await click(button("next question"));
+    await click(button("previous question"));
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    await click(options()[1]!);
+    // The second click of a double click doesn't pick on the next question.
+    await click(options()[1]!, 2);
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    await click(button("check answers"));
+    await click(button("back"));
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    await click(options()[0]!);
+    await click(button("send 2 answers"), 2);
+    expect(posts()).toHaveLength(0);
+    await click(button("send 2 answers"));
+    expect(posts()).toEqual([post(1, "2"), post(2, "1")]);
+  });
+
+  it("leaves Enter on a button to the button", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "1");
+    act(() => button("back").focus());
+    expect(await press("Enter")).toBe(true);
+    expect(await press("Enter", { repeat: true })).toBe(false);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("still ends in the confirm view when the others drop out", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    remove(2);
+    await later();
+    await press("2");
+    expect(posts()).toHaveLength(0);
+    expect(listed()).toEqual([`${prompt(1)} | Your answer: [2] 4 blocks`]);
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "2")]);
+  });
+
+  it("loses the picks when Chat is left, and the questions stay waiting", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("2");
+    await click(screen.getByRole("link", { name: "Home" }));
+    await click(screen.getByRole("link", { name: "Chat" }));
+
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    expect(within(panel()).queryByText("picked, not sent")).not.toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+  });
+});
+
+describe("Chat questions: sending a set", () => {
+  async function toConfirm(count = 3) {
+    questions = [question(1), question(2), question(3)].slice(0, count);
+    await openChat();
+    for (let id = 1; id <= count; id += 1) {
+      await press(String(id));
+    }
+  }
+
+  it("sends one at a time, oldest first, and nothing twice", async () => {
+    await toConfirm();
+    const answers = holdAnswers();
+    await keys("Enter", "Enter");
+    await click(button("send 3 answers"));
+    expect(posts()).toEqual([post(1, "1")]);
+    await keys("ArrowLeft", "Escape", "Enter");
+    expect(review()).toBeInTheDocument();
+    await answers.release();
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+    await answers.release();
+    await answers.release();
+    expect(posts()).toEqual([post(1, "1"), post(2, "2"), post(3, "3")]);
+    noPanel();
+  });
+
+  it("keeps the rest after a failure, and reads before sending again", async () => {
+    await toConfirm();
+    onAnswer = (q, text) =>
+      q.id === 2 ? Promise.reject(new TypeError("offline")) : accept(q, text);
+    await press("Enter");
+
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+    expect(log()).toHaveTextContent("Your answer: [1] 2 blocks");
+    expect(listed()).toEqual([
+      `${prompt(2)} | Your answer: [2] 4 blocks`,
+      `${prompt(3)} | Your answer: [3] 6 blocks`,
+    ]);
+    expect(status()).toHaveTextContent("Couldn't send the answer.");
+    expect(status()).toHaveTextContent("Answer saved.");
+
+    onAnswer = accept;
+    const before = reads("/api/questions/2");
+    await press("Enter");
+    expect(reads("/api/questions/2")).toBe(before + 1);
+    expect(posts().slice(2)).toEqual([post(2, "2"), post(3, "3")]);
+    expect(status()).not.toHaveTextContent("Couldn't send the answer.");
+    noPanel();
+  });
+
+  it("says why the server couldn't take one, in its words", async () => {
+    await toConfirm(2);
+    onAnswer = () => json({ detail: "The database is busy. Try again.", code: "database_busy" }, 503);
+    await press("Enter");
+    expect(status()).toHaveTextContent("The database is busy. Try again.");
+    expect(listed()).toHaveLength(2);
+  });
+
+  it.each(["no_matching_choice", "other_needs_text"])(
+    "stops and says so if the server refuses a pick with %s",
+    async (code) => {
+      await toConfirm(2);
+      onAnswer = () => json409(code);
+      await press("Enter");
+
+      expect(posts()).toHaveLength(1);
+      expect(status()).toHaveTextContent(
+        `MILES didn't accept that answer, so nothing was stored for: ${prompt(1)}`,
+      );
+      expect(listed()).toEqual([
+        `${prompt(1)} | No answer, so it stays waiting.`,
+        `${prompt(2)} | Your answer: [2] 4 blocks`,
+      ]);
+      onAnswer = accept;
+      await press("Enter");
+      expect(posts().slice(1)).toEqual([post(2, "2")]);
+    },
+  );
+
+  it("drops one that got an outcome during the send, says so and sends the rest", async () => {
+    await toConfirm();
+    onAnswer = (q, text) => {
+      if (q.id !== 2) {
+        return accept(q, text);
+      }
+      timeOut(2);
+      return json409("already_resolved");
+    };
+    await press("Enter");
+
+    expect(posts()).toEqual([post(1, "1"), post(2, "2"), post(3, "3")]);
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(2)}`);
+    expect(log()).toHaveTextContent("Timed out, so the default was used: [1] 2 blocks");
+    noPanel();
+  });
+
+  it("drops one that times out on a re-read during the send", async () => {
+    await toConfirm(2);
+    const reply = deferAnswers();
+    await press("Enter");
+    timeOut(1);
+    await later();
+    // Its own reply decides, so it is still listed.
+    expect(listed()).toHaveLength(2);
+    onAnswer = accept;
+    await reply(json409("already_resolved"));
+
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+  });
+
+  it("sends only what was reviewed when a question arrives during the send", async () => {
+    await toConfirm(2);
+    const answers = holdAnswers();
+    await press("Enter");
+    arrive(question(3));
+    await later();
+    await answers.release();
+    await answers.release();
+
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+    expect(panel()).toHaveTextContent(prompt(3));
+  });
+});
+
+describe("Chat questions: changes meanwhile", () => {
+  const three = () => [question(1), question(2), question(3)];
+
+  it("adds an arrival at the end without moving the owner or the highlight", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("ArrowDown");
+    arrive(question(2));
+    await later();
+
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    expect(panel()).toHaveTextContent(prompt(1));
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+    expect(list()).toHaveFocus();
+    // Now one of several, so choosing holds it.
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(panel()).toHaveTextContent(prompt(2));
+  });
+
+  it("keeps an arrival out of the answers already reviewed, and shows it afterwards", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "2");
+    arrive(question(3));
+    await later();
+
+    expect(listed()).toHaveLength(2);
+    expect(review()).toHaveTextContent("Another question has arrived. It isn't part of this send");
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+    expect(panel()).toHaveTextContent(prompt(3));
+    expect(within(panel()).queryByText("picked, not sent")).not.toBeInTheDocument();
+  });
+
+  it("includes an arrival once the owner has gone back and passed it", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "2");
+    arrive(question(3));
+    await later();
+    await keys("ArrowLeft", "ArrowRight");
+    expect(panel()).toHaveTextContent("question 3 of 3");
+    await press("ArrowRight");
+    expect(listed()).toHaveLength(3);
+  });
+
+  it.each([
+    ["timed out", timeOut, TIMED_OUT],
+    ["was deleted", remove, REMOVED],
+    [
+      "was answered elsewhere",
+      (id: number) => (questions = questions.map((q) => (q.id === id ? answered(q) : q))),
+      HAS_ANSWER,
+    ],
+  ])(
+    "drops the pick of one that %s while choosing, and says so",
+    async (_name, happen, said) => {
+      questions = three();
+      await openChat();
+      await press("2");
+      await press("ArrowLeft");
+      happen(1);
+      await later();
+
+      expect(status()).toHaveTextContent(`${said}: ${prompt(1)}`);
+      expect(panel()).toHaveTextContent("question 1 of 2");
+      expect(panel()).toHaveTextContent(prompt(2));
+      expect(highlighted()).toHaveAccessibleName(/^\[1\] 2 blocks/);
+      expect(within(panel()).queryByText("picked, not sent")).not.toBeInTheDocument();
+      await keys("ArrowRight", "ArrowRight");
+      expect(listed()).toEqual([
+        `${prompt(2)} | No answer, so it stays waiting.`,
+        `${prompt(3)} | No answer, so it stays waiting.`,
+      ]);
+    },
+  );
+
+  it("moves to the one before when the last one goes, never to the confirm view", async () => {
+    questions = three();
+    await openChat();
+    await keys("1", "2");
+    expect(panel()).toHaveTextContent("question 3 of 3");
+    timeOut(3);
+    await later();
+
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("says nothing about an untouched one that goes, and keeps the place", async () => {
+    questions = three();
+    await openChat();
+    await press("1");
+    remove(3);
+    await later();
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    expect(status()).not.toHaveTextContent(REMOVED);
+  });
+
+  it("drops one from the confirm view, and never its pick on another", async () => {
+    questions = three();
+    await openChat();
+    await keys("1", "2", "3");
+    timeOut(2);
+    await later();
+
+    expect(listed()).toEqual([
+      `${prompt(1)} | Your answer: [1] 2 blocks`,
+      `${prompt(3)} | Your answer: [3] 6 blocks`,
+    ]);
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(2)}`);
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "1"), post(3, "3")]);
+  });
+
+  it("leaves the confirm view when everything listed has gone", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "2");
+    arrive(question(3));
+    await later();
+    timeOut(1);
+    timeOut(2);
+    await later();
+    expect(panel()).toHaveTextContent(prompt(3));
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("releases the box when the question picked for Other goes before anything is typed", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("4");
+    timeOut(1);
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+    noPanel();
+  });
+
+  it.each([
+    ["own words", () => question(1), () => press("4")],
+    ["a free-text answer", () => free(1), () => flush()],
+  ])("keeps %s in sight when the question times out, and sends nothing", async (_n, make, open) => {
+    questions = [make(), question(2)];
+    await openChat();
+    await open();
+    type("something private");
+    timeOut(1);
+    await later();
+
+    expect(label()).toBe(`${GONE}: ${prompt(1)}`);
+    expect(box()).toHaveValue("something private");
+    expect(box()).toBeEnabled();
+    // The next question shows, but takes no keys or clicks yet.
+    expect(panel()).toHaveTextContent("Empty the box to answer this one.");
+    await click(options()[0]!);
+    await keys("Enter", "Enter");
+    expect(posts()).toHaveLength(0);
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(box()).toHaveValue("something private");
+
+    type("something priv");
+    expect(label()).toBe(`${GONE}: ${prompt(1)}`);
+    type("");
+    expect(label()).toBe("Choose an answer above");
+    expect(status()).not.toHaveTextContent("That question already has an outcome.");
+    expect(list()).toHaveFocus();
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    await keys("ArrowRight");
+    expect(listed()).toEqual([`${prompt(2)} | Your answer: [1] 2 blocks`]);
+  });
+
+  it("keeps words in sight when their question is deleted, until Esc takes them", async () => {
+    questions = [free(1)];
+    await openChat();
+    type("something private");
+    remove(1);
+    await later();
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    noPanel();
+
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveValue("something private");
+    await press("Enter");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("drops words that are out of sight when their question goes", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("4");
+    type("Seven");
+    caret(0);
+    await press("ArrowUp");
+    timeOut(1);
+    await later();
+
+    expect(label()).toBe("Choose an answer above");
+    expect(box()).toHaveValue("");
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+  });
+
+  it("keeps words that time out during their send", async () => {
+    questions = [free(1)];
+    const reply = deferAnswers();
+    await openChat();
+    await enter("something private");
+    timeOut(1);
+    await later();
+    await reply(json409("already_resolved"));
+
+    expect(box()).toHaveValue("something private");
+    expect(label()).toBe(`${GONE}: ${prompt(1)}`);
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+  });
+
+  it("says so when a choice gets an outcome during its send", async () => {
+    questions = [question(1)];
+    await openChat();
+    onAnswer = () => {
+      timeOut(1);
+      return json409("already_resolved");
+    };
+    await press("2");
+    expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(1)}`);
+    expect(log()).toHaveTextContent("Timed out, so the default was used: [1] 2 blocks");
+    noPanel();
+    expect(box()).toHaveFocus();
+  });
+
+  it("drops the failure line when the box moves to another question", async () => {
+    questions = [question(1), question(2)];
+    onAnswer = () => Promise.reject(new TypeError("offline"));
+    await openChat();
+    await keys("1", "1", "Enter");
+    expect(status()).toHaveTextContent("Couldn't send the answer.");
+    await press("ArrowLeft");
+    expect(status()).not.toHaveTextContent("Couldn't send the answer.");
+  });
+
+  it("shows nothing of a timed-out question's choices above the box", async () => {
+    const colours = [
+      { number: 1, value: "red", label: "Red" },
+      { number: 2, value: "Other", label: "Other" },
+    ];
+    questions = [question(1, { choices: colours }), question(2)];
+    await openChat();
+    timeOut(1);
+    await later();
+    expect(panel()).not.toHaveTextContent("Red");
+    await press("2");
+    await press("ArrowRight");
+    expect(listed()).toEqual([`${prompt(2)} | Your answer: [2] 4 blocks`]);
+  });
+
+  it("reads the question again before re-sending after a failure", async () => {
+    questions = [question(1)];
+    onAnswer = () => json({ detail: "The database is busy. Try again.", code: "database_busy" }, 503);
+    await openChat();
+    await press("2");
+    expect(status()).toHaveTextContent("The database is busy. Try again.");
+    expect(highlighted()).toHaveAccessibleName(/^\[2\] 4 blocks/);
+
+    // The first answer was stored after all.
+    questions = [answered(question(1))];
+    await press("2");
+    expect(posts()).toHaveLength(1);
+    expect(status()).toHaveTextContent(`${HAS_ANSWER}: ${prompt(1)}`);
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("re-sends when the question is still waiting after a failure", async () => {
+    questions = [question(1)];
+    onAnswer = () => Promise.reject(new TypeError("offline"));
+    await openChat();
+    await press("2");
+    expect(status()).toHaveTextContent("Couldn't send the answer.");
+
+    onAnswer = accept;
+    await press("Enter");
+    expect(posts()).toHaveLength(2);
+    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
+  });
+
+  it("sends nothing more after a lost reply to an answer that was stored", async () => {
+    questions = [free(1), question(2)];
+    onAnswer = (q, text) => {
+      accept(q, text);
+      return json({ detail: "The database is busy.", code: "database_busy" }, 503);
+    };
+    await openChat();
+    await enter("Seven");
+    await keys("1", "Enter");
+    expect(posts()).toEqual([post(1, "Seven")]);
+    expect(status()).toHaveTextContent(`${HAS_ANSWER}: ${prompt(1)}`);
+
+    await press("Enter");
+    expect(posts().slice(1)).toEqual([post(2, "1")]);
+  });
+});
+
+describe("Chat questions: Esc and messages", () => {
+  const paused = "Writing to MILES. Esc on an empty box returns to the question.";
+
+  it("leaves the choices for a message, and returns on an empty box", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toBeEnabled();
+    expect(box()).toHaveFocus();
+    expect(panel()).toHaveTextContent(paused);
+    expect(within(list()).queryByRole("option", { selected: true })).not.toBeInTheDocument();
+
+    type("hello");
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    type("");
+    await press("Escape");
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("sends the next message to MILES, then the question takes over again", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    await enter("2");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+  });
+
+  it("answers with a click after Esc on an empty box", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    await click(options()[1]!);
+    expect(posts()).toEqual([post(1, "2")]);
+  });
+
+  it("keeps a numbered pick when Esc takes the words for Other", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("2", "ArrowLeft", "4");
+    await enter("Own words");
+    await press("ArrowLeft");
+    expect(panel()).toHaveTextContent("words taken, not sent");
+    caret(0);
+    await keys("ArrowUp", "2", "ArrowLeft", "ArrowDown", "ArrowDown");
+    await press("Escape");
+    expect(box()).toHaveValue("Own words");
+    type("");
+    await press("Escape");
+    expect(options()[1]).toHaveTextContent("picked, not sent");
+    await press("ArrowRight");
+    await press("ArrowRight");
+    expect(listed()[0]).toBe(`${prompt(1)} | Your answer: [2] 4 blocks`);
+  });
+
+  it.each([
+    ["own words", () => [question(1)], () => press("4")],
+    ["a free-text answer", () => [free(1)], () => flush()],
+  ])("takes %s along to MILES with Esc", async (_name, make, open) => {
+    questions = make();
+    await openChat();
+    await open();
+    type("Seven");
+    await press("Escape");
+
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveValue("Seven");
+    type("");
+    await press("Escape");
+    // Once taken along, they aren't the question's any more.
+    expect(box()).toHaveValue("");
+  });
+
+  it("returns to the same place with the picks, from a question or the confirm view", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("3", "Escape");
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    expect(screen.queryByRole("button", { name: "next question" })).not.toBeInTheDocument();
+    await press("Escape");
+    await press("1");
+    await press("Escape");
+    expect(label()).toBe("Message to MILES");
+    expect(screen.queryByRole("button", { name: /send \d/ })).not.toBeInTheDocument();
+    await enter("hello");
+    expect(listed()).toEqual([
+      `${prompt(1)} | Your answer: [3] 6 blocks`,
+      `${prompt(2)} | Your answer: [1] 2 blocks`,
+    ]);
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it.each([
+    ["sent", () => press("Enter")],
+    ["emptied", () => Promise.resolve(type(""))],
+  ])("keeps a message being typed until it is %s", async (_name, finish) => {
+    await openChat();
+    type("a message");
+    arrive(question(1));
+    await later();
+
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toBeEnabled();
+    expect(box()).toHaveFocus();
+    expect(panel()).toHaveTextContent("Writing to MILES. Send or empty the box to answer.");
+    // Neither a click nor Esc takes the box from the message.
+    await click(options()[0]!);
+    await press("Escape");
+    expect(box()).toHaveValue("a message");
+    expect(posts()).toHaveLength(0);
+
+    await finish();
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+  });
+
+  /** Sends a message whose failure the test delivers. */
+  async function sendFailingLater(text: string) {
+    let fail: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>((resolve) => (fail = resolve))
+        : Promise.resolve(backend(String(url), init)),
+    );
+    await enter(text);
+    return () => act(async () => fail(json409("no_api_key")));
+  }
+
+  const NOT_BACK = "It comes back when the box is free for a message: press Esc.";
+
+  it.each([
+    ["choices", () => question(1)],
+    ["an empty free-text box", () => free(1)],
+  ])("keeps a failed message out of %s until Esc", async (_name, make) => {
+    await openChat();
+    const fail = await sendFailingLater("a private message");
+    arrive(make());
+    await later();
+    await fail();
+
+    expect(box()).toHaveValue("");
+    expect(status()).toHaveTextContent(NOT_BACK);
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+    await press("Escape");
+    expect(box()).toHaveValue("a private message");
+    expect(label()).toBe("Message to MILES");
+    expect(status()).not.toHaveTextContent("It comes back");
+  });
+
+  it("brings a failed message back once the answering is done", async () => {
+    await openChat();
+    const fail = await sendFailingLater("a message");
+    arrive(free(1));
+    await later();
+    type("Seven");
+    await fail();
+    expect(box()).toHaveValue("Seven");
+    await press("Enter");
+
+    expect(posts().at(-1)).toEqual(post(1, "Seven"));
+    expect(box()).toHaveValue("a message");
+    expect(label()).toBe("Message to MILES");
+  });
+});
+
+describe("Chat questions: while they load", () => {
   /** Opens Chat with the first read of the questions held back until released. */
   async function openUnread() {
     let release: () => void = () => {};
@@ -543,27 +1448,39 @@ describe("Chat questions", () => {
     };
   }
 
-  /** The text is in the box before the first read of the questions ends. */
-  async function typeUnread(text: string) {
-    const read = await openUnread();
-    type(text);
-    await read();
-  }
-
-  it("holds Enter until the questions have been read", async () => {
+  it("keeps text typed before the read a message, and says so throughout", async () => {
     questions = [question(1)];
     const read = await openUnread();
-    await enter("2");
+    type("2");
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
     expect(posts()).toHaveLength(0);
 
     await read();
+    expect(label()).toBe("Message to MILES");
+    expect(box()).toHaveValue("2");
+    expect(panel()).toHaveTextContent("Send or empty the box to answer.");
     await press("Enter");
-    expect(posts()[0]?.url).toBe("/api/questions/1/answer");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+    expect(label()).toBe("Choose an answer above");
   });
 
-  const sentTo = () => posts().map((p) => p.url);
+  it("keeps it a message when the first read fails", async () => {
+    listFails = true;
+    const read = await openUnread();
+    await enter("a message");
+    expect(posts()).toHaveLength(0);
+    await read();
+    listFails = false;
+    questions = [question(1)];
+    await later();
 
-  it("aims the next message at MILES after Esc on an empty box before the read", async () => {
+    expect(label()).toBe("Message to MILES");
+    await press("Enter");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("aims the next message at MILES after Esc on an empty box", async () => {
     questions = [question(1)];
     const read = await openUnread();
     await press("Escape");
@@ -574,55 +1491,25 @@ describe("Chat questions", () => {
     expect(sentTo()).toEqual(["/api/chat/messages"]);
   });
 
-  it("aims text already typed at MILES with Esc before the read", async () => {
+  it("returns to the question with a second Esc on an empty box", async () => {
     questions = [question(1)];
     const read = await openUnread();
-    type("something private");
-    await press("Escape");
+    await keys("Escape", "Escape");
     await read();
-
-    expect(label()).toBe("Message to MILES");
-    expect(box()).toHaveValue("something private");
-    await press("Enter");
-    expect(sentTo()).toEqual(["/api/chat/messages"]);
+    expect(label()).toBe("Choose an answer above");
   });
 
-  it("aims text typed after Esc at MILES, then answers again", async () => {
+  it("stays with MILES on a second Esc while the box holds text", async () => {
     questions = [question(1)];
     const read = await openUnread();
-    await press("Escape");
     type("something private");
+    await keys("Escape", "Escape");
     await read();
-
-    expect(label()).toBe("Message to MILES");
-    await press("Enter");
-    expect(sentTo()).toEqual(["/api/chat/messages"]);
     type("");
-    expect(label()).toBe("Answering: Invented question 1?");
-  });
-
-  it("returns to answering with a second Esc on an empty box before the read", async () => {
-    questions = [question(1)];
-    const read = await openUnread();
-    await press("Escape");
-    await press("Escape");
-    await read();
-
-    expect(label()).toBe("Answering: Invented question 1?");
-  });
-
-  it("stays with MILES on a second Esc while the box holds text before the read", async () => {
-    questions = [question(1)];
-    const read = await openUnread();
-    type("something private");
-    await press("Escape");
-    await press("Escape");
-    await read();
-
     expect(label()).toBe("Message to MILES");
   });
 
-  it("stays with MILES when text aimed by Esc before the read is deleted", async () => {
+  it("stays with MILES when text kept by Esc is then deleted", async () => {
     questions = [question(1)];
     const read = await openUnread();
     type("something");
@@ -635,8 +1522,8 @@ describe("Chat questions", () => {
     expect(sentTo()).toEqual(["/api/chat/messages"]);
   });
 
-  it("keeps Esc from before a first read that fails", async () => {
-    listFails = true;
+  it.each(["fails", "finds nothing"])("keeps Esc from before a read that %s", async (how) => {
+    listFails = how === "fails";
     const read = await openUnread();
     await press("Escape");
     await read();
@@ -647,518 +1534,5 @@ describe("Chat questions", () => {
     expect(label()).toBe("Message to MILES");
     await enter("something private");
     expect(sentTo()).toEqual(["/api/chat/messages"]);
-  });
-
-  it("keeps Esc from before a read that finds nothing waiting", async () => {
-    const read = await openUnread();
-    await press("Escape");
-    await read();
-    questions = [question(1)];
-    await later();
-
-    expect(label()).toBe("Message to MILES");
-    await enter("something private");
-    expect(sentTo()).toEqual(["/api/chat/messages"]);
-  });
-
-  const storedButLost = (q: Question) => {
-    accept(q);
-    return json({ detail: "The database is busy.", code: "database_busy" }, 503);
-  };
-
-  it("keeps text typed before the read aimed at its question when that times out", async () => {
-    questions = [question(1), question(2)];
-    await typeUnread("2");
-    questions = [answered(question(1), 1, "default"), question(2)];
-    await later();
-
-    await press("Enter");
-    expect(posts()).toHaveLength(0);
-    expect(label()).toBe(`${GONE}: Invented question 1?`);
-  });
-
-  it("doesn't pass an answer typed before the read on after a lost reply", async () => {
-    questions = [question(1), question(2)];
-    onAnswer = storedButLost;
-    await typeUnread("2");
-    await press("Enter");
-    await press("Enter");
-
-    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
-    expect(label()).toBe(`${GONE}: Invented question 1?`);
-  });
-
-  it("doesn't send an answer typed before the read to MILES after a lost reply", async () => {
-    questions = [free(1)];
-    onAnswer = storedButLost;
-    await typeUnread("something private");
-    await press("Enter");
-    await press("Enter");
-
-    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
-    expect(box()).toHaveValue("something private");
-  });
-
-  it("doesn't pass on a mismatched answer typed before the read", async () => {
-    questions = [question(1), question(2)];
-    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
-    await typeUnread("9");
-    await press("Enter");
-    questions = [answered(question(1), 1, "default"), question(2)];
-    await later();
-
-    await press("Enter");
-    expect(posts().map((p) => p.url)).toEqual(["/api/questions/1/answer"]);
-    expect(label()).toBe(`${GONE}: Invented question 1?`);
-  });
-
-  it("keeps a message typed before the read aimed at MILES when a question arrives", async () => {
-    await typeUnread("a message");
-    questions = [question(1)];
-    await later();
-
-    expect(label()).toBe("Message to MILES");
-    await press("Enter");
-    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
-  });
-
-  it("keeps text typed before a failed first read aimed at MILES", async () => {
-    listFails = true;
-    await typeUnread("a message");
-    listFails = false;
-    questions = [question(1)];
-    await later();
-
-    expect(label()).toBe("Message to MILES");
-    await press("Enter");
-    expect(posts().map((p) => p.url)).toEqual(["/api/chat/messages"]);
-  });
-
-  it("says when the questions can't be read, and tries again", async () => {
-    listFails = true;
-    await openChat();
-    expect(status()).toHaveTextContent("Couldn't load the questions.");
-
-    listFails = false;
-    questions = [question(1)];
-    await later();
-    expect(status()).not.toHaveTextContent("Couldn't load the questions.");
-    expect(log()).toHaveTextContent("Invented question 1?");
-  });
-
-  it("keeps the list when a re-read fails", async () => {
-    questions = [question(1)];
-    await openChat();
-    listFails = true;
-    await later();
-    expect(log()).toHaveTextContent("Invented question 1?");
-    expect(status()).not.toHaveTextContent("Couldn't load");
-  });
-
-  it("answers once however often Enter is pressed", async () => {
-    questions = [question(1)];
-    let reply: (response: Response) => void = () => {};
-    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
-    await openChat();
-    await enter("2");
-    await press("Enter");
-    expect(posts()).toHaveLength(1);
-    await act(async () => reply(json(answered(question(1)))));
-    expect(box()).toHaveValue("");
-  });
-
-  it("reads the question again before re-sending after a failure", async () => {
-    questions = [question(1)];
-    onAnswer = () => json({ detail: "The database is busy. Try again.", code: "database_busy" }, 503);
-    await openChat();
-    await enter("2");
-    expect(status()).toHaveTextContent("The database is busy. Try again.");
-    expect(box()).toHaveValue("2");
-
-    // The first answer was stored after all.
-    questions = [answered(question(1))];
-    await press("Enter");
-    expect(posts()).toHaveLength(1);
-    expect(status()).toHaveTextContent("That question already has an outcome.");
-    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
-  });
-
-  it("re-sends when the question is still waiting after a failure", async () => {
-    questions = [question(1)];
-    onAnswer = () => Promise.reject(new TypeError("offline"));
-    await openChat();
-    await enter("2");
-    expect(status()).toHaveTextContent("Couldn't send the answer.");
-
-    onAnswer = accept;
-    await press("Enter");
-    expect(posts()).toHaveLength(2);
-    expect(log()).toHaveTextContent("Your answer: [2] 4 blocks");
-  });
-
-  it("shows the outcome when the server says there is one already", async () => {
-    questions = [question(1)];
-    onAnswer = () => {
-      questions = [answered(question(1), 1, "default")];
-      return json({ detail: "Done.", code: "already_resolved" }, 409);
-    };
-    await openChat();
-    await enter("2");
-    expect(status()).toHaveTextContent("That question already has an outcome.");
-    expect(log()).toHaveTextContent("Timed out, so the default was used: [1] 2 blocks");
-  });
-});
-
-describe("Chat questions: Other", () => {
-  const needsText = () =>
-    json({ detail: "Write your own answer for Other.", code: "other_needs_text" }, 409);
-  const ownLabel = "Your own answer to: Invented question 1?";
-  const ownPost = (text: string) => ({
-    url: "/api/questions/1/answer",
-    body: { text, other: true },
-  });
-
-  /** As the server: "4" or "other" asks for words, which are then stored as they are. */
-  const server = (q: Question, text: string, other?: boolean) => {
-    if (other) {
-      const done: Question = {
-        ...q,
-        status: "answered",
-        answer_value: text.trim(),
-        answered_by: "owner",
-      };
-      questions = questions.map((old) => (old.id === q.id ? done : old));
-      return json(done);
-    }
-    return text === "4" || text.toLowerCase() === "other" ? needsText() : accept(q);
-  };
-
-  beforeEach(() => {
-    onAnswer = server;
-  });
-
-  async function pickOther(text = "4") {
-    await openChat();
-    await enter(text);
-  }
-
-  it.each(["4", "Other"])("picks Other with %s, then stores the owner's words", async (typed) => {
-    questions = [question(1)];
-    await pickOther(typed);
-
-    expect(posts()).toEqual([{ url: "/api/questions/1/answer", body: { text: typed } }]);
-    expect(label()).toBe(ownLabel);
-    expect(box()).toHaveValue("");
-    expect(box()).toHaveFocus();
-    expect(log()).toHaveTextContent("waiting for your answer");
-    expect(status()).toHaveTextContent("Other picked. Write your own answer.");
-
-    await enter("Seven, after lunch");
-    expect(posts().at(-1)).toEqual(ownPost("Seven, after lunch"));
-    expect(log()).toHaveTextContent("Your own answer: Seven, after lunch");
-    expect(log()).not.toHaveTextContent("Your answer:");
-    expect(box()).toHaveValue("");
-    expect(label()).toBe("Message to MILES");
-  });
-
-  it("sends a number written for Other as words, with no key", async () => {
-    ai = "no_key";
-    questions = [question(1)];
-    await pickOther();
-    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
-    await enter("2");
-    expect(posts().at(-1)).toEqual(ownPost("2"));
-    expect(log()).toHaveTextContent("Your own answer: 2");
-  });
-
-  it("doesn't turn a typo into an own answer", async () => {
-    questions = [question(1)];
-    onAnswer = () => json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
-    await openChat();
-    await enter("Othr");
-    expect(within(status()).getByText("[4] Other")).toBeInTheDocument();
-    expect(label()).toBe("Answering: Invented question 1?");
-    await press("Enter");
-    expect(posts().map((p) => p.body)).toEqual([{ text: "Othr" }, { text: "Othr" }]);
-  });
-
-  it("doesn't answer anything when Enter is pressed again", async () => {
-    questions = [question(1), question(2)];
-    await pickOther();
-    await press("Enter");
-    expect(posts()).toHaveLength(1);
-    await enter("Seven");
-    await press("Enter");
-    expect(posts()).toHaveLength(2);
-    expect(label()).toBe("Answering: Invented question 2?");
-  });
-
-  it("keeps the box on the question while another arrives, even when emptied", async () => {
-    questions = [question(1)];
-    await pickOther();
-    questions = [question(1), question(2)];
-    await later();
-    type("Sev");
-    type("");
-    expect(label()).toBe(ownLabel);
-    await enter("Seven");
-    expect(posts().at(-1)).toEqual(ownPost("Seven"));
-  });
-
-  it("aims at MILES after Esc, and starts from the choices again", async () => {
-    questions = [question(1)];
-    await pickOther();
-    type("Seven");
-    await press("Escape");
-    expect(label()).toBe("Message to MILES");
-    type("");
-    await press("Escape");
-    expect(label()).toBe("Answering: Invented question 1?");
-    await enter("2");
-    expect(posts().at(-1)).toEqual({ url: "/api/questions/1/answer", body: { text: "2" } });
-  });
-
-  it("leaves Other with one Esc on an empty box", async () => {
-    questions = [question(1)];
-    await pickOther();
-    await press("Escape");
-    expect(label()).toBe("Message to MILES");
-    await press("Escape");
-    expect(label()).toBe("Answering: Invented question 1?");
-  });
-
-  it("sends nothing once the question times out while the answer is written", async () => {
-    questions = [question(1), question(2)];
-    await pickOther();
-    questions = [answered(question(1), 1, "default"), question(2)];
-    await later();
-
-    // Even with nothing typed yet, what is typed next doesn't go to the next question.
-    expect(label()).toBe("No longer waiting, so nothing is sent: Invented question 1?");
-    await enter("2");
-    await press("Enter");
-    expect(posts()).toHaveLength(1);
-    expect(box()).toHaveValue("2");
-
-    type("");
-    expect(label()).toBe("Answering: Invented question 2?");
-  });
-
-  it("keeps the words after a failed send and re-reads before sending them again", async () => {
-    questions = [question(1)];
-    await pickOther();
-    onAnswer = () => Promise.reject(new TypeError("offline"));
-    await enter("Seven");
-    expect(box()).toHaveValue("Seven");
-    expect(label()).toBe(ownLabel);
-
-    onAnswer = server;
-    const before = reads("/api/questions/1");
-    await press("Enter");
-    expect(reads("/api/questions/1")).toBe(before + 1);
-    expect(posts().at(-1)).toEqual(ownPost("Seven"));
-    expect(log()).toHaveTextContent("Your own answer: Seven");
-  });
-
-  /** Sends "4" and holds the reply back until the returned function is called. */
-  async function pickSlowly() {
-    let reply: (response: Response) => void = () => {};
-    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
-    await openChat();
-    await enter("4");
-    return () => act(async () => reply(needsText()));
-  }
-
-  it("doesn't undo an Esc pressed before the reply", async () => {
-    questions = [question(1)];
-    const reply = await pickSlowly();
-    await press("Escape");
-    type("");
-    await reply();
-    expect(label()).toBe("Message to MILES");
-  });
-
-  it("keeps what was typed before the reply, aimed at the own answer", async () => {
-    questions = [question(1)];
-    const reply = await pickSlowly();
-    type("Seven");
-    await reply();
-    expect(box()).toHaveValue("Seven");
-    expect(label()).toBe(ownLabel);
-  });
-
-  /** Sends `text` to question 1 and holds the reply back until the returned function is called. */
-  async function sendSlowly(text: string) {
-    let reply: (response: Response) => void = () => {};
-    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
-    await openChat();
-    await enter(text);
-    return (response: Response) => act(async () => reply(response));
-  }
-
-  /** Empties the box, lets question 1 time out, and types for question 2. */
-  async function moveOn(text: string) {
-    type("");
-    questions = [answered(question(1), 1, "default"), question(2)];
-    await later();
-    type(text);
-    expect(label()).toBe("Answering: Invented question 2?");
-  }
-
-  it.each(["2", "4"])(
-    "ignores a late request for own words once %s is typed for another question",
-    async (typed) => {
-      questions = [question(1), question(2)];
-      const reply = await sendSlowly("4");
-      await moveOn(typed);
-      await reply(needsText());
-
-      expect(box()).toHaveValue(typed);
-      expect(label()).toBe("Answering: Invented question 2?");
-      onAnswer = accept;
-      await press("Enter");
-      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: typed } });
-    },
-  );
-
-  it("ignores a late request for own words once its question has timed out", async () => {
-    questions = [question(1)];
-    const reply = await sendSlowly("4");
-    questions = [answered(question(1), 1, "default")];
-    await later();
-    await reply(needsText());
-
-    expect(box()).toHaveValue("4");
-    expect(label()).toBe("No longer waiting, so nothing is sent: Invented question 1?");
-    expect(status()).not.toHaveTextContent("Other picked.");
-  });
-
-  it("doesn't turn a returned message into an own answer on a late reply", async () => {
-    let fail: (response: Response) => void = () => {};
-    fetchMock.mockImplementation((url, init) =>
-      String(url) === "/api/chat/messages"
-        ? new Promise<Response>((resolve) => (fail = resolve))
-        : Promise.resolve(backend(String(url), init)),
-    );
-    let reply: (response: Response) => void = () => {};
-    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
-    await openChat();
-    await enter("a private message");
-    questions = [question(1)];
-    await later();
-    await enter("4");
-    await act(async () => fail(json({ detail: "No.", code: "no_api_key" }, 409)));
-    type("");
-    expect(box()).toHaveValue("a private message");
-    await act(async () => reply(needsText()));
-
-    expect(label()).toBe("Message to MILES");
-    expect(box()).toHaveValue("a private message");
-    await press("Enter");
-    expect(posts().at(-1)?.url).toBe("/api/chat/messages");
-  });
-
-  it.each(["2", "Seven"])(
-    "doesn't select %s typed for another question when a late mismatch arrives",
-    async (typed) => {
-      const sent = "2";
-      questions = [question(1), question(2)];
-      const reply = await sendSlowly(sent);
-      await moveOn(typed);
-      await reply(json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409));
-
-      expect(box()).toHaveValue(typed);
-      expect(box().selectionStart).toBe(box().selectionEnd);
-    },
-  );
-
-  const mismatch = () =>
-    json({ detail: "No.", code: "no_matching_choice", choices: CHOICES }, 409);
-
-  it.each(["", "2"])(
-    "shows no choices for a late mismatch once the box has moved on (holding '%s')",
-    async (typed) => {
-      questions = [question(1), question(2)];
-      const reply = await sendSlowly("9");
-      await moveOn(typed);
-      await reply(mismatch());
-
-      expect(status()).not.toHaveTextContent("That isn't one of the choices.");
-      expect(status()).not.toHaveTextContent("[2] 4 blocks");
-      expect(box()).toHaveValue(typed);
-      onAnswer = accept;
-      await enter("2");
-      expect(posts().at(-1)).toEqual({ url: "/api/questions/2/answer", body: { text: "2" } });
-    },
-  );
-
-  it("shows the choices for a late mismatch only while the box answers that question", async () => {
-    questions = [question(1)];
-    const reply = await sendSlowly("9");
-    await press("Escape");
-    type("");
-    await reply(mismatch());
-    expect(label()).toBe("Message to MILES");
-    expect(status()).not.toHaveTextContent("[2] 4 blocks");
-
-    await press("Escape");
-    expect(label()).toBe("Answering: Invented question 1?");
-    expect(status()).toHaveTextContent("[2] 4 blocks");
-  });
-
-  it("doesn't select the same text typed for another question on a late refusal", async () => {
-    questions = [question(1), question(2)];
-    const reply = await sendSlowly("2");
-    await moveOn("2");
-    await reply(json({ detail: "Done.", code: "already_resolved" }, 409));
-
-    expect(box()).toHaveValue("2");
-    expect(box().selectionStart).toBe(box().selectionEnd);
-  });
-
-  it("doesn't erase the same text typed for another question on a late success", async () => {
-    questions = [question(1), question(2)];
-    const reply = await sendSlowly("2");
-    await moveOn("2");
-    await reply(json(answered(question(1))));
-
-    expect(box()).toHaveValue("2");
-    expect(label()).toBe("Answering: Invented question 2?");
-  });
-
-  it("releases a box emptied while the own answer is saved", async () => {
-    questions = [question(1), question(2)];
-    await pickOther();
-    let reply: (response: Response) => void = () => {};
-    onAnswer = () => new Promise<Response>((resolve) => (reply = resolve));
-    await enter("Seven");
-    type("");
-    await act(async () => reply(server(question(1), "Seven", true)));
-
-    expect(label()).toBe("Answering: Invented question 2?");
-  });
-
-  it("doesn't send a message that failed as the own answer", async () => {
-    let fail: (response: Response) => void = () => {};
-    fetchMock.mockImplementation((url, init) =>
-      String(url) === "/api/chat/messages"
-        ? new Promise<Response>((resolve) => (fail = resolve))
-        : Promise.resolve(backend(String(url), init)),
-    );
-    await openChat();
-    await enter("a message");
-    questions = [question(1)];
-    await later();
-    await enter("4");
-    await act(async () => fail(json({ detail: "No.", code: "no_api_key" }, 409)));
-
-    expect(box()).toHaveValue("");
-    expect(label()).toBe(ownLabel);
-    expect(status()).toHaveTextContent("It comes back after your answer.");
-
-    await enter("Seven");
-    expect(posts().at(-1)).toEqual(ownPost("Seven"));
-    expect(box()).toHaveValue("a message");
-    expect(label()).toBe("Message to MILES");
   });
 });

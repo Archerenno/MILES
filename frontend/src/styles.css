@@ -405,7 +405,7 @@ p {
   font-size: var(--font-size-small);
 }
 
-/* One line, however long the question is: its row above holds it in full. */
+/* One line, however long the question is: the panel above holds it in full. */
 .composer label.composer-answering {
   overflow: hidden;
   color: var(--color-highlight);
@@ -413,15 +413,135 @@ p {
   white-space: nowrap;
 }
 
-.message-meta .question-waiting {
+.question-panel-meta .question-waiting {
   color: var(--color-highlight);
 }
 
-.question-choices {
+/* The waiting question, directly above the text box. It scrolls if it can't all fit, so
+   that the conversation above keeps some room. */
+.question-panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 60%;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  border-top: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.question-panel > * {
+  flex-shrink: 0;
+}
+
+.question-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.card .question-panel p {
+  margin: 0;
+}
+
+.card .question-panel p.question-prompt {
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+.question-options {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-wrap: anywhere;
+}
+
+/* The list's own outline would sit far from the choice the keys act on. */
+.question-options:focus-visible {
+  outline: none;
+}
+
+.question-options:focus-visible .question-option[aria-selected="true"] {
+  border-width: 2px;
+  padding-inline-start: calc(0.5rem - 1px);
+}
+
+/* The highlighted choice has a mark and an outline, so colour is never the only sign. */
+.question-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.question-option[aria-selected="true"] {
+  border-color: var(--color-highlight);
+}
+
+.question-marker {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  visibility: hidden;
+}
+
+.question-option[aria-selected="true"] .question-marker {
+  visibility: visible;
+}
+
+.question-options[aria-disabled="true"] .question-option {
+  color: var(--color-muted);
+}
+
+.card .question-panel .question-picked,
+.card .question-panel p.question-unanswered,
+.card .question-panel p.question-keys {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.question-option .question-picked {
+  margin-inline-start: auto;
+}
+
+.card .question-panel p.question-answer {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+}
+
+/* Only the answers scroll, so that the buttons under them stay in sight. */
+.question-panel > .question-review {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.question-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.question-buttons .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
 }
 
 .chat-notice {
@@ -433,6 +553,11 @@ p {
 .card p.question-outcome {
   color: var(--color-text);
   font-size: var(--font-size-small);
+}
+
+.composer .text-field:disabled {
+  border-style: dashed;
+  cursor: default;
 }
 
 .composer-row {
