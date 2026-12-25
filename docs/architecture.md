@@ -123,6 +123,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 - `created_at` is set when the object is built, not when it's saved.
 - `updated_at` is updated by the model and by SQLAlchemy's `update()`, but not by hand-written SQL. A data migration that changes rows must set it itself.
 - No SQLite tuning beyond foreign keys is set: no WAL mode and no busy timeout.
+- **A failed commit is rolled back by the connection itself.** SQLite refuses a commit while another connection is reading, and SQLAlchemy then rolls nothing back. The connections of `create_db_engine` do it instead, then raise the same error. If the rollback fails too, the connection is closed, which releases the lock, and the pool opens a new one. This covers every `commit()` on a session, an engine or the driver's connection, but not a `COMMIT` sent as SQL text, so don't commit that way. The migration engine isn't covered and doesn't need it: it closes its connection after every use, which discards the change.
 - Test-only tables use a `test_` prefix and are created with `create_all(tables=[...])`.
 
 ### Model registry
