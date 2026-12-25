@@ -3,18 +3,17 @@
 ## 1. Criticality
 Criticality: high
 
-- Technical risk: med. The change spans the ask service, its API and the Chat screen, and needed more than one review round. If it is wrong somewhere, an answer could be stored for a question you didn't mean, a private message could be stored as an answer, or a short answer could be sent to Claude. One such gap is known and still open (§4.2). No feature raises real questions yet, there is no migration, and reverting the PR would put things right.
+- Technical risk: med. The change spans the ask service, its API and the Chat screen, and needed more than one review round. If it is wrong somewhere, an answer could be stored for a question you didn't mean, a private message could be stored as an answer, or a short answer could be sent to Claude. The faults of that kind found so far are fixed, each with tests (§4.1). No feature raises real questions yet, there is no migration, and reverting the PR would put things right.
 - Design decisions: high. This is where MILES asking you something first works end to end on screen, the Chat text box now has two jobs, and every closed question also accepts your own words (§3.1 to §3.3).
-- Considered higher: no level above high exists for a solo project, and no critical criterion is met. High was considered for technical risk because of the open gap, but no real question can reach it yet. Med was considered for the design axis, because no feature raises a question yet. High was kept because this task completes the ask channel that later features will use without explaining it again.
+- Considered higher: no level above high exists for a solo project, and no critical criterion is met. High was considered for technical risk, because a wrongly stored answer would survive a revert, but no feature raises real questions yet, so there is no real answer to damage. Med was considered for the design axis, because no feature raises a question yet. High was kept because this task completes the ask channel that later features will use without explaining it again.
 - Criteria resting only on testing-table rows: none
 
 ### 1.1 Formal review checklist
 
-These are your decisions already, so they aren't listed: a waiting question takes the text box; after Esc and one message the box returns to the question; Esc works while the questions load; a typed number means the position; every choice question offers "Other"; the 15-second re-read stays.
+These are your decisions already, so they aren't listed: a waiting question takes the text box; after Esc and one message the box returns to the question; Esc works while the questions load; a typed number means the position; every choice question offers "Other"; the 15-second re-read stays; the stale choices are fixed before merging (done, §4.1).
 
 Decide:
 
-- **Fix the stale choices before merging, or after?** After a mismatch, the old question's choices can stay above the box if that question times out and you then empty the box, which moves it to the next question. The label is correct, but a number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. The fix is small. It must be done before #18, #43 or #73 raise questions (§4.2).
 - **The label while the questions load.** Should it be neutral, such as "Loading the questions"? Today it says "Message to MILES", then can change to "Answering: ..." with your text in the box. That is in tension with the rule that nothing arriving redirects typed text (§4.2).
 
 Confirm, for "Other" (§3.3, §3.4):
@@ -29,6 +28,8 @@ Confirm, for the rest:
 
 - Typed text keeps its destination even if its question is resolved or times out; Enter then says so and sends nothing (§3.2).
 - Enter does nothing until the questions have been read, or that read has failed (§3.2).
+- The line "That isn't one of the choices." goes together with its list when the box moves on, and comes back if the box is aimed at that question again (§3.2).
+- While your text still holds the box to a question that timed out, its choices stay listed (§3.2).
 - You can answer while MILES is still writing a reply (§3.2).
 - Esc pressed while the questions load stays in force if the read fails or finds nothing waiting (§3.2).
 - With no usable key, Send is greyed out only while Enter would send a message (§3.6).
@@ -37,8 +38,8 @@ Confirm, for the rest:
 
 Check:
 
-- Risky code: `target`, `held`, `own`, `left`, `change`, `send`, `sendAnswer` and the Esc branch of `onKeyDown` in `frontend/src/sections/Chat.tsx`, and `_answer_value`, `_match` and `own_words` in `src/miles/ai/ask.py`.
-- Run rows Q2, Q11, Q12, Q13, Q17, Q18, Q20, Q21 and Q23 yourself. Q18 shows the label to decide on. Q9 needs a screen reader and is optional: an automated test checks the announced text.
+- Risky code: `target`, `held`, `own`, `left`, `shownNotice`, `change`, `send`, `sendAnswer` and the Esc branch of `onKeyDown` in `frontend/src/sections/Chat.tsx`, and `_answer_value`, `_match` and `own_words` in `src/miles/ai/ask.py`.
+- Run rows Q2, Q11, Q12, Q13, Q17, Q18, Q20, Q21, Q23 and Q25 yourself. Q18 shows the label to decide on. Q9 needs a screen reader and is optional: an automated test checks the announced text.
 
 ### 1.2 How it works now
 
@@ -62,7 +63,7 @@ Chat reads questions when it opens, and reads waiting ones again every 15 second
 
 ### 2.2 Answering
 
-The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. If sending an answer fails, the text stays in the box, and Chat checks the question's state before sending again.
+The text you type goes to the server unchanged, and the server decides what it matches. An answer that matches no choice shows the choices above the box and selects your text, so typing replaces it. The choices show only while the box is aimed at their question, so you never see one question's list while answering another. If sending an answer fails, the text stays in the box, and Chat checks the question's state before sending again.
 
 If you change the box while an answer is being sent, the reply leaves what you typed alone: it doesn't clear it, select it or aim it somewhere else. If the question already has an outcome, Chat says so and stores nothing. Rows Q12 and Q23 cover a question that already has an outcome. The late replies need a slow reply at the right moment, so they have automated tests and no manual row.
 
@@ -84,11 +85,12 @@ Picking it, by number or by typing "other", stores nothing: the server replies t
 
 "Other" goes beyond the issue, which allowed one change to the ask service. You asked for it, and the plan now includes it.
 
-Six behaviours are in the code but not in the plan. The issue asked for the first after the build, and review added the second and third:
+Seven behaviours are in the code but not in the plan. The issue asked for the first and fourth after the build, and review added the second and third:
 
 - Esc works while the questions load.
 - Text typed before the questions have loaded gets its fixed destination as soon as they load.
 - A late reply to an answer leaves alone whatever you have typed since (§2.2).
+- A mismatch's choices show only while the box is aimed at their question (§2.2).
 - A message that fails while you are writing an answer is held back, then returned to the box (§2.2).
 - Esc pressed during loading stays in force if the read fails or finds nothing waiting (§3.2).
 - Without a key, Send stops messages only (§3.6).
@@ -111,6 +113,8 @@ These are still assumptions (`ASSUMED:`):
 - Enter does nothing until the questions have first been read, or that read has failed. Otherwise a quick "2" could go to Claude.
 - You can answer while MILES is still writing a reply.
 - Esc pressed while the questions load stays in force if the read then fails or finds nothing waiting, until you send a message, or press Esc again on an empty box, either during loading or with a question waiting. The alternative, forgetting the Esc, could store a private message as an answer.
+- The line "That isn't one of the choices." goes with its list when the box moves on, because on its own it would read as being about the question now named. Both come back if the box is aimed at that question again, for example after Esc while the reply was on its way and Esc again.
+- While text still holds the box to a question that timed out, its choices stay listed, because the box is still aimed there and the label says nothing is sent.
 
 ### 3.3 Every closed question accepts your own words
 
@@ -149,20 +153,18 @@ These faults were found and fixed after the first build, each with tests:
 - Text typed before the first load had no fixed destination (`1f11420`).
 - Esc was ignored during the first load (`dd797b0`).
 - A late reply to an answer could redirect, erase or select text typed for another question (`db07afe`).
+- After a mismatch, the old question's choices could stay above the box once it had moved to the next question, for example after a timeout, or appear there when the reply came late. A number read from them would have been stored for the new question. You decided to fix this before merging (`15fb607`). Five new tests failed before the fix.
 
 Review rounds, by stage:
 
 - First build: the records disagree. One counted three rounds with the third approving, another one round with no declines.
 - Esc during loading, up to `dd797b0`: one round, approved.
-- "Other", up to `db07afe`: two rounds. The first declined, for the late "Other" reply and because the guard that keeps a private message out of an answer had no test. The second approved, and no code has changed since.
+- "Other", up to `db07afe`: two rounds. The first declined, for the late "Other" reply and because the guard that keeps a private message out of an answer had no test. The second approved.
+- Stale choices, up to `15fb607`: one round, approved. No code has changed since.
 
 Any later change to the text box must keep the rule about where Enter goes, which is in `docs/architecture.md`.
 
 ### 4.2 Known gaps
-
-To fix before #18, #43 or #73 raise questions:
-
-- **Old choices can stay above the box after it has moved on.** You answer with something that isn't a choice, and the choices are listed above the box. If that question then times out and you empty the box, the box moves to the next question. The label names it, but the old list stays until the next Enter or Esc. A number picked from the old list would be stored for the new question. The reviewer reproduced this at ordinary timing. A mismatch reply that arrives after the box has moved on does the same. The fix is small: show the choices only while the box is aimed at their question. Decide in §1.1 whether it goes in before merging.
 
 For you to decide:
 
@@ -171,6 +173,7 @@ For you to decide:
 Lesser:
 
 - After you pick "Other", an empty box stays on "No longer waiting" if the question times out before you type anything, until you press Esc, or type and delete something. The same happens if you delete your own answer while it is being sent and the reply is `already_resolved`; that case was found by reading the code, not run.
+- "That question already has an outcome." names no question, so it can stay above the box after the box has moved on, until the next Enter or Esc. It lists no choices, so no number can be misread from it. "Couldn't send the answer." can stay in the same way; that was found by reading the code, not run.
 - After Esc, the box can stay on "Message to MILES" when a later question arrives, until you press Esc or send a message. This happens if the question you left then times out, or if you pressed Esc during loading and nothing was waiting or the read failed.
 
 All four are in `docs/TODO.md`.
@@ -181,7 +184,7 @@ A feature that asks a closed question can now get back text that is none of its 
 
 ### 4.4 Overlap with sibling PRs
 
-#105 (PR #284) is merged and combined with this branch. #106 (PR #300) is still an open draft, checked on 2026-12-25 at `007794c`. A trial merge of the two branches conflicts in `frontend/src/sections/Chat.tsx`, `docs/architecture.md` and `docs/design.md`. Whichever merges later has to resolve that and keep the rule in §4.1.
+#105 (PR #284) is merged and combined with this branch. #106 (PR #300) is still an open draft, checked on 2026-12-26 at `007794c`. A trial merge of the two branches still conflicts in `frontend/src/sections/Chat.tsx`, `docs/architecture.md` and `docs/design.md`. Whichever merges later has to resolve that and keep the rule in §4.1.
 
 ### 4.5 Libraries and data
 
@@ -191,16 +194,16 @@ No new dependency, migration, route or Claude call. "Other" isn't stored with th
 
 - The items in §1.1.
 - The look of the question rows and the label. It is a proposal in `docs/design.md`. The screenshot in the PR shows the current screen, with "Other".
-- CI passes on `db07afe` (backend and frontend). Every commit after it changes only docs.
-- `main` has moved on by 66 commits since it was last merged in (`1dd4afd`). A trial merge on 2026-12-25 has no conflicts, but the tests haven't run on the combined code.
+- `npm run check` passes at `15fb607` (3742 backend tests, 7 skipped; 696 frontend), and so does CI (backend and frontend). Every commit after it changes only docs.
+- `main` hasn't been merged in since `1dd4afd`. A throwaway merge with `main` at `8fa88dc` on 2026-12-26 had no conflicts, and `npm run check` passed on the combined code (3854 backend tests, 7 skipped; 733 frontend). `main` has since gained PR #350 (`3faa8bf`). That still merges without conflicts, but the tests haven't run with it.
 - Verify has not run on the current code (§7).
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the ask service's number, overlap and "Other" rules, `own_words`, the answer route, how Chat fixes where Enter goes, what a late reply may change, and that a missing key stops only messages.
-- `docs/design.md`: the look of questions, answer mode and "Other", and when Send is greyed out.
+- `docs/design.md`: the look of questions, answer mode and "Other", when a mismatch's choices show, and when Send is greyed out.
 - `docs/TODO.md`: what is left for you to confirm or decide, the gaps in §4.2, and what #18, #43 and #73 must handle. The entry asking #107 to handle a busy database is removed, because this PR does it.
-- `docs/TESTING_AND_EVALUATION.md`: rows Q1 to Q24 in §51, and the ask service and question route rows in §34 and §38. The question rows use port 8775, because the script's default port is the one your own MILES uses.
+- `docs/TESTING_AND_EVALUATION.md`: rows Q1 to Q25 in §51, and the ask service and question route rows in §34 and §38. The question rows use port 8775, because the script's default port is the one your own MILES uses.
 
 The rows stay in that file rather than in `docs/manual-tests/`, because the issue names it and they extend existing sections.
 
@@ -208,13 +211,13 @@ The rows stay in that file rather than in `docs/manual-tests/`, because the issu
 
 Setup, all in `docs/TESTING_AND_EVALUATION.md`:
 
-- Q rows: "Questions in Chat" in §51, which also has the command for Q7 and Q13. Unless a row says otherwise, build the UI, start `npm run fake-claude -- --port 8775 --questions` afresh and open `/chat`.
+- Q rows: "Questions in Chat" in §51, which also has the command for Q7, Q13 and Q25. Unless a row says otherwise, build the UI, start `npm run fake-claude -- --port 8775 --questions` afresh and open `/chat`.
 - A rows: the scripts in §34. Create them again, because `probe.py` has changed.
 - B rows: the setup block in §38.
 
 Compared with the last verification, at `6eba073`:
 
-- **New:** Q17 to Q24, A4, A5, A6 and B2.
+- **New:** Q17 to Q25, A4, A5, A6 and B2.
 - **Changed:** Q1, Q3, Q8, Q16, A3 and B1. A3 and B1 are older rows that this branch changed, so they weren't in this table before.
 - **Same text, but the code under them changed:** Q2, Q4 to Q7, Q9 to Q15, A1 and A2.
 
@@ -244,6 +247,7 @@ Compared with the last verification, at `6eba073`:
 | Q22 | A typo is not an own answer | Type `Othr`, press Enter | `That isn't one of the choices.` with the four choices. The label still reads `Answering: ...` and the question is waiting | browser | pending |
 | Q23 | A timeout while writing sends nothing | Within 50 seconds of the start, answer the first question with `1` and the second with `Invented answer`, then type `3` and press Enter. Wait until 75 seconds after the start, type `later` and press Enter | `3` is `Other` for the third question. After the timeout the label reads `No longer waiting, so nothing is sent: Water the ferns now? This one times out.`, Enter shows `That question already has an outcome.`, and no `you` row appears | browser | pending |
 | Q24 | A failed own answer keeps the words | Type `4`, press Enter. In DevTools, under Network, select Offline. Type `Invented words`, press Enter. Select No throttling and press Enter again | Offline, `Couldn't send the answer.` shows and the words stay in the box. The second Enter shows `Your own answer: Invented words` | browser | pending |
+| Q25 | A mismatch's choices go when the box moves to another question | Delete the `miles-q7` folder and start with `--folder "$TEMP/miles-q7" --questions`. Run the command under the table in §51, then open `/chat`. Within 50 seconds of the start, answer the first question with `1` and the second with `Invented answer`, then type `9` and press Enter. Wait until the label changes, at most 80 seconds after the start. Then delete the `9` | After Enter, `That isn't one of the choices.` shows above the box with `[1] Yes`, `[2] No`, `[3] Other`. The label then changes to `No longer waiting, so nothing is sent: Water the ferns now? This one times out.`, and the line and its choices still show. Once the box is empty the label reads `Answering: Is the lamp lit?`, and neither the line nor any choice shows above the box | browser | pending |
 | A1 | Choices may be numbers, and a typed number means the position | `uv run --frozen python "$TEMP/miles-issue100/probe.py" digits` | `stored`, then `answered 4 2 owner`: `2` picked the second choice, "4" | cli | pending |
 | A2 | Two equal labels are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli | pending |
 | A3 | Text that names no choice leaves the question open | `uv run --frozen python "$TEMP/miles-issue100/probe.py" wrong` | `AnswerRefused question 1: no_matching_choice`, `pending None None None`, `stored`, `answered none  NONE  owner` (the typed text keeps its spaces) | cli | pending |
@@ -261,7 +265,7 @@ Compared with the last verification, at `6eba073`:
 
 Not yet: Verify still has to pass on the laptop, and you have the formal review in §1.1 to do.
 
-Suggested further change: fix the stale choices (§4.2) on this branch before merging. It is small, and it removes the one known way to store an answer for the wrong question. It can also wait for a follow-up, as long as that lands before #18, #43 or #73. The neutral loading label could go in at the same time, if you want it.
+No further change is needed before merging: the stale choices are fixed, and no known gap can store an answer for the wrong question. The neutral loading label (§4.2) is optional and can be a follow-up.
 
 ## Cloud handoff
 Issue: #107
