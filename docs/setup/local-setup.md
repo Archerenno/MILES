@@ -42,6 +42,8 @@ npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH
 
 Environment variables beat `.env`, which beats the defaults. A relative path resolves against the repo root. `.env` is gitignored.
 
+`MILES_DB_PATH` and `MILES_PRIVATE_DIR` can't be empty or blank: remove the line to use the default. Inside this repo, the private folder must be, or be under, a folder named `private`, which Git ignores. Otherwise the desktop window doesn't open. `uv run miles serve` still starts. `~` isn't expanded, so write the full path.
+
 `uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
 
 How the parts fit together, and what later work must follow: [`docs/architecture.md`](../architecture.md).
