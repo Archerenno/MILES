@@ -73,9 +73,9 @@ def refused(db: Engine, action: Callable[..., Any], *args: Any) -> str:
 
 
 def test_the_constants() -> None:
-    assert rules.CAP == timedelta(hours=3)
+    assert rules.CAP == timedelta(hours=4)
     assert rules.WARN_AFTER == timedelta(hours=2, minutes=30) < rules.CAP
-    assert rules.FIX_MAX_MINUTES == 180
+    assert rules.FIX_MAX_MINUTES == 240
     assert rules.INTERVAL_SECONDS == 900
     assert rules.RESETTING_KINDS == {"off_task"}
 
@@ -211,9 +211,9 @@ def test_a_stretch_is_flagged_only_past_the_cap(
         act(db, runs.resume)
     plain = "paused" if paused else "running"
 
-    clock.at(hours=5)
+    clock.at(hours=6)
     assert read(db).state == plain
-    clock.at(hours=5, microseconds=1)
+    clock.at(hours=6, microseconds=1)
     state = read(db)
 
     assert state.state == "flagged"
@@ -233,24 +233,24 @@ def test_each_pause_and_resume_starts_the_countdown_again(
 ) -> None:
     act(db, runs.start)
     clock.at(hours=2)
-    assert countdown(db) == (1800, 3600)
+    assert countdown(db) == (1800, 7200)
 
-    assert act(db, runs.pause, "needs").flag_in_seconds == 10800
+    assert act(db, runs.pause, "needs").flag_in_seconds == 14400
     # A run left paused counts down too.
     clock.at(hours=4, minutes=40)
     assert read(db).state == "paused"
-    assert countdown(db) == (-600, 1200)
+    assert countdown(db) == (-600, 4800)
 
-    assert act(db, runs.resume).flag_in_seconds == 10800
+    assert act(db, runs.resume).flag_in_seconds == 14400
     clock.at(hours=5)
-    assert countdown(db) == (7800, 9600)
+    assert countdown(db) == (7800, 13200)
 
 
 def test_the_countdown_follows_a_clock_set_back(db: Engine, clock: Clock) -> None:
     act(db, runs.start)
     clock.at(minutes=-10)
 
-    assert countdown(db) == (9600, 11400)
+    assert countdown(db) == (9600, 15000)
 
 
 def test_the_warning_point_is_read_from_the_rules(
@@ -259,7 +259,7 @@ def test_the_warning_point_is_read_from_the_rules(
     monkeypatch.setattr(rules, "WARN_AFTER", timedelta(hours=1))
     act(db, runs.start)
 
-    assert countdown(db) == (3600, 10800)
+    assert countdown(db) == (3600, 14400)
 
 
 def test_fix_keeps_nothing_by_default(db: Engine, clock: Clock) -> None:
@@ -279,7 +279,7 @@ def test_fix_keeps_nothing_by_default(db: Engine, clock: Clock) -> None:
     assert read(db).state == "idle"
 
 
-@pytest.mark.parametrize("minutes", [0, 1, 45, 180])
+@pytest.mark.parametrize("minutes", [0, 1, 45, 240])
 def test_fix_keeps_minutes_of_a_running_stretch(
     db: Engine, clock: Clock, minutes: int
 ) -> None:
@@ -308,13 +308,13 @@ def test_fix_of_a_paused_stretch_closes_the_pause_with_the_run(
     assert finished.on_task_seconds == 1800
 
 
-@pytest.mark.parametrize("minutes", [-1, 181, 1.0, 1.5, "5", True, None])
+@pytest.mark.parametrize("minutes", [-1, 241, 1.0, 1.5, "5", True, None])
 def test_fix_refuses_other_minutes(db: Engine, clock: Clock, minutes: Any) -> None:
     act(db, runs.start)
-    clock.at(hours=4)
+    clock.at(hours=5)
     before = stored(db)
 
-    with pytest.raises(InvalidTimerValue):
+    with pytest.raises(InvalidTimerValue, match="from 0 to 240"):
         act(db, runs.fix, minutes)
 
     assert stored(db) == before
@@ -483,7 +483,7 @@ def _setup(db: Engine, clock: Clock, state: str) -> None:
     if state == "paused":
         act(db, runs.pause, "needs")
     if state == "flagged":
-        clock.at(hours=4)
+        clock.at(hours=5)
 
 
 @pytest.mark.parametrize(

@@ -71,7 +71,7 @@ let restoreDialogs: () => void;
 
 beforeEach(() => {
   restoreDialogs = standInForModalDialogs();
-  server = { state: "idle", kind: null, max: 180 };
+  server = { state: "idle", kind: null, max: 240 };
   sent = [];
   nextWrite = null;
   nextRead = null;
@@ -375,7 +375,7 @@ describe("the fix dialog", () => {
 
   it.each([
     ["1", '{"minutes":1}'],
-    ["180", '{"minutes":180}'],
+    ["240", '{"minutes":240}'],
   ])("accepts %s", async (typed, asked) => {
     const { user } = await openFix();
 
@@ -385,26 +385,26 @@ describe("the fix dialog", () => {
     expect(writes()).toEqual([`fix ${asked}`]);
   });
 
-  it.each(["181", "-1", "1.5", "{Backspace}"])("refuses %s", async (typed) => {
+  it.each(["241", "-1", "1.5", "{Backspace}"])("refuses %s", async (typed) => {
     const { user } = await openFix();
     await user.keyboard(`${typed}{Enter}`);
 
     expect(writes()).toEqual([]);
     expect(within(dialog()!).getByRole("alert")).toHaveTextContent(
-      "Enter a whole number from 0 to 180.",
+      "Enter a whole number from 0 to 240.",
     );
   });
 
   it("takes its limit from the server", async () => {
-    server.max = 240;
+    server.max = 300;
     const { user } = await openFix();
-    expect(minutes()).toHaveAttribute("max", "240");
+    expect(minutes()).toHaveAttribute("max", "300");
 
-    await user.keyboard("241{Enter}");
+    await user.keyboard("301{Enter}");
     expect(writes()).toEqual([]);
     await user.clear(minutes());
-    await user.type(minutes(), "240{Enter}");
-    expect(writes()).toEqual(['fix {"minutes":240}']);
+    await user.type(minutes(), "300{Enter}");
+    expect(writes()).toEqual(['fix {"minutes":300}']);
   });
 
   it("stays open after a failed fix, and can be retried", async () => {

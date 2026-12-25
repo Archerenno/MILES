@@ -26,6 +26,8 @@ Issue #294 (epic #121). Scope `plan/epics/issue-121-focus-timer/scope.md`: §2.6
 
 ## Assumptions
 
+Main has since raised the limit: the dialog now accepts 0 to 240 (see the note under #341 below).
+
 - ASSUMED: the dialog accepts 0 to the backend's `FIX_MAX_MINUTES`, which is 180 until #321 merges and 240 after (because the issue says to take the limit from the backend's constant, and raising it is #321's work; accepting 240 now would send values the backend refuses).
 - ASSUMED: the state answer carries the limit as `fix_max_minutes` (because the frontend has no other way to read the backend's constant, and a copy would have to be changed by hand).
 - ASSUMED: a chord pressed while the previous chord's request is out is ignored (because it makes a double press send one change, and a local request takes milliseconds).
@@ -37,6 +39,10 @@ Issue #294 (epic #121). Scope `plan/epics/issue-121-focus-timer/scope.md`: §2.6
 ## Added at the human's request: the warning before the flag (#341)
 
 Added after the first build, at the human's request, from issue #341. #341 is built in this PR (`Closes #341`). The 3-hour limit and the default of 0 are unchanged; #321 is not part of this.
+
+Since then main has merged #321: the limit is now 4 hours and a fix keeps at most 240 minutes, both merged into this PR. Where this plan says 3 hours or 180 about what this PR does, that was before the merge.
+
+- ASSUMED: after merging main the limit is main's 4 hours and the warning stays at 2 h 30 min, so it comes 90 minutes before the flag (because this PR never set the limit, the owner named 2 h 30 min, and the owner hasn't said yet whether the warning should move).
 
 ### Acceptance criteria
 

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from miles.db.timer import WorkPause, WorkRun
 
-CAP = timedelta(hours=3)
+CAP = timedelta(hours=4)
 """A stretch longer than this flags its run, running or paused."""
 
 WARN_AFTER = timedelta(hours=2, minutes=30)
@@ -19,7 +19,7 @@ WARN_AFTER = timedelta(hours=2, minutes=30)
 The one place to adjust the point. Keep it below ``CAP``.
 """
 
-FIX_MAX_MINUTES = 180
+FIX_MAX_MINUTES = 240
 """The most of a flagged stretch that a fix can keep."""
 
 INTERVAL_SECONDS = 900

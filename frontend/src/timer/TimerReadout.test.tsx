@@ -36,7 +36,7 @@ const timer = (state: TimerState["state"], more: Partial<TimerState> = {}): Time
   interval_seconds: state === "idle" ? null : 0,
   warn_in_seconds: null,
   flag_in_seconds: null,
-  fix_max_minutes: 180,
+  fix_max_minutes: 240,
   ...more,
 });
 

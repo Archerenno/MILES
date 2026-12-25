@@ -20,7 +20,7 @@ const BEGAN = new Date(2031, 3, 3, 14, 5);
 
 /**
  * The server's timer, on the faked clock: a stretch that is `age()` seconds old, warned about from
- * 150 minutes and flagged past 180.
+ * 150 minutes and flagged past 240.
  */
 let server: { state: "idle" | "running" | "paused"; stretch: number; startedAt: number };
 let down: boolean;
@@ -31,7 +31,7 @@ let visibility: DocumentVisibilityState;
 const age = () => (Date.now() - server.startedAt) / 1000;
 
 function body(): TimerState {
-  const flagged = server.state !== "idle" && age() > 180 * MINUTE;
+  const flagged = server.state !== "idle" && age() > 240 * MINUTE;
   const state = flagged ? "flagged" : server.state;
   const counting = state === "running" || state === "paused";
   const open = state !== "idle";
@@ -46,8 +46,8 @@ function body(): TimerState {
     on_task_seconds: open ? 0 : null,
     interval_seconds: open ? 0 : null,
     warn_in_seconds: counting ? 150 * MINUTE - age() : null,
-    flag_in_seconds: counting ? 180 * MINUTE - age() : null,
-    fix_max_minutes: 180,
+    flag_in_seconds: counting ? 240 * MINUTE - age() : null,
+    fix_max_minutes: 240,
   };
 }
 
@@ -138,15 +138,15 @@ describe("when the warning shows", () => {
       expect(popup()).toBeNull();
 
       await pass(1000);
-      expect(time()).toBe("30:00");
+      expect(time()).toBe("90:00");
       expect(says()).toContain("since Thu 3 Apr, 14:05");
       expect(says()).toContain("will be flagged in");
       expect(announced()).toHaveTextContent("Timer warning");
 
       await pass(1000);
-      expect(time()).toBe("29:59");
+      expect(time()).toBe("89:59");
       await minutes(10);
-      expect(time()).toBe("19:59");
+      expect(time()).toBe("79:59");
     },
   );
 
@@ -161,22 +161,22 @@ describe("when the warning shows", () => {
   it("shows at once for a stretch that began before the page loaded", async () => {
     await openAt(165.5);
 
-    expect(time()).toBe("14:30");
+    expect(time()).toBe("74:30");
   });
 
   it("takes the point from the server, not from a copy", async () => {
     const real = body;
     vi.stubGlobal("fetch", (async (input) =>
       input === "/api/timer"
-        ? new Response(JSON.stringify({ ...real(), warn_in_seconds: 0, flag_in_seconds: 5400 }))
+        ? new Response(JSON.stringify({ ...real(), warn_in_seconds: 0, flag_in_seconds: 2700 }))
         : new Promise<Response>(() => {})) satisfies typeof fetch);
     await openAt(1);
 
-    expect(time()).toBe("90:00");
+    expect(time()).toBe("45:00");
   });
 
   it("doesn't show on an idle or a flagged timer", async () => {
-    await openAt(181);
+    await openAt(241);
 
     expect(popup()).toBeNull();
   });
@@ -207,7 +207,7 @@ describe("closing it", () => {
     fireEvent.click(document.body);
     await minutes(2);
 
-    expect(time()).toBe("28:00");
+    expect(time()).toBe("88:00");
   });
 
   it("takes no focus, so keys being typed stay where they were", async () => {
@@ -247,7 +247,7 @@ describe("closing it", () => {
     change("paused");
     await comeBack();
     await minutes(150);
-    expect(time()).toBe("30:00");
+    expect(time()).toBe("90:00");
   });
 });
 
@@ -272,7 +272,7 @@ describe("while it is open", () => {
   });
 
   it("says that the run was flagged only once the server says so", async () => {
-    await openAt(179);
+    await openAt(239);
     const before = reads;
 
     await pass(MINUTE * 1000);
@@ -288,7 +288,7 @@ describe("while it is open", () => {
   });
 
   it("asks the server again at the limit of a run that was warned about earlier", async () => {
-    await openAt(179.5);
+    await openAt(239.5);
 
     await pass(30_250);
 
@@ -301,7 +301,7 @@ describe("while it is open", () => {
     down = true;
     await minutes(1);
 
-    expect(time()).toBe("29:00");
+    expect(time()).toBe("89:00");
     expect(says()).toContain("may be out of date");
   });
 
@@ -312,7 +312,7 @@ describe("while it is open", () => {
     await comeBack();
     await minutes(150);
 
-    expect(time()).toBe("30:00");
+    expect(time()).toBe("90:00");
   });
 
   it("waits under another dialog, which keeps the keyboard", async () => {
