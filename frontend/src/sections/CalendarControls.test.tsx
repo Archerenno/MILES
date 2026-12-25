@@ -1,12 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAskReason } from "../activity/reason";
 import App from "../App";
 import type { CalendarEvent } from "../api/calendar";
 import { calendarStatus } from "../calendar/test-status";
+import { standInForModalDialogs } from "../test-dialogs";
 import { stubFetchBesideTimer } from "../test-timer";
+import Calendar from "./Calendar";
+import type { Section } from "./registry";
 
 // Keyboard only, through the whole app.
 
@@ -56,12 +60,16 @@ const title = (name: string) => screen.findByRole("heading", { level: 1, name })
 // The shell has a status region of its own.
 const status = () => within(screen.getByRole("main")).getByRole("status");
 
+let restoreDialogs: () => void;
+
 beforeEach(() => {
+  restoreDialogs = standInForModalDialogs();
   fetchMock.mockReset();
   stubFetchBesideTimer(fetchMock);
 });
 
 afterEach(() => {
+  restoreDialogs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -160,12 +168,140 @@ describe("Calendar controls", () => {
     },
   );
 
-  it("leaves the keys alone while focus is outside the section", async () => {
+  it("works the keys wherever focus is on the screen", async () => {
     serve();
     const { user } = open("/calendar?date=2031-04-16");
     await title("14 to 20 April 2031");
     screen.getByRole("link", { name: "Calendar" }).focus();
-    await user.keyboard("ndt");
+    await user.keyboard("n");
+    await title("21 to 27 April 2031");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard("d");
+    await title("Wednesday 23 April 2031");
+  });
+
+  it("shows the week for `w` straight after the palette opens Calendar", async () => {
+    serve();
+    const { user } = open("/");
+    await user.keyboard("{Control>}k{/Control}go to cal{Enter}");
+    await user.keyboard("w");
+    expect(search).toBe("?view=week");
+    await title("31 March to 6 April 2031");
+    await user.keyboard("d");
+    await title("Tuesday 1 April 2031");
+    await user.keyboard("w");
+    await title("31 March to 6 April 2031");
+  });
+
+  it("runs each action from the palette, as its button does", async () => {
+    serve();
+    const { user } = open("/calendar?date=2031-04-16");
+    await title("14 to 20 April 2031");
+    const run = (label: string) => user.keyboard(`{Control>}k{/Control}${label}{Enter}`);
+
+    await run("Show the day");
+    await title("Wednesday 16 April 2031");
+    await run("Show the next");
+    await title("Thursday 17 April 2031");
+    await run("Show the previous");
+    await title("Wednesday 16 April 2031");
+    await run("Show the week");
+    await title("14 to 20 April 2031");
+    await run("Show today");
+    await title("31 March to 6 April 2031");
+    fetchMock.mockClear();
+    await run("Refresh the calendar");
+    expect(
+      fetchMock.mock.calls.filter(([url, init]) => init?.method === "POST" && String(url).includes("refresh")),
+    ).toHaveLength(1);
+  });
+
+  it("lists the six keys in the help on Calendar, and on no other screen", async () => {
+    serve();
+    const { user } = open("/calendar");
+    await title("31 March to 6 April 2031");
+    const rows = async () => {
+      await user.keyboard("?");
+      const help = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+      const text = within(help).getAllByRole("listitem").map((row) => row.textContent);
+      await user.click(within(help).getByRole("button", { name: /Close/ }));
+      return text;
+    };
+    const calendar = [
+      "Show the dayD",
+      "Show the weekW",
+      "Show the previous day or weekP",
+      "Show todayT",
+      "Show the next day or weekN",
+      "Refresh the calendarR",
+    ];
+    expect((await rows()).slice(-6)).toEqual(calendar);
+
+    for (const [name, path] of [["Home", "/"], ["Hours", "/hours"]] as const) {
+      await user.click(screen.getByRole("link", { name }));
+      const listed = await rows();
+      expect(listed, path).toContain("Log a lapseL");
+      expect(listed.filter((row) => calendar.includes(row!)), path).toEqual([]);
+    }
+  });
+
+  it("does nothing behind a modal dialog, and leaves typing alone", async () => {
+    serve();
+    const { user } = open("/calendar?date=2031-04-16");
+    await title("14 to 20 April 2031");
+    await user.keyboard("l");
+    const dialog = screen.getByRole("dialog", { name: "Log a lapse" });
+    await user.keyboard("nd");
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(search).toBe("?date=2031-04-16");
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("gives the reason prompt its keys first, `n` included", async () => {
+    // No feature on Calendar asks for a reason yet, so a button beside it does.
+    function Asking() {
+      const askReason = useAskReason();
+      return (
+        <>
+          <button type="button" onClick={() => askReason(7)}>
+            Skip
+          </button>
+          <Calendar />
+        </>
+      );
+    }
+    const sections: readonly Section[] = [
+      { id: "calendar", label: "Calendar", path: "/calendar", component: Asking },
+    ];
+    serve();
+    render(
+      <MemoryRouter initialEntries={["/calendar?date=2031-04-16"]}>
+        <App sections={sections} />
+        <Location />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await title("14 to 20 April 2031");
+
+    await user.click(button("Skip"));
+    button("Week").focus();
+    await user.keyboard("n");
+    const note = screen.getByRole("textbox", { name: "Note" });
+    expect(note).toHaveFocus();
+    await user.keyboard("dwptn");
+    expect(note).toHaveValue("dwptn");
+    expect(search).toBe("?date=2031-04-16");
+
+    await user.keyboard("{Escape}");
+    await user.keyboard("n");
+    await title("21 to 27 April 2031");
+  });
+
+  it("acts once for a held key", async () => {
+    serve();
+    open("/calendar?date=2031-04-16");
+    await title("14 to 20 April 2031");
+    fireEvent.keyDown(document.body, { key: "n", repeat: true });
     expect(search).toBe("?date=2031-04-16");
   });
 
