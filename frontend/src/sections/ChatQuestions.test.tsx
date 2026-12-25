@@ -862,6 +862,24 @@ describe("Chat questions: sending a set", () => {
     noPanel();
   });
 
+  it.each(["a set", "a single question"])(
+    "sends %s once for two presses before the screen has changed",
+    async (what) => {
+      await toConfirm(what === "a set" ? 2 : 0);
+      if (what !== "a set") {
+        arrive(question(1));
+        await later();
+      }
+      holdAnswers();
+      const target = document.activeElement!;
+      await act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(posts()).toHaveLength(1);
+    },
+  );
+
   it("keeps the rest after a failure, and reads before sending again", async () => {
     await toConfirm();
     onAnswer = (q, text) =>
@@ -1204,6 +1222,19 @@ describe("Chat questions: changes meanwhile", () => {
     await keys("1", "1", "Enter");
     expect(status()).toHaveTextContent("Couldn't send the answer.");
     await press("ArrowLeft");
+    expect(status()).not.toHaveTextContent("Couldn't send the answer.");
+  });
+
+  it("drops the failure line when a timeout moves the box on", async () => {
+    questions = [question(1)];
+    onAnswer = () => Promise.reject(new TypeError("offline"));
+    await openChat();
+    await press("1");
+    expect(status()).toHaveTextContent("Couldn't send the answer.");
+    timeOut(1);
+    arrive(question(2));
+    await later();
+    expect(panel()).toHaveTextContent(prompt(2));
     expect(status()).not.toHaveTextContent("Couldn't send the answer.");
   });
 
