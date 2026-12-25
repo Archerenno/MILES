@@ -6,7 +6,7 @@ Plan: `plan/issue-169-icloud-caldav.md`. Epic #5, task T15.
 Criticality: high
 
 - Technical risk: high. This is the first code that sends the owner's Apple ID and app password off the computer, and that password also allows changes to the calendar. A mistake could put the password in a log or on another server, or change the real calendar. Reverting the PR would undo neither. This meets a critical criterion (a credential that could reach logs or a third party); it is rated high because the project is solo.
-- Design decisions: high. Real calendars can reach MILES from start to finish for the first time (§3.1), as Google's sign-in isn't merged yet.
+- Design decisions: high. Real calendars can reach MILES from start to finish for the first time (§3.1), because signing in to Google isn't built yet.
 - Considered higher: critical, which exists only for team projects.
 - Criteria resting only on testing-table rows: none. Rows 9 and 10 check the real service, which the issue says doesn't block merging.
 
@@ -15,14 +15,14 @@ Criticality: high
 Irreversible risks:
 
 - [ ] **Password sent elsewhere.** In `src/miles/calendar/icloud/gateway.py`, `_guard` and `_check_address` allow only `icloud.com` and its subdomains over HTTPS, redirects included. See the gaps in §4.2.
-- [ ] **Password or calendar text in a log.** `make_library_logs_safe`, `_withhold` and `_call` in the same file, `_label` and `_log_failure` in `provider.py`, and the warning filter near the top of `parse.py`. Review found leaks here in both cycles (§4.1, §5).
-- [ ] **Real calendar changed.** The gateway sends only `PROPFIND` and `REPORT`, which are both reads.
+- [ ] **Password or calendar text in a log.** `make_library_logs_safe`, `_withhold` and `_call` in the same file, `_label` and `_log_failure` in `provider.py`, and the warning filter near the top of `parse.py`. What is logged is in §3.4, and the limits are in §4.1.
+- [ ] **Real calendar changed.** The gateway sends only `PROPFIND` and `REPORT`, which are both reads. A test fails if its source names a writing or deleting method.
 
 Decisions to confirm:
 
 - [ ] What counts as a failure (§3.2).
 - [ ] Very dense repeat rules (§3.3).
-- [ ] What the log says about a failure, and when a calendar's name is left out (§3.4).
+- [ ] What the log says about a failure, including calendar names, and when a name is left out (§3.4).
 
 Rows to run yourself: 1, 4 and 7 before merging. Rows 9 and 10 after merging, once the Apple password exists.
 
@@ -31,12 +31,12 @@ Rows to run yourself: 1, 4 and 7 before merging. Rows 9 and 10 after merging, on
 MILES can show your personal iCloud events next to your other calendar.
 
 1. You put your Apple ID and an app-specific password in the settings file and restart MILES.
-2. About once an hour, or when you press refresh, MILES signs in to iCloud and asks which calendars you have. It skips reminder lists.
+2. About once an hour, or when you press refresh, MILES signs in to iCloud and asks which calendars you have. It skips reminder lists. After a failed or partial try, it tries again about 15 minutes later.
 3. For each calendar it asks for the events from one month back to six months ahead, and saves a copy on this computer. It never changes anything in iCloud.
 4. If one calendar can't be read, MILES keeps the events it already had for that calendar and updates the others.
-5. If Apple refuses the password, MILES stops trying by itself and Calendar says the sign-in was refused. A restart or a refresh tries again.
+5. If Apple refuses the password, MILES stops trying by itself and Calendar says the sign-in was refused. Refresh tries again at once. A restart lets the automatic tries start again, at least 15 minutes after the last one.
 
-If the settings are empty, nothing is sent to Apple.
+If either setting is empty, nothing is sent to Apple.
 
 You could adjust: which calendars are read (now all of them), how often, how far ahead, and whether one unreadable event should hold back its whole calendar.
 
@@ -44,26 +44,38 @@ You could adjust: which calendars are read (now all of them), how often, how far
 
 ### 2.1 Reading iCloud
 
-Until now, filling in the iCloud settings did nothing: Calendar said "not fetched yet". Now MILES signs in and reads the calendars. The part that talks to Apple (`gateway.py`) is separate from the part that turns answers into events (`provider.py`, with the parser from PR #264). That keeps the code that must never write or leak small enough to check by eye.
+On `main`, filling in the iCloud settings does nothing: Calendar says "not fetched yet". With this PR, MILES signs in and reads the calendars. The part that talks to Apple (`gateway.py`) is separate from the part that turns answers into events (`provider.py`, with the parser from PR #264). That keeps the code that must never write or leak small enough to check by eye.
 
 ### 2.2 Failing safely
 
-MILES deletes stored events that a complete pull no longer contains. So an answer that only looks empty, such as an error page, would wipe the calendar. The gateway therefore treats anything it can't trust as a failure or an incomplete calendar, and stored events stay.
+MILES deletes stored events that a complete pull no longer contains. So an answer that only looks empty, such as an error page, would wipe the calendar. The gateway therefore treats anything it can't trust as a failure or an incomplete calendar, and stored events stay. One unlikely exception is in §4.6.
 
 ### 2.3 Built only when set up
 
 `build_providers` in `src/miles/calendar/providers.py` creates the iCloud provider only when both settings are present. Otherwise the iCloud library isn't even loaded.
 
-### 2.4 Compared with the plan
+### 2.4 Changes to the parser
 
-Everything planned was built. The logging changed twice. After the first review the libraries' log lines were silenced. The owner rejected that, because errors couldn't be diagnosed, so the plan was updated and the logging now works as in §3.4 and §4.1.
+This PR also changes the parser from PR #264, `parse.py`, which nothing in the app used before:
+
+- It refuses very dense repeat rules (§3.3).
+- Its "can't be read" error now carries the class name of what went wrong, such as `ValueError`, so the log can show it. It still carries none of the event's text.
+- It hides one `icalendar` warning that would print text from an invite (§4.1).
+
+### 2.5 Compared with the plan
+
+Everything in the plan was built. The logging differs from the issue and scope, by the owner's choice, and the plan says so:
+
+- The issue asks for a failure's category and class name only. The log also has the calendar, the stage and the HTTP status (§3.4).
+- The scope says no calendar name is logged. Now one is, unless it could be private (§3.4).
+- The issue and scope only hold the libraries' loggers at `WARNING`. MILES also replaces the text of the iCloud libraries' lines (§4.1).
 
 ## 3. Design decisions
 
 ### 3.1 Personal calendars reach MILES
 
 - **Component:** Calendar, which daily planning and chat will build on.
-- **Before:** Calendar could show only invented events.
+- **Before:** no real events could reach Calendar. Only a development script's invented ones could.
 - **After:** with the two settings filled in, it shows the real iCloud events, read-only.
 - **Chosen by:** the issue and scope.
 
@@ -78,27 +90,28 @@ An event that repeats every second or minute, or at several set minutes or secon
 ### 3.4 What the log says when iCloud fails
 
 - **Component:** MILES's log, which matters only when something goes wrong. Calendar's own messages are unchanged.
-- **Before:** in this PR's first version, one short line with the kind of failure, and nothing from the libraries.
-- **After:** one line per failure, with the calendar's number and name, the stage that failed, the category, the error class and the HTTP status. For example: `an icloud calendar failed: calendar=2 name='Gym' stage=request_events category=unreachable error=HTTPError status=500`. If the whole pull fails, the line starts with `the icloud pull failed`, and names a calendar only if one caused it. Library warnings are in the log too, without their text but with where they came from (§4.1).
+- **Before:** nothing, because `main` has no iCloud provider.
+- **After:** one line per failure, with the calendar's number and name, the stage that failed, the category, the error class and the HTTP status if there was one. For example: `an icloud calendar failed: calendar=2 name='Gym' stage=request_events category=unreachable error=HTTPError status=500`. If the whole pull fails, the line starts with `the icloud pull failed`, and names a calendar only if one caused it. Library warnings are in the log too, without their text but with where they came from (§4.1).
 - **Never logged:** the Apple ID, the password, calendar addresses, event text and server replies.
-- **Chosen by:** the owner. `ASSUMED:` by the planner: the name is left out, and only the number kept, when it looks like an address or phone number or contains part of the sign-in. Other names are logged, cut at 60 characters.
+- **Chosen by:** the owner, so that a failure can be diagnosed from the log. `ASSUMED:` by the planner: the name is left out, and only the number kept, when it looks like an address or phone number, or contains the password or the part of the Apple ID before the `@`. Other names are logged, cut at 60 characters.
 
 ## 4. Technical notes and risks
 
 ### 4.1 Library warnings without their text
 
-The iCloud library and the HTTP libraries under it can put calendar addresses and server text in their log lines. MILES replaces the text of each line with the logger, the level, the place in the library's code, the error class and the status. It replaces all the text because searching free text for private parts would miss some. Tests check that private text doesn't get through. If a leak remained, calendar text or an address would sit in a log on this computer, and reverting the PR wouldn't remove it.
+The iCloud library and the HTTP libraries under it can put calendar addresses and server text in their log lines. MILES replaces the text of each line with the logger, the level, the place in the library's code, the error class and the status. It replaces all the text because searching free text for private parts would miss some. Tests check that private text doesn't get through. If a leak remained, calendar text or an address would stay wherever MILES's output was kept or copied, and reverting the PR wouldn't remove it.
 
 Limits to know:
 
 - A library warning says where it was raised, not what it said. `docs/TODO.md` says how to see the full text for one local run.
-- It has a status only if its error carries one (`ASSUMED:` by the planner). MILES's own failure line has the status of the last answer, if there was one.
-- The replacement sits where Python creates every log record (a log record factory), so it runs for the whole process. Only the iCloud libraries' records are changed. Google's `urllib3` warnings are no longer hidden.
+- It has a status only if its error carries one (`ASSUMED:` by the planner). MILES's own failure line has the status of the last answer in the stage that failed, if there was one. For an event that can't be read it says `status=none`.
+- The replacement sits where Python creates every log record (a log record factory), so it runs for the whole process. Only the iCloud libraries' records are changed.
+- Once iCloud is set up, `urllib3`, `charset_normalizer` and `icalendar_searcher` are also held at `WARNING` for the whole process (`_HELD_AT_WARNING` in `gateway.py`), so their debug lines don't appear for any part of MILES. Their warnings keep their text. `urllib3` is the library Google uses; iCloud uses `urllib3_future`.
 - Python's separate `warnings` output isn't covered in general. The one `icalendar` warning known to print an invite's zone name is hidden for the whole process. A future library version could add another, so recheck when upgrading.
 - Retry records from `urllib3_future` keep a host name in an extra attribute. No log format in MILES prints it.
 - If closing the connection fails while another failure is being handled, the log and Calendar show the closing error, not the first one.
 
-All of these except the status limit and the process-wide replacement are in `docs/TODO.md`. The code explains the replacement.
+The withheld text, Python's `warnings`, the host name and the closing error are in `docs/TODO.md`. The code explains the others.
 
 ### 4.2 Gaps in the host check
 
@@ -110,19 +123,19 @@ All three are in `docs/TODO.md`.
 
 ### 4.3 Not proven against Apple
 
-The tests run the real library against an invented iCloud placed at the HTTP level (`ASSUMED:` by the planner, as it proves more than replacing the whole client). If that imitation is wrong about Apple, pulls would fail or miss events until fixed. Rows 9 and 10 are the only real check, and they are pending.
+The tests run the real library against an invented iCloud placed at the HTTP level (`ASSUMED:` by the planner, as it proves more than replacing the whole client). If that imitation is wrong about Apple, pulls would fail or miss events until fixed. Rows 9 and 10 are the only real check, and nobody has run them yet.
 
 ### 4.4 A slow rule that is still accepted
 
-A repeat rule that can never match, such as hourly on 30 February, can hold up a pull for over 15 seconds. It is in `docs/TODO.md`.
+A repeat rule that can never match, such as hourly on 30 February, can hold up a pull for seconds. It took about 3 seconds when checked for this summary, and `docs/TODO.md` records over 15.
 
-### 4.5 A small mislabel, found while writing this summary
+### 4.5 A small mislabel
 
-If iCloud's list request fails with a 5xx answer that claims to be XML but is broken, Calendar says the answer couldn't be read instead of that iCloud couldn't be reached. No events are lost. Not fixed; it is in `docs/TODO.md`.
+If iCloud's list request fails with a 5xx answer that claims to be XML but is broken, Calendar says the answer couldn't be read instead of that iCloud couldn't be reached. MILES's log line has the same wrong category (`rejected`), but it also shows the real HTTP status, such as `status=503`, so the cause can be seen there. No events are lost. Not fixed; it is in `docs/TODO.md`.
 
 ### 4.6 An event file with an unusual name is skipped
 
-iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. The thorough review found this by reading, and the cloud orchestrator confirmed it by running it against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
+iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. This was confirmed against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
 
 ### 4.7 The timeout is per network wait
 
@@ -135,18 +148,17 @@ The gateway reads a calendar's name with `calendar.name`, which `caldav` has dep
 ## 5. Check before merging
 
 - The checklist in §1.1.
-- **Decide on the skipped event file in §4.6.** This is still open: you were asked and haven't answered yet. It doesn't block the merge, but you can ask for the small fix first.
-- Review ran in two cycles.
-  - First cycle, three rounds: round 1 was declined because library log lines leaked addresses and server text. Rounds 2 and 3 approved. Round 3 was a fresh, thorough review and found the gaps in §4.6 to §4.8.
-  - Second cycle, after the owner's logging change: round 1 was declined for two leaks. An `icalendar` warning printed an invite's zone name, and the loggers of the HTTP/2 and HTTP/3 libraries weren't covered. Round 2 approved the fixes (b7bceae), then the merge of `main` (ea004e0).
-- The cloud orchestrator reran the commands of rows 1 to 8 on Linux at b7bceae against the invented iCloud, and the output matched the table in §7. This was not the Verify stage, so the rows stay pending.
+- **Decide on the skipped event file in §4.6:** fix it before merging, or leave it in `docs/TODO.md`. This decision is open and doesn't block the merge.
+- **Row 10 needs a refresh.** A restart doesn't pull at once if the last pull worked within the hour or the last try was under 15 minutes ago. So press `r` in Calendar after each restart. The row doesn't say this yet.
+- Review ran in two cycles, the second after the owner's logging choice (§2.5). Each first declined the PR because private text could reach the output, and approved it once that was fixed. The approved code is ea004e0, and no code has changed since. The gaps in §4.6 to §4.8 came from review.
+- The scripts behind rows 1 to 8 were rerun on Linux on that code, against the invented iCloud, and the output matched the table in §7. This was not the Verify stage, so the rows stay pending.
 
 ## 6. Docs updated
 
 - `docs/manual-tests/icloud-provider.md`: new, the rows in §7 with their setup.
-- `docs/architecture.md`: which module may import the iCloud library, where iCloud reading lives, what its errors carry, and that both providers are now built.
-- `docs/TESTING_AND_EVALUATION.md`: section 60 no longer says that nothing uses the parser.
-- `docs/TODO.md`: the decisions in §3.2, the mislabel in §4.5, the gaps in §4.6 to §4.8, the logging limits in §4.1, the calendar name choice in §3.4, and a corrected `.netrc` note. The build had already added the other follow-ups.
+- `docs/architecture.md`: which module may import the iCloud library, where iCloud reading lives, what its errors carry, and that a provider is now built for each source that is set up.
+- `docs/TESTING_AND_EVALUATION.md`: section 60 now says that the iCloud provider uses the parser.
+- `docs/TODO.md`: adds the owner's check with a real account, the decisions in §3.2, the calendar name choice in §3.4, the logging limits in §4.1, the host check gaps in §4.2, the mislabel in §4.5 and the gaps in §4.6 to §4.8. The entry on dense repeat rules now says what was decided (§3.3) and covers §4.4. The entry asking for this provider is gone.
 
 ## 7. Manual testing for this branch
 
@@ -171,7 +183,7 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first; the fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
+Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first. The fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
 
 ## Cloud handoff
 Issue: #169
