@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from miles import instance, shortcuts
 from miles.config import Settings, find_repo_root, load_settings
 from miles.db.migrate import DatabaseSetupError, migrate_to_head
+from miles.privatefiles import check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 SERVER_FAILED = "the server failed during startup. The error is above."
@@ -109,6 +110,8 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
     from miles import desktop  # only this command needs it
 
     settings = _load_settings()
+    # Before the claim: it changes nothing, and it guards the folder that names it.
+    _check_private_folder(settings)
     # Before the port and the database, so a second start only shows the first.
     with instance.claim(settings.private_dir) as claim:
         if not claim.first:
@@ -147,6 +150,19 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
                     f"the window could not be opened ({error.kind}). MILES still "
                     'works in a browser: run "uv run miles serve".'
                 ) from error
+
+
+def _check_private_folder(settings: Settings) -> None:
+    """Refuse a private folder that the window must not keep its data in."""
+    try:
+        refusal = check_private_dir(settings.private_dir.resolve(), find_repo_root())
+    except OSError as error:
+        raise StartupError(
+            f"the private folder could not be checked ({type(error).__name__}). "
+            "Check MILES_PRIVATE_DIR."
+        ) from error
+    if refusal is not None:
+        raise StartupError(f"{refusal}. Change MILES_PRIVATE_DIR.")
 
 
 def _serve() -> None:
@@ -211,7 +227,10 @@ def _load_settings() -> Settings:
 def _describe_setting(field: str, problem: str) -> str:
     if field == "port":
         return "MILES_PORT must be a whole number from 1 to 65535."
-    return f"MILES_{field.upper()}: {problem}"
+    variable = f"MILES_{field.upper()}"
+    if problem.startswith(variable):
+        return problem
+    return f"{variable}: {problem}"
 
 
 def _upgrade_database(settings: Settings) -> None:

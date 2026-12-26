@@ -133,7 +133,9 @@ def stop(session: Session) -> FinishedRun:
 def fix(session: Session, minutes: int = 0) -> FinishedRun:
     """End a flagged run, keeping ``minutes`` of the stretch that was left going."""
     if type(minutes) is not int or not 0 <= minutes <= rules.FIX_MAX_MINUTES:
-        raise InvalidTimerValue("The minutes must be a whole number from 0 to 180.")
+        raise InvalidTimerValue(
+            f"The minutes must be a whole number from 0 to {rules.FIX_MAX_MINUTES}."
+        )
     current, now = _lock(session)
     if current is None:
         raise TimerRefused(CODE_NOT_RUNNING)
