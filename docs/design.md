@@ -116,6 +116,7 @@ Use the parts in `frontend/src/forms/` for Systems pages and new forms, and don'
 - **Ordinary buttons on hover:** the outline takes the text colour.
 - **Lists:** the list's label is 16px main text, so it stands apart from the field labels. Rows have 16px above and below, with a `--color-line` divider between them. The fields are on the left, 16px apart. Small "up", "down" and "remove" buttons sit at the top right and wrap below the fields when the row is narrow. A small add button follows the last row. A nested list is inset by 24px, with no box.
 - **Reordering:** with the row's buttons, or Alt+Up and Alt+Down anywhere inside the row, also on a select, which Space then opens. No drag and drop. Removing a row asks for no confirmation.
+- **A list whose rows save one at a time** (the Hours checklist, proposed in #298, not yet confirmed by the owner): it sits in a card, and each row is one field with its label for screen readers only. Enter saves and Esc cancels, and a changed field has "Not saved. Enter saves, Esc cancels." under it in small text. Adding is a labelled field below the rows, with a small add button under it. A failed move is an orange line between the rows and the add field.
 
 ## Don't
 
