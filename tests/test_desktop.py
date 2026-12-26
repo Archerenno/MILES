@@ -71,7 +71,11 @@ def test_the_window_opens_on_a_ready_server_which_stops_when_it_closes(
         desktop.run(build_server(desktop_settings), sock, storage_dir)
     assert seen == [threading.main_thread(), 200]
     open_window.assert_called_once_with(
-        f"http://127.0.0.1:{port}/", storage_dir, minimised=False, claim=None
+        f"http://127.0.0.1:{port}/",
+        storage_dir,
+        minimised=False,
+        claim=None,
+        icon=None,
     )
     _assert_stopped(port, threads)
 
@@ -365,7 +369,11 @@ def test_open_window_uses_exactly_the_planned_settings(
                 "minimized": False,
             },
         ),
-        ("start", (), {"private_mode": True, "storage_path": str(storage_dir)}),
+        (
+            "start",
+            (),
+            {"private_mode": True, "storage_path": str(storage_dir), "icon": None},
+        ),
     ]
 
 
