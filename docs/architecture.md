@@ -101,12 +101,14 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The API error body, and the handlers for validation errors and the systems service's refusals | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/windowed.py` (from a shortcut, with no terminal), `src/miles/server.py`, `src/miles/desktop.py` |
+| The app icon | `frontend/assets/`: `miles.svg` (the source) and `miles.ico`. Not part of the UI build. `ICON` in `src/miles/cli.py` holds the path; see [`docs/design.md`](design.md#desktop-window) |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/` or its feature's folder (such as `frontend/src/timer/Hours.tsx`), plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
 | A UI action or keyboard shortcut (#49) | one entry in `actions` in `frontend/src/actions/registry.ts`; see [Actions and shortcuts](#actions-and-shortcuts) |
-| Parts that more than one section uses (row grid, status message, dates) | `frontend/src/ui/` |
+| Parts that more than one section uses (row grid, status message, dates, write queue, error messages) | `frontend/src/ui/` |
 | API calls and response types | `frontend/src/api/` |
+| The Systems pages (ML-02) | `frontend/src/sections/systems/`; see [Pages](systems-framework.md#pages) |
 | Form fields, buttons and ordered lists (ML-02) | `frontend/src/forms/`: shared by Systems pages and new forms. The rules are in the [frontend conventions](conventions/frontend.md) |
 | Calendar date helpers (ML-07) | `frontend/src/calendar/dates.ts`: weeks, headings, the `view` and `date` query values, and which days an event is on. It takes its day arithmetic from `frontend/src/ui/dates.ts`, and works on year, month and day numbers and on the local time as the server wrote it. Never build a JavaScript `Date` from an event time or date string, because the machine's zone could move it to another day |
 | Calendar loading and source status in the UI (ML-07) | `frontend/src/calendar/useCalendar.ts` does all of Calendar's loading, polling and refreshing. Status answers are applied in the order they were asked for, so a slow old one can't hide a pull that has started. Events show only once a status has arrived, so an unconnected calendar never looks like a free week. `frontend/src/calendar/status.ts` turns the API's codes into words and decides the attention colour; the API never sends a message |

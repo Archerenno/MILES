@@ -6,6 +6,7 @@ module needs no display and no window library.
 """
 
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -65,12 +66,14 @@ def run(
     *,
     minimised: bool = False,
     claim: Instance | None = None,
+    icon: Path | None = None,
 ) -> None:
     """Serve on a thread, open the window, and stop the server when it closes.
 
     Main thread only. ``sock`` is already listening, and the caller closes it.
     ``storage_dir`` is deleted when the window closes. ``claim`` is this copy's
     claim from :mod:`miles.instance`, so a later start can show the window.
+    ``icon`` is the ``.ico`` file for the window and the taskbar.
     """
     _check_storage_dir(storage_dir)
     host, port = sock.getsockname()
@@ -83,7 +86,7 @@ def run(
     try:
         _wait_until_ready(server, thread, f"{url}api/health")
         try:
-            open_window(url, storage_dir, minimised=minimised, claim=claim)
+            open_window(url, storage_dir, minimised=minimised, claim=claim, icon=icon)
         except Exception as error:
             raise WindowError(type(error).__name__) from error
     finally:
@@ -97,10 +100,13 @@ def open_window(
     *,
     minimised: bool = False,
     claim: Instance | None = None,
+    icon: Path | None = None,
 ) -> None:
     """Open the MILES window and block until it is closed. Main thread only."""
     import webview
 
+    if sys.platform == "win32":
+        win32.set_app_id()
     webview.settings["ALLOW_DOWNLOADS"] = False
     webview.settings["ALLOW_FILE_URLS"] = False
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
@@ -121,7 +127,11 @@ def open_window(
             claim.on_ask(lambda: win32.raise_window(handle))
 
         window.events.shown += listen
-    webview.start(private_mode=True, storage_path=str(storage_dir))
+    webview.start(
+        private_mode=True,
+        storage_path=str(storage_dir),
+        icon=None if icon is None else str(icon),
+    )
 
 
 def _check_storage_dir(storage_dir: Path) -> None:
