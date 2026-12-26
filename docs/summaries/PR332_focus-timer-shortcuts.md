@@ -117,7 +117,7 @@ The first one was written before the merge with main: #321 is now merged in, so 
 - **An open Hours page** can stay up to a minute behind after a start, pause, stop or fix. The plan didn't decide this.
 - **Two small display gaps:** a second failure in a row isn't read out by a screen reader, and one rare combination makes the line 24 px too long at 800 px.
 - **An outdated comment:** `secondsSince` in `frontend/src/timer/useTimer.ts` says "Whole seconds" but returns fractions. Users notice nothing.
-- **Calendar's keys and the timer's.** Main now registers Calendar's six plain keys (`D W P T N R`) as actions that exist only on Calendar (PR #352). `N` and `W` are also timer keys, but with `Alt`, so they don't clash. The Calendar test "leaves the timer's Alt chords alone" would no longer notice Calendar's keys accepting `Alt`, because the timer's action matches first. `shortcuts.test.ts` and `ReasonPrompt.test.tsx` would.
+- **Calendar's keys and the timer's.** Main now registers Calendar's six plain keys (`D W P T N R`) as actions that exist only on Calendar (PR #352). `N` and `W` are also timer keys, but with `Alt`, so they don't clash. The Calendar test for this was removed, because the timer's action matches first and it would no longer notice Calendar's keys accepting `Alt`. `shortcuts.test.ts` and `ReasonPrompt.test.tsx` cover it.
 - **For T10 (#295):** starting goes through one function (`writeFor`), which is where the checklist goes in front.
 
 The open points are in `docs/TODO.md`.
