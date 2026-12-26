@@ -26,6 +26,8 @@ A **primitive** belongs to one system or sub-system. It has a `uid`, a `name` (1
 
 The shared types are in `miles.systems.definitions`. A new kind is a module like `miles.systems.rotation`, an entry in `KINDS` and a member of `AnyDefinition` (both in `miles.systems.kinds`), and no table. The entry gives its definition and state schemas, the first state, whether a stored state fits a definition, how an edit adjusts the state, and the derived values. A kind's definition subclasses `Definition`, types the id of each item it defines as `ItemId` and a reference to one as `ItemRef`, and has no field named like its own tag.
 
+A **state action** of a kind is a pure function in the kind's module that takes the definition and state and returns the new state and a result, or raises a refusal. A function in `miles.systems.service` passes it to `_change_state`, and a thin route calls that. `_change_state` takes the write lock before it reads, because an edit can change the definition, such as an item's availability, without raising `state_version`. It refuses in the order `not_found`, `stale_write`, `archived`, `wrong_kind`, then the kind's own refusals.
+
 ### `rotation`
 
 ```json
