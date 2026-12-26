@@ -40,7 +40,7 @@ If it has choices, the box is off. Move with the up and down arrows and press En
 
 A single question is answered at once. With several, your answers are held while you move between questions with the left and right arrows. A final list shows them, and Enter there sends them. Skipped questions stay waiting.
 
-To talk to MILES instead, press Esc. After one message the question returns.
+To message MILES instead, press Esc. After one message the question returns.
 
 Code matches the answers, never Claude, and no Claude key is needed. If a question's time limit runs out, its default is used and Chat says so.
 
