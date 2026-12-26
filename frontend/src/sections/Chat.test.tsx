@@ -18,6 +18,9 @@ const BUDGET: SendResult["budget"] = {
   hard_stop: false,
 };
 
+/** Ctrl+Enter, which sends from the text box. */
+const SEND = "{Control>}{Enter}{/Control}";
+
 function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
@@ -65,6 +68,8 @@ const fetchMock = vi.fn<typeof fetch>();
 /** The shell posts each section open; chat's own requests are the rest. */
 const isSectionOpen = (url: unknown) => url === "/api/activity/section-opens";
 
+const isQuestions = (url: unknown) => String(url).startsWith("/api/questions");
+
 const STATUS_URL = "/api/chat/status";
 
 const chatStatus = (extra: Partial<ChatStatus> = {}): ChatStatus => ({
@@ -77,11 +82,14 @@ const chatStatus = (extra: Partial<ChatStatus> = {}): ChatStatus => ({
 /** What the status route answers. A test may replace it before opening Chat. */
 let answerStatus: () => Promise<Response>;
 
-/** Answers chat's requests with `answer`, and the status and section opens apart from them. */
+/** Answers chat's requests with `answer`, and the status, questions and section opens apart. */
 function answerChat(answer: typeof fetch) {
   fetchMock.mockImplementation((url, init) => {
     if (isSectionOpen(url)) {
       return Promise.resolve(json({ id: 1 }, 201));
+    }
+    if (isQuestions(url)) {
+      return Promise.resolve(json({ questions: [], truncated: false }));
     }
     return url === STATUS_URL ? answerStatus() : answer(url, init);
   });
@@ -151,7 +159,9 @@ describe("Chat", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Chat" })).toBeInTheDocument();
     expect(box()).toHaveFocus();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/chat/conversations/current");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      "/api/chat/conversations/current",
+    );
   });
 
   it("shows stored messages with speaker, time, advisory label and headings", async () => {
@@ -176,13 +186,13 @@ describe("Chat", () => {
     expect(rows()[1]).not.toHaveTextContent("from:");
   });
 
-  it("sends with Enter, showing the message and the waiting line at once", async () => {
+  it("sends with Ctrl+Enter, showing the message and the waiting line at once", async () => {
     const server = serve();
     const user = await openChat();
     const region = status();
     expect(region).not.toHaveTextContent("thinking");
 
-    await user.keyboard("What gear am I in?{Enter}");
+    await user.keyboard(`What gear am I in?${SEND}`);
 
     expect(posts()).toHaveLength(1);
     expect(posts()[0]?.url).toBe("/api/chat/messages");
@@ -204,44 +214,44 @@ describe("Chat", () => {
     expect(box()).toHaveFocus();
   });
 
-  it("adds a line with Shift+Enter and keeps it in the sent and shown text", async () => {
+  it("adds a line with Enter and keeps it in the message sent and shown", async () => {
     const server = serve();
     const user = await openChat();
 
-    await user.keyboard("one{Shift>}{Enter}{/Shift}two");
+    await user.keyboard("one{Enter}two");
     expect(box()).toHaveValue("one\ntwo");
     expect(posts()).toHaveLength(0);
 
-    await user.keyboard("{Enter}");
+    await user.keyboard(SEND);
     expect(posts()[0]?.body.text).toBe("one\ntwo");
     await server.answer(sent("one\ntwo"));
     expect(rows()[0]?.querySelector(".message-text")?.textContent).toBe("one\ntwo");
   });
 
-  it("does nothing on Enter while the box is empty or blank", async () => {
+  it("sends nothing on Ctrl+Enter while the box is empty or blank", async () => {
     serve();
     const user = await openChat();
 
-    await user.keyboard("{Enter}");
+    await user.keyboard(SEND);
     expect(box()).toHaveValue("");
-    await user.keyboard("   {Enter}");
+    await user.keyboard(`   ${SEND}`);
     expect(box()).toHaveValue("   ");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(posts()).toHaveLength(0);
   });
 
-  it("sends once however often Enter is pressed while a reply is pending", async () => {
+  it("sends once however often Ctrl+Enter is pressed while a reply is pending", async () => {
     const server = serve();
     const user = await openChat();
 
-    await user.keyboard("first{Enter}{Enter}");
-    await user.keyboard("second{Enter}");
+    await user.keyboard(`first${SEND}${SEND}`);
+    await user.keyboard(`second${SEND}`);
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(posts()).toHaveLength(1);
     expect(box()).toHaveValue("second");
     await server.answer(sent("first"));
-    await user.keyboard("{Enter}");
+    await user.keyboard(SEND);
     expect(posts()).toHaveLength(2);
     expect(posts()[1]?.body.client_token).not.toBe(posts()[0]?.body.client_token);
     expect(posts()[1]?.body.client_token).toBeTruthy();
@@ -262,7 +272,7 @@ describe("Chat", () => {
     serve([owner(1, "Still waiting", { reply_status: "pending" })]);
     const user = await openChat();
     expect(status()).toHaveTextContent("MILES is thinking…");
-    await user.keyboard("more{Enter}");
+    await user.keyboard(`more${SEND}`);
     expect(posts()).toHaveLength(0);
     expect(box()).toHaveValue("more");
   });
@@ -276,11 +286,11 @@ describe("Chat", () => {
       </MemoryRouter>,
     );
     const user = userEvent.setup();
-    await user.keyboard("early{Enter}");
+    await user.keyboard(`early${SEND}`);
     expect(posts()).toHaveLength(0);
     expect(box()).toHaveValue("early");
     await act(async () => load(history([])));
-    await user.keyboard("{Enter}");
+    await user.keyboard(SEND);
     expect(posts()).toHaveLength(1);
   });
 
@@ -290,14 +300,14 @@ describe("Chat", () => {
     );
     const user = await openChat();
     expect(status()).toHaveTextContent("Couldn't load the conversation.");
-    await user.keyboard("hello{Enter}");
+    await user.keyboard(`hello${SEND}`);
     await waitFor(() => expect(rows()).toHaveLength(2));
   });
 
   it("marks a message MILES couldn't answer", async () => {
     const server = serve();
     const user = await openChat();
-    await user.keyboard("hello{Enter}");
+    await user.keyboard(`hello${SEND}`);
     await server.answer(
       json({
         owner_message: owner(1, "hello", {
@@ -323,7 +333,7 @@ describe("Chat", () => {
   ])("keeps the text and says so when %s", async (_name, response) => {
     const server = serve();
     const user = await openChat();
-    await user.keyboard("keep me{Enter}");
+    await user.keyboard(`keep me${SEND}`);
     await (response ? server.answer(response) : server.fail());
 
     expect(status()).toHaveTextContent("Couldn't send the message.");
@@ -331,7 +341,7 @@ describe("Chat", () => {
     expect(rows()).toHaveLength(0);
     expect(box()).toHaveValue("keep me");
 
-    await user.keyboard("{Enter}");
+    await user.keyboard(SEND);
     expect(posts()).toHaveLength(2);
     expect(status()).not.toHaveTextContent("Couldn't send");
   });
@@ -339,7 +349,7 @@ describe("Chat", () => {
   it("puts a failed message ahead of what was typed since", async () => {
     const server = serve();
     const user = await openChat();
-    await user.keyboard("first{Enter}");
+    await user.keyboard(`first${SEND}`);
     await user.keyboard("next");
     await server.fail();
     expect(box()).toHaveValue("first\nnext");
@@ -384,7 +394,7 @@ describe("Chat", () => {
     const log = screen.getByRole("region", { name: "Conversation" });
     log.scrollTop = 0;
     height.mockReturnValue(1100);
-    await user.keyboard("more{Enter}");
+    await user.keyboard(`more${SEND}`);
     expect(log.scrollTop).toBe(1100);
     height.mockRestore();
   });
@@ -457,7 +467,7 @@ describe("Chat", () => {
     it("updates from the budget a send returns", async () => {
       const server = serve();
       const user = await openChat();
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       await server.answer(
         json({
           owner_message: owner(1, "hello"),
@@ -475,7 +485,7 @@ describe("Chat", () => {
       answerStatus = () => new Promise<Response>((resolve) => (readStatus = resolve));
       const server = serve();
       const user = await openChat();
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       await server.answer(
         json({
           owner_message: owner(1, "hello"),
@@ -492,7 +502,7 @@ describe("Chat", () => {
       withBudget({ state: "stopped", percent_used: 100, hard_stop: true });
       serve();
       const user = await openChat();
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       expect(posts()).toHaveLength(1);
     });
 
@@ -531,7 +541,7 @@ describe("Chat", () => {
       const button = screen.getByRole("button", { name: "Send" });
       expect(button).toBeDisabled();
       expect(button).toHaveAccessibleDescription(expect.stringContaining(what));
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       expect(posts()).toHaveLength(0);
       expect(box()).toHaveValue("hello");
     });
@@ -550,7 +560,7 @@ describe("Chat", () => {
       expect(status()).toHaveTextContent(what);
       expect(status()).toHaveTextContent("active-system.md, in the systems folder");
       expect(status().textContent).not.toMatch(/[\\/]/);
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       expect(posts()).toHaveLength(1);
     });
 
@@ -560,7 +570,7 @@ describe("Chat", () => {
       const user = await openChat();
       expect(status()).toHaveTextContent("Couldn't check MILES's status.");
       expect(screen.queryByRole("meter")).not.toBeInTheDocument();
-      await user.keyboard("hello{Enter}");
+      await user.keyboard(`hello${SEND}`);
       expect(posts()).toHaveLength(1);
     });
   });

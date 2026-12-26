@@ -426,6 +426,240 @@ p {
   font-size: var(--font-size-small);
 }
 
+/* One line, however long the question is: the panel above holds it in full. */
+.composer label.composer-answering {
+  overflow: hidden;
+  color: var(--color-highlight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A large question can leave the conversation no room. Tabbing into it, to read back or to
+   reach "Try again", gets some from the choices until the focus leaves. */
+.chat:has(.question-panel) .chat-log:focus-within {
+  min-height: 4rem;
+}
+
+.question-panel-meta .question-waiting {
+  color: var(--color-highlight);
+}
+
+/* The waiting question, directly above the text box. The conversation above gives up its
+   room first. Then the choices, or the answers to check, scroll, so that the question and
+   the footer stay in sight. The panel itself scrolls only if even that isn't enough. */
+.question-panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  border-top: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.question-panel > * {
+  flex-shrink: 0;
+}
+
+.question-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.card .question-panel p {
+  margin: 0;
+}
+
+.card .question-panel p.question-prompt {
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+/* A long question scrolls by itself, from its top, so it can't push the footer away. It
+   gives way further only once the choices can't. */
+.card .question-panel > p.question-prompt {
+  flex-shrink: 1;
+  min-height: 1lh;
+  max-height: 6lh;
+  overflow-y: auto;
+}
+
+.question-options {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Gives way before the question does, down to the highlighted choice (QuestionPanel.tsx
+   sets that height). */
+.question-panel > .question-options {
+  flex-shrink: 1000;
+  min-height: 2.25rem;
+  overflow-y: auto;
+}
+
+.question-option {
+  flex-shrink: 0;
+}
+
+/* The list's own outline would sit far from the choice the keys act on. */
+.question-options:focus-visible {
+  outline: none;
+}
+
+.question-options:focus-visible .question-option[aria-selected="true"] {
+  border-width: 2px;
+  padding-inline-start: calc(0.5rem - 1px);
+}
+
+/* The highlighted choice has a mark and an outline, so colour is never the only sign. */
+.question-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.question-option[aria-selected="true"] {
+  border-color: var(--color-highlight);
+}
+
+.question-marker {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  visibility: hidden;
+}
+
+.question-option[aria-selected="true"] .question-marker {
+  visibility: visible;
+}
+
+.question-options-paused .question-option {
+  color: var(--color-muted);
+}
+
+.question-options[aria-disabled="true"] .question-option {
+  cursor: default;
+}
+
+.card .question-panel .question-picked,
+.card .question-panel p.question-unanswered,
+.card .question-panel p.question-keys {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.question-option .question-picked {
+  margin-inline-start: auto;
+}
+
+.card .question-panel p.question-answer {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+}
+
+/* Only the answers scroll, so that the buttons under them stay in sight. */
+.question-panel > .question-review {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+/* The move or send buttons, then the keys that work now. */
+.question-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* Beside the buttons, on as many lines as it needs, so that it doesn't take a row of its own. */
+.question-buttons + .question-keys {
+  flex: 1 1 14rem;
+  text-align: right;
+}
+
+/* At the smallest window the space goes to the panel. */
+@media (max-height: 43.75rem) {
+  .card.chat {
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .chat h1 {
+    font-size: 1.25rem;
+  }
+
+  .question-panel {
+    gap: 0.25rem;
+    padding-top: var(--space-1);
+  }
+
+  .card .question-panel > p.question-prompt {
+    max-height: 3lh;
+  }
+
+  .card .question-panel p.question-keys {
+    line-height: 1.3;
+  }
+
+  /* One line while it takes an answer. */
+  .composer:has(.composer-answering) .text-field {
+    height: 2.875rem;
+  }
+}
+
+.question-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.question-buttons .button {
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-small);
+}
+
+.chat-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.card p.question-outcome {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  /* Words of several lines keep them, as on the check. */
+  white-space: pre-wrap;
+}
+
+.composer .text-field:disabled {
+  border-style: dashed;
+  cursor: default;
+}
+
 .composer-row {
   display: flex;
   align-items: flex-end;

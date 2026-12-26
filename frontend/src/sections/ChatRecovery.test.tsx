@@ -18,6 +18,9 @@ const BUDGET: SendResult["budget"] = {
   hard_stop: false,
 };
 
+/** Ctrl+Enter, which sends from the text box. */
+const SEND = "{Control>}{Enter}{/Control}";
+
 function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
@@ -97,6 +100,10 @@ beforeEach(() => {
     }
     if (url === "/api/chat/status") {
       return Promise.resolve(json({ ai: "ready", document: "loaded", budget: BUDGET }));
+    }
+    // No question waits. ChatMeeting.test.tsx has the two together.
+    if (url.startsWith("/api/questions?")) {
+      return Promise.resolve(json({ questions: [], truncated: false }));
     }
     if (url === "/api/chat/conversations/current") {
       reads += 1;
@@ -281,7 +288,7 @@ describe("Chat: a failed message", () => {
   it("isn't retried, and nothing is deleted, while a send is in flight", async () => {
     stored = page([failed(1, "q")]);
     const { user } = await openChat();
-    await user.keyboard("next{Enter}");
+    await user.keyboard(`next${SEND}`);
     await user.click(tryAgain());
     await user.click(deleteButton()!);
     expect(requests).toHaveLength(1);
@@ -345,7 +352,7 @@ describe("Chat: deleting the conversation", () => {
     fireEvent.scroll(log());
     expect(requests).toHaveLength(1);
 
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     const fresh = { conversation_id: 8 };
     await answer(json(answered(owner(3, "new", fresh), { ...miles(4, "Hi"), ...fresh })));
     expect(texts()).toEqual(["new", "Hi"]);
@@ -461,7 +468,7 @@ describe("Chat: older messages", () => {
     const { user } = await openChat();
     // The conversation was deleted in another window, and the reply had just arrived.
     scrollTo(0);
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     await act(async () => requests[0]?.resolve(json(page([]))));
 
@@ -476,7 +483,7 @@ describe("Chat: older messages", () => {
     const { user } = await openChat();
     scrollTo(0);
     await answer(json(page([owner(2, "two")], 2)));
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     scrollTo(0);
     expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=2&limit=50");
@@ -496,7 +503,7 @@ describe("Chat: a conversation replaced from another window", () => {
 
   function send(text: string) {
     fireEvent.change(box(), { target: { value: text } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
   }
 
   const sent = () => json(answered(other(owner(20, "mine")), other(miles(21, "Hi"))));
@@ -574,7 +581,7 @@ describe("Chat: after a failed first load", () => {
     const user = userEvent.setup();
     await drop();
     expect(status()).toHaveTextContent("Couldn't load the conversation.");
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     expect(log().scrollTop).toBe(600);
     const whole = [owner(3, "three"), miles(4, "four"), owner(5, "new"), miles(6, "Hi")];
@@ -589,7 +596,7 @@ describe("Chat: after a failed first load", () => {
     expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=3&limit=50");
 
     // A later send doesn't load it again.
-    await user.keyboard("more{Enter}");
+    await user.keyboard(`more${SEND}`);
     await answer(json(answered(owner(7, "more"), miles(8, "ok"))));
     expect(reads).toBe(2);
   });
@@ -615,7 +622,7 @@ describe("Chat: a reply still being made", () => {
     await pass(PENDING_REREAD_MS * 3);
     expect(requests).toHaveLength(2);
     fireEvent.change(box(), { target: { value: "next" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     expect(requests.at(-1)?.url).toBe("/api/chat/messages");
   });
 
@@ -635,7 +642,7 @@ describe("Chat: a reply still being made", () => {
     await openChatOnFakeTimers();
     stored = page([...stored.messages, waiting(3, "unseen")]);
     fireEvent.change(box(), { target: { value: "mine" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     await answer(refusal("reply_in_progress"));
 
     expect(texts()).toEqual(["q", "a", "unseen"]);
@@ -651,7 +658,7 @@ describe("Chat: a reply still being made", () => {
   it("isn't read for when a send fails some other way", async () => {
     await openChatOnFakeTimers();
     fireEvent.change(box(), { target: { value: "mine" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     await answer(refusal("no_api_key"));
     expect(reads).toBe(1);
   });
