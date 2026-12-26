@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Question } from "../api/questions";
 import { EMPTY, reduce, viewOf, type Action, type Outcome, type QuestionSet } from "./questionSet";
@@ -16,12 +16,18 @@ interface Options {
 
 const NOTHING: ReadonlySet<number> = new Set();
 
+/** How long the check ignores a send, so that a double press can't pass it unread. */
+const CONFIRM_PAUSE_MS = 500;
+
 /** The set of waiting questions as the text box and the panel use it, and its sending. */
 export function useQuestionBox({ questions, answer, outcomeOf, messaging, announce }: Options) {
   const [stored, setStored] = useState<QuestionSet>(EMPTY);
   const [sending, setSending] = useState<ReadonlySet<number>>(NOTHING);
   /** Set at once, so that two key presses before the next render send one answer. */
   const busy = useRef(false);
+  /** The number key that last chose, so that the box ignores it while it stays held. */
+  const chosenBy = useRef<string | null>(null);
+  const checkShownAt = useRef(0);
 
   const pending = questions.filter((question) => question.status === "pending");
   // Brought up to date while rendering, so that no key meets a question that has gone.
@@ -30,6 +36,13 @@ export function useQuestionBox({ questions, answer, outcomeOf, messaging, announ
     setStored(set);
   }
   const view = viewOf(set, messaging);
+
+  // Also when Esc or a sent message brings the check back.
+  useLayoutEffect(() => {
+    if (view === "confirm") {
+      checkShownAt.current = performance.now();
+    }
+  }, [view]);
 
   const dispatch = (action: Action) => setStored((old) => reduce(old, action));
 
@@ -104,13 +117,19 @@ export function useQuestionBox({ questions, answer, outcomeOf, messaging, announ
   return {
     set,
     view,
+    messaging,
+    chosenBy,
     sending: sending.size > 0,
     dispatch,
     choose: (index: number) => answerWith({ type: "choose", index }),
     take: () => answerWith({ type: "take" }),
     listedAnswers,
-    /** Sends exactly what the confirm view lists. */
-    confirm: () => void send(listedAnswers, set),
+    /** Sends exactly what the confirm view lists, once that has been up long enough. */
+    confirm: () => {
+      if (performance.now() - checkShownAt.current >= CONFIRM_PAUSE_MS) {
+        void send(listedAnswers, set);
+      }
+    },
   };
 }
 

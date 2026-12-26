@@ -76,7 +76,7 @@ export type Action =
       messaging: boolean;
     }
   | { type: "highlight"; index: number }
-  /** A choice was chosen. "Other" only opens the box. */
+  /** A choice was chosen, which also returns from Esc. "Other" only opens the box. */
   | { type: "choose"; index: number }
   | { type: "words"; text: string }
   /** The words in the box are the answer. */
@@ -264,7 +264,9 @@ export function reduce(set: QuestionSet, action: Action): QuestionSet {
         return set;
       }
       const other = isOther(entry, action.index);
-      const chosen = withEntry({ ...set, error: null }, set.at as number, {
+      // One change with the return from Esc, so that neither can overwrite the other.
+      const back = { ...set, left: false, notes: [], error: null };
+      const chosen = withEntry(back, set.at as number, {
         highlight: action.index,
         ...(other ? {} : { picked: choice.number }),
       });

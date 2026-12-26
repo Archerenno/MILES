@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../api/chat";
 import type { Question } from "../api/questions";
 import App from "../App";
+import { standInForModalDialogs } from "../test-dialogs";
 import { stubFetchBesideTimer } from "../test-timer";
 import { REREAD_MS } from "./useQuestions";
 
@@ -209,6 +210,8 @@ async function click(element: HTMLElement, detail = 1) {
   fireEvent.click(element, { detail });
   await flush();
 }
+/** Time to read the check, before which it takes no send. */
+const readCheck = () => later(500);
 const caret = (from: number, to = from) => box().setSelectionRange(from, to);
 
 const posts = () =>
@@ -241,9 +244,7 @@ function holdAnswers() {
   const held: (() => void)[] = [];
   onAnswer = (q, text, other) =>
     new Promise<Response>((resolve) => held.push(() => resolve(accept(q, text, other))));
-  const replies: ((response: Response) => void)[] = [];
   return {
-    replies,
     release: () => act(async () => held.shift()!()),
   };
 }
@@ -657,6 +658,7 @@ describe("Chat questions: several", () => {
     expect(within(review()).getByRole("list")).toHaveFocus();
     expect(review()).toHaveTextContent("Enter sends · ← goes back · Esc write to MILES");
 
+    await readCheck();
     await press("Enter");
     expect(posts()).toEqual([post(1, "2"), post(2, "Own words", true), post(3, "Invented answer")]);
     expect(status()).toHaveTextContent("3 answers saved.");
@@ -701,6 +703,7 @@ describe("Chat questions: several", () => {
       `${prompt(3)} | No answer, so it stays waiting.`,
     ]);
     expect(button("send 1 answer")).toBeInTheDocument();
+    await readCheck();
     await press("Enter");
 
     expect(posts()).toEqual([post(2, "1")]);
@@ -717,6 +720,7 @@ describe("Chat questions: several", () => {
     await keys("ArrowRight", "ArrowRight", "ArrowRight");
     // The free-text question's box is empty, so Right leaves it for the confirm view.
     expect(review()).toHaveTextContent("Nothing to send. Go back to answer.");
+    await readCheck();
     await press("Enter");
     await click(button("send 0 answers"));
     expect(posts()).toHaveLength(0);
@@ -740,6 +744,7 @@ describe("Chat questions: several", () => {
     type("Whole thought, but");
     await keys("ArrowRight", "ArrowRight");
     expect(listed()[0]).toContain("weren't entered");
+    await readCheck();
     await press("Enter");
     expect(posts()).toEqual([post(2, "1")]);
   });
@@ -787,6 +792,7 @@ describe("Chat questions: several", () => {
     await click(button("back"));
     expect(panel()).toHaveTextContent("question 2 of 2");
     await click(options()[0]!);
+    await readCheck();
     await click(button("send 2 answers"), 2);
     expect(posts()).toHaveLength(0);
     await click(button("send 2 answers"));
@@ -820,6 +826,7 @@ describe("Chat questions: several", () => {
     await press("2");
     expect(posts()).toHaveLength(0);
     expect(listed()).toEqual([`${prompt(1)} | Your answer: [2] 4 blocks`]);
+    await readCheck();
     await press("Enter");
     expect(posts()).toEqual([post(1, "2")]);
   });
@@ -844,6 +851,7 @@ describe("Chat questions: sending a set", () => {
     for (let id = 1; id <= count; id += 1) {
       await press(String(id));
     }
+    await readCheck();
   }
 
   it("sends one at a time, oldest first, and nothing twice", async () => {
@@ -1008,6 +1016,7 @@ describe("Chat questions: changes meanwhile", () => {
 
     expect(listed()).toHaveLength(2);
     expect(review()).toHaveTextContent("Another question has arrived. It isn't part of this send");
+    await readCheck();
     await press("Enter");
     expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
     expect(panel()).toHaveTextContent(prompt(3));
@@ -1092,6 +1101,7 @@ describe("Chat questions: changes meanwhile", () => {
       `${prompt(3)} | Your answer: [3] 6 blocks`,
     ]);
     expect(status()).toHaveTextContent(`${TIMED_OUT}: ${prompt(2)}`);
+    await readCheck();
     await press("Enter");
     expect(posts()).toEqual([post(1, "1"), post(3, "3")]);
   });
@@ -1219,7 +1229,9 @@ describe("Chat questions: changes meanwhile", () => {
     questions = [question(1), question(2)];
     onAnswer = () => Promise.reject(new TypeError("offline"));
     await openChat();
-    await keys("1", "1", "Enter");
+    await keys("1", "1");
+    await readCheck();
+    await press("Enter");
     expect(status()).toHaveTextContent("Couldn't send the answer.");
     await press("ArrowLeft");
     expect(status()).not.toHaveTextContent("Couldn't send the answer.");
@@ -1290,7 +1302,9 @@ describe("Chat questions: changes meanwhile", () => {
     };
     await openChat();
     await enter("Seven");
-    await keys("1", "Enter");
+    await press("1");
+    await readCheck();
+    await press("Enter");
     expect(posts()).toEqual([post(1, "Seven")]);
     expect(status()).toHaveTextContent(`${HAS_ANSWER}: ${prompt(1)}`);
 
@@ -1574,5 +1588,296 @@ describe("Chat questions: while they load", () => {
     expect(label()).toBe("Message to MILES");
     await enter("something private");
     expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+});
+
+describe("Chat questions: a click after Esc", () => {
+  const ownLabel = `Your own answer to: ${prompt(1)}`;
+
+  it("returns the box to Other, so the words are the answer and not a message", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    await click(options()[3]!);
+
+    expect(label()).toBe(ownLabel);
+    expect(box()).toHaveFocus();
+    await enter("my own words");
+    expect(posts()).toEqual([post(1, "my own words", true)]);
+  });
+
+  it("returns the box to each of several questions and to the check", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("Escape");
+    await click(options()[1]!);
+    expect(panel()).toHaveTextContent("question 2 of 2");
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+
+    await press("Escape");
+    await click(options()[0]!);
+    expect(label()).toBe("Check your answers above");
+    expect(within(review()).getByRole("list")).toHaveFocus();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("lets the next question to arrive take the box", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    await click(options()[1]!);
+    expect(posts()).toEqual([post(1, "2")]);
+
+    arrive(question(2));
+    await later();
+    expect(label()).toBe("Choose an answer above");
+    expect(list()).toHaveFocus();
+  });
+
+  it.each([1, 3])("ignores a click on choice %i while a message is in the box", async (index) => {
+    questions = [question(1)];
+    await openChat();
+    await press("Escape");
+    type("private");
+    await click(options()[index]!);
+
+    expect(posts()).toHaveLength(0);
+    expect(box()).toHaveValue("private");
+    expect(label()).toBe("Message to MILES");
+    expect(list()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("never lets a click take the focus to a paused list", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    // Not paused: the browser may focus the list it was clicked in.
+    expect(fireEvent.mouseDown(options()[0]!)).toBe(true);
+    await press("Escape");
+    expect(fireEvent.mouseDown(options()[0]!)).toBe(false);
+    type("private");
+    expect(fireEvent.mouseDown(list())).toBe(false);
+
+    type("");
+    await press("Escape");
+    await keys("1", "1");
+    expect(fireEvent.mouseDown(within(review()).getByRole("list"))).toBe(true);
+    await press("Escape");
+    expect(fireEvent.mouseDown(within(review()).getByRole("list"))).toBe(false);
+  });
+
+  it("marks the choices disabled only while a click does nothing", async () => {
+    questions = [question(1)];
+    await openChat();
+    expect(list()).toHaveAttribute("aria-disabled", "false");
+    await press("Escape");
+    expect(list()).toHaveAttribute("aria-disabled", "false");
+    type("private");
+    expect(list()).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("Chat questions: the pause before the check takes Enter", () => {
+  async function toCheck() {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "2");
+  }
+
+  it("ignores Enter for half a second, then sends", async () => {
+    await toCheck();
+    await later(8);
+    await press("Enter");
+    await later(491);
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+    expect(review()).toBeInTheDocument();
+
+    await later(1);
+    await press("Enter");
+    expect(posts()).toEqual([post(1, "1"), post(2, "2")]);
+  });
+
+  it("ignores a click on the send button in that time", async () => {
+    await toCheck();
+    await later(499);
+    await click(button("send 2 answers"));
+    expect(posts()).toHaveLength(0);
+    await later(1);
+    await click(button("send 2 answers"));
+    expect(posts()).toHaveLength(2);
+  });
+
+  it.each([
+    ["the box", [question(1), free(2)], async () => (await press("1"), await enter("Words"))],
+    ["the button", [question(1), question(2)], async () => {
+      await press("1");
+      await click(button("check answers"));
+    }],
+    ["the Right key", [question(1), question(2)], () => keys("1", "ArrowRight")],
+  ] as const)("waits when %s opened the check", async (_name, waiting, open) => {
+    questions = [...waiting];
+    await openChat();
+    await open();
+    expect(review()).toBeInTheDocument();
+    await press("Enter");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("waits again when a sent message brings the check back", async () => {
+    await toCheck();
+    await later(500);
+    await press("Escape");
+    await enter("hello");
+    expect(review()).toBeInTheDocument();
+    await press("Enter");
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("doesn't start again for a question that arrives at the check", async () => {
+    await toCheck();
+    arrive(question(3));
+    await later();
+    await press("Enter");
+    expect(posts()).toHaveLength(2);
+  });
+});
+
+describe("Chat questions: a key held to choose", () => {
+  it.each([
+    ["a free-text box that follows", [question(1), free(2)], "2"],
+    ["the box for Other", [question(1)], "4"],
+  ] as const)("doesn't repeat into %s", async (_name, waiting, digit) => {
+    questions = [...waiting];
+    await openChat();
+    await press(digit);
+    expect(box()).toHaveFocus();
+    expect(await press(digit, { repeat: true })).toBe(false);
+    expect(await press(digit, { repeat: true })).toBe(false);
+
+    // Let go and pressed again, it is text, and may repeat.
+    expect(await press(digit)).toBe(true);
+    expect(await press(digit, { repeat: true })).toBe(true);
+  });
+
+  it("leaves other held keys to the box", async () => {
+    questions = [question(1), free(2)];
+    await openChat();
+    await press("2");
+    expect(await press("a", { repeat: true })).toBe(true);
+  });
+
+  it("doesn't repeat into the message box once a single question is answered", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("2");
+    expect(box()).toHaveFocus();
+    expect(await press("2", { repeat: true })).toBe(false);
+  });
+});
+
+describe("Chat questions: the keys line with words typed", () => {
+  it("says where the caret must be for the arrows to leave the box", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("4");
+    expect(panel()).toHaveTextContent("↑ back to the choices · ← → other questions");
+
+    type("Seven");
+    expect(panel()).toHaveTextContent(
+      "↑ at the start: back to the choices · ← at the start, → at the end: other questions",
+    );
+  });
+});
+
+describe("Chat questions: after a dialog closes", () => {
+  let restore: () => void;
+  beforeEach(() => {
+    restore = standInForModalDialogs();
+  });
+  afterEach(() => restore());
+
+  const openPalette = () => press("k", { ctrlKey: true });
+  async function openLapseDialog() {
+    await openPalette();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "lapse" } });
+    await press("Enter");
+    expect(screen.getByRole("dialog", { name: "Log a lapse" })).toBeInTheDocument();
+  }
+
+  it.each([
+    ["the palette", openPalette],
+    ["the lapse dialog", openLapseDialog],
+  ])("moves the focus to the choices when %s closes onto the box", async (_name, open) => {
+    await openChat();
+    expect(box()).toHaveFocus();
+    await open();
+    arrive(question(1));
+    await later();
+    await press("Escape");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(list()).toHaveFocus();
+    await press("2");
+    expect(posts()).toEqual([post(1, "2")]);
+  });
+
+  it("moves it to the check when that is what's showing", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "2");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await openPalette();
+    await press("Escape");
+    expect(within(review()).getByRole("list")).toHaveFocus();
+  });
+
+  it("moves it to the box when nothing had it and no question waits", async () => {
+    await openChat();
+    act(() => box().blur());
+    await openPalette();
+    await press("Escape");
+    expect(box()).toHaveFocus();
+  });
+
+  /** A bare dialog, for the states the app's own two pass through only for a moment. */
+  function addDialog() {
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    return dialog;
+  }
+
+  it("takes it from a dialog that has closed but is still there", async () => {
+    questions = [question(1)];
+    await openChat();
+    const dialog = addDialog();
+    const inside = dialog.appendChild(document.createElement("button"));
+    inside.focus();
+    dialog.removeAttribute("open");
+    await flush();
+    expect(list()).toHaveFocus();
+    dialog.remove();
+  });
+
+  it("moves nothing while another dialog is open", async () => {
+    questions = [question(1)];
+    await openChat();
+    const [closing, staying] = [addDialog(), addDialog()];
+    act(() => list().blur());
+    closing.removeAttribute("open");
+    await flush();
+    expect(document.body).toHaveFocus();
+    closing.remove();
+    staying.remove();
+  });
+
+  it("leaves it on the control the dialog was opened from", async () => {
+    await openChat();
+    act(() => button("Log a lapse").focus());
+    await click(button("Log a lapse"));
+    arrive(question(1));
+    await later();
+    await press("Escape");
+    expect(button("Log a lapse")).toHaveFocus();
   });
 });

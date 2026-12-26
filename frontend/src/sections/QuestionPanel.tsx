@@ -44,7 +44,10 @@ function keysLine(box: QuestionBox): string {
       ? "Writing to MILES. Esc on an empty box returns to the question."
       : "Writing to MILES. Send or empty the box to answer.";
   }
-  const move = set.several ? ["← → other questions"] : [];
+  // With words typed, an arrow moves the caret until it can't go further that way.
+  const typed = view === "words" && current(set)!.words !== "";
+  const across = typed ? "← at the start, → at the end: other questions" : "← → other questions";
+  const move = set.several ? [across] : [];
   const leave = "Esc write to MILES";
   if (view === "confirm") {
     return ["Enter sends", "← goes back", leave].join(" · ");
@@ -55,7 +58,7 @@ function keysLine(box: QuestionBox): string {
   const entry = current(set)!;
   return [
     set.several ? "Enter takes your words" : "Enter sends",
-    ...(entry.choices ? ["↑ back to the choices"] : []),
+    ...(entry.choices ? [`↑ ${typed ? "at the start: " : ""}back to the choices`] : []),
     ...move,
     leave,
   ].join(" · ");
@@ -67,6 +70,10 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
   const id = useId();
   const entry = current(set);
   const paused = view === "message" || view === "gone";
+  /** A message or left-over words keep the box, so a click chooses nothing. Esc alone doesn't. */
+  const keepsBox = set.gone !== null || box.messaging;
+  /** A click on a paused list must not take the focus from the box, where keys still work. */
+  const keepFocus = paused ? (event: MouseEvent) => event.preventDefault() : undefined;
   const optionId = (index: number) => `${id}-option-${index}`;
 
   // Keeps the highlighted choice in sight when the panel has to scroll.
@@ -118,6 +125,9 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
       if (move) {
         box.dispatch({ type: "highlight", index: entry.highlight + move });
       } else {
+        if (digit) {
+          box.chosenBy.current = key;
+        }
         box.choose(digit ? digit - 1 : entry.highlight);
       }
     }
@@ -136,14 +146,9 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
   const step = (by: 1 | -1) => once(() => box.dispatch({ type: "step", by }));
 
   function clickChoice(index: number) {
-    // A message or left-over words keep the box. Esc alone doesn't stop a click.
-    if (set.gone || (view === "message" && !set.left)) {
-      return;
+    if (!keepsBox) {
+      box.choose(index);
     }
-    if (set.left) {
-      box.dispatch({ type: "return" });
-    }
-    box.choose(index);
   }
 
   if (set.at === "confirm") {
@@ -159,6 +164,7 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
           className="question-review"
           tabIndex={0}
           aria-labelledby={`${id}-heading`}
+          onMouseDown={keepFocus}
         >
           {set.listed.map((listed) => {
             const item = set.entries.get(listed)!;
@@ -222,12 +228,13 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
       {entry!.choices && (
         <ul
           ref={choicesRef}
-          className="question-options"
+          className={paused ? "question-options question-options-paused" : "question-options"}
           role="listbox"
           aria-labelledby={`${id}-prompt`}
           aria-activedescendant={paused ? undefined : optionId(entry!.highlight)}
-          aria-disabled={paused}
+          aria-disabled={sending || keepsBox}
           tabIndex={paused ? -1 : 0}
+          onMouseDown={keepFocus}
         >
           {entry!.choices.map((choice, index) => (
             <li

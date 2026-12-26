@@ -498,8 +498,12 @@ p {
   visibility: visible;
 }
 
-.question-options[aria-disabled="true"] .question-option {
+.question-options-paused .question-option {
   color: var(--color-muted);
+}
+
+.question-options[aria-disabled="true"] .question-option {
+  cursor: default;
 }
 
 .card .question-panel .question-picked,

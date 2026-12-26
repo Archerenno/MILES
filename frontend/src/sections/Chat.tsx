@@ -21,6 +21,7 @@ import { formatTime } from "./formatTime";
 import { current } from "./questionSet";
 import QuestionPanel from "./QuestionPanel";
 import QuestionRow from "./QuestionRow";
+import { useFocusAfterDialog } from "./useFocusAfterDialog";
 import { useQuestionBox } from "./useQuestionBox";
 import { useQuestions } from "./useQuestions";
 
@@ -217,21 +218,28 @@ export default function Chat() {
     }
   }, [messages, outgoing, shownQuestions, set.at]);
 
+  /** Puts the focus on what the keys act on now. */
+  function focusView() {
+    if (view === "choices") {
+      choices.current?.focus();
+    } else if (view === "confirm") {
+      review.current?.focus();
+    } else if (document.activeElement !== input.current) {
+      input.current?.focus();
+      input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
+    }
+  }
+
   // The focus follows what the keys act on, but is never taken from outside Chat.
   useLayoutEffect(() => {
     const active = document.activeElement;
     if (active && active !== document.body && !card.current?.contains(active)) {
       return;
     }
-    if (view === "choices") {
-      choices.current?.focus();
-    } else if (view === "confirm") {
-      review.current?.focus();
-    } else if (active !== input.current) {
-      input.current?.focus();
-      input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
-    }
+    focusView();
   }, [view, set.at]);
+
+  useFocusAfterDialog(focusView);
 
   useEffect(() => {
     if (unsent !== null && view === "message") {
@@ -336,6 +344,13 @@ export default function Chat() {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // A number held since it chose a choice isn't typing. A new press is.
+    if (!event.repeat) {
+      box.chosenBy.current = null;
+    } else if (event.key === box.chosenBy.current) {
+      event.preventDefault();
+      return;
+    }
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
       return;
     }
