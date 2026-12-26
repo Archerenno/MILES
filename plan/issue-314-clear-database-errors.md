@@ -28,3 +28,4 @@ From the issue:
 - ASSUMED: uvicorn's ordinary log lines, including "Application startup failed. Exiting.", stay (because they are short, and the issue asks only for no traceback).
 - ASSUMED: database errors other than "locked" and "not a database" keep SQLite's one-line message (because `DatabaseSetupError` already shows it and `docs/TODO.md` asked for exactly that).
 - ASSUMED: keyboard and manual steps are unaffected (because this changes error text only).
+- ASSUMED: a start from a shortcut shows the recorded reason in its message box, and keeps the "Run `uv run miles serve`" message only when no error was recorded (because the reason is already one short, safe sentence, and there is no terminal to read it in).
