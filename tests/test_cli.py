@@ -16,6 +16,7 @@ from conftest import SlowServer
 from miles import cli, config, desktop
 from miles.cli import main
 from miles.config import Settings
+from miles.privatefiles import check_private_dir
 from miles.server import HOST, bind_socket
 
 FAKE_KEY = "sk-ant-invented-000"
@@ -533,6 +534,138 @@ def test_a_storage_folder_that_is_not_ours_is_reported_and_kept(
     assert window == []
     assert (storage_dir / "keep.txt").read_text(encoding="utf-8") == "made-up"
     _assert_port_is_free(port)
+
+
+@pytest.mark.parametrize("variable", ["MILES_DB_PATH", "MILES_PRIVATE_DIR"])
+@pytest.mark.parametrize("argv", [[], ["serve"]])
+def test_a_blank_path_setting_stops_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    window: list,
+    capsys,
+    variable: str,
+    argv: list[str],
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv(variable, " ")
+    assert main(argv) == 1
+    out, err = capsys.readouterr()
+    assert err == (
+        f"MILES could not start: {variable} is empty or blank. Give it a path, or "
+        "remove it to use the default.\n"
+        "Fix it in .env or in the environment.\n"
+    )
+    assert out == ""
+    assert window == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.fixture
+def made_up_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A made-up repo root, so no test can write into the real one."""
+    root = tmp_path.resolve() / "repo"
+    root.mkdir()
+    monkeypatch.setattr(cli, "find_repo_root", lambda: root)
+    monkeypatch.setattr(config, "find_repo_root", lambda: root)
+    return root
+
+
+@pytest.fixture
+def writing_window(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """A window that writes its data as WebView2 does. Holds each folder."""
+    folders = []
+
+    def open_window(url: str, storage_dir: Path) -> None:
+        (storage_dir / desktop.WEBVIEW2_DIR_NAME).mkdir(parents=True)
+        folders.append(storage_dir)
+
+    monkeypatch.setattr(desktop, "open_window", open_window)
+    return folders
+
+
+@pytest.mark.parametrize("value", [".", "data", "data/exports", "private/../data"])
+def test_an_unignored_private_folder_stops_the_window_before_anything_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+    made_up_repo: Path,
+    settings: Settings,
+    writing_window: list,
+    capsys,
+    value: str,
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv("MILES_PRIVATE_DIR", value)
+    assert main([]) == 1
+    out, err = capsys.readouterr()
+    refusal = check_private_dir((made_up_repo / value).resolve(), made_up_repo)
+    assert refusal is not None
+    assert err == f"MILES could not start: {refusal}. Change MILES_PRIVATE_DIR.\n"
+    assert out == ""
+    assert writing_window == []
+    assert list(made_up_repo.iterdir()) == []
+    assert not settings.db_path.exists()
+
+
+def test_a_link_into_an_unignored_folder_stops_the_window(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    made_up_repo: Path,
+    writing_window: list,
+    capsys,
+) -> None:
+    (made_up_repo / "data").mkdir()
+    link = tmp_path / "private"
+    try:
+        link.symlink_to(made_up_repo / "data", target_is_directory=True)
+    except OSError:
+        pytest.skip("links can't be made here")
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(link))
+    assert main([]) == 1
+    assert "Change MILES_PRIVATE_DIR." in capsys.readouterr().err
+    assert writing_window == []
+    assert list((made_up_repo / "data").iterdir()) == []
+
+
+def test_an_ignored_private_folder_in_the_repo_opens_the_window(
+    monkeypatch: pytest.MonkeyPatch,
+    made_up_repo: Path,
+    port: int,
+    writing_window: list,
+) -> None:
+    monkeypatch.setenv("MILES_PRIVATE_DIR", "private/mine")
+    assert main([]) == 0
+    assert writing_window == [made_up_repo / "private" / "mine" / "webview"]
+
+
+def test_a_private_folder_that_cannot_be_checked_stops_the_window(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings, window: list, capsys
+) -> None:
+    def fail(private_dir: Path, repo_root: Path) -> None:
+        raise PermissionError(13, "made-up-secret")
+
+    monkeypatch.setattr(cli, "check_private_dir", fail)
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    assert main([]) == 1
+    assert capsys.readouterr().err == (
+        "MILES could not start: the private folder could not be checked "
+        "(PermissionError). Check MILES_PRIVATE_DIR.\n"
+    )
+    assert window == []
+    assert not settings.db_path.exists()
+
+
+def test_serve_starts_with_an_unignored_private_folder(
+    monkeypatch: pytest.MonkeyPatch, made_up_repo: Path, port: int
+) -> None:
+    class Server(SlowServer):
+        config = type("Config", (), {"port": port})
+        started = True
+        should_exit = True
+
+    monkeypatch.setattr(cli, "build_server", lambda settings: Server())
+    monkeypatch.setenv("MILES_PRIVATE_DIR", "data")
+    assert main(["serve"]) == 0
+    assert list(made_up_repo.iterdir()) == []
 
 
 def test_an_interrupt_while_the_window_is_open_exits_cleanly(

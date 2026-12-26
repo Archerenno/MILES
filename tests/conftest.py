@@ -27,6 +27,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Iterator
+from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 
 import pytest
@@ -41,8 +42,12 @@ from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+from miles.tasks.clock import FixedClock
 
 SRC = Path(__file__).resolve().parent.parent / "src"
+# The date of the ``fixed_clock`` fixture.
+FIXED_TODAY = date(2031, 6, 3)
+
 # Every TestClient uses this: the Host check refuses the default "testserver".
 BASE_URL = "http://127.0.0.1"
 
@@ -273,6 +278,12 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
+@pytest.fixture
+def fixed_clock() -> FixedClock:
+    """A clock fixed at ``FIXED_TODAY``, 12:00 UTC. Move it with ``move_to``."""
+    return FixedClock(FIXED_TODAY)
+
+
 def head_revision(settings: Settings) -> str:
     """The latest revision in the migrations folder."""
     config = migrate.alembic_config(settings)
@@ -304,6 +315,34 @@ def upgrade():
 """
     path = migrations / "versions" / f"{revision}.py"
     path.write_text(source, encoding="utf-8")
+
+
+class WindowsLike(tzinfo):
+    """UTC+12, failing as the computer's zone does on Windows with Python 3.15.
+
+    Before 1601 that is an ``OverflowError``, and after 3000 an ``OSError``.
+    ``error`` replaces both, to try another type on each side.
+    """
+
+    first = datetime(1601, 1, 1)
+    last = datetime(3000, 12, 31)
+
+    def __init__(self, error: type[Exception] | None = None) -> None:
+        self.error = error
+
+    def utcoffset(self, when: datetime | None) -> timedelta:
+        return timedelta(hours=12)
+
+    def dst(self, when: datetime | None) -> timedelta:
+        return timedelta(0)
+
+    def fromutc(self, when: datetime) -> datetime:
+        utc = when.replace(tzinfo=None)
+        if utc < self.first:
+            raise (self.error or OverflowError)("out of range")
+        if utc > self.last:
+            raise (self.error or OSError)("out of range")
+        return when + timedelta(hours=12)
 
 
 def imported_names(path: Path, root: Path = SRC) -> list[str]:

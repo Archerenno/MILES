@@ -5,7 +5,7 @@ Sunday 6 April at 03:00, then UTC+12. They go forward on 28 September at 02:00.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 from itertools import count
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import Engine
 from sqlmodel import Session
 
+from conftest import WindowsLike
 from miles.calendar.events import Event, list_events, local_today
 from miles.config import Settings
 from miles.db import base
@@ -359,3 +360,77 @@ def test_days_and_times_are_those_of_the_zone_passed_in(
         ("first minute", "2031-04-02T00:00:00-04:00", "2031-04-02T00:01:00-04:00"),
         ("last minute", "2031-04-02T23:59:00-04:00", "2031-04-03T00:00:00-04:00"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("zone", "held_year"),
+    [
+        (ZONE, 1),
+        (ZoneInfo("America/New_York"), 1),
+        # Its limit differs by system.
+        (None, None),
+        (WindowsLike(), 1601),
+    ],
+    ids=["ahead of UTC", "behind UTC", "the computer's", "as Windows fails"],
+)
+def test_an_event_with_an_extreme_date_leaves_the_others(
+    session: Session,
+    calendar_id: int,
+    zone: tzinfo | None,
+    held_year: int | None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def add(title: str, start: datetime, end: datetime) -> None:
+        _add(
+            session,
+            calendar_id,
+            title,
+            all_day=False,
+            starts_at=start,
+            ends_at=end,
+        )
+
+    def at(number: int) -> datetime:
+        # The computer's zone can put this on the day before or after.
+        return datetime(2031, 4, number, 6, tzinfo=UTC)
+
+    add("ordinary", at(3), at(3))
+    add("endless", at(4), datetime(9999, 12, 31, 23, 59, tzinfo=UTC))
+    add("ancient", datetime(1, 1, 1, tzinfo=UTC), at(5))
+    _all_day(session, calendar_id, "holiday", _day(5), _day(6))
+
+    events = list_events(session, _day(2), _day(7), zone=zone).events
+
+    assert [e.title for e in events] == ["ancient", "ordinary", "endless", "holiday"]
+    by_title = {e.title: e for e in events}
+    if held_year is None:
+        assert by_title["ancient"].start.year <= 1970
+    else:
+        assert by_title["ancient"].start.year == held_year
+    assert by_title["ancient"].end == at(5)
+    assert by_title["endless"].start == at(4)
+    assert by_title["endless"].end.year >= 3000
+    assert caplog.records == []
+
+
+def test_events_wholly_at_the_extremes_are_shown_held(
+    session: Session, calendar_id: int
+) -> None:
+    # Both ends are held, and so is the day each one sorts by.
+    for title, year in [("last", 9999), ("first", 1)]:
+        at = datetime(year, 6, 1, tzinfo=UTC)
+        _add(session, calendar_id, title, all_day=False, starts_at=at, ends_at=at)
+    _all_day(session, calendar_id, "1601", date(1601, 1, 1), date(1601, 1, 2))
+    _all_day(session, calendar_id, "3000", date(3000, 12, 31), date(3001, 1, 1))
+
+    events = list_events(
+        session, date(1, 1, 2), date(9999, 12, 1), zone=WindowsLike()
+    ).events
+
+    # All-day events come first on the day a time is held to.
+    assert [e.title for e in events] == ["1601", "first", "3000", "last"]
+    held = {e.title: (e.start, e.end) for e in events}
+    assert held["first"][0] == held["first"][1]
+    assert held["first"][0].date() == date(1601, 1, 1)
+    assert held["last"][0] == held["last"][1]
+    assert held["last"][0].date() == date(3000, 12, 31)

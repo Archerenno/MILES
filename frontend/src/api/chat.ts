@@ -57,6 +57,9 @@ export interface SendResult {
   budget: BudgetStatus;
 }
 
+/** Messages asked for at a time when reading further back. The server's largest page. */
+export const PAGE_SIZE = 50;
+
 export function getChatStatus(signal?: AbortSignal): Promise<ChatStatus> {
   return apiFetch<ChatStatus>("/chat/status", { signal });
 }
@@ -68,4 +71,25 @@ export function getCurrentConversation(signal?: AbortSignal): Promise<Conversati
 /** `clientToken` is new for each message: repeating one never pays for a second reply. */
 export function sendMessage(text: string, clientToken: string): Promise<SendResult> {
   return apiWrite<SendResult>("POST", "/chat/messages", { text, client_token: clientToken });
+}
+
+/** The page of messages before the message `before`. */
+export function getOlderMessages(
+  conversationId: number,
+  before: number,
+  signal?: AbortSignal,
+): Promise<Conversation> {
+  const query = `before=${before}&limit=${PAGE_SIZE}`;
+  return apiFetch<Conversation>(`/chat/conversations/${conversationId}/messages?${query}`, {
+    signal,
+  });
+}
+
+/** Answers a failed owner message again, from the text the server holds. */
+export function retryMessage(messageId: number): Promise<SendResult> {
+  return apiWrite<SendResult>("POST", `/chat/messages/${messageId}/retry`, {});
+}
+
+export function deleteConversation(conversationId: number): Promise<{ deleted: true }> {
+  return apiWrite<{ deleted: true }>("DELETE", `/chat/conversations/${conversationId}`);
 }
