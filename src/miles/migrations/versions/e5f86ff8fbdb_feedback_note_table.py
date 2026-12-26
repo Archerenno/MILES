@@ -1,7 +1,7 @@
 """feedback note table
 
 Revision ID: e5f86ff8fbdb
-Revises: 5a33d614a692
+Revises: eefb818b2246
 Create Date: 2026-12-25 08:09:24.938106
 
 """
@@ -16,7 +16,7 @@ import miles.db.base  # noqa: F401
 
 # revision identifiers, used by Alembic.
 revision: str = "e5f86ff8fbdb"
-down_revision: str | Sequence[str] | None = "5a33d614a692"
+down_revision: str | Sequence[str] | None = "eefb818b2246"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
