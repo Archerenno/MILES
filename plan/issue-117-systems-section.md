@@ -32,6 +32,7 @@ Constraints from the issue: only the shared form parts and their styles, no loca
 - A sub-system's page also loads its parent: an archived parent refuses every write, and the sub-system's own `archived_at` doesn't show that.
 - One write at a time per page, so a double `Enter` can't send a second request with a used version.
 - CSS added for the pages is layout, lists and links only.
+- The status line stays at the top of the window while the page scrolls (seen at 800 x 600: the answer to `archive` was otherwise off screen).
 - The registry test, the command palette test's list of real sections and the manual test section change with it.
 
 Non-functional (hard rule 7): every action is a link, button, checkbox or form field, so `Tab`, `Enter` and `Space` do all of it. A new system is heading, `Tab`, name, `Enter`. The section gets its "Go to Systems" palette action from the registry.

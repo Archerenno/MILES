@@ -1303,10 +1303,6 @@ textarea.field-control {
 
 /* The Systems section (frontend/src/sections/systems). Layout, lists and links only: controls
    are the form parts'. */
-.systems {
-  gap: var(--space-3);
-}
-
 .systems h1 {
   overflow-wrap: anywhere;
 }
@@ -1314,6 +1310,17 @@ textarea.field-control {
 /* Focused when a page opens, so a screen reader starts there. It can't be operated. */
 .systems h1[tabindex="-1"]:focus {
   outline: none;
+}
+
+/* Stays in view, so the answer to a button low on a long page is seen. */
+.systems > .status-message {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.systems > .status-message p {
+  background: var(--color-card);
 }
 
 .systems h2 {
