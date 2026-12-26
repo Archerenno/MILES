@@ -73,7 +73,7 @@ Primitive { id, uid, system_id, kind, name, notes, definition, state, derived,
 
 A primitive has two counters. `definition_version` guards its name, notes, definition and archive flag, and is what every route above takes. `state_version` guards its state. An edit that has to move the state raises both, so a change of state alone doesn't make an open edit stale.
 
-A stored row whose kind, `schema_version` or shape the code doesn't know is answered with 500 `stored_data_invalid`, which repeats no value. Listing a system that holds such a primitive fails too.
+A stored row whose kind, `schema_version` or shape the code doesn't know, or whose state doesn't fit its definition (a cursor that names no item), is answered with 500 `stored_data_invalid`, which repeats no value. Listing a system that holds such a primitive fails too.
 
 **Errors** use the MILES body (`{detail, code, errors?}`) and repeat nothing the caller sent.
 
