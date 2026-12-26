@@ -38,6 +38,8 @@ From the issue's description:
   the dialog is shown.
 - **Keys:** plain keys don't bubble out of the dialog, as in the lapse log's dialog. `Esc` is left
   to the browser.
+- **Held keys (from review):** `Dialog` uses `ui/useHeldKeyGuard` (#311), because a held `Enter`
+  on the opener otherwise pressed the dialog's first focused button over and over.
 - **Tests and jsdom:** jsdom has no `showModal`, so tests use `standInForModalDialogs`
   (`test-dialogs.ts`), which opens, closes on `Esc`, returns focus and fires `close`. It doesn't
   trap `Tab`, so the trap tests exercise the part's own code. A real Chromium run by hand checks

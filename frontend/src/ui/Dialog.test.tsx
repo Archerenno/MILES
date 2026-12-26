@@ -90,6 +90,22 @@ describe("Dialog", () => {
     expect(button("First")).toHaveFocus();
   });
 
+  it("doesn't press a button with the Enter that opened it, but does with the next", async () => {
+    const { user } = await open(<Confirmation />);
+    const cancel = button("Cancel");
+
+    for (let repeat = 0; repeat < 3; repeat++) {
+      // What the browser does with an Enter nobody took: it presses the button.
+      if (fireEvent.keyDown(cancel, { key: "Enter", code: "Enter", repeat: true })) {
+        fireEvent.click(cancel);
+      }
+    }
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("closes on Esc, once, and returns focus", async () => {
     const onClosed = vi.fn();
     const { user, opener } = await open(<Confirmation onClosed={onClosed} />);

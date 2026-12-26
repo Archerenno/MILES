@@ -8,6 +8,8 @@ import {
   useRef,
 } from "react";
 
+import { useHeldKeyGuard } from "./useHeldKeyGuard";
+
 interface DialogProps {
   /** The heading, which also names the dialog. */
   title: string;
@@ -20,12 +22,14 @@ interface DialogProps {
 
 /**
  * The browser's modal `<dialog>`, open for as long as it is mounted. However it goes away, focus
- * returns to where it was. `Tab` stays inside, and plain keys don't reach the page.
+ * returns to where it was. `Tab` stays inside, plain keys don't reach the page, and a held
+ * `Enter` doesn't press what it opens on.
  */
 export function Dialog({ title, onClose, initialFocus, children }: DialogProps) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const latestClose = useRef(onClose);
+  const guardHeldKeys = useHeldKeyGuard();
 
   useLayoutEffect(() => {
     latestClose.current = onClose;
@@ -73,7 +77,13 @@ export function Dialog({ title, onClose, initialFocus, children }: DialogProps) 
   }
 
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+    <dialog
+      ref={dialog}
+      className="dialog"
+      aria-labelledby={titleId}
+      onKeyDown={onKeyDown}
+      {...guardHeldKeys}
+    >
       <span className="visually-hidden" tabIndex={0} data-guard onFocus={wrapTo(-1)} />
       <div className="dialog-body">
         <h2 id={titleId}>{title}</h2>
