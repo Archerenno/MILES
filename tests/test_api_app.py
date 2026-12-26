@@ -5,10 +5,12 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlmodel import Session
+from starlette.testclient import WebSocketDenialResponse
 
 from conftest import BASE_URL, head_revision, table_names, write_revision
 from miles.api import app as app_module
@@ -234,6 +236,7 @@ def test_a_foreign_host_is_refused(client: TestClient, host: str) -> None:
     [
         ("GET", "/api/health"),
         ("GET", "/api/ai/budget"),
+        ("GET", "/api/activity"),
         ("GET", "/openapi.json"),
         ("GET", "/"),
         ("GET", "/some/section"),
@@ -268,3 +271,75 @@ def test_a_client_with_the_default_host_starts_but_is_refused(app: FastAPI) -> N
     with TestClient(app) as client:
         assert app.state.engine is not None
         _assert_refused(client.get("/api/health"))
+
+
+def _app_with_route(settings: Settings, router: APIRouter) -> FastAPI:
+    app = create_app(settings)
+    # Ahead of the UI route, which takes every other GET.
+    app.router.routes[:0] = router.routes
+    return app
+
+
+def test_a_websocket_with_a_foreign_host_is_refused(settings: Settings) -> None:
+    reached: list[str] = []
+    router = APIRouter()
+
+    @router.websocket("/api/test-socket")
+    async def socket_route(websocket: WebSocket) -> None:
+        reached.append(websocket.headers["host"])
+        await websocket.accept()
+        await websocket.send_text("hello")
+
+    app = _app_with_route(settings, router)
+    with TestClient(app, base_url=BASE_URL) as client:
+        # websocket_connect ignores base_url, so each connection names its host.
+        local = {"host": "127.0.0.1"}
+        with client.websocket_connect("/api/test-socket", headers=local) as socket:
+            assert socket.receive_text() == "hello"
+        foreign = {"host": "evil.example"}
+        with pytest.raises(WebSocketDenialResponse) as refused:
+            with client.websocket_connect("/api/test-socket", headers=foreign):
+                pass
+        _assert_refused(refused.value)
+    assert reached == ["127.0.0.1"]
+
+
+FORWARDED_HEADERS = [
+    ("x-forwarded-host", "{}"),
+    ("forwarded", "host={}"),
+]
+
+
+@pytest.mark.parametrize(("name", "value"), FORWARDED_HEADERS)
+def test_a_forwarded_local_name_does_not_admit_a_foreign_host(
+    client: TestClient, name: str, value: str
+) -> None:
+    headers = {"host": "evil.example", name: value.format("127.0.0.1")}
+    _assert_refused(client.get("/api/health", headers=headers))
+
+
+@pytest.mark.parametrize(("name", "value"), FORWARDED_HEADERS)
+def test_a_forwarded_foreign_name_does_not_refuse_a_local_host(
+    client: TestClient, name: str, value: str
+) -> None:
+    headers = {name: value.format("evil.example")}
+    assert client.get("/api/health", headers=headers).status_code == 200
+
+
+def test_a_routes_own_400_passes_through_unchanged(settings: Settings) -> None:
+    router = APIRouter()
+
+    @router.get("/api/test-bad-request")
+    def bad_request() -> JSONResponse:
+        return JSONResponse(
+            {"detail": "The route's own.", "code": "made_up"},
+            status_code=400,
+            headers={"x-made-up": "kept"},
+        )
+
+    app = _app_with_route(settings, router)
+    with TestClient(app, base_url=BASE_URL) as client:
+        response = client.get("/api/test-bad-request")
+    assert response.status_code == 400
+    assert response.json() == {"detail": "The route's own.", "code": "made_up"}
+    assert response.headers["x-made-up"] == "kept"
