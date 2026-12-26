@@ -15,14 +15,16 @@ Sources, highest precedence first:
 A relative ``db_path`` or ``private_dir`` is resolved against the repo root (the
 nearest ancestor of this package holding ``pyproject.toml``), never the current
 directory. A blank one is refused, since it would mean the repo root itself.
+``backup_dir`` is different: blank means unset, and a relative one is left as
+it is, for the code that uses it to refuse.
 
-The Claude API key, the iCloud username and the iCloud app-specific password are
-held as pydantic secrets, so printing the settings never shows them, and a blank
-or whitespace-only value counts as unset.
+The Claude API key, the iCloud username, the iCloud app-specific password and the
+backup passphrase are held as pydantic secrets, so printing the settings never
+shows them, and a blank or whitespace-only value counts as unset.
 """
 
 from decimal import Decimal
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import Path
 
 from pydantic import Field, SecretStr, ValidationInfo, field_validator
@@ -37,6 +39,19 @@ class _Unset(Enum):
 
 
 UNSET = _Unset.UNSET
+
+
+class BackupSetup(StrEnum):
+    """Whether the settings turn backups on."""
+
+    ON = "on"
+    """The folder and the passphrase are both set."""
+
+    OFF = "off"
+    """Neither is set."""
+
+    INCOMPLETE = "incomplete"
+    """Only one of them is set."""
 
 
 def find_repo_root() -> Path:
@@ -102,11 +117,45 @@ class Settings(BaseSettings):
     ``None`` when unset or blank.
     """
 
+    backup_dir: Path | None = None
+    """Folder the encrypted backups go to (``MILES_BACKUP_DIR``).
+
+    ``None`` when unset or blank. Kept as given, so it can be relative.
+    """
+
+    backup_passphrase: SecretStr | None = None
+    """Passphrase the backups are encrypted with (``MILES_BACKUP_PASSPHRASE``).
+
+    ``None`` when unset or blank.
+    """
+
+    backup_keep_daily: int = Field(default=7, ge=1)
+    """Daily backups to keep (``MILES_BACKUP_KEEP_DAILY``)."""
+
+    backup_keep_weekly: int = Field(default=4, ge=0)
+    """Weekly backups to keep (``MILES_BACKUP_KEEP_WEEKLY``)."""
+
+    backup_keep_monthly: int = Field(default=6, ge=0)
+    """Monthly backups to keep (``MILES_BACKUP_KEEP_MONTHLY``)."""
+
+    @property
+    def backup_setup(self) -> BackupSetup:
+        """Whether backups are on, off or incomplete."""
+        given = (self.backup_dir is not None, self.backup_passphrase is not None)
+        if all(given):
+            return BackupSetup.ON
+        return BackupSetup.INCOMPLETE if any(given) else BackupSetup.OFF
+
     @field_validator(
-        "anthropic_api_key", "icloud_username", "icloud_app_password", mode="before"
+        "anthropic_api_key",
+        "icloud_username",
+        "icloud_app_password",
+        "backup_dir",
+        "backup_passphrase",
+        mode="before",
     )
     @classmethod
-    def _blank_key_is_no_key(cls, value: object) -> object:
+    def _blank_is_unset(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
         return value
