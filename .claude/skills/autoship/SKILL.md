@@ -256,8 +256,8 @@ needs to read about to understand how the product works.
 `MODE=thorough`, plus the acceptance criteria behind any unchecked rows as `UNCHECKED CRITERIA:`.
 Don't give it the earlier reviewers' output: the point is a read that isn't
 anchored on theirs.
-- `CANNOT_CHECK: <criteria>` with `APPROVED`: escalate, giving those criteria
-  as the reason, so the human can check them. The rating stays med.
+- `CANNOT_CHECK: <criteria>` with `APPROVED`: label the PR (below), then escalate, giving those
+  criteria as the reason, so the human can check them. The rating stays med.
 - `ESCALATE: <level>` raises the rating to that level (in a solo project,
   `critical` becomes `high`).
 - `DECLINED` sends its numbered list to an Execute **revision**, then one
@@ -272,6 +272,12 @@ If you raised the rating anywhere in this step, append a line saying so to
 the summary's criticality section yourself, then commit and push it. If it is now
 **critical**, run `gh pr ready <n>` and comment that it needs approval from a
 developer other than the author.
+
+**Label the PR.** When this step is done and everything is pushed, run this in the worktree:
+`bash .claude/skills/merge/ready-label.sh on <pr> <summary path> <base>`
+It adds `review:ready`, which tells the human that the summary and rating cover the latest code.
+If it prints `NOT READY`, it has taken the label off: fix the reason it gives, by the steps here,
+and run it again. Never add the label any other way.
 
 ## Step 7: Branch on criticality
 

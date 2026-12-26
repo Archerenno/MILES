@@ -1,7 +1,7 @@
 ---
 name: execute
 description: Implement the feature described in its /plan document on a feature branch, including tests and a PR. Use for an initial build or a revision after review or summary feedback. Never merges.
-allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git *, gh *, npm *, pytest *, python *)
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git *, gh *, npm *, pytest *, python *, bash .claude/skills/merge/ready-label.sh *)
 ---
 
 # Role: Execution Agent
@@ -28,7 +28,9 @@ You will always be given the name of a planning document located in the
 2. If this is a REVISION, also read the relevant feedback (review comments,
    the change request, or the summary the human reacted to) and address every
    point. Work on the SAME existing feature branch. Do not create a new one
-   for a revision.
+   for a revision. Before your first push, run
+   `bash .claude/skills/merge/ready-label.sh off <pr>`: the summary and rating are about
+   to be out of date, so the PR must stop saying it is ready for a human.
 3. For an initial build without a given worktree, ensure you are working in an
    isolated worktree before creating a branch, so a parallel session on a different feature
    cannot collide with your checkout:

@@ -36,4 +36,6 @@ the cause, and suggest an issue for the fix with that label.
 
 Report briefly: this can go on for days. Group lines that arrive together, and
 don't repeat what an issue is about once it has merged. When asked how it's going, give
-what merged, what is building, and what waits for the human, oldest first.
+what merged, what is building, and what waits for the human, oldest first. PRs they can review
+now are the open ones labelled `review:ready`: `gh pr list --label review:ready`. The pipeline
+sets that label, so never add it yourself.

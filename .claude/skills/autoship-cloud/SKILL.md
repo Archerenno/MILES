@@ -91,7 +91,8 @@ criterion has no `browser` or `cli` row, escalate as usual.
 4. Confirm that `git status` is clean and the branch matches `origin/feat/<slug>`.
 
 **If the human asks for changes** later in this session, or answers what blocked the
-issue: set it to `status:cloud`, have an `executor` make the change as a revision, then
+issue: set it to `status:cloud`, run `bash .claude/skills/merge/ready-label.sh off <pr>` so
+nobody reviews the PR while it changes, have an `executor` make the change as a revision, then
 repeat Steps 3, 4, 6 and 7. It starts a new count of 3 review rounds. Replace the
 handoff section, so `Reviewed` is the new commit. Never approve or merge the PR here,
 even if asked: say that it is done from the laptop.

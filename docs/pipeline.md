@@ -75,3 +75,6 @@ Compare the average per run for each stage with Conductor's `metrics/baseline-20
 Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh auth login` once). The pipeline creates these labels on first use:
 - `status:brief`, `status:progress`, `status:review`, `status:blocked`, `status:done`
 - `epic` for epic issues, and `epic:<slug>` for each epic's tasks
+- `review:ready`, on PRs: the summary and rating cover the latest code, so it's ready for you to review. It comes off when the pipeline starts changing the PR and returns once the PR has been rated again. A low or med PR gets it too, although the pipeline can merge those without you. It says nothing about merge conflicts, and it doesn't notice code you push by hand. `.claude/skills/merge/ready-label.sh` sets it, using the `Rated:` line in the summary.
+
+To list what you can review now: `gh pr list --label review:ready`

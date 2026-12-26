@@ -252,12 +252,17 @@ tweak, and don't add small decisions up into a big one.
 ```markdown
 ## 1. Criticality
 Criticality: <low|med|high|critical>
+Rated: <commit>
 
 - Technical risk: <level>. <reasons, naming the specific risk, and whether reverting the PR would put things right>
 - Design decisions: <level>. <reasons, pointing at §N.M entries>
 - Considered higher: <level and why it didn't apply, or "no">
 - Criteria resting only on testing-table rows: <row numbers, or "none">
 ```
+
+`Rated:` is the full id of the commit you judged. Get it with `git log -1 --format=%H` before you
+commit anything, and write a new one on every run. The PR is only labelled `review:ready` if no
+code changed after it, so never copy the old one or update it without rating the PR again.
 
 The last line lists the `browser`/`cli` rows that are the *only* check of
 some acceptance criterion (no automated test covers it). If any of them isn't
