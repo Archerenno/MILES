@@ -96,7 +96,7 @@ class ChecklistOccurrenceTask(MilesModel, table=True):
     __tablename__ = "checklist_occurrence_task"
 
     occurrence_id: int = Field(
-        foreign_key="checklist_occurrence.id", ondelete="CASCADE"
+        foreign_key="checklist_occurrence.id", ondelete="CASCADE", index=True
     )
     task_id: int = Field(foreign_key="task.id", ondelete="CASCADE", unique=True)
     section_title: str

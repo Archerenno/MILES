@@ -204,12 +204,23 @@ def test_columns_and_nullability(db: Engine) -> None:
         assert columns == expected, table
 
 
+INDEXES: dict[str, dict[str, list[str]]] = {
+    "checklist_occurrence_task": {
+        "ix_checklist_occurrence_task_occurrence_id": ["occurrence_id"]
+    },
+}
+
+
 def test_constraints_and_indexes(db: Engine) -> None:
     inspector = inspect(db)
     for table in COLUMNS:
         uniques = inspector.get_unique_constraints(table)
         assert {c["name"]: c["column_names"] for c in uniques} == UNIQUE[table], table
-        assert inspector.get_indexes(table) == [], table
+        indexes = inspector.get_indexes(table)
+        assert {i["name"]: i["column_names"] for i in indexes} == INDEXES.get(
+            table, {}
+        ), table
+        assert all(not index["unique"] for index in indexes), table
         foreign_keys = {
             key["name"]: (
                 *key["constrained_columns"],

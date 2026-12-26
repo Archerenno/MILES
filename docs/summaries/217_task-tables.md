@@ -59,7 +59,7 @@ These are the planner's choices (`ASSUMED:` in the plan) that affect what can be
 | No database checks on lengths, number ranges or dates | An empty title, a gear level of 500, or a series that ends before it starts is accepted unless the later code refuses it |
 | "Set exactly when" rules on optional fields compare with `IS`, not `=` | With `=`, SQLite would silently accept a blocking tag on a task that isn't blocked |
 | Repeat interval and start date are set exactly when the repeat unit is | No half-filled repeat rules |
-| Only three indexes, all on `task` | Enough for the planned views. More can be added without touching data |
+| Four indexes: three on `task`, one on `checklist_occurrence_task.occurrence_id` | The three serve the planned views. The fourth, one more than the issue names, keeps deleting a checklist series fast |
 | Default values are set in Python, not in the database | Code that writes SQL directly must supply every required value |
 
 ### 4.2 Risks
