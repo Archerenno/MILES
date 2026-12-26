@@ -3,7 +3,7 @@
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. The change touches the shared startup code that every start of MILES runs through, across the server, the command and the database code, and it needed a second review round after `main` was merged in. If it were wrong, MILES could fail to start, or fail with a misleading message. It changes no stored data or upgrade steps, so reverting the PR would put everything right.
+- Technical risk: med. The change touches the shared startup code that every start of MILES runs through, across the server, the command and the database code, and it needed further review rounds after `main` was merged in. If it were wrong, MILES could fail to start, or fail with a misleading message. It changes no stored data or upgrade steps, so reverting the PR would put everything right.
 - Design decisions: low. Only error wording and log noise change (§3).
 - Considered higher: high, because this runs next to the owner's real database. It didn't apply because nothing new is written to that file and no damage would remain after a revert.
 - Criteria resting only on testing-table rows: none
@@ -26,7 +26,7 @@ While this PR was open, `main` gained one-click start (#280). A shortcut has no 
 
 ### 2.4 Compared with the plan
 
-The original work matches the plan. The shortcut wording (§2.3) was added when `main` was merged in, and the plan now records it as an assumption. The issue lists showing errors in a message box as out of scope: the box itself came from #280, and this PR changes only the text passed to it. There were two review rounds, both approved: one before the merge from `main` and a full one after it.
+The original work matches the plan. The shortcut wording (§2.3) was added when `main` was merged in, and the plan now records it as an assumption. The issue lists showing errors in a message box as out of scope: the box itself came from #280, and this PR changes only the text passed to it. There were three review rounds, all approved: one before the first merge from `main`, a full one after it, and one after a later merge that changed only one docs table by hand. A separate thorough review also approved it.
 
 ## 3. Design decisions
 
@@ -133,5 +133,5 @@ PR: #354
 Branch: feat/issue-314-clear-database-errors
 Base: main
 Plan: plan/issue-314-clear-database-errors.md
-Reviewed: 35262410b2a5b2d1060bff1754cb44450e9c9e36
+Reviewed: e886a9457321dfb0d1d1f179a4422843759d105f
 Needs Verify: none
