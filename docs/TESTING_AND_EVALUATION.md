@@ -5085,17 +5085,18 @@ The three questions, in order, are `How long a break before polishing the lamp?`
 | Q31 | A question arriving at the check isn't sent | Start with `--folder "$TEMP/miles-q7" --questions` (delete the folder first). Press `2`, Right, Right, run command A, wait 15 seconds, then press Enter | The list keeps three questions and adds `Another question has arrived. It isn't part of this send and comes up afterwards.` Enter resolves only the first question. The panel then shows `What should the tide log say today?` | browser |
 | Q32 | A double click chooses once | Double-click `[2] One hour` | The panel reads `question 2 of 3`, not 3 of 3 | browser |
 | Q33 | A failed message waits outside the question | Press Esc. In DevTools, under Network, select Offline. Type `hello`, press Enter. Then press Esc | After Enter the box is the question's again and a line reads `Couldn't send the message. It comes back when the box is free for a message: press Esc.` After Esc `hello` is in the box, labelled `Message to MILES` | browser |
-| Q34 | It fits the smallest window | Set the window to 800 x 600, then do Q27 up to the last Enter | The page has no scroll bar. In each view the box stays on screen and the panel's buttons and keys line can be seen. The list of answers scrolls with the arrow keys if it can't all show | browser |
+| Q34 | It fits the smallest window | Set the window to 800 x 600, then do Q27 up to the last Enter. Then start afresh, press `4`, look, and type `Seven`. Then an empty start, run command C, wait 15 seconds, press Down six times, press Enter, then type `Seven` | The page has no scroll bar. Every time, `waiting for your answer` (or `check your answers before they're sent`), the question, the buttons if there are any, the whole keys line and the box can be seen, and the highlighted choice is whole, also with `Other` empty and typed. Only the list of choices or answers scrolls | browser |
 | Q35 | Focus isn't taken from a dialog | An empty start. Click `log a lapse`, run command B, wait 15 seconds, then press Esc | While the dialog is open the focus stays in it. The panel is there behind it | browser |
 | Q36 | A click after Esc returns the box to the question | Press Esc, click `[4] Other`, type `my own words`, press Enter | After the click the label reads `Your own answer to: How long a break before polishing the lamp?`. Enter adds no `you` row and the panel reads `question 2 of 3` | browser |
 | Q37 | A click leaves a typed message alone | Press Esc, type `private`, click `[2] One hour`, then type `!` | The panel stays on `question 1 of 3`, nothing reads `picked, not sent` and no row appears. The box reads `private!` | browser |
 | Q38 | A double press doesn't skip the check | Press `2`, type `Calm seas`, press Enter, press `1`, then at once press Enter. Wait a second and press Enter again | The first Enter does nothing: the list of answers stays and nothing is added to the conversation. The second adds all three | browser |
 | Q39 | A held number types nothing | Hold `2` down for two seconds, let go, then press `2` | While held, the panel reads `question 2 of 3` and the box stays empty. The new press types `2` | browser |
-| Q40 | The keys line with words typed | Press `4`, then type `Seven` | At first the line has `↑ back to the choices · ← → other questions`. With the word typed it has `↑ at the start: back to the choices · ← at the start, → at the end: other questions` | browser |
+| Q40 | The keys line with words typed | Press `4`, then type `Seven` | At first the line has `↑ back to the choices · ← → other questions`. With the word typed it has `at the start: ↑ choices, ← previous · at the end: → next` | browser |
 | Q41 | Closing the palette over a new question | An empty start. With the focus in the box, press Ctrl+K, run command B, wait 15 seconds, press Esc, then press `2` | After Esc `[1] Yes` has the thicker outline of the focused list. `2` adds `Your answer: [2] No` to the conversation | browser |
 | Q42 | Closing the lapse dialog over a new question | As Q41, but after Ctrl+K type `lapse` and press Enter before running the command | As Q41 | browser |
+| Q43 | A long question can all be read | Window at 800 x 600, an empty start, run command D, wait 15 seconds. Press Shift+Tab, then Down until the text ends at `END?`, then press Tab | At first the question shows from its start, with the choices and the keys line, which includes `Shift+Tab to read the whole question`. With the question focused the line starts `↑ ↓ scroll the question` and `[1]` stays highlighted. After Tab the choices have the focus again | browser |
 
-The commands, from the worktree root in Git Bash. A raises a free-text question, B a choice question:
+The commands, from the worktree root in Git Bash. A raises a free-text question, B a choice question, C one with six choices and D one with a long question:
 
 ```bash
 export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db"
@@ -5103,6 +5104,10 @@ export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db"
 uv run python -c "from miles.ai.ask import raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?')"
 # B
 uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?', choices=[Choice('y', 'Yes'), Choice('n', 'No')])"
+# C
+uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Which lamp first?', choices=[Choice(str(n), 'Lamp ' + 'i' * n) for n in range(1, 7)])"
+# D
+uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='The lamp is being polished. ' * 40 + 'END?', choices=[Choice('y', 'Yes'), Choice('n', 'No')])"
 unset MILES_DB_PATH
 ```
 

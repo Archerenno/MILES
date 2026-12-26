@@ -20,6 +20,7 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - `src/miles/ai/ask.py`: match a typed number as a position first, then values and labels. `raise_question` compares only values and labels between choices, not numbers.
 - "Other": MILES adds it as the position after the caller's choices. It isn't stored in `question.choices`, so there is no migration. The words are sent with `other: true`. `answer_value` holds them, and `ask.own_words` tells a caller that the answer is none of the values. The server's `other_needs_text` rule stays for other callers; Chat never sends the position of "Other".
 - `frontend/src/sections/questionSet.ts`: a pure reducer for the set (place, unsent picks, what the box is for). `useQuestionBox.ts` connects it to the box and sends. `QuestionPanel.tsx` is the panel. `Chat.tsx`, which #106 also edits, holds only the box and its keys.
+- In a small window the conversation gives up its room first, then the choices scroll, so the question and the footer stay in sight. The list is scrolled by itself, never the panel, and focusing it doesn't scroll. Under 700 px high the box is one line while it takes an answer.
 - The message draft and each question's words are kept apart, so no text can move from one to another by itself.
 - The set is brought up to date while rendering, so no key meets a question that has gone.
 - Sending a set uses the answer route once per question, oldest first, with choices sent as their position. No new route or migration.
@@ -53,8 +54,11 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - ASSUMED: unsent picks are not stored, so leaving Chat loses them and the questions stay waiting.
 - ASSUMED: the check ignores Enter and "send" for 500 ms each time it comes up, also when Esc or a sent message brings it back, with nothing on screen to show it (because a double press must not send answers unread, and a stored outcome can't be changed).
 - ASSUMED: a number key that chose a choice is ignored by the box while it stays held; a new press types it (because only the repeats belong to the choosing).
+- ASSUMED: a question too long to show (over 3 lines in a window under 700 px high, over 6 otherwise, or less if there is no room) scrolls by itself, from its top. Shift+Tab reaches it and Up and Down then scroll it (because the footer must stay in sight and the rest must be reachable).
+- ASSUMED: with words typed the keys line says "at the start: ↑ choices, ← previous · at the end: → next" (because the longer wording didn't fit).
+- ASSUMED: for a choice question, "words taken, not sent" is on the line of "Other" (because a line of its own pushed the footer out of sight).
 - ASSUMED: when a dialog closes, Chat moves the focus only if nothing usable has it: not from a control, and not while another dialog is open (because the shell decides where a dialog gives it back).
 
 ## Known limits
 
-In `docs/TODO.md`: two presses of Enter more than half a second apart send the answers; "Log a lapse" run from the palette over a newly arrived question ends on its button; at 800 x 600 the footer is out of sight while words are typed for "Other"; after Esc the box can stay on the message when a later question arrives.
+In `docs/TODO.md`: two presses of Enter more than half a second apart send the answers; "Log a lapse" run from the palette over a newly arrived question ends on its button; after Esc the box can stay on the message when a later question arrives.
