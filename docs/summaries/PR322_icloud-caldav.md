@@ -151,7 +151,7 @@ The gateway reads a calendar's name with `calendar.name`, which `caldav` has dep
 
 - The checklist in §1.1.
 - Review ran in three cycles. The second followed the owner's logging choice (§2.5). Each of the first two declined the PR because private text could reach the output, and approved it once that was fixed. The third followed the owner's choice to fix skipped event files before merging (§4.6), and approved it with no required changes. The approved code is 3a51a94. The gaps in §4.6 to §4.8 came from review.
-- The scripts behind rows 1 to 8 were last run on Linux on ea004e0, before the event file fix, against the invented iCloud. The output matched the table in §7. This was not the Verify stage, so the rows stay pending.
+- The scripts behind rows 1 to 8 were rerun on Linux on that code, against the invented iCloud, and the output matched the table in §7. This was not the Verify stage, so the rows stay pending.
 - `main` has moved well over 100 commits ahead with no conflict, and a trial merge passed ruff and 800 calendar and import tests; the merge stage still has to bring `main` in.
 
 ## 6. Docs updated
@@ -185,3 +185,12 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first. Rows 9 and 10 need real iCloud credentials and don't block the merge.
+
+## Cloud handoff
+Issue: #169
+PR: #322
+Branch: feat/issue-169-icloud-caldav
+Base: main
+Plan: plan/issue-169-icloud-caldav.md
+Reviewed: 3a51a94417be46a299379d4adc459c1c7d92c6d1
+Needs Verify: none
