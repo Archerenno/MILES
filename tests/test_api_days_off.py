@@ -77,6 +77,27 @@ def test_get_gives_the_marked_days_of_the_range_in_order(client: TestClient) -> 
     assert _get(client, "2031-03-21", "2031-03-21") == []
 
 
+def test_get_without_an_end_gives_every_marked_day_from_start(
+    client: TestClient,
+) -> None:
+    for day in ("2031-03-13", "2031-03-14", "2033-08-02"):
+        _post(client, URL, day, day)
+
+    response = client.get(URL, params={"start": "2031-03-14"})
+
+    assert response.status_code == 200
+    assert response.json() == {"days": ["2031-03-14", "2033-08-02"]}
+
+
+def test_get_without_an_end_refuses_a_start_that_is_too_early(
+    client: TestClient,
+) -> None:
+    response = client.get(URL, params={"start": "1899-12-31"})
+
+    assert response.status_code == 422
+    assert [e["type"] for e in response.json()["errors"]] == ["date_too_early"]
+
+
 def test_marking_again_and_over_part_of_a_range_is_safe(client: TestClient) -> None:
     _post(client, URL, "2031-03-18", "2031-03-19")
 

@@ -300,7 +300,8 @@ def test_limits_per_state() -> None:
     normal = Limits(
         history_messages=12,
         history_chars=6_000,
-        document_chars=24_000,
+        document_chars=40_000,
+        whole_document=True,
         outline_chars=6_000,
         max_output_tokens=2_000,
     )
@@ -308,6 +309,7 @@ def test_limits_per_state() -> None:
         history_messages=4,
         history_chars=2_000,
         document_chars=8_000,
+        whole_document=False,
         outline_chars=2_000,
         max_output_tokens=1_000,
     )

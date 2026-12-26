@@ -16,6 +16,8 @@ Without the build, MILES starts but shows a "UI not built" page.
 
 **Running MILES.** `uv run miles` opens the desktop window; closing it stops MILES. `uv run miles serve` runs the server only, until Ctrl+C; open `http://127.0.0.1:8765` in a browser. **Both commands create or upgrade the configured database. Before upgrading an existing one they copy it beside the original (see [Migrations](../architecture.md#migrations)). In the main checkout that is the real `private/miles.db`, so set `MILES_DB_PATH` (and `MILES_PRIVATE_DIR`) to a temporary location first when you only want to try something.**
 
+**One click and start with Windows.** See [`start-with-windows.md`](start-with-windows.md).
+
 **Checks.**
 
 ```powershell
@@ -28,7 +30,7 @@ npm run fake-claude   # MILES with a fake Claude on a temporary database; add "-
 npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH and MILES_PRIVATE_DIR to temporary paths
 ```
 
-**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has nine keys:
+**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has fourteen keys:
 
 - `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
 - `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
@@ -39,8 +41,17 @@ npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH
 - `MILES_AI_NZD_PER_USD`: the fixed exchange rate used to cost Claude calls (default `1.90`).
 - `MILES_ICLOUD_USERNAME`: the Apple ID email for the iCloud calendar (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](calendar-credentials.md).
 - `MILES_ICLOUD_APP_PASSWORD`: the iCloud app-specific password (default blank: not set). Setup: [`docs/setup/calendar-credentials.md`](calendar-credentials.md).
+- `MILES_BACKUP_DIR`: the folder for encrypted backups, as a full path (default blank: not set). Don't put quotes round it: in double quotes, some backslashes change the path.
+- `MILES_BACKUP_PASSPHRASE`: the passphrase the backups are encrypted with (default blank: not set). A backup can't be restored without it.
+- `MILES_BACKUP_KEEP_DAILY`: daily backups to keep (default `7`, at least 1).
+- `MILES_BACKUP_KEEP_WEEKLY`: weekly backups to keep (default `4`).
+- `MILES_BACKUP_KEEP_MONTHLY`: monthly backups to keep (default `6`).
 
-Environment variables beat `.env`, which beats the defaults. A relative path resolves against the repo root. `.env` is gitignored.
+MILES doesn't make backups yet, so the five backup settings have no effect for now.
+
+Environment variables beat `.env`, which beats the defaults. A relative database or private folder path resolves against the repo root. `.env` is gitignored.
+
+`MILES_DB_PATH` and `MILES_PRIVATE_DIR` can't be empty or blank: remove the line to use the default. Inside this repo, the private folder must be, or be under, a folder named `private`, which Git ignores. Otherwise the desktop window doesn't open. `uv run miles serve` still starts. `~` isn't expanded, so write the full path.
 
 `uv.lock` is committed. Don't regenerate it unless you're intentionally changing dependencies. CI runs `uv sync --locked` and fails if the lock is stale.
 
