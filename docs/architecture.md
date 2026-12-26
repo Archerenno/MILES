@@ -133,7 +133,7 @@ Subclass `MilesModel`, which supplies `id`, `created_at` and `updated_at`. Datet
 
 ### Model registry
 
-Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`; `ai_call`, the Claude call log, in `miles.db.ai_call`; ML-07's three calendar tables (`calendar_source`, `calendar` and `calendar_event`), in `miles.db.calendar`; `conversation` and `message`, MILES chat's stored conversation, in `miles.db.conversation`; `activity_entry`, the activity history (ML-30), in `miles.db.activity`; `question`, what MILES asks the owner, in `miles.db.question`; and `work_run`, `work_pause`, `day_off` and `presession_item`, the focus timer's storage (ML-38), in `miles.db.timer`.
+Import the module that defines a table in `miles.db.models`, or Alembic's autogenerate won't see it. The registered tables are ML-02's four systems tables (`system`, `system_primitive`, `ledger_entry` and `active_system`), defined in `miles.db.systems`; `ai_call`, the Claude call log, in `miles.db.ai_call`; ML-07's three calendar tables (`calendar_source`, `calendar` and `calendar_event`), in `miles.db.calendar`; `conversation` and `message`, MILES chat's stored conversation, in `miles.db.conversation`; `activity_entry`, the activity history (ML-30), in `miles.db.activity`; `question`, what MILES asks the owner, in `miles.db.question`; `work_run`, `work_pause`, `day_off` and `presession_item`, the focus timer's storage (ML-38), in `miles.db.timer`; and ML-05's eleven tables, where `task_list`, `task`, `tag`, `task_tag` and `task_occurrence` are in `miles.db.tasks`, and `checklist_template`, `checklist_section`, `checklist_item`, `checklist_series`, `checklist_occurrence` and `checklist_occurrence_task` are in `miles.db.checklists`.
 
 ### Migrations
 
@@ -208,7 +208,7 @@ Look and feel: [`docs/design.md`](design.md).
 - A `shortcut` is `{ key, ctrl?, alt? }`, with a letter in lower case. Without `ctrl` or `alt` it is a plain key: it does nothing while typing in a text field, and a letter needs Shift up. Frequent actions get one.
 - Two actions on one shortcut in one scope fail `Commands.test.tsx`; a section's shortcut also clashes with a global one. The test sees only the registry, so check other key handlers too: the reason prompt uses `1` to `4`, `N` and `Esc`, and while it shows these win, its `N` over Calendar's.
 - Don't use what the browser reserves (`Ctrl+T`, `Ctrl+N`, `Ctrl+W`) or text editing uses (such as `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
-- One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone, and so is a held key. While a modal dialog is open nothing runs, so open dialogs with `showModal`.
+- One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone. A held key runs its action once: its repeats run nothing. While a modal dialog is open nothing runs, so open dialogs with `showModal`. In both cases a `Ctrl` or `Alt` shortcut is still kept from the browser.
 
 ### The Chat section
 
