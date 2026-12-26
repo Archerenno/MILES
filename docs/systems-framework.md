@@ -67,7 +67,7 @@ Primitive { id, uid, system_id, kind, name, notes, definition, state, derived,
 | `GET /active-system` | | `{ system_id }`, an id or null |
 | `PUT /active-system` | `{ system_id }`, an id or null | `{ system_id }` |
 
-`GET /systems/{id}` answers for an archived system too; `include_archived` filters only its sub-systems.
+`GET /systems/{id}` answers for an archived system too; `include_archived` filters its sub-systems and primitives. Without it, an archived system lists neither.
 
 **Versions.** A change to a system names the `version` the caller read, as `expected_version`. If the system has changed since, nothing is written and the answer is 409 `stale_write`: read again, then write. An old version is reported as `stale_write` even when another rule would refuse the write too. The active pointer has no version, so the last write wins.
 
