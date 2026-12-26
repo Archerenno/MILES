@@ -16,6 +16,7 @@ from miles.systems.definitions import (
     Strict,
     Text,
 )
+from miles.systems.errors import SystemsError
 
 
 def _rotation(*ids: str, unavailable: str = "") -> rotation.RotationDefinition:
@@ -173,3 +174,71 @@ def test_a_state_fits_only_its_own_items() -> None:
     assert not rotation.fits(_rotation("a"), _cursor("b"))
     assert not rotation.fits(_rotation("a"), _cursor(None))
     assert not rotation.fits(_rotation(), _cursor("a"))
+
+
+@pytest.mark.parametrize(
+    ("ids", "unavailable", "cursor", "new", "done", "moved", "wrapped"),
+    [
+        ("abc", "", "a", "b", "a", True, False),
+        ("abc", "", "b", "c", "b", True, False),
+        ("abc", "", "c", "a", "c", True, True),
+        ("abc", "b", "b", "b", "c", False, False),
+        # The next item is found by wrapping, but the cursor doesn't move.
+        ("abc", "c", "c", "c", "a", False, False),
+        ("abc", "b", "a", "b", "a", True, False),
+        ("a", "", "a", "a", "a", False, True),
+    ],
+)
+def test_advance(
+    ids: str,
+    unavailable: str,
+    cursor: str,
+    new: str,
+    done: str,
+    moved: bool,
+    wrapped: bool,
+) -> None:
+    definition = _rotation(*ids, unavailable=unavailable)
+    state = _cursor(cursor)
+    after, result = rotation.advance(definition, state)
+    assert after == _cursor(new)
+    assert result == rotation.Advanced(
+        done_item_id=done, cursor_moved=moved, wrapped=wrapped
+    )
+    assert state == _cursor(cursor)
+
+
+@pytest.mark.parametrize(
+    ("ids", "unavailable", "cursor", "new", "wrapped"),
+    [
+        ("abc", "", "b", "c", False),
+        ("abc", "b", "b", "c", False),
+        ("abc", "c", "b", "c", False),
+        ("abc", "", "c", "a", True),
+        ("abc", "a b c", "a", "b", False),
+        ("a", "", "a", "a", True),
+        ("a", "a", "a", "a", True),
+    ],
+)
+def test_skip(ids: str, unavailable: str, cursor: str, new: str, wrapped: bool) -> None:
+    definition = _rotation(*ids, unavailable=unavailable)
+    after, result = rotation.skip(definition, _cursor(cursor))
+    assert after == _cursor(new)
+    assert result == rotation.Skipped(skipped_item_id=cursor, wrapped=wrapped)
+
+
+@pytest.mark.parametrize(
+    ("action", "ids", "cursor", "code"),
+    [
+        (rotation.advance, "", None, "rotation_empty"),
+        (rotation.skip, "", None, "rotation_empty"),
+        (rotation.advance, "ab", "a", "no_available_item"),
+    ],
+)
+def test_a_refused_rotation_action(
+    action: Any, ids: str, cursor: str | None, code: str
+) -> None:
+    definition = _rotation(*ids, unavailable="a b")
+    with pytest.raises(SystemsError) as refused:
+        action(definition, _cursor(cursor))
+    assert (refused.value.status, refused.value.code) == (409, code)

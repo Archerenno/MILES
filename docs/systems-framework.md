@@ -1,6 +1,6 @@
 # Systems framework
 
-How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation is the only kind of primitive so far. State actions, the other kinds, export and import are not built yet.
+How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation is the only kind of primitive so far. The other kinds, export and import are not built yet.
 
 ## Model
 
@@ -40,6 +40,15 @@ Every field is required. State is `{ "cursor_item_id": "item-a" }`, the item who
 
 An edit leaves the cursor on its item wherever that moved. If the item was removed, the cursor goes to the first item that followed it in the old order and still exists, wrapping. If none of the old items is left, it goes to the new first item, or `null` without items. Items added to an empty rotation put it on the first.
 
+Two state actions move the cursor. Each is a pure function of the definition and state.
+
+| Action | Effect | `result` |
+|---|---|---|
+| `advance` | The `next_item_id` item was done. If it is the cursor's item, the cursor moves to the item after it. If it is a later one, because the cursor's item is unavailable, the cursor stays, and each further `advance` does the same item again until that changes or the item is skipped. | `{ done_item_id, cursor_moved, wrapped }` |
+| `skip` | The cursor moves to the item after it, whether or not either is available. | `{ skipped_item_id, wrapped }` |
+
+`wrapped` is true when the cursor goes from the last item to the first. With one item, both actions leave the cursor on it, `cursor_moved` is false and `wrapped` is true. Without items both are refused with `rotation_empty`. Without an available item, `advance` is refused with `no_available_item` and `skip` still works.
+
 ## API
 
 All paths are under `/api`. Bodies and answers are JSON, and times are ISO 8601 UTC.
@@ -64,6 +73,8 @@ Primitive { id, uid, system_id, kind, name, notes, definition, state, derived,
 | `PUT /primitives/{id}` | `{ expected_definition_version, name, notes, definition }` | `Primitive` |
 | `POST /primitives/{id}/archive` | `{ expected_definition_version }` | `Primitive` |
 | `POST /primitives/{id}/unarchive` | `{ expected_definition_version }` | `Primitive` |
+| `POST /primitives/{id}/rotation/advance` | `{ expected_state_version }` | `{ primitive, result }` |
+| `POST /primitives/{id}/rotation/skip` | `{ expected_state_version }` | `{ primitive, result }` |
 | `GET /active-system` | | `{ system_id }`, an id or null |
 | `PUT /active-system` | `{ system_id }`, an id or null | `{ system_id }` |
 
@@ -71,7 +82,7 @@ Primitive { id, uid, system_id, kind, name, notes, definition, state, derived,
 
 **Versions.** A change to a system names the `version` the caller read, as `expected_version`. If the system has changed since, nothing is written and the answer is 409 `stale_write`: read again, then write. An old version is reported as `stale_write` even when another rule would refuse the write too. The active pointer has no version, so the last write wins.
 
-A primitive has two counters. `definition_version` guards its name, notes, definition and archive flag, and is what every route above takes. `state_version` guards its state. An edit that has to move the state raises both, so a change of state alone doesn't make an open edit stale.
+A primitive has two counters. `definition_version` guards its name, notes, definition and archive flag: `PUT /primitives/{id}`, `archive` and `unarchive` take it, as `expected_definition_version`. `state_version` guards its state: `rotation/advance` and `rotation/skip` take it, as `expected_state_version`. A state action raises only `state_version`, also when the cursor stays, so it doesn't make an open edit stale. An edit that has to move the state raises both.
 
 A stored row whose kind, `schema_version` or shape the code doesn't know, or whose state doesn't fit its definition (a cursor that names no item), is answered with 500 `stored_data_invalid`, which repeats no value. Listing a system that holds such a primitive fails too.
 
@@ -80,9 +91,11 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 | Status | Code | When |
 |---|---|---|
 | 404 | `not_found` | no system or primitive has the id, a parent's included |
-| 409 | `stale_write` | `expected_version` or `expected_definition_version` isn't the current one |
+| 409 | `stale_write` | the expected version the route takes isn't the current one |
 | 409 | `archived` | a write to an archived system or primitive, or inside an archived system |
-| 409 | `wrong_kind` | an edit that names another kind |
+| 409 | `wrong_kind` | an edit that names another kind, or an action the primitive's kind doesn't have |
+| 409 | `rotation_empty` | `advance` or `skip` on a rotation without items |
+| 409 | `no_available_item` | `advance` when no item is available |
 | 409 | `system_is_active` | archiving the active system |
 | 409 | `not_top_level` | a sub-system as a parent or as the active system |
 | 422 | `validation_failed` | a wrong or missing value; `errors` names each field, such as `["definition", "items", 1, "id"]` |
