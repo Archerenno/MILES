@@ -1,5 +1,6 @@
 import { getHours } from "../api/hours";
 import ErrorBoundary from "../shell/ErrorBoundary";
+import { ChecklistEditor } from "./ChecklistEditor";
 import { DaysOff } from "./DaysOff";
 import { useReloaded } from "./useReloaded";
 
@@ -47,7 +48,7 @@ function HoursPage() {
       )}
       {/* A change of days off changes the average. */}
       <DaysOff onChange={reload} />
-      {/* The checklist editor (T13) goes here. */}
+      <ChecklistEditor />
     </div>
   );
 }

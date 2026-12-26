@@ -110,6 +110,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 59. [Manual Lapse Route Testing (dev/test-only)](#59-manual-lapse-route-testing-devtest-only)
 60. [Manual iCloud Parsing Testing (dev/test-only)](#60-manual-icloud-parsing-testing-devtest-only)
 61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
+62. [Manual Folder Settings Testing (dev/test-only)](#62-manual-folder-settings-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -4361,7 +4362,7 @@ echo ready
 | 8 | Repeated calls give the same events in the same order | `. "$TEMP/miles-pr256/env.sh"; check repeat` | `1` (20 calls gave one distinct answer) | cli |
 | 9 | Today is the current date in the zone passed in, checked in two zones 26 hours apart | `. "$TEMP/miles-pr256/env.sh"; check today` | `True` twice | cli |
 | 10 | Both queries find events through an index and never scan the whole event table | `. "$TEMP/miles-pr256/env.sh"; check plan` | Four lines. One contains `SEARCH calendar_event USING INDEX ix_calendar_event_starts_at` and one `SEARCH calendar_event USING INDEX ix_calendar_event_start_date`. No line starts with `SCAN` | cli |
-| 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (13 at the time of writing) and the last line is `exit 0` | cli |
+| 11 | The automated tests for the query pass | `uv run --frozen pytest -q tests/test_calendar_events.py; echo "exit $?"` | Every test passes (18 at the time of writing) and the last line is `exit 0` | cli |
 
 ## 47. Manual Calendar Service Testing (dev/test-only)
 
@@ -4980,7 +4981,7 @@ Each row starts its own app, so the rows can run in any order. When finished: `r
 
 ### The Chat screen
 
-Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text. The UI dev server at `http://localhost:5173` works too, with `npm run fake-claude` running on port 8765.
+Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text. The UI dev server at `http://localhost:5173` works too, with the script started as `npm run fake-claude -- --port 8775`; use that port in S13's command too.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -4991,8 +4992,20 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 | S5 | Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The card fills the window below the navigation. The page has no scroll bar (`document.documentElement.scrollHeight` equals `clientHeight`) and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser |
 | S6 | Reopening opens at the newest message | Set the window to 800 x 600 and send eight messages. Click `home`, then `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser |
 | S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
-| S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply.` in orange | browser |
+| S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply. Claude couldn't be reached. Check your internet connection.` in orange, then a `try again` button | browser |
 | S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
+| S10 | Try again by keyboard | Send `please fail`, then press Shift+Tab until `try again` has the green outline, and press Enter | The failure and the button go, `MILES is thinking…` may show briefly, then the canned reply appears. Your message wasn't retyped and shows once. The focus is in the text box | browser |
+| S11 | Delete asks first | Send `hello`. Tab or Shift+Tab to `delete conversation` and press Enter. Press Enter again. Open the dialog again and press Esc | The dialog opens with the outline on `cancel`. Enter and Esc each close it, the messages stay and the outline is back on `delete conversation` | browser |
+| S12 | Delete empties the view | Send `hello`, open the dialog, press Shift+Tab to reach `delete`, then Enter. Send `again` | `delete` has the green outline before you press Enter. Then the conversation empties, the button goes and the focus is in the text box. `again` and its reply are the only messages, also after reloading the page | browser |
+| S13 | Older messages load at the top | In a second Git Bash window: `for i in $(seq 30); do curl -s -o /dev/null --json "{\"text\": \"invented $i\", \"client_token\": \"p$i\"}" http://127.0.0.1:8765/api/chat/messages; done`. Reload `/chat`, then scroll to the top (or hold Page Up in the text box) | It opens at `invented 30`, with `invented 6` the oldest. At the top, `invented 1` to `invented 5` are added above, each once, and the message that was at the top stays where it was. Every row is 30 messages and 30 replies in order | browser |
+| S14 | A reply that finishes while you're elsewhere appears | Start with `npm run fake-claude -- --delay 10`. Send `slow`, click `home` at once, then click `chat` | `slow` shows with `MILES is thinking…`. Within a few seconds of the ten being up, the reply appears without any key press | browser |
+| S15 | Delete is refused while a reply is being made | Start with `--delay 30`. Send `slow`, click `home`, click `chat`, then delete and confirm | The dialog stays open with `MILES is still answering. Try again once it has.` in orange, and the message is kept | browser |
+| S16 | A failed first load recovers after a send | Needs the UI dev server at `http://localhost:5173`. With the script stopped, open `/chat`. Start `npm run fake-claude -- --port 8775`, then in a second Git Bash window: `curl -s --json '{"text": "earlier", "client_token": "e1"}' http://127.0.0.1:8775/api/chat/messages`. In the open page, without reloading, send `later` | First `Couldn't load the conversation.` and `Couldn't check MILES's status.` in orange. After the send the first line goes (the second stays until Chat is reopened), and `earlier` and its reply show above `later` and its reply, each once | browser |
+| S17 | A send refused because another reply is being made catches up | Start with `--delay 20`. Open `/chat` in two tabs. Send `slow` in the first, then at once send `other` in the second and stay there | In the second tab, `Couldn't send the message.` shows in orange and `other` is back in the box. `slow` appears with `MILES is thinking…`, and its reply follows within a few seconds of the twenty being up, without a reload | browser |
+| S18 | Older messages that can't be loaded say so | Do S13 up to the reload, but don't scroll. Stop the script with Ctrl+C, then scroll to the top | `Couldn't load older messages.` in orange above the text box. The messages already shown stay | browser |
+| S19 | The heading, spend line and delete button share a row | Start with `npm run fake-claude -- --spend 80`. Send `hello`. Look at the top of the card with the window at 1280 x 800, then at 800 x 600 | At both sizes `Chat`, the orange spend line with its bar, and `delete conversation` are in one row in that order, with the button at the far right. Nothing overlaps or is cut off; the spend text may wrap onto more lines | browser |
+| S20 | Messages stay when another window deleted the conversation | Seed 30 messages with S13's command. Open `/chat` in two tabs. In the second, delete the conversation and confirm. In the first, scroll to the top | In the first tab, `Couldn't load older messages.` shows in orange above the text box, and `invented 6` to `invented 30` with their replies stay | browser |
+| S21 | A new conversation doesn't load the old one's messages | Seed 30 messages with S13's command. Open `/chat` in two tabs. In the second, delete the conversation and confirm. In the first, without scrolling, send `mine`. Then press Page Up in the text box | In the first tab, `mine` and its reply are the only messages, before and after Page Up. `Couldn't load older messages.` doesn't show | browser |
 
 ### The spend line and notices
 
@@ -5011,7 +5024,7 @@ Build the UI (`npm run build`), then start the script with the options in each r
 | N9 | The API tells a malformed key from no key | `. "$TEMP/miles-chat/env.sh"; start badkey --bad-key; get chat/status; say hello a; stop` (after the setup block above) | `"ai":"bad_key"` and `200`, with no part of a key, then `"code":"no_api_key"` and `409` | cli |
 | N10 | The status can't be read | Start only the UI dev server ("Local verification setup"), with no backend on port 8775, and open `/chat` | `Couldn't check MILES's status.` in orange above the text box, no spend line, and `send` is not greyed out | browser |
 
-The script's canned replies cost less than a cent, so the spend line doesn't visibly move after a send. The automated cases cover that too.
+The script's canned replies cost less than a cent, so the spend line doesn't visibly move after a send or a retry. The automated cases cover that too.
 
 The `unsafe_location` notice needs a private folder inside the checkout, which the script refuses. The automated cases cover it.
 
@@ -5221,9 +5234,9 @@ echo ready
 
 ## 53. Manual Calendar Events Route Testing (dev/test-only)
 
-`GET /api/calendar/events`, from #165 (PR #271). The automated tests are in `tests/test_api_calendar_events.py`. No network or calendar account is needed. All data is invented and lives in `$TEMP/miles-pr271`, never in a real database.
+`GET /api/calendar/events`, from #165 (PR #271), with extreme dates from #309 (PR #343). The automated tests are in `tests/test_api_calendar_events.py`. No network or calendar account is needed. All data is invented and lives in `$TEMP/miles-pr271`, never in a real database.
 
-Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `stored: 4` and `ready`. Run it while no server uses that database, because it makes a new one.
+Run this once in Git Bash from the worktree root, after `npm run setup`. It must end with `stored: 6` and `ready`. Run it while no server uses that database, because it makes a new one.
 
 ```bash
 mkdir -p "$TEMP/miles-pr271"
@@ -5246,7 +5259,7 @@ SHARED = {"shows_as": "busy", "response": "accepted"}
 
 
 def timed(key, title, start, end, **more):
-    return PulledEvent(external_key=key, title=title, all_day=False, starts_at=start.astimezone(), ends_at=end if end.tzinfo else end.astimezone(), **SHARED, **more)
+    return PulledEvent(external_key=key, title=title, all_day=False, starts_at=start if start.tzinfo else start.astimezone(), ends_at=end if end.tzinfo else end.astimezone(), **SHARED, **more)
 
 
 def all_day(key, title, start, end):
@@ -5258,6 +5271,8 @@ events = (
     all_day("k2", "ZQ holiday", date(2031, 3, 20), date(2031, 3, 21)),
     all_day("k3", "ZQ unreadable", date(2032, 3, 2), date(2032, 3, 3)),
     timed("k4", "ZQ far", datetime(2033, 3, 2, 9, 0), datetime(9999, 12, 30, tzinfo=UTC)),
+    timed("k5", "ZQ ancient", datetime(1, 1, 1, tzinfo=UTC), datetime(1950, 3, 2, 12, 0, tzinfo=UTC)),
+    all_day("k6", "ZQ ordinary", date(1950, 3, 4), date(1950, 3, 5)),
 )
 folder = Path(sys.argv[1])
 (folder / "miles.db").unlink(missing_ok=True)
@@ -5279,7 +5294,7 @@ EOF
 uv run --frozen python "$TEMP/miles-pr271/fill.py" "$TEMP/miles-pr271" 2>/dev/null && echo ready
 ```
 
-Then start the real backend on that database, from the worktree root, and leave it running for rows 1 to 10. Its output goes to `server.log`, which row 9 reads:
+Then start the real backend on that database, from the worktree root, and leave it running for rows 1 to 11. Its output goes to `server.log`, which row 9 reads:
 
 ```bash
 MILES_DB_PATH="$TEMP/miles-pr271/miles.db" MILES_PRIVATE_DIR="$TEMP/miles-pr271/private" MILES_PORT=8765 uv run --frozen miles serve > "$TEMP/miles-pr271/server.log" 2>&1
@@ -5301,8 +5316,9 @@ It's ready when `http://127.0.0.1:8765/api/health` returns 200. Ctrl+C stops it.
 | 7 | Dates before 1900 or after 3000 are refused, not a server error | `. "$TEMP/miles-pr271/env.sh"; week 1899-12-31 1900-01-02; week 0001-01-01 0001-01-02; week 9999-12-30 9999-12-31` | Three lines ending `422`: `date_too_early`, `date_too_early`, `date_too_late` | cli |
 | 8 | A request with a foreign `Host` gets no event data | `. "$TEMP/miles-pr271/env.sh"; week 2031-03-17 2031-03-24 -H "Host: attacker.invalid"` | `"code":"host_not_allowed"`, ending `400`. No `ZQ` | cli |
 | 9 | A stored value the database code can't read gives a plain error that shows and logs nothing of it | `. "$TEMP/miles-pr271/env.sh"; week 2032-03-01 2032-03-08; grep "get_events failed" "$TEMP/miles-pr271/server.log"; grep -c ZQ "$TEMP/miles-pr271/server.log"` | `{"detail":"Something went wrong. Try again.","code":"internal_error"} 500`, then at least one line `get_events failed: ` followed only by a class name, then `0` | cli |
-| 10 | Known defect on Windows (`docs/TODO.md`): an event ending near year 9999 makes every week from its start onwards fail, and nothing leaks | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | On Windows, the same `internal_error` body ending `500` with no `ZQ`, then `"events":[]` ending `200`. Once the defect is fixed, the first line lists `ZQ far` and ends `200` | cli |
-| 11 | The automated tests pass | `uv run --frozen pytest -q tests/test_api_calendar_events.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
+| 10 | An event ending near year 9999 is listed, and doesn't make its weeks fail | `. "$TEMP/miles-pr271/env.sh"; week 2033-03-01 2033-03-08; week 2033-02-01 2033-02-08` | The first line lists `ZQ far` and ends `200`; the second has `"events":[]` and ends `200` | cli |
+| 11 | An event starting in year 1 doesn't hide the other events of a week it overlaps, and nothing of it is logged | `. "$TEMP/miles-pr271/env.sh"; week 1950-02-27 1950-03-06; grep -c ZQ "$TEMP/miles-pr271/server.log"` | One line ending `200` with two events: `ZQ ancient`, whose `"start"` is in the year 1 (on Windows, a much later year), then `ZQ ordinary`, `"start":"1950-03-04"`. Then `0` | cli |
+| 12 | The automated tests pass, including held times | `uv run --frozen pytest -q tests/test_api_calendar_events.py tests/test_calendar_events.py tests/test_calendar_localtime.py; echo "exit $?"` | Every test passes and the last line is `exit 0` | cli |
 
 ## 54. Manual Fake Calendar Start Testing (dev/test-only)
 
@@ -5822,3 +5838,26 @@ Start the UI as in "Local verification setup" and open `/forms-preview.html`. No
 | 13 | Alt+Down on a menu doesn't open it, and Space does | In the **List** card, focus the first row's **Room** menu with Tab. Press Alt+Down, then Space | Alt+Down moves the row down with the menu closed. Space then opens the menu | human |
 | 14 | The look suits the owner | Look through the page at 1280 x 800, or at the screenshots in PR #154 | The owner approves it or lists changes | human |
 | 15 | Scrolling over a focused number field doesn't change it | In the **List** card, click into the first row's **Minutes** field (`15`). With the pointer still over the field, scroll the wheel down three small steps | **Minutes** is still `15` and still has focus. The page doesn't scroll while the pointer is over the field | browser |
+
+## 62. Manual Folder Settings Testing (dev/test-only)
+
+Covers what happens when `MILES_DB_PATH` or `MILES_PRIVATE_DIR` is empty, blank or unsafe (PR #350, issue #310). `Settings` refuses only a blank value: it still accepts `.`, because someone typed it on purpose, and the window's folder check then refuses it as a private folder. The window with a private folder outside the repo is covered in §15.
+
+Run every `cli` row in one Git Bash window (or any bash shell) from the root of a clean worktree, after `npm run setup`. Run this first:
+
+```bash
+W="${TEMP:-/tmp}/miles-pr350"; rm -rf "$W"; mkdir -p "$W"
+export MILES_DB_PATH="$W/miles.db" MILES_PRIVATE_DIR="$W/private" MILES_PORT=8793
+```
+
+The exports keep every row away from a real database. A `warning:` line from uv can be ignored. When finished, run `rm -rf "$W"; unset MILES_DB_PATH MILES_PRIVATE_DIR MILES_PORT`.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | An empty or blank database path stops both commands | `for v in "" "  "; do MILES_DB_PATH="$v" uv run miles; echo "exit $?"; MILES_DB_PATH="$v" uv run miles serve; echo "exit $?"; done; ls -A "$W"` | Four times the same three lines: `MILES could not start: MILES_DB_PATH is empty or blank. Give it a path, or remove it to use the default.`, `Fix it in .env or in the environment.` and `exit 1`. `ls` prints nothing. No window opens | cli |
+| 2 | An empty or blank private folder stops both commands | `for v in "" "  "; do MILES_PRIVATE_DIR="$v" uv run miles; echo "exit $?"; MILES_PRIVATE_DIR="$v" uv run miles serve; echo "exit $?"; done; ls -A "$W"` | As in row 1, but the message names `MILES_PRIVATE_DIR` | cli |
+| 3 | An empty line in the real `.env` is refused too | `[ -e .env ] && echo "STOP: .env exists" \|\| { echo 'MILES_PRIVATE_DIR=' > .env; env -u MILES_PRIVATE_DIR uv run miles serve; echo "exit $?"; rm .env; }` | `MILES could not start: MILES_PRIVATE_DIR is empty or blank. Give it a path, or remove it to use the default.`, `Fix it in .env or in the environment.` and `exit 1` | cli |
+| 4 | The window doesn't open, and nothing is written, with a private folder that Git doesn't ignore | `for v in data/exports . private/../data; do MILES_PRIVATE_DIR="$v" uv run miles; echo "exit $?"; done; ls -d data webview; ls -A "$W"; git status --short` | Three times a line that starts with `MILES could not start: private folder`, gives the full path and ends with `is inside the repository but not under a folder named "private"; nothing was read or written. Change MILES_PRIVATE_DIR.`, each followed by `exit 1`. No `MILES database:` line and no window. `ls -d` says `No such file or directory` for `data` and `webview`. The last two commands print nothing (`git status` may list a PR summary that Verify has edited) | cli |
+| 5 | `miles serve` still starts with that folder, and doesn't create it | `MILES_PRIVATE_DIR=data/exports uv run miles serve > "$W/serve.log" 2>&1 & P=$!; for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8793/api/health && break; sleep 0.5; done; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8793/api/health; kill $P; sleep 2; curl -s http://127.0.0.1:8793/api/health \|\| echo stopped; ls -d data` | `200`, then `stopped`, then `ls` says `No such file or directory`. A shell message about the ended job is fine | cli |
+| 6 | The import command refuses an empty private folder | `MILES_PRIVATE_DIR= uv run python -m miles.extract notes; echo "exit $?"` | `error: invalid setting MILES_PRIVATE_DIR (check the environment and .env)`, then `exit 2` | cli |
+| 7 | The window still opens with an ignored private folder inside the repo | On Windows, open PowerShell in the worktree folder and paste: `$env:MILES_DB_PATH="$env:TEMP\miles-pr350-human\miles.db"; $env:MILES_PRIVATE_DIR="private\pr350"; $env:MILES_PORT="8793"; uv run miles`. When the window shows Home, close it with the X, then run `$LASTEXITCODE; Test-Path private\pr350\webview`. Close the terminal afterwards, so the settings are gone | A window titled `MILES` opens and shows Home (or `The UI isn't built yet` without a build). After closing it: `0`, then `False` | human |
