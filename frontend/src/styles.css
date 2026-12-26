@@ -417,8 +417,9 @@ p {
   color: var(--color-highlight);
 }
 
-/* The waiting question, directly above the text box. It scrolls if it can't all fit, so
-   that the conversation above keeps some room. */
+/* The waiting question, directly above the text box. The conversation above gives up its
+   room first. Then the choices, or the answers to check, scroll, so that the question and
+   the footer stay in sight. The panel itself scrolls only if even that isn't enough. */
 .question-panel {
   display: flex;
   flex: 0 1 auto;
@@ -455,12 +456,33 @@ p {
   white-space: pre-wrap;
 }
 
+/* A long question scrolls by itself, from its top, so it can't push the footer away. It
+   gives way further only once the choices can't. */
+.card .question-panel > p.question-prompt {
+  flex-shrink: 1;
+  min-height: 1lh;
+  max-height: 6lh;
+  overflow-y: auto;
+}
+
 .question-options {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Gives way before the question does, down to the highlighted choice (QuestionPanel.tsx
+   sets that height). */
+.question-panel > .question-options {
+  flex-shrink: 1000;
+  min-height: 2.25rem;
+  overflow-y: auto;
+}
+
+.question-option {
+  flex-shrink: 0;
 }
 
 /* The list's own outline would sit far from the choice the keys act on. */
@@ -545,6 +567,12 @@ p {
   gap: var(--space-1) var(--space-2);
 }
 
+/* Beside the buttons, on as many lines as it needs, so that it doesn't take a row of its own. */
+.question-buttons + .question-keys {
+  flex: 1 1 14rem;
+  text-align: right;
+}
+
 /* At the smallest window the space goes to the panel. */
 @media (max-height: 43.75rem) {
   .card.chat {
@@ -557,7 +585,21 @@ p {
   }
 
   .question-panel {
+    gap: 0.25rem;
     padding-top: var(--space-1);
+  }
+
+  .card .question-panel > p.question-prompt {
+    max-height: 3lh;
+  }
+
+  .card .question-panel p.question-keys {
+    line-height: 1.3;
+  }
+
+  /* One line while it takes an answer. */
+  .composer:has(.composer-answering) .text-field {
+    height: 2.875rem;
   }
 }
 
@@ -569,6 +611,7 @@ p {
 
 .question-buttons .button {
   min-height: 2.75rem;
+  padding-inline: var(--space-2);
   font-size: var(--font-size-small);
 }
 

@@ -1,6 +1,8 @@
 import {
   useId,
   useLayoutEffect,
+  useRef,
+  useState,
   type KeyboardEvent,
   type MouseEvent,
   type Ref,
@@ -34,7 +36,20 @@ function outcomeLine(entry: Entry): string {
   return "No answer, so it stays waiting.";
 }
 
-function keysLine(box: QuestionBox): string {
+/** Scrolls the list alone: scrolling the panel too would take the question out of sight. */
+function showInList(option: HTMLElement) {
+  const list = option.parentElement!;
+  const at = option.getBoundingClientRect();
+  const within = list.getBoundingClientRect();
+  if (at.top < within.top) {
+    list.scrollTop -= within.top - at.top;
+  } else if (at.bottom > within.bottom) {
+    list.scrollTop += at.bottom - within.bottom;
+  }
+}
+
+/** `cut`: the question doesn't all show. `reading`: it has the focus, so arrows scroll it. */
+function keysLine(box: QuestionBox, cut: boolean, reading: boolean): string {
   const { set, view } = box;
   if (view === "gone") {
     return "Empty the box to answer this one.";
@@ -46,22 +61,29 @@ function keysLine(box: QuestionBox): string {
   }
   // With words typed, an arrow moves the caret until it can't go further that way.
   const typed = view === "words" && current(set)!.words !== "";
-  const across = typed ? "← at the start, → at the end: other questions" : "← → other questions";
+  const across = typed && !reading ? "at the end: → next" : "← → other questions";
   const move = set.several ? [across] : [];
   const leave = "Esc write to MILES";
   if (view === "confirm") {
     return ["Enter sends", "← goes back", leave].join(" · ");
   }
+  if (reading) {
+    return ["↑ ↓ scroll the question", "Tab moves on", ...move, leave].join(" · ");
+  }
+  const more = cut ? ["Shift+Tab to read the whole question"] : [];
   if (view === "choices") {
-    return ["↑ ↓ move", "Enter or a number chooses", ...move, leave].join(" · ");
+    return ["↑ ↓ move", "Enter or a number chooses", ...move, ...more, leave].join(" · ");
   }
   const entry = current(set)!;
-  return [
-    set.several ? "Enter takes your words" : "Enter sends",
-    ...(entry.choices ? [`↑ ${typed ? "at the start: " : ""}back to the choices`] : []),
-    ...move,
-    leave,
-  ].join(" · ");
+  const enter = set.several ? "Enter takes your words" : "Enter sends";
+  if (typed) {
+    // Shorter words, so that the line still fits beside the buttons.
+    const atStart = [...(entry.choices ? ["↑ choices"] : []), ...(set.several ? ["← previous"] : [])];
+    const start = atStart.length > 0 ? [`at the start: ${atStart.join(", ")}`] : [];
+    return [enter, ...start, ...move, ...more, leave].join(" · ");
+  }
+  const back = entry.choices ? ["↑ back to the choices"] : [];
+  return [enter, ...back, ...move, ...more, leave].join(" · ");
 }
 
 /** The one waiting question on screen, or the check before several answers are sent. */
@@ -76,11 +98,36 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
   const keepFocus = paused ? (event: MouseEvent) => event.preventDefault() : undefined;
   const optionId = (index: number) => `${id}-option-${index}`;
 
-  // Keeps the highlighted choice in sight when the panel has to scroll.
+  const prompt = useRef<HTMLParagraphElement>(null);
+  const [cut, setCut] = useState(false);
+  const [reading, setReading] = useState(false);
+  useLayoutEffect(() => setReading(false), [set.at]);
+
+  // Keeps the highlighted choice in sight, also when the room for the list changes, and
+  // notes whether the question is too long to show at once.
   useLayoutEffect(() => {
-    if (entry) {
-      document.getElementById(optionId(entry.highlight))?.scrollIntoView?.({ block: "nearest" });
+    const text = prompt.current;
+    if (!entry || !text) {
+      return;
     }
+    const option = document.getElementById(optionId(entry.highlight));
+    const fit = () => {
+      if (option) {
+        option.parentElement!.style.minHeight = `${option.offsetHeight}px`;
+        showInList(option);
+      }
+      setCut(text.scrollHeight > text.clientHeight);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(fit);
+    observer.observe(text);
+    if (option) {
+      observer.observe(option.parentElement!);
+    }
+    return () => observer.disconnect();
   }, [set.at, entry?.highlight]);
 
   if (set.at === null) {
@@ -96,6 +143,10 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
       return;
     }
     const { key } = event;
+    // On the question itself, Up and Down scroll it.
+    if (event.target === prompt.current && (key === "ArrowUp" || key === "ArrowDown")) {
+      return;
+    }
     // A button does its own Enter, but not again while the key is held.
     if (key === "Enter" && event.target instanceof HTMLButtonElement) {
       if (event.repeat) {
@@ -202,7 +253,7 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
               </button>
             </div>
           )}
-          <p className="question-keys">{keysLine(box)}</p>
+          <p className="question-keys">{keysLine(box, false, false)}</p>
         </div>
       </section>
     );
@@ -222,7 +273,16 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
         <span className="question-waiting">waiting for your answer</span>
         {set.several && <span>{`question ${place} of ${set.order.length}`}</span>}
       </p>
-      <p id={`${id}-prompt`} className="question-prompt">
+      <p
+        ref={prompt}
+        id={`${id}-prompt`}
+        className="question-prompt"
+        // A question that doesn't all show can be reached, to be scrolled.
+        tabIndex={cut ? 0 : undefined}
+        onFocus={() => setReading(true)}
+        onBlur={() => setReading(false)}
+        onMouseDown={keepFocus}
+      >
         {entry!.prompt}
       </p>
       {entry!.choices && (
@@ -252,11 +312,17 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
               {entry!.picked === choice.number && (
                 <span className="question-picked">{sending ? "sending" : "picked, not sent"}</span>
               )}
+              {/* Typed words belong to "Other", the last choice. */}
+              {entry!.picked === "words" && index === entry!.choices!.length - 1 && (
+                <span className="question-picked">
+                  {sending ? "sending" : "words taken, not sent"}
+                </span>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {entry!.picked === "words" && (
+      {entry!.picked === "words" && !entry!.choices && (
         <p className="question-picked">{sending ? "sending" : "words taken, not sent"}</p>
       )}
       <div className="question-footer">
@@ -275,7 +341,7 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
             </button>
           </div>
         )}
-        <p className="question-keys">{keysLine(box)}</p>
+        <p className="question-keys">{keysLine(box, cut, reading)}</p>
       </div>
     </section>
   );

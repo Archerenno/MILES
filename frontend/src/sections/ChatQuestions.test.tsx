@@ -1785,8 +1785,113 @@ describe("Chat questions: the keys line with words typed", () => {
 
     type("Seven");
     expect(panel()).toHaveTextContent(
-      "↑ at the start: back to the choices · ← at the start, → at the end: other questions",
+      "Enter takes your words · at the start: ↑ choices, ← previous · at the end: → next · " +
+        "Esc write to MILES",
     );
+  });
+
+  it("names only the arrows that do something", async () => {
+    questions = [question(1)];
+    await openChat();
+    await press("4");
+    type("Seven");
+    expect(panel()).toHaveTextContent(
+      "Enter sends · at the start: ↑ choices · Esc write to MILES",
+    );
+  });
+});
+
+describe("Chat questions: fitting a small window", () => {
+  /** jsdom has no layout, so the sizes the panel reads are given to it. */
+  function questionTaller(than: number) {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("question-prompt") ? than : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("question-prompt") ? 72 : 0;
+    });
+  }
+  const text = () => panel().querySelector<HTMLElement>(".question-prompt")!;
+
+  it("focuses the choices and the check without scrolling to them", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    questions = [question(1), question(2)];
+    await openChat();
+    const focused = () => focus.mock.contexts.map((element, at) => [element, focus.mock.calls[at]]);
+    expect(focused()).toContainEqual([list(), [{ preventScroll: true }]]);
+
+    await keys("1", "1");
+    const answers = within(review()).getByRole("list");
+    expect(focused()).toContainEqual([answers, [{ preventScroll: true }]]);
+  });
+
+  it("scrolls the list alone to keep the highlighted choice in sight", async () => {
+    // Three choices of 30px show in a list of 90px; each is where the list's scroll puts it.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(30);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.getAttribute("role") === "option") {
+        const at = [...this.parentElement!.children].indexOf(this);
+        const top = 100 + 30 * at - this.parentElement!.scrollTop;
+        return { top, bottom: top + 30 } as DOMRect;
+      }
+      return { top: 100, bottom: 190 } as DOMRect;
+    });
+    questions = [question(1)];
+    await openChat();
+    expect(list().scrollTop).toBe(0);
+    // The list never gets shorter than the highlighted choice.
+    expect(list().style.minHeight).toBe("30px");
+
+    await keys("ArrowDown", "ArrowDown", "ArrowDown");
+    expect(list().scrollTop).toBe(30);
+    expect(panel().scrollTop).toBe(0);
+    await keys("ArrowUp", "ArrowUp", "ArrowUp");
+    expect(list().scrollTop).toBe(0);
+  });
+
+  it("lets a question that doesn't all show be reached and scrolled by keyboard", async () => {
+    questionTaller(400);
+    questions = [question(1), question(2)];
+    await openChat();
+    expect(text()).toHaveAttribute("tabindex", "0");
+    expect(panel()).toHaveTextContent("Shift+Tab to read the whole question");
+
+    act(() => text().focus());
+    expect(panel()).toHaveTextContent(
+      "↑ ↓ scroll the question · Tab moves on · ← → other questions · Esc write to MILES",
+    );
+    // Up and Down are left to the browser, which scrolls, and the highlight stays.
+    expect(await press("ArrowDown")).toBe(true);
+    expect(await press("ArrowUp")).toBe(true);
+    expect(highlighted()).toHaveTextContent("[1] 2 blocks");
+
+    act(() => list().focus());
+    expect(panel()).toHaveTextContent("Shift+Tab to read the whole question");
+    await press("ArrowDown");
+    expect(highlighted()).toHaveTextContent("[2] 4 blocks");
+  });
+
+  it("leaves a question that all shows out of the way of the keys", async () => {
+    questionTaller(72);
+    questions = [question(1)];
+    await openChat();
+    expect(text()).not.toHaveAttribute("tabindex");
+    expect(panel()).not.toHaveTextContent("Shift+Tab");
+  });
+
+  it("says on Other's own line that its words were taken", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("4");
+    await enter("Seven");
+    await press("ArrowLeft");
+    expect(options()[3]).toHaveTextContent("[4] Otherwords taken, not sent");
   });
 });
 

@@ -221,9 +221,10 @@ export default function Chat() {
   /** Puts the focus on what the keys act on now. */
   function focusView() {
     if (view === "choices") {
-      choices.current?.focus();
+      // Focusing alone would scroll the panel to the list, and the question out of sight.
+      choices.current?.focus({ preventScroll: true });
     } else if (view === "confirm") {
-      review.current?.focus();
+      review.current?.focus({ preventScroll: true });
     } else if (document.activeElement !== input.current) {
       input.current?.focus();
       input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
