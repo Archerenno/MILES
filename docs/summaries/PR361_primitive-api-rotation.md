@@ -103,3 +103,12 @@ First follow the setup in [`docs/manual-tests/primitives-routes.md`](../manual-t
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge. The review approved it in one round, and automated tests cover every acceptance criterion except the documentation one (row 18). No further change is needed on this branch. Decide the first gap in §4.2 before the Systems pages (T10) are built.
+
+## Cloud handoff
+Issue: #113
+PR: #361
+Branch: feat/issue-113-primitive-api-rotation
+Base: main
+Plan: plan/issue-113-primitive-api-rotation.md
+Reviewed: 44512639d7189beb23a4d7786482572775457beb
+Needs Verify: none

@@ -80,7 +80,7 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 | Status | Code | When |
 |---|---|---|
 | 404 | `not_found` | no system or primitive has the id, a parent's included |
-| 409 | `stale_write` | `expected_version` isn't the current one |
+| 409 | `stale_write` | `expected_version` or `expected_definition_version` isn't the current one |
 | 409 | `archived` | a write to an archived system or primitive, or inside an archived system |
 | 409 | `wrong_kind` | an edit that names another kind |
 | 409 | `system_is_active` | archiving the active system |
