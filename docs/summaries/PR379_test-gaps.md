@@ -90,3 +90,12 @@ All 13 rows gave the expected output on Linux while this summary was written. Th
 ## 8. Ready to merge?
 
 Yes. No further changes suggested. Optional later: block `socket.getnameinfo` in the guard too (§4).
+
+## Cloud handoff
+Issue: #312
+PR: #379
+Branch: feat/issue-312-test-gaps
+Base: main
+Plan: plan/issue-312-test-gaps.md
+Reviewed: a08e358c8f294d8d5cf469190e6c2abff1b79cad
+Needs Verify: none
