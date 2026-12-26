@@ -1,17 +1,20 @@
 """iCalendar text to :class:`PulledEvent`s, with repeating events expanded.
 
 Pure: no network and no settings. The window, the owner's zone and the Apple ID
-are parameters. Nothing here logs, and the one error carries no text.
+are parameters. Nothing here logs, and the one error carries no text. Importing
+it hides the one ``icalendar`` warning that quotes a calendar's text.
 
 Times with no zone (and zone names nobody knows) are kept as naive wall-clock
 times through the expansion, and read in the owner's zone at the end.
 """
 
 import threading
+import warnings
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 import recurring_ical_events
 from icalendar import Calendar, Component
+from icalendar.error import GloballyUniqueTZIDGuessed
 from icalendar.parser import Contentlines
 from icalendar.timezone import tzp
 
@@ -20,6 +23,7 @@ from miles.calendar.model import PulledEvent, Response, Window
 from miles.calendar.text import repair_description, repair_location, repair_title
 
 _RESPONSES: dict[str, Response] = {"ACCEPTED": "accepted", "TENTATIVE": "tentative"}
+_TOO_DENSE = ("SECONDLY", "MINUTELY")
 # The library compares dates in each event's own zone, so the query is wider
 # than the window and the exact edges are applied here.
 _PADDING = timedelta(days=2)
@@ -30,9 +34,20 @@ _PARSE_LOCK = threading.Lock()
 # Carries a ``DURATION`` onto each occurrence, as "days,seconds".
 _DURATION = "X-MILES-DURATION"
 
+# Python prints it to stderr with the zone name, which the invite's sender wrote.
+# Set for the whole process: ``catch_warnings`` isn't safe across threads.
+warnings.filterwarnings("ignore", category=GloballyUniqueTZIDGuessed)
+
 
 class UnreadableCalendarText(Exception):
-    """A text couldn't be read, so what it holds is unknown."""
+    """A text couldn't be read, so what it holds is unknown.
+
+    ``cause`` is the class name of the error that stopped the reading.
+    """
+
+    def __init__(self, message: str, cause: str) -> None:
+        super().__init__(message)
+        self.cause = cause
 
 
 def parse_events(
@@ -49,10 +64,10 @@ def parse_events(
     """
     try:
         return _parse(text, window, apple_id, zone)
-    except Exception:
-        pass
+    except Exception as error:
+        cause = type(error).__name__
     # Raised outside the handler, so the library's error isn't kept on it.
-    raise UnreadableCalendarText("calendar text can't be read")
+    raise UnreadableCalendarText("calendar text can't be read", cause)
 
 
 def _parse(
@@ -80,7 +95,7 @@ def _parse(
 
 
 def _check_rules(text: str) -> None:
-    """Refuse a repeat rule that would be misread or would never end."""
+    """Refuse a repeat rule that would be misread, never end or stall a pull."""
     for line in Contentlines.from_ical(text):
         if not line.upper().startswith(("RRULE:", "RRULE;")):
             continue
@@ -89,9 +104,15 @@ def _check_rules(text: str) -> None:
             if not part:  # A stray semicolon.
                 continue
             name, value = part.split("=")  # Raises unless there is one "=".
-            names.add(name.upper())
-            if name.upper() == "INTERVAL" and int(value) < 1:
+            name = name.upper()
+            names.add(name)
+            if name == "INTERVAL" and int(value) < 1:
                 raise ValueError("a repeat interval must be at least 1")
+            # So dense that one invite could expand to millions of events.
+            if (name == "FREQ" and value.upper() in _TOO_DENSE) or (
+                name in ("BYSECOND", "BYMINUTE") and "," in value
+            ):
+                raise ValueError("a repeat rule is too dense")
         if "FREQ" not in names:
             raise ValueError("a repeat rule needs a frequency")
 

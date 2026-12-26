@@ -121,7 +121,7 @@ def test_the_google_mapping_imports_no_google_library() -> None:
 LIBRARY_OWNERS: dict[str, list[str]] = {
     "google*": ["miles/calendar/google/provider.py"],
     "google_auth_oauthlib": [],
-    "caldav": [],
+    "caldav": ["miles/calendar/icloud/gateway.py"],
     "icalendar": ["miles/calendar/icloud/parse.py"],
     "recurring_ical_events": ["miles/calendar/icloud/parse.py"],
 }
