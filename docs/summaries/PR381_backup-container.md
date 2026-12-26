@@ -37,10 +37,10 @@ Built as planned, with no divergence. The first build was approved in review rou
 The owner then asked for three changes, approved in round 1 of a new count. They touch documents only, not the encryption code or its tests:
 
 - `main` is merged in, with both sides' notes in `docs/TODO.md` under one ML-21 heading.
-- `docs/TESTING_AND_EVALUATION.md` has a section 63 that points to the manual tests.
+- `docs/TESTING_AND_EVALUATION.md` has a section 64 that points to the manual tests.
 - The owner's approval of the package is recorded: "use of new crypto library is approved for 363".
 
-After the merge, `npm run check` passes: 4266 backend tests (7 skipped) and 771 frontend tests.
+After the merge, `npm run check` passes: 4373 backend tests (7 skipped) and 771 frontend tests.
 
 ## 3. Design decisions
 
@@ -61,13 +61,12 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 1. The `cryptography` package (§4 item 1) is approved by the owner. The planner's choices in §4 items 1 to 4 are still assumptions. The format is cheap to change only until the first real backup.
 2. The code and tests have run on Linux only, not on the owner's Windows PC.
-3. Section 63 has no line in the Contents list of `docs/TESTING_AND_EVALUATION.md`, unlike section 62. It was left alone because the owner asked for nothing else to change.
-4. The "Checks" section of the PR description still shows the test counts from before the merge. The current ones are in §2.4.
+3. The "Checks" section of the PR description still shows the test counts from before the merge. The current ones are in §2.4.
 
 ## 6. Docs updated
 
 - `docs/manual-tests/backup-container.md`: new page with the script and rows of §7.
-- `docs/TESTING_AND_EVALUATION.md`: new section 63, which points to that page.
+- `docs/TESTING_AND_EVALUATION.md`: new section 64 and its Contents line, which point to that page.
 - `docs/TODO.md`: the notes for later tasks, under "Encrypted backups (ML-21)".
 - `docs/architecture.md`: the scrypt cost and why, on top of what the build added.
 - `docs/backup-format.md`: says that an empty passphrase is refused.
@@ -93,7 +92,7 @@ Run the setup block in `docs/manual-tests/backup-container.md` first. It creates
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge. The only suggestion is the missing Contents line (§5 item 3), which doesn't block the merge. The follow-ups are in `docs/TODO.md`.
+Ready to merge. The follow-ups are in `docs/TODO.md`.
 
 ## Cloud handoff
 Issue: #363
