@@ -11,11 +11,18 @@ import {
 import {
   getChatStatus,
   getCurrentConversation,
+  getOlderMessages,
+  retryMessage,
   sendMessage,
   type BudgetStatus,
   type ChatMessage,
   type ChatStatus,
+  type Conversation,
+  type SendResult,
 } from "../api/chat";
+import { ApiError } from "../api/client";
+import { DeleteDialog } from "../chat/DeleteDialog";
+import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
 import { current } from "./questionSet";
@@ -30,6 +37,8 @@ const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the 
 /** How much of the conversation's visible height Page Up and Page Down move. */
 const PAGE_FRACTION = 0.9;
 
+/** How often a message still waiting for its reply is read again. */
+export const PENDING_REREAD_MS = 3000;
 const KEY_GUIDE = "docs/setup/claude-api-key.md";
 
 /** Why nothing can be sent. Neither says anything about the key itself. */
@@ -66,17 +75,69 @@ interface Outgoing {
   sentAt: string;
 }
 
+/**
+ * `incoming` added to `current`, each message once and oldest first. Its copy of a message wins.
+ * Messages of another conversation replace what's there.
+ */
+function merge(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const same = current[0]?.conversation_id === incoming[0]?.conversation_id;
+  const byId = new Map((same ? current : []).map((m) => [m.id, m]));
+  for (const message of incoming) {
+    byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+/** Where the next older page of a conversation ends. */
+interface Older {
+  conversationId: number | null;
+  /** Null when there is none. */
+  before: number | null;
+}
+
+const NO_OLDER: Older = { conversationId: null, before: null };
+
+/**
+ * The marker once messages of `conversationId` are shown. The same conversation keeps its own, so
+ * what's loaded isn't asked for again; another one takes `before` in place of the stale one.
+ */
+function follow(current: Older, conversationId: number | null, before: number | null): Older {
+  return conversationId === null || conversationId === current.conversationId
+    ? current
+    : { conversationId, before };
+}
+
+/** The newest page, along with the message `id` when that lies further back than the page does. */
+async function readNewest(id?: number, signal?: AbortSignal): Promise<Conversation> {
+  const newest = await getCurrentConversation(signal);
+  const first = newest.messages[0];
+  if (id === undefined || !first || id >= first.id) {
+    return newest;
+  }
+  const page = await getOlderMessages(first.conversation_id, id + 1, signal);
+  // Only that message: the rest of its page would move what's in view.
+  const found = page.messages.filter((m) => m.id === id);
+  return { ...newest, messages: [...found, ...newest.messages] };
+}
+
 /** Text is only ever rendered as text: model output is never read as HTML or Markdown. */
 function MessageRow({
   role,
   text,
   sentAt,
   message,
+  retrying = false,
+  retryProblem,
+  onRetry,
 }: {
   role: ChatMessage["role"];
   text: string;
   sentAt: string;
   message?: ChatMessage;
+  retrying?: boolean;
+  /** Why the last "Try again" got nowhere, in place of the stored reason. */
+  retryProblem?: string;
+  onRetry?: (id: number) => void;
 }) {
   const descriptionId = useId();
   const headings = message?.context_headings ?? [];
@@ -99,8 +160,16 @@ function MessageRow({
       </p>
       <p className="message-text">{text}</p>
       {headings.length > 0 && <p className="message-note">from: {headings.join(", ")}</p>}
-      {message?.reply_status === "failed" && (
-        <p className="message-note message-failure">MILES couldn't reply.</p>
+      {message?.reply_status === "failed" && !retrying && (
+        <div className="message-failed">
+          <p className="message-note message-failure">
+            {retryProblem ??
+              ["MILES couldn't reply.", reasonFor(message.failure_code)].filter(Boolean).join(" ")}
+          </p>
+          <button type="button" className="button" onClick={() => onRetry?.(message.id)}>
+            Try again
+          </button>
+        </div>
       )}
     </li>
   );
@@ -111,6 +180,12 @@ export default function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
+  const [older, setOlder] = useState<Older>(NO_OLDER);
+  const [olderFailed, setOlderFailed] = useState(false);
+  /** The message whose "Try again" is in flight. */
+  const [retrying, setRetrying] = useState<number | null>(null);
+  const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   /** A message that failed while the box was a question's: back when it is free. */
   const [unsent, setUnsent] = useState<string | null>(null);
@@ -125,9 +200,20 @@ export default function Chat() {
   const choices = useRef<HTMLUListElement>(null);
   const review = useRef<HTMLOListElement>(null);
   const inputId = useId();
+  /** Goes up on delete, so that a read begun before it is thrown away. */
+  const epoch = useRef(0);
+  const loadingOlder = useRef(false);
+  /** The conversation on screen, so that an older page of a replaced one is thrown away. */
+  const shown = useRef<number | undefined>(undefined);
+  /** The distance from the bottom to hold while an older page is added above. */
+  const fromBottom = useRef<number | null>(null);
   const keyNoticeId = useId();
 
-  const pending = outgoing !== null || messages.some((m) => m.reply_status === "pending");
+  const busy = outgoing !== null || retrying !== null;
+  const pendingId = messages.find((m) => m.reply_status === "pending")?.id;
+  const pending = busy || pendingId !== undefined;
+  const newest = messages.at(-1);
+  const retryingNewest = retrying !== null && retrying === newest?.id;
   const keyNotice = status && status.ai !== "ready" ? KEY_NOTICES[status.ai] : undefined;
   const documentNotice =
     status && status.document !== "loaded" ? DOCUMENT_NOTICES[status.document] : undefined;
@@ -183,6 +269,10 @@ export default function Chat() {
       (conversation) => {
         if (!signal.aborted) {
           setMessages(conversation.messages);
+          setOlder({
+            conversationId: conversation.conversation_id,
+            before: conversation.older_before,
+          });
           setLoad("ready");
         }
       },
@@ -211,12 +301,113 @@ export default function Chat() {
     return () => controller.abort();
   }, []);
 
-  // Stays at the newest message: on opening, and whenever something is added.
+  // Stays at the newest message: on opening, and whenever it changes or one is being sent.
   useLayoutEffect(() => {
     if (log.current) {
       log.current.scrollTop = log.current.scrollHeight;
     }
-  }, [messages, outgoing, shownQuestions, set.at]);
+  }, [newest?.id, newest?.reply_status, outgoing, retryingNewest, shownQuestions, set.at]);
+
+  // An older page goes in above, so what was in view stays where it was.
+  useLayoutEffect(() => {
+    shown.current = messages[0]?.conversation_id;
+    if (log.current && fromBottom.current !== null) {
+      log.current.scrollTop = log.current.scrollHeight - fromBottom.current;
+      fromBottom.current = null;
+    }
+  }, [messages]);
+
+  // A reply can finish while this view has no request of its own waiting for it.
+  useEffect(() => {
+    if (pendingId === undefined) {
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const started = epoch.current;
+    let timer: number | undefined;
+
+    async function reread() {
+      if (document.visibilityState !== "hidden") {
+        try {
+          const conversation = await readNewest(pendingId, signal);
+          if (signal.aborted || started !== epoch.current) {
+            return;
+          }
+          setMessages((current) =>
+            conversation.messages.length ? merge(current, conversation.messages) : [],
+          );
+          setOlder((current) =>
+            follow(current, conversation.conversation_id, conversation.older_before),
+          );
+          // Whatever a "Try again" was told is out of date now.
+          setRetryProblem(null);
+          const found = conversation.messages.find((m) => m.id === pendingId);
+          if (found && found.reply_status !== "pending") {
+            announce(found.failure_code);
+          }
+        } catch {
+          // The next read tries again.
+        }
+      }
+      if (!signal.aborted) {
+        wait();
+      }
+    }
+
+    function wait() {
+      timer = window.setTimeout(() => void reread(), PENDING_REREAD_MS);
+    }
+
+    wait();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [pendingId]);
+
+  function announce(failureCode: string | null) {
+    setAnnouncement(failureCode ? "MILES couldn't reply." : "MILES has replied.");
+  }
+
+  function addResult({ owner_message, reply, failure_code, budget }: SendResult) {
+    setBudget(budget);
+    // The result holds no older page marker, so another conversation starts without one.
+    setOlder((current) => follow(current, owner_message.conversation_id, null));
+    setMessages((current) => merge(current, reply ? [owner_message, reply] : [owner_message]));
+    announce(failure_code);
+  }
+
+  /**
+   * Reads the conversation again, as the server may hold more than what's shown. After a failed
+   * first load, this takes that load's place.
+   */
+  async function catchUp(id?: number) {
+    const started = epoch.current;
+    try {
+      const conversation = await readNewest(id);
+      if (started !== epoch.current) {
+        return;
+      }
+      if (load === "error") {
+        // Earlier messages go in above, as an older page does.
+        if (log.current) {
+          fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
+        }
+        setOlder({
+          conversationId: conversation.conversation_id,
+          before: conversation.older_before,
+        });
+        setLoad("ready");
+      }
+      setMessages((current) => merge(current, conversation.messages));
+      setOlder((current) =>
+        follow(current, conversation.conversation_id, conversation.older_before),
+      );
+    } catch {
+      // What's shown stays.
+    }
+  }
 
   /** Puts the focus on what the keys act on now. */
   function focusView() {
@@ -283,21 +474,95 @@ export default function Chat() {
     setAnnouncement("");
     setOutgoing({ text, sentAt: new Date().toISOString() });
     try {
-      const result = await sendMessage(text, crypto.randomUUID());
-      const { owner_message, reply, failure_code } = result;
-      setBudget(result.budget);
-      const added = reply ? [owner_message, reply] : [owner_message];
-      setMessages((current) => [
-        ...current.filter((m) => !added.some((a) => a.id === m.id)),
-        ...added,
-      ]);
-      setAnnouncement(failure_code ? "MILES couldn't reply." : "MILES has replied.");
-    } catch {
+      addResult(await sendMessage(text, crypto.randomUUID()));
+    } catch (error) {
       // Nothing typed is lost: it goes back in the box once that is free for a message.
       setUnsent((waiting) => (waiting === null ? text : `${waiting}\n${text}`));
       setSendFailed(true);
+      // The message being answered may be one this view doesn't have.
+      if (error instanceof ApiError && error.code === "reply_in_progress") {
+        await catchUp();
+      }
+      setOutgoing(null);
+      return;
     }
     setOutgoing(null);
+    if (load === "error") {
+      await catchUp();
+    }
+  }
+
+  async function retry(id: number) {
+    if (pending) {
+      return;
+    }
+    // The button goes while the reply is awaited, so the focus moves to the box.
+    input.current?.focus();
+    setRetrying(id);
+    setRetryProblem(null);
+    setSendFailed(false);
+    setAnnouncement("");
+    try {
+      addResult(await retryMessage(id));
+    } catch (error) {
+      const reason = error instanceof ApiError ? reasonFor(error.code) : undefined;
+      setRetryProblem({ id, text: reason ?? "Couldn't try again." });
+      setAnnouncement(reason ?? "Couldn't try again.");
+      await catchUp(id);
+    }
+    setRetrying(null);
+  }
+
+  async function loadOlder() {
+    const oldest = messages[0];
+    if (!oldest || older.before === null || loadingOlder.current) {
+      return;
+    }
+    loadingOlder.current = true;
+    setOlderFailed(false);
+    const started = epoch.current;
+    try {
+      const page = await getOlderMessages(oldest.conversation_id, older.before);
+      if (started === epoch.current && shown.current === oldest.conversation_id) {
+        // Empty when the conversation was deleted elsewhere: what's shown stays.
+        if (page.messages.length) {
+          if (log.current) {
+            fromBottom.current = log.current.scrollHeight - log.current.scrollTop;
+          }
+          setMessages((current) => merge(current, page.messages));
+        }
+        setOlder({ conversationId: oldest.conversation_id, before: page.older_before });
+      }
+    } catch {
+      if (started === epoch.current) {
+        setOlderFailed(true);
+      }
+    }
+    loadingOlder.current = false;
+  }
+
+  function onScroll() {
+    if (log.current && log.current.scrollTop <= 0) {
+      void loadOlder();
+    }
+  }
+
+  function askToDelete() {
+    if (!busy) {
+      setConfirming(true);
+    }
+  }
+
+  function onDeleted() {
+    epoch.current += 1;
+    setMessages([]);
+    setOlder(NO_OLDER);
+    setOlderFailed(false);
+    setRetryProblem(null);
+    setSendFailed(false);
+    setConfirming(false);
+    setAnnouncement("Conversation deleted.");
+    input.current?.focus();
   }
 
   function submit(event: FormEvent) {
@@ -341,6 +606,10 @@ export default function Chat() {
       event.preventDefault();
       const step = log.current.clientHeight * PAGE_FRACTION;
       log.current.scrollTop += event.key === "PageUp" ? -step : step;
+      // Already at the top, nothing scrolls, so this asks again after a failed load.
+      if (event.key === "PageUp") {
+        onScroll();
+      }
     }
   }
 
@@ -388,8 +657,20 @@ export default function Chat() {
       <div className="chat-heading">
         <h1>Chat</h1>
         {budget && <ChatSpend budget={budget} />}
+        {newest && (
+          <button type="button" className="button" onClick={askToDelete}>
+            Delete conversation
+          </button>
+        )}
       </div>
-      <div ref={log} className="chat-log" role="region" aria-label="Conversation" tabIndex={0}>
+      <div
+        ref={log}
+        className="chat-log"
+        role="region"
+        aria-label="Conversation"
+        tabIndex={0}
+        onScroll={onScroll}
+      >
         <ol className="messages">
           {items.map(({ message, question }) =>
             message ? (
@@ -399,6 +680,9 @@ export default function Chat() {
                 text={message.text}
                 sentAt={message.created_at}
                 message={message}
+                retrying={retrying === message.id}
+                retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
+                onRetry={(id) => void retry(id)}
               />
             ) : (
               <QuestionRow key={`question-${question.id}`} question={question} />
@@ -432,6 +716,7 @@ export default function Chat() {
             {unsent !== null && " It comes back when the box is free for a message: press Esc."}
           </p>
         )}
+        {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>
       <QuestionPanel
@@ -469,6 +754,13 @@ export default function Chat() {
           </button>
         </div>
       </form>
+      {confirming && newest && (
+        <DeleteDialog
+          conversationId={newest.conversation_id}
+          onDeleted={onDeleted}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }

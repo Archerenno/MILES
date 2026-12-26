@@ -8,6 +8,9 @@ import { RELOAD_MS } from "./useReloaded";
 
 // Invented days. Tests run with TZ=Pacific/Auckland, where 00:30 is still the day before in UTC.
 
+// The checklist card shares the page, with requests and an alert region of its own.
+vi.mock("./ChecklistEditor", () => ({ ChecklistEditor: () => null }));
+
 const hours: HoursAnswer = {
   day: "2031-03-14",
   week_start: "2031-03-10",

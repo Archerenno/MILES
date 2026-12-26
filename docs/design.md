@@ -83,6 +83,10 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Resolved question (#107):** a row among the messages: "miles", the time, the prompt, then "Your answer: ...", "Your own answer: ..." or "Timed out, so the default was used: ...". A question that stops waiting unanswered also gets a plain line above the panel saying so.
 - **Fitting (#107):** the question, the buttons and the keys line stay in sight. The conversation gives up its room first, then the list of choices or answers scrolls, and the panel itself only if even that isn't enough. A question over 6 lines (3 under 700px high), or with no room to show, scrolls by itself from its top; Shift+Tab reaches it, Up and Down then scroll it, and the keys line says so.
 - **Small windows (#107):** under 700px high the card's and the panel's padding and gaps tighten, the heading is 20px, the keys line is set closer and the text field is one line while it takes an answer.
+- **Secondary buttons:** "try again" and "delete conversation" have the outline colour, 44px high, 15px.
+- **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
+- **Delete conversation:** at the far right of the heading row, after the spend line, only when there are messages. Its dialog ("Dialog" above) has a line saying what goes, then "delete" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
+- **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
@@ -124,6 +128,7 @@ Use the parts in `frontend/src/forms/` for Systems pages and new forms, and don'
 - **Ordinary buttons on hover:** the outline takes the text colour.
 - **Lists:** the list's label is 16px main text, so it stands apart from the field labels. Rows have 16px above and below, with a `--color-line` divider between them. The fields are on the left, 16px apart. Small "up", "down" and "remove" buttons sit at the top right and wrap below the fields when the row is narrow. A small add button follows the last row. A nested list is inset by 24px, with no box.
 - **Reordering:** with the row's buttons, or Alt+Up and Alt+Down anywhere inside the row, also on a select, which Space then opens. No drag and drop. Removing a row asks for no confirmation.
+- **A list whose rows save one at a time** (the Hours checklist, proposed in #298, not yet confirmed by the owner): it sits in a card, and each row is one field with its label for screen readers only. Enter saves and Esc cancels, and a changed field has "Not saved. Enter saves, Esc cancels." under it in small text. Adding is a labelled field below the rows, with a small add button under it. A failed move is an orange line between the rows and the add field.
 
 ## Don't
 
