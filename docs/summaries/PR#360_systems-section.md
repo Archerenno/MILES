@@ -113,3 +113,12 @@ Start the real backend and the UI dev server as in "Local verification setup" in
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge. The review approved the code, and the gaps in §4.1 can wait for a later Systems task.
+
+## Cloud handoff
+Issue: #117
+PR: #360
+Branch: feat/issue-117-systems-section
+Base: main
+Plan: plan/issue-117-systems-section.md
+Reviewed: 16721e13e586076dc6fd3ac1f32a8f8e6120c44f
+Needs Verify: none

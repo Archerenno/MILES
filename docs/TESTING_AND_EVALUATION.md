@@ -1383,7 +1383,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 
 Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115), and JSON writes (PR #241, issue #102). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
 
-The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+The rows that call `window.__try` need a helper, because no screen shows all of these error details. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
 
 ```js
 window.__client = await import('/src/api/client.ts');
@@ -1400,7 +1400,7 @@ window.__try = async (fakeFetch, init) => {
 'ready'
 ```
 
-The rows that call `window.__write` need the write helper, because no screen uses `apiWrite` yet. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
+The rows that call `window.__write` need the write helper, because no screen shows exactly what `apiWrite` sends. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
 
 ```js
 window.__client = await import('/src/api/client.ts');
