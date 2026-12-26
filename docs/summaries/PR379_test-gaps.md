@@ -3,12 +3,13 @@
 Issue #312. Plan: [`plan/issue-312-test-gaps.md`](../../plan/issue-312-test-gaps.md). Review approved it in the first round.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 
 - Technical risk: low. Only tests, one test helper and docs change, so nothing the owner runs is different. If a test were wrong, a later fault could go unnoticed or a correct change could be blocked. Reverting the PR would put things right.
 - Design decisions: low. Users experience no change (§3).
 - Considered higher: med, because the offline guard is shared by every backend test and the proof that each new test notices a fault is done by hand. It didn't apply: the guard has its own tests, the change is test-only, and the breaking edits were repeated by the reviewer and again for this summary.
 - Criteria resting only on testing-table rows: none
+- Raised from low to med by /autoship-cloud (Step 6 floor): section 5 lists a check that couldn't be done here, the Windows run of `npm run check`. Both axes stay low.
 
 ## 2. What was built
 
