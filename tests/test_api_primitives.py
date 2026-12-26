@@ -198,6 +198,7 @@ INVALID = [
     (_bad(["schema_version"], "1"), ["definition", "schema_version"], "int_type"),
     (_bad(["schema_version"], True), ["definition", "schema_version"], "int_type"),
     (_bad(["schema_version"], 1.0), ["definition", "schema_version"], "int_type"),
+    (_bad(["rotation"], 1), ["definition", "rotation"], "extra_forbidden"),
     (_without("schema_version"), ["definition", "schema_version"], "missing"),
     (_without("items"), ["definition", "items"], "missing"),
     (_without("kind"), ["definition"], "union_tag_not_found"),
@@ -228,6 +229,16 @@ def test_an_invalid_definition_is_refused_and_not_stored(
         assert MARKER not in response.text
         assert MARKER.upper() not in response.text
     assert _stored_rows(client.app) == before
+
+
+def test_a_field_named_like_the_kind_gets_no_tag_in_a_loc(client: TestClient) -> None:
+    definition = {"kind": "rotation", "schema_version": 1, "rotation": {"items": []}}
+    response = _post(client, _system(client), definition)
+    _assert_refused(response, 422, "validation_failed")
+    assert [e["loc"] for e in response.json()["errors"]] == [
+        ["definition", "items"],
+        ["definition", "rotation"],
+    ]
 
 
 @pytest.mark.parametrize(
