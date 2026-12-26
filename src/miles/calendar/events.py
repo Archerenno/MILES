@@ -9,7 +9,7 @@ from datetime import date, datetime, time, tzinfo
 
 from sqlmodel import Session, col, or_, select
 
-from miles.calendar.localtime import to_instant, to_local
+from miles.calendar.localtime import to_instant, to_local, to_local_held
 from miles.db import base
 from miles.db.calendar import Calendar, CalendarEvent
 
@@ -18,7 +18,8 @@ from miles.db.calendar import Calendar, CalendarEvent
 class Event:
     """One stored occurrence, in the owner's local time.
 
-    A timed event's ``start`` and ``end`` are aware local datetimes. An all-day
+    A timed event's ``start`` and ``end`` are aware local datetimes, held to the
+    nearest convertible time when a stored one has no local time. An all-day
     event's are dates, and its ``end`` is exclusive.
     """
 
@@ -115,7 +116,7 @@ def _order(
     # being compared with each other.
     if event.all_day:
         return (event.start_date, False, event.start_date, event.title, event.id)
-    day = to_local(event.starts_at, zone=zone).date()
+    day = to_local_held(event.starts_at, zone=zone).date()
     return (day, True, event.starts_at, event.title, event.id)
 
 
@@ -123,8 +124,8 @@ def _shape(event: CalendarEvent, calendar: Calendar, *, zone: tzinfo | None) -> 
     if event.all_day:
         start, end = event.start_date, event.end_date
     else:
-        start = to_local(event.starts_at, zone=zone)
-        end = to_local(event.ends_at, zone=zone)
+        start = to_local_held(event.starts_at, zone=zone)
+        end = to_local_held(event.ends_at, zone=zone)
     return Event(
         id=event.id,
         source=calendar.source,

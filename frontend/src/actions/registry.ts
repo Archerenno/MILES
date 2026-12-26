@@ -1,4 +1,5 @@
 import { openLapseLog } from "../activity/openLapseLog";
+import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
 import { openFeedback } from "../feedback/events";
 import type { Section } from "../sections/registry";
 import type { Shortcut } from "./shortcuts";
@@ -55,6 +56,15 @@ export const actions: readonly Action[] = [
     shortcut: { key: "?" },
     run: (context) => context.openHelp(),
   },
+  ...CALENDAR_CONTROLS.map(
+    ({ action, actionLabel, key }): Action => ({
+      id: `calendar-${action}`,
+      label: actionLabel,
+      shortcut: { key },
+      section: "calendar",
+      run: () => runCalendarAction(action),
+    }),
+  ),
 ];
 
 /** Every action: one "Go to" for each listed section, then `others`. */
