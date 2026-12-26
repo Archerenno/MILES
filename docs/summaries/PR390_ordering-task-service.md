@@ -92,3 +92,12 @@ First run the setup block in [`docs/manual-tests/task-ordering-service.md`](../m
 ## 8. Ready to merge?
 
 Yes. No further changes are suggested on this branch. The follow-ups in §4 are recorded in `docs/TODO.md`.
+
+## Cloud handoff
+Issue: #182
+PR: #390
+Branch: feat/issue-182-ordering-task-service
+Base: main
+Plan: plan/issue-182-ordering-task-service.md
+Reviewed: b802d7551f9f7327a9775c2ea5d9070f77a15368
+Needs Verify: none
