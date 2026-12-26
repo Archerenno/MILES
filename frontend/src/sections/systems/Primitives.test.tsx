@@ -529,6 +529,23 @@ describe("a stale save", () => {
     expect(button("Save")).toBeInTheDocument();
   });
 
+  it("isn't settled by Enter, which still sends the version the edits began from", async () => {
+    // With no items the name is the only text input, so Enter submits without a save button.
+    const bare: Primitive = { ...three, definition: definition() };
+    routes["PUT /api/primitives/1"] = () => {
+      stubPrimitive({ ...bare, definition_version: 5 });
+      return refusal(409, "stale_write")();
+    };
+    const user = await openStored(bare);
+    await user.type(field("Name"), " mine{Enter}");
+    await says("nothing was saved");
+
+    await user.type(field("Name"), "{Enter}");
+
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]![1]).toMatchObject({ expected_definition_version: 1 });
+  });
+
   it("is noticed when a draft is restored over a newer version", async () => {
     stubSystem(household, [three]);
     const user = await openStored();
