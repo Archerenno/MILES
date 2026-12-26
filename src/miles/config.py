@@ -14,7 +14,7 @@ Sources, highest precedence first:
 
 A relative ``db_path`` or ``private_dir`` is resolved against the repo root (the
 nearest ancestor of this package holding ``pyproject.toml``), never the current
-directory.
+directory. A blank one is refused, since it would mean the repo root itself.
 
 The Claude API key, the iCloud username and the iCloud app-specific password are
 held as pydantic secrets, so printing the settings never shows them, and a blank
@@ -25,7 +25,8 @@ from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE_NAME = ".env"
@@ -108,6 +109,19 @@ class Settings(BaseSettings):
     def _blank_key_is_no_key(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("db_path", "private_dir", mode="before")
+    @classmethod
+    def _refuse_blank_path(cls, value: object, info: ValidationInfo) -> object:
+        # Before parsing: Path("") is Path("."), which would mean the repo root.
+        if isinstance(value, str) and not value.strip():
+            raise PydanticCustomError(
+                "blank_path",
+                "{variable} is empty or blank. Give it a path, or remove it to use "
+                "the default.",
+                {"variable": f"MILES_{info.field_name.upper()}"},
+            )
         return value
 
     @field_validator("db_path", "private_dir", mode="after")

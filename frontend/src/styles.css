@@ -1052,6 +1052,35 @@ p {
   line-height: 1.25;
 }
 
+/* Days off, below the tiles (frontend/src/timer/DaysOff.tsx). */
+.days-off {
+  padding: var(--space-3);
+}
+
+.days-off .field-row {
+  align-items: flex-end;
+}
+
+.days-off form p {
+  margin-top: var(--space-1);
+}
+
+.card p.dialog-error {
+  color: var(--color-attention);
+}
+
+/* Read out while empty too, without leaving a gap. */
+.days-off-status:empty {
+  position: absolute;
+}
+
+.days-off .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* Form parts (src/forms). Style a control here, never on a page. */
 
 /* Not .field: that is a page's own labelled native field, above. */
