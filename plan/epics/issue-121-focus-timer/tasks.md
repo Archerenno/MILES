@@ -82,8 +82,8 @@ Integration points: scope §2.3, §3.3, NFR 2 and 4; assumptions A1 to A4, A16, 
 Acceptance criteria:
 - Start, pause (`needs` or `off_task`), resume, stop and fix work as in the §3.3 table. An action in any other state is refused with a typed error and stores nothing.
 - Each change is a guarded write, so only one of two racing requests wins. A test covers this.
-- The state is derived on read: idle, running, paused, flagged. A run is flagged when its current stretch is over 3 hours, whether running or paused. While flagged, only fix is allowed.
-- Fix takes 0 to 180 whole minutes, default 0. It ends the stretch at its start plus those minutes and closes the run as `fixed`, and closes an open pause at the same instant.
+- The state is derived on read: idle, running, paused, flagged. A run is flagged when its current stretch is over 4 hours, whether running or paused. While flagged, only fix is allowed.
+- Fix takes 0 to 240 whole minutes, default 0. It ends the stretch at its start plus those minutes and closes the run as `fixed`, and closes an open pause at the same instant.
 - On-task seconds are the run's length minus its pauses. The interval resets after an `off_task` pause and not after a `needs` pause. The resetting kinds, the cap and the 15 minutes (900 seconds) are constants.
 - If the clock goes backwards, an end is stored as equal to its start. No length is ever negative.
 - Plain functions exist for #122: the interval, whether a run has just started, pause, resume, and the length of a finished off-task pause.
@@ -305,7 +305,7 @@ Integration points: scope §2.6, §3.3, §3.7 (Shortcuts, Fix dialog); A3, A10, 
 Acceptance criteria:
 - `Alt S` starts or resumes, `Alt N` pauses for a need, `Alt O` pauses off task and `Alt X` stops. Each works on every screen, also while Chat's text box has focus, and is in the palette and the `?` help.
 - An action that doesn't fit the state, a double press or a second window changes nothing wrongly: the readout reloads and shows the real state, with no error message. Pressing the other pause key while paused does nothing.
-- Any of the four chords while flagged opens the fix dialog. It says when the stretch began and has one number field, "minutes to keep", at 0. `Enter` confirms, `Esc` closes without fixing, and only 0 to 180 is accepted.
+- Any of the four chords while flagged opens the fix dialog. It says when the stretch began and has one number field, "minutes to keep", at 0. `Enter` confirms, `Esc` closes without fixing, and only 0 to 240 is accepted.
 - Keys still held from the opening chord don't act on the dialog. One confirm sends one request. Focus returns to where it was.
 - A failed request leaves the timer as it was, is shown quietly, and never blocks typing.
 - The readout shows the chords that apply: start when idle, fix when flagged.
@@ -487,7 +487,7 @@ Integration points: scope §1 ("How anyone can see it works"), §2.8 (docs), NFR
 
 Acceptance criteria:
 - A page in `docs/manual-tests/` walks through every point of the "How anyone can see it works" list against a temporary database: start with the checklist, both pauses, resume, the 15-minute mark, stop, a restart during a run, a flagged run and its fix, the hours, a day off, and every checklist edit, without the mouse.
-- It explains how to reach the 15-minute mark and the 3-hour flag with synthetic data, without waiting.
+- It explains how to reach the 15-minute mark and the 4-hour flag with synthetic data, without waiting.
 - The steps were carried out once, and the PR says which passed. Small faults found are fixed here; larger ones are reported.
 - An API test covers the whole path with a patched clock: three runs and two pauses give the expected total, the average leaves out a day off, and each finished run has exactly one `work_run` entry. Skip any part that an earlier task's test already covers.
 - The README feature table, `docs/architecture.md`, `docs/conventions/` and `docs/TODO.md` match what was built. `docs/TODO.md` lists the owner's open questions from scope §7 that are still open.

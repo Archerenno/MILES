@@ -1,6 +1,7 @@
 """``GET /api/calendar/events`` (#165). Invented events only."""
 
 import logging
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -184,6 +185,49 @@ def test_a_foreign_host_gets_no_event_data(pulled: TestClient) -> None:
     assert response.status_code == 400
     assert response.json()["code"] == "host_not_allowed"
     assert "ZQ" not in response.text
+
+
+def test_an_event_with_an_extreme_date_leaves_the_week_answered(
+    pulled: TestClient,
+    calendar_app: FastAPI,
+    calendar_providers: dict[str, FakeCalendarProvider],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def extreme(key: str, starts_at: datetime, ends_at: datetime) -> PulledEvent:
+        return replace(
+            TIMED,
+            external_key=key,
+            title=f"ZQ {key}",
+            starts_at=starts_at,
+            ends_at=ends_at,
+        )
+
+    events = (
+        TIMED,
+        ALL_DAY,
+        extreme("ancient", datetime(1, 1, 1, tzinfo=UTC), ENDS),
+        extreme("endless", STARTS, datetime(9999, 12, 31, 23, 59, tzinfo=UTC)),
+    )
+    calendar_providers["google"].queue(
+        [
+            PulledCalendar(
+                external_id="cal-1", name="ZQ team", complete=True, events=events
+            )
+        ]
+    )
+    assert pulled.post("/api/calendar/refresh", json={}).status_code == 202
+    assert calendar_app.state.calendar.wait(5) is True
+
+    response = _get(pulled, "2031-03-17", "2031-03-24")
+
+    assert response.status_code == 200
+    assert [e["title"] for e in response.json()["events"]] == [
+        "ZQ ancient",
+        "ZQ endless",
+        "ZQ planning <b>&",
+        "ZQ holiday",
+    ]
+    assert "ZQ" not in caplog.text
 
 
 def _database_error(*args: object, **kwargs: object) -> None:

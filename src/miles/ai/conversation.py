@@ -33,7 +33,7 @@ from miles.ai.context import (
     document_sections,
 )
 from miles.ai.documents import load_system_document
-from miles.ai.selection import select_parts
+from miles.ai.selection import parts_to_send, select_parts
 from miles.ai.service import (
     AIRequest,
     AIResult,
@@ -450,7 +450,8 @@ def _call_and_store(
     exchanges = _newest_exchanges(
         engine, claim.conversation_id, limits.history_messages // 2
     )
-    chosen = select_parts(
+    choose = parts_to_send if limits.whole_document else select_parts
+    chosen = choose(
         claim.text,
         exchanges[-1][0] if exchanges else None,
         document.parts,

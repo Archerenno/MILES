@@ -1,6 +1,6 @@
 # Manual Days Off Routes Testing (dev/test-only)
 
-Covers `GET /api/days-off`, `POST /api/days-off` and `POST /api/days-off/remove` (PR #306, issue #291). No screen uses them yet. What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
+Covers `GET /api/days-off`, `POST /api/days-off` and `POST /api/days-off/remove` (PR #306, issue #291). The Hours section's days off card uses them (PR #333, issue #297). What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each live row starts the real app on a free port with its own new temporary database, and stops it again. All days are invented and live in new folders under `$TEMP/miles-pr306`, never in a real database. Nothing is deleted. Run this block once; it must end with `ready`.
 
@@ -47,4 +47,5 @@ echo ready
 | 7 | A day that isn't strict `YYYY-MM-DD` is refused without repeating it | `. "$TEMP/miles-pr306/env.sh"; start; for d in 2041-3-17 20410317 2041-02-30 ZQ-marker; do mark $d 2041-03-18; get $d 2041-03-18; done; stop` | Eight `422` answers, each with the type `day_format`. None contains the value that was sent | cli |
 | 8 | Many requests marking the same days at once all succeed | `. "$TEMP/miles-pr306/env.sh"; start; R=; for i in $(seq 10); do mark 2041-03-17 2041-03-18 > "$T/r$i" & R="$R $!"; done; wait $R; sort "$T"/r* \| uniq -c; get 2041-03-01 2041-03-31; stop` | One line: `10 {"days":["2041-03-17","2041-03-18"]} 200`. Then the same answer once, without the count | cli |
 | 9 | A failed commit leaves no lock and no change, and a request that loses a race waits, then succeeds | `uv run pytest -q tests/test_api_days_off.py -k "failed_commit or at_once"` | `3 passed`, and none fail | cli |
-| 10 | The architecture page lists the three routes | `grep -oE "(GET\|POST) /api/days-off(/remove)?" docs/architecture.md` | `GET /api/days-off`, `POST /api/days-off` and `POST /api/days-off/remove` | cli |
+| 10 | `GET` without an `end` gives every marked day from `start` onwards, and still refuses a start before 1900 | `. "$TEMP/miles-pr306/env.sh"; start; mark 2041-03-17 2041-03-18; mark 2043-08-02 2043-08-02; for d in 2041-03-18 1899-12-31; do curl -s -w " %{http_code}\n" "$BASE_URL/api/days-off?start=$d"; done; stop` | The two `mark` answers, then `{"days":["2041-03-18","2043-08-02"]} 200`, then a `422` answer with the type `date_too_early` | cli |
+| 11 | The architecture page lists the three routes | `grep -oE "(GET\|POST) /api/days-off(/remove)?" docs/architecture.md` | `GET /api/days-off`, `POST /api/days-off` and `POST /api/days-off/remove` | cli |

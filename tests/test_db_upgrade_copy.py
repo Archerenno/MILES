@@ -84,7 +84,7 @@ def test_miles_start_makes_the_copy(
     monkeypatch: pytest.MonkeyPatch,
     free_port: int,
 ) -> None:
-    monkeypatch.setattr(desktop, "open_window", lambda *args: None)
+    monkeypatch.setattr(desktop, "open_window", lambda *args, **kwargs: None)
     monkeypatch.setenv("MILES_PORT", str(free_port))
     upgrades.add()
     assert main([]) == 0

@@ -8,7 +8,7 @@ import pytest
 from conftest import SRC, imported_names
 from miles.ai import selection
 from miles.ai.documents import DocumentPart, split_document
-from miles.ai.selection import PART_OVERHEAD_CHARS, select_parts
+from miles.ai.selection import PART_OVERHEAD_CHARS, parts_to_send, select_parts
 
 PARTS = split_document(
     """# Example area
@@ -291,11 +291,28 @@ def test_imports_only_the_standard_library_and_the_part_type() -> None:
     assert others <= sys.stdlib_module_names
 
 
-def test_select_parts_is_the_only_public_function() -> None:
+def test_the_two_choosers_are_the_only_public_functions() -> None:
     public = [
         name
         for name, value in vars(selection).items()
         if not name.startswith("_")
         and getattr(value, "__module__", None) == selection.__name__
     ]
-    assert public == ["select_parts"]
+    assert public == ["parts_to_send", "select_parts"]
+
+
+@pytest.mark.parametrize("message", ["what gear am I in?", "zebra", ""])
+def test_parts_that_all_fit_are_all_sent_in_document_order(message: str) -> None:
+    parts = (MEALS, ROTATION, GEARS)
+    empty = DocumentPart(("Empty heading",), "")
+    limit = _cost(*parts)
+    assert parts_to_send(message, None, (empty, *parts), limit) == parts
+
+
+def test_parts_that_do_not_all_fit_are_selected() -> None:
+    parts = (MEALS, ROTATION, GEARS)
+    limit = _cost(*parts) - 1
+    for message, previous in (("what gear am I in?", None), ("and then?", "gear")):
+        chosen = parts_to_send(message, previous, parts, limit)
+        assert chosen == select_parts(message, previous, parts, limit)
+        assert chosen != parts
