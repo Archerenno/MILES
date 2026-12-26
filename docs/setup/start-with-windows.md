@@ -21,7 +21,7 @@ uv run miles shortcuts remove
 
 A taskbar pin you made yourself stays; right-click it and choose "Unpin from taskbar".
 
-The shortcuts point at this checkout. If you move the folder, run `add` again. They use your `.env` and your data where they are. A `MILES_` variable set only in one terminal doesn't apply to them.
+The shortcuts point at this checkout. If you move the folder, run `add` again. Also run it once if you added the shortcuts before MILES had its own icon. Windows may keep showing the old icon for a while. They use your `.env` and your data where they are. A `MILES_` variable set only in one terminal doesn't apply to them.
 
 Run `remove` before going back to a version of MILES from before the shortcuts existed. Otherwise they stay behind and open nothing.
 
