@@ -87,7 +87,7 @@ The reviewers found the first four and didn't require a fix. All are in `docs/TO
 - **Verify was skipped**, so the results in §7 are pending. Reviewers did check some of it in headless Chromium: focus stays on a moved item (row 5), and at 800 x 600 the add field, the messages and the Tab order stay visible (rows 16 to 18). The thorough review repeated these checks on the revised code at 800 x 600 and 1280 x 800, except the message for a failed removal (row 18d), and they passed.
 - **Decide whether the hidden "Not saved" line (§4.2, row 22) should be fixed first.** It breaks no acceptance criterion, but it weakens the choice in §3.2.
 - **The screenshots aren't shown in the PR description**, because this cloud session can't save image links there. It links to their folder instead.
-- **PR #333 (days off) changes the same lines.** Whichever merges second has a small conflict in `Hours.tsx`: keep both components. In `docs/manual-tests/hours-section.md`, row 9, keep both sentences about the cards. PR #333 also leaves a note in `docs/TODO.md` asking this task about the shared status message; §4.1 answers it for this card.
+- **PR #333 (days off) is merged into this branch.** The conflicts in `Hours.tsx` and in row 9 of `docs/manual-tests/hours-section.md` are resolved with both cards kept, and `DaysOff.test.tsx` leaves the checklist card out. The days off card now sits above the checklist. The browser checks and `hours-1280x800.png` are from before that merge. PR #333 also left a note in `docs/TODO.md` asking this task about the shared status message; §4.1 answers it for this card.
 
 ## 6. Docs updated
 
