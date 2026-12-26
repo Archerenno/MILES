@@ -99,6 +99,13 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 
 - **Status message:** one line of 16px Geist that confirms an action or gives an error. Confirmations are muted and errors use the attention colour. The words always say what happened, so the colour is never the only sign. The line keeps its height when empty, so nothing below it jumps. A message stays until the next one replaces it or the screen clears it.
 
+## Systems (proposed in #117, not yet confirmed by the owner)
+
+- **One card per page.** The parts below the heading are separated by `--color-line` rules. Part headings are muted Michroma, 15px.
+- **List:** underlined system names in main text, in rows at least 44px high with dividers. Sub-systems are indented by 24px. "active time system" follows a name in highlight and "archived" in muted text, both small lower-case JetBrains Mono.
+- **Status message:** it stays at the top of the window while the page scrolls, so the answer to a button low on the page is seen.
+- **Page heading:** it takes focus when a page opens but shows no focus outline, because it can't be operated.
+
 ## Forms
 
 **First draft, built without a mockup. The owner hasn't seen it yet** (screenshots in PR #154).

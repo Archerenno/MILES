@@ -1,6 +1,6 @@
 # Systems framework
 
-How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Primitives, state actions, export and import are not built yet.
+How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. Its screens are in `frontend/src/sections/systems/`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Primitives, state actions, export and import are not built yet.
 
 ## Model
 
@@ -48,6 +48,19 @@ System { id, uid, parent_id, name, description, archived_at, version,
 | 409 | `not_top_level` | a sub-system as a parent or as the active system |
 | 422 | `validation_failed` | a wrong or missing value; `errors` names each field |
 
+## Pages
+
+The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. Both are in `frontend/src/sections/systems/`, with their shared heading and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
+
+- **The server is the only validator.** A 422 message goes beside the field it names, and one that matches no field goes above the form.
+- **One write at a time per page.** Another press while one is on its way is ignored, or it would send a version that has just been used.
+- **A 409 loads the page again and never repeats the change.** Only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
+- **A sub-system's page also loads its parent**, because an archived parent refuses every write and the sub-system's own `archived_at` doesn't show it. Such a page offers no change at all, not even unarchive, which would change nothing visible.
+- **Unsaved name and description edits are dropped** when the page is left, and when the system is archived from that page.
+- **Archive asks in place**, with focus on "cancel". The buttons there ignore a held Enter, which could otherwise work the button that focus has just moved to.
+- **"Go to Systems" has no shortcut**, because these are setup screens, not frequent actions.
+- The active time system's help text says it's separate from the system document, because Chat still answers from that document.
+
 ## Examples file
 
-`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, starting with `system`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`.
+`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, starting with `system`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`. `frontend/src/api/systems.test.ts` checks the `System` type against it for missing and extra keys.
