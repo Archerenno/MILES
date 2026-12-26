@@ -61,7 +61,6 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 1. The `cryptography` package (§4 item 1) is approved by the owner. The planner's choices in §4 items 1 to 4 are still assumptions. The format is cheap to change only until the first real backup.
 2. The code and tests have run on Linux only, not on the owner's Windows PC.
-3. The "Checks" section of the PR description still shows the test counts from before the merge. The current ones are in §2.4.
 
 ## 6. Docs updated
 
@@ -100,5 +99,5 @@ PR: #381
 Branch: feat/issue-363-backup-container
 Base: main
 Plan: plan/issue-363-backup-container.md
-Reviewed: eaa7be4330782a2ba629b67b1d7d17ef2fc58243
+Reviewed: 4ed49b7616aecb29ccecc5cc1e1d1ad9eec950a3
 Needs Verify: none
