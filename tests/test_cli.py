@@ -151,6 +151,8 @@ def test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown(
             icloud_app_password=["made-up-secret"],
         )
 
+    # If the settings were accepted, a real server would start and hang the test.
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
     monkeypatch.setattr(cli, "load_settings", load_bad_settings)
     assert main(["serve"]) == 1
     out, err = capsys.readouterr()
@@ -218,6 +220,8 @@ def test_any_other_upgrade_error_shows_only_its_type(
         raise ValueError("made-up-secret")
 
     monkeypatch.setattr(cli, "migrate_to_head", fail)
+    # If the upgrade were skipped, a real server would start and hang the test.
+    monkeypatch.setattr(cli, "build_server", lambda settings: pytest.fail("built"))
     assert main(["serve"]) == 1
     err = capsys.readouterr().err
     assert err.startswith("MILES could not start: ")

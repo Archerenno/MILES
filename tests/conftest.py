@@ -86,6 +86,14 @@ def _host_text(host: str | bytes | bytearray) -> str:
     return host if isinstance(host, str) else host.decode("ascii", "replace")
 
 
+def _check_name(host: str | bytes | bytearray | None, port: object = None) -> None:
+    """Raise if looking ``host`` up would leave this computer."""
+    if host:
+        name = _host_text(host)
+        if name.lower() != "localhost" and _ip_address(name) is None:
+            raise OutsideConnectionRefused(name, port)
+
+
 def _check_address(sock: socket.socket, address: object) -> None:
     """Raise unless ``sock`` may connect to ``address``."""
     if sock.family not in (socket.AF_INET, socket.AF_INET6):
@@ -102,6 +110,9 @@ def _refuse_outside_connections(patch: pytest.MonkeyPatch) -> None:
     connect = socket.socket.connect
     connect_ex = socket.socket.connect_ex
     getaddrinfo = socket.getaddrinfo
+    gethostbyname = socket.gethostbyname
+    gethostbyname_ex = socket.gethostbyname_ex
+    gethostbyaddr = socket.gethostbyaddr
 
     def guarded_connect(sock, address):
         _check_address(sock, address)
@@ -112,15 +123,31 @@ def _refuse_outside_connections(patch: pytest.MonkeyPatch) -> None:
         return connect_ex(sock, address)
 
     def guarded_getaddrinfo(host, port, *args, **kwargs):
-        if host:
-            name = _host_text(host)
-            if name.lower() != "localhost" and _ip_address(name) is None:
-                raise OutsideConnectionRefused(name, port)
+        _check_name(host, port)
         return getaddrinfo(host, port, *args, **kwargs)
+
+    def guarded_gethostbyname(host):
+        _check_name(host)
+        return gethostbyname(host)
+
+    def guarded_gethostbyname_ex(host):
+        _check_name(host)
+        return gethostbyname_ex(host)
+
+    def guarded_gethostbyaddr(host):
+        # Unlike a forward lookup, looking up an outside address leaves this computer.
+        name = _host_text(host)
+        ip = _ip_address(name)
+        if name.lower() != "localhost" and (ip is None or not ip.is_loopback):
+            raise OutsideConnectionRefused(name, None)
+        return gethostbyaddr(host)
 
     patch.setattr(socket.socket, "connect", guarded_connect)
     patch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     patch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+    patch.setattr(socket, "gethostbyname", guarded_gethostbyname)
+    patch.setattr(socket, "gethostbyname_ex", guarded_gethostbyname_ex)
+    patch.setattr(socket, "gethostbyaddr", guarded_gethostbyaddr)
 
     if sys.platform == "win32":
         # asyncio connects through ConnectEx here, which never calls connect().

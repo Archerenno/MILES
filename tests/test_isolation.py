@@ -154,6 +154,28 @@ def test_outside_name_is_refused_before_it_is_looked_up() -> None:
         socket.create_connection(("example.invalid", 443), timeout=1)
 
 
+@pytest.mark.parametrize(
+    ("lookup", "host"),
+    [
+        ("gethostbyname", "example.invalid"),
+        ("gethostbyname_ex", "example.invalid"),
+        ("gethostbyaddr", "example.invalid"),
+        ("gethostbyaddr", OUTSIDE_IPV4[0]),
+        ("gethostbyaddr", OUTSIDE_IPV6[0]),
+    ],
+)
+def test_outside_host_lookup_is_refused(lookup: str, host: str) -> None:
+    with pytest.raises(OutsideConnectionRefused):
+        getattr(socket, lookup)(host)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_loopback_host_lookup_works(host: str) -> None:
+    assert socket.gethostbyname(host) == "127.0.0.1"
+    assert "127.0.0.1" in socket.gethostbyname_ex(host)[2]
+    assert socket.gethostbyaddr(host)[0]
+
+
 def test_outside_asyncio_connection_is_refused() -> None:
     """Windows asyncio doesn't use ``socket.connect``, so it has its own patch."""
 
