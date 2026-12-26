@@ -9,13 +9,24 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from miles.config import Settings, find_repo_root, load_settings
+from miles.config import BackupSetup, Settings, find_repo_root, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FAKE_KEY = "sk-ant-invented-000"
 FAKE_APPLE_ID = "someone@example.invalid"
 FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop"
-SECRET_FIELDS = ["anthropic_api_key", "icloud_username", "icloud_app_password"]
+FAKE_PASSPHRASE = "invented passphrase, not a real one"
+SECRET_FIELDS = [
+    "anthropic_api_key",
+    "icloud_username",
+    "icloud_app_password",
+    "backup_passphrase",
+]
+KEEP_FIELDS = [
+    ("backup_keep_daily", 7, 1),
+    ("backup_keep_weekly", 4, 0),
+    ("backup_keep_monthly", 6, 0),
+]
 
 
 def _write_env(path: Path, lines: list[str]) -> Path:
@@ -34,6 +45,11 @@ def test_settings_has_exactly_expected_fields() -> None:
         "ai_nzd_per_usd",
         "icloud_username",
         "icloud_app_password",
+        "backup_dir",
+        "backup_passphrase",
+        "backup_keep_daily",
+        "backup_keep_weekly",
+        "backup_keep_monthly",
     }
 
 
@@ -303,10 +319,17 @@ def test_env_example_matches_settings_defaults(
         "MILES_AI_NZD_PER_USD",
         "MILES_ICLOUD_USERNAME",
         "MILES_ICLOUD_APP_PASSWORD",
+        "MILES_BACKUP_DIR",
+        "MILES_BACKUP_PASSPHRASE",
+        "MILES_BACKUP_KEEP_DAILY",
+        "MILES_BACKUP_KEEP_WEEKLY",
+        "MILES_BACKUP_KEEP_MONTHLY",
     }
     assert values["MILES_ANTHROPIC_API_KEY"] == ""
     assert values["MILES_ICLOUD_USERNAME"] == ""
     assert values["MILES_ICLOUD_APP_PASSWORD"] == ""
+    assert values["MILES_BACKUP_DIR"] == ""
+    assert values["MILES_BACKUP_PASSPHRASE"] == ""
 
     monkeypatch.delenv("MILES_DB_PATH")
     monkeypatch.delenv("MILES_PRIVATE_DIR")
@@ -473,5 +496,104 @@ def test_hard_stop_that_is_not_a_boolean_is_rejected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("MILES_AI_HARD_STOP", "maybe")
+    with pytest.raises(ValidationError):
+        load_settings()
+
+
+def test_backups_are_off_by_default_even_with_a_cloud_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for name in ("OneDrive", "ONEDRIVE"):
+        monkeypatch.setenv(name, str(tmp_path / "cloud"))
+    settings = load_settings()
+    assert settings.backup_dir is None
+    assert settings.backup_passphrase is None
+    assert settings.backup_setup is BackupSetup.OFF
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_blank_backup_dir_is_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
+    monkeypatch.setenv("MILES_BACKUP_DIR", blank)
+    assert load_settings().backup_dir is None
+    assert Settings(backup_dir=blank).backup_dir is None
+
+
+@pytest.mark.parametrize("value", ["", '"  "'])
+def test_blank_backup_dir_in_env_file_is_unset(tmp_path: Path, value: str) -> None:
+    env_file = _write_env(tmp_path / ".env", [f"MILES_BACKUP_DIR={value}"])
+    assert load_settings(env_file=env_file).backup_dir is None
+
+
+def test_an_absolute_backup_dir_is_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MILES_BACKUP_DIR", str(tmp_path / "backups"))
+    assert load_settings().backup_dir == tmp_path / "backups"
+
+
+@pytest.mark.parametrize("relative", ["backups", "private/backups", "."])
+def test_a_relative_backup_dir_is_accepted_and_left_relative(
+    monkeypatch: pytest.MonkeyPatch, relative: str
+) -> None:
+    monkeypatch.setenv("MILES_BACKUP_DIR", relative)
+    backup_dir = load_settings().backup_dir
+    assert backup_dir == Path(relative)
+    assert not backup_dir.is_absolute()
+
+
+@pytest.mark.parametrize("source", ["environment", "env file"])
+def test_passphrase_is_a_secret_kept_exactly_as_typed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str
+) -> None:
+    typed = f"  {FAKE_PASSPHRASE}  "
+    if source == "environment":
+        monkeypatch.setenv("MILES_BACKUP_PASSPHRASE", typed)
+        settings = load_settings()
+    else:
+        line = f'MILES_BACKUP_PASSPHRASE="{typed}"'
+        settings = load_settings(env_file=_write_env(tmp_path / ".env", [line]))
+    assert settings.backup_passphrase is not None
+    assert settings.backup_passphrase.get_secret_value() == typed
+    for shown in (repr(settings), str(settings), settings.model_dump_json()):
+        assert FAKE_PASSPHRASE not in shown
+
+
+def test_passphrase_is_not_in_the_error_for_another_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MILES_BACKUP_PASSPHRASE", FAKE_PASSPHRASE)
+    monkeypatch.setenv("MILES_BACKUP_KEEP_DAILY", "0")
+    with pytest.raises(ValidationError) as caught:
+        load_settings()
+    assert FAKE_PASSPHRASE not in str(caught.value)
+    assert FAKE_PASSPHRASE not in repr(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("backup_dir", "passphrase", "expected"),
+    [
+        ("backups", FAKE_PASSPHRASE, BackupSetup.ON),
+        (None, None, BackupSetup.OFF),
+        ("backups", None, BackupSetup.INCOMPLETE),
+        (None, FAKE_PASSPHRASE, BackupSetup.INCOMPLETE),
+        ("backups", "   ", BackupSetup.INCOMPLETE),
+        ("   ", FAKE_PASSPHRASE, BackupSetup.INCOMPLETE),
+    ],
+)
+def test_backup_setup(
+    backup_dir: str | None, passphrase: str | None, expected: BackupSetup
+) -> None:
+    settings = Settings(backup_dir=backup_dir, backup_passphrase=passphrase)
+    assert settings.backup_setup is expected
+
+
+@pytest.mark.parametrize(("field", "default", "minimum"), KEEP_FIELDS)
+def test_keep_count_default_and_minimum(
+    monkeypatch: pytest.MonkeyPatch, field: str, default: int, minimum: int
+) -> None:
+    assert getattr(load_settings(), field) == default
+    monkeypatch.setenv(f"MILES_{field.upper()}", str(minimum))
+    assert getattr(load_settings(), field) == minimum
+    monkeypatch.setenv(f"MILES_{field.upper()}", str(minimum - 1))
     with pytest.raises(ValidationError):
         load_settings()
