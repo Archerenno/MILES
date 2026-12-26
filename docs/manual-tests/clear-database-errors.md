@@ -1,6 +1,6 @@
 # Manual Database Error Message Testing (dev/test-only)
 
-Covers what MILES says when it can't open its database (PR #354, issue #314). Older rows for a folder, or a file that isn't a database, are in [section 14](../TESTING_AND_EVALUATION.md#14-manual-miles-serve-testing-devtest-only).
+Covers what MILES says when it can't open its database (PR #354, issue #314). Older rows for a folder, or a file that isn't a database, are in [section 14](../TESTING_AND_EVALUATION.md#14-manual-miles-serve-testing-devtest-only). The real message box on Windows is row 9 of [`one-click-launch.md`](one-click-launch.md).
 
 Run in Git Bash from the worktree root, after `npm run setup`. Run this block once per terminal; it must end with `ready`. Each run uses a new made-up database in a temporary `miles-issue314` folder and port 8793, so no row can touch a real database.
 
@@ -55,3 +55,4 @@ echo ready
 | 3 | With `miles serve`, a database that another program is writing to fails inside the server with the same sentence | `uv run python "$W/tool.py" writing serve` | `MILES database: <db>`, `MILES is starting at http://127.0.0.1:8793 (press Ctrl+C to stop)`, uvicorn's short lines, the last being `ERROR:    Application startup failed. Exiting.`, then `MILES could not start: The MILES database at <db> is locked, so close the other program that is using it, or the other copy of MILES, and start MILES again.` and `exit 1 | tracebacks: 0 | links: 0` | cli |
 | 4 | The same with the window | `uv run python "$W/tool.py" writing` | As row 3, except that the second line starts `MILES is opening its window at http://127.0.0.1:8793`. No window opens | cli |
 | 5 | An unexpected error inside the server shows only its type, with and without the window | `uv run pytest -q tests/test_cli.py -k unexpected_error_inside` | `2 passed`, and none fail | cli |
+| 6 | Started from a shortcut, a database that another program is writing to gives the same sentence in the message box | `uv run pytest -q tests/test_one_click.py -k locked_database_inside` (the test replaces the message box and reads the text sent to it) | `1 passed`, and none fail | cli |
