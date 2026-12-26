@@ -25,6 +25,7 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - Sending a set uses the answer route once per question, oldest first, with choices sent as their position. No new route or migration.
 - `frontend/src/api/questions.ts` and `useQuestions.ts` read as before, with the same 15-second re-read. A pending question that leaves the list is read by id, so its outcome shows. A failed answer is read again before the next send.
 - `since` is the time of the oldest loaded message. No backend change is needed.
+- `useFocusAfterDialog.ts` watches for a dialog's `open` attribute going, not its `close` event, which can fire after the dialog has left the page. No shell file changes.
 - Keyboard-first (hard rule 7): one question needs one key (its number). Several need one key each and Enter. No new global keys and no registry actions, as these keys act only on the panel and the box.
 
 ## Assumptions
@@ -37,7 +38,7 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - ASSUMED: a set is the waiting questions from the first until none waits. Once it has held two, it ends in the confirm view, also after a send that left some unanswered (because a second press of Enter must not send the next one).
 - ASSUMED: after a send, unanswered questions come straight up again, the oldest first (because they still wait, and Esc is there).
 - ASSUMED: words count as the answer only after Enter, and changing them needs Enter again. The confirm view says when words weren't entered (because only what was chosen on purpose may be sent).
-- ASSUMED: while a message is being typed, or after Esc, the panel still shows the question with nothing highlighted and a line saying how to get back. A click on a choice answers after Esc, but not while a message is in the box (because the box belongs to the message).
+- ASSUMED: while a message is being typed, or after Esc, the panel still shows the question with nothing highlighted and a line saying how to get back. A click on a choice answers after Esc and returns the box to the question, but does nothing while a message is in the box (because the box belongs to the message). No click moves the focus to a paused list. The choices stay muted after Esc, though a click works (because the keys don't act on them).
 - ASSUMED: Esc from a box holding words takes them to the message, and they leave the question. A numbered pick stays (because Esc has always taken the box's text to MILES).
 - ASSUMED: when the question on screen stops waiting, the one that takes its place shows, or else the one before, never the confirm view (because a press of Enter already on its way must not send anything).
 - ASSUMED: a line says so when a question stops waiting unanswered, if it was on screen, listed for sending, or had a pick or words. It stays until the next send or Esc.
@@ -50,7 +51,10 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - ASSUMED: "since the current conversation began" means since its oldest loaded message; a question seen resolving on screen stays until Chat is left (because the API gives no conversation start time).
 - ASSUMED: answering is allowed while a reply from MILES is pending (because answers make no Claude call).
 - ASSUMED: unsent picks are not stored, so leaving Chat loses them and the questions stay waiting.
+- ASSUMED: the check ignores Enter and "send" for 500 ms each time it comes up, also when Esc or a sent message brings it back, with nothing on screen to show it (because a double press must not send answers unread, and a stored outcome can't be changed).
+- ASSUMED: a number key that chose a choice is ignored by the box while it stays held; a new press types it (because only the repeats belong to the choosing).
+- ASSUMED: when a dialog closes, Chat moves the focus only if nothing usable has it: not from a control, and not while another dialog is open (because the shell decides where a dialog gives it back).
 
 ## Known limits
 
-In `docs/TODO.md`: Enter twice on the last of several questions sends them; a dialog closing onto the disabled box can leave the focus on the page; a held number types into a following free-text box; after Esc the box can stay on the message when a later question arrives.
+In `docs/TODO.md`: two presses of Enter more than half a second apart send the answers; "Log a lapse" run from the palette over a newly arrived question ends on its button; at 800 x 600 the footer is out of sight while words are typed for "Other"; after Esc the box can stay on the message when a later question arrives.
