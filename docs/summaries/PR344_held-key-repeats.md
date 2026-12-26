@@ -85,3 +85,12 @@ Do the setup in the file each row names first. To hold a key, see "Local verific
 
 ## 8. Ready to merge?
 Yes, once the rows in §7 have passed on the laptop. No further changes are suggested for this PR. The gaps in §4.1 can wait as follow-ups.
+
+## Cloud handoff
+Issue: #311
+PR: #344
+Branch: feat/issue-311-held-key-repeats
+Base: main
+Plan: plan/issue-311-held-key-repeats.md
+Reviewed: cbe043989f4afbf65331bac90bb6099d6df2b528
+Needs Verify: none
