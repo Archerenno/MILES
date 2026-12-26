@@ -51,6 +51,8 @@ Two state actions move the cursor. Each is a pure function of the definition and
 
 `wrapped` is true when the cursor goes from the last item to the first. With one item, both actions leave the cursor on it, `cursor_moved` is false and `wrapped` is true. Without items both are refused with `rotation_empty`. Without an available item, `advance` is refused with `no_available_item` and `skip` still works.
 
+The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. `wrong_kind` for an action can't happen through the app yet, because rotation is the only kind; the manual test in `docs/manual-tests/rotation-actions.md` (row 12) changes the database by hand to reach it.
+
 ## API
 
 All paths are under `/api`. Bodies and answers are JSON, and times are ISO 8601 UTC.
