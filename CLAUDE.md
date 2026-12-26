@@ -6,6 +6,8 @@ This repo is **MILES** (Master Integration Lifestyle & Execution System): a sing
 
 The vision, principles, epics and decisions live in `plan/MASTER_PLAN.md`. Read it before planning or scoping any epic. The dev pipeline (`/autoship`, skills, reviewer) is described in `docs/pipeline.md`.
 
+**Every PR shows its criticality.** The pipeline labels its PRs `criticality:low`, `med` or `high`. When you open a PR outside the pipeline, rate it with the rubric in `.claude/skills/summarize/SKILL.md`, start the description with `Criticality: <level>` and a one-line reason, and add the matching label.
+
 ## Stack (approved 2026-12-05, ML-01 additions confirmed 2026-12-17)
 
 - **Backend:** Python 3.15 (managed with `uv`), FastAPI, SQLite via SQLModel, with Alembic migrations. Settings via `pydantic-settings`.

@@ -268,16 +268,23 @@ anchored on theirs.
   or critical). Don't spawn an executor for it.
 - `APPROVED` on its own: continue.
 
-If you raised the rating anywhere in this step, append a line saying so to
-the summary's criticality section yourself, then commit and push it. If it is now
+If you raised the rating anywhere in this step, change the summary's `Criticality:` line to the
+new level and add a line under it saying why, then commit and push it. The labels below come from that
+line. If it is now
 **critical**, run `gh pr ready <n>` and comment that it needs approval from a
 developer other than the author.
 
 **Label the PR.** When this step is done and everything is pushed, run this in the worktree:
 `bash .claude/skills/merge/ready-label.sh on <pr> <summary path> <base>`
-It adds `review:ready`, which tells the human that the summary and rating cover the latest code.
-If it prints `NOT READY`, it has taken the label off: fix the reason it gives, by the steps here,
-and run it again. Never add the label any other way.
+It adds `criticality:<level>` to every PR. On a high or critical one it also adds `review:ready`, which
+tells the human to review it now. Low and med PRs never get that one. If it prints `NOT READY`, it has
+taken `review:ready` off. Fix the reason and run it again:
+- `CONFLICTS`, only in `docs/` or `README.md`: merge `origin/<base>` in, resolve them yourself and push.
+- `CONFLICTS` in other files: have an `executor` merge `origin/<base>` in (no rebase), resolve them,
+  re-run the tests and push. Then do one `reviewer` round, and Steps 4 to 6 again.
+- `CONFLICT_UNREVIEWED` or `RERATE`: one `reviewer` round, then Steps 4 to 6 again.
+
+Never add these labels any other way.
 
 ## Step 7: Branch on criticality
 
