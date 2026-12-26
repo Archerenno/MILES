@@ -4,11 +4,13 @@ Every function takes the caller's session. A change sends its statements but nev
 commits; after an error the caller rolls back or closes the session at once,
 because it may hold SQLite's write lock.
 
-A change to a system is one conditional ``UPDATE`` on ``system.version``, and a
-change to a primitive one on ``definition_version``. Stored JSON is replaced,
-never changed in place. No row is ever deleted.
+A change to a system is one conditional ``UPDATE`` on ``system.version``. A
+change to a primitive is one on ``definition_version``, and a state action one on
+``state_version``. Stored JSON is replaced, never changed in place. No row is ever
+deleted.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
@@ -20,7 +22,7 @@ from miles.db import base
 from miles.db.systems import ActiveSystem
 from miles.db.systems import System as SystemRow
 from miles.db.systems import SystemPrimitive as PrimitiveRow
-from miles.systems import errors
+from miles.systems import errors, rotation
 from miles.systems.definitions import Definition, Strict
 from miles.systems.errors import FieldError
 from miles.systems.ids import new_uid
@@ -277,6 +279,64 @@ def unarchive_primitive(
     )
 
 
+def advance_rotation(
+    session: Session, primitive_id: int, expected_state_version: int
+) -> tuple[Primitive, rotation.Advanced]:
+    """Record that a rotation's next item was done."""
+    return _change_state(
+        session, primitive_id, expected_state_version, "rotation", rotation.advance
+    )
+
+
+def skip_rotation(
+    session: Session, primitive_id: int, expected_state_version: int
+) -> tuple[Primitive, rotation.Skipped]:
+    """Pass over the item at a rotation's cursor."""
+    return _change_state(
+        session, primitive_id, expected_state_version, "rotation", rotation.skip
+    )
+
+
+def _change_state[Result](
+    session: Session,
+    primitive_id: int,
+    expected_state_version: int,
+    kind_name: str,
+    transition: Callable[[Any, Any], tuple[Strict, Result]],
+) -> tuple[Primitive, Result]:
+    """Apply one kind's pure ``transition``, only at ``expected_state_version``.
+
+    The version is raised even when the state comes out the same, so a repeated
+    request is refused. ``definition_version`` stays.
+    """
+    # Held from here: an edit can change the definition without the state version.
+    _lock(session)
+    row = _primitive_row(session, primitive_id)
+    if row.state_version != expected_state_version:
+        raise errors.stale_write()
+    if _is_archived(session, row):
+        raise errors.primitive_archived()
+    if row.kind != kind_name:
+        raise errors.wrong_kind_for_action()
+    _, definition, old_state = _stored(row)
+    state, outcome = transition(definition, old_state)
+    result = session.exec(
+        update(PrimitiveRow)
+        .where(
+            col(PrimitiveRow.id) == primitive_id,
+            col(PrimitiveRow.state_version) == expected_state_version,
+        )
+        .values(
+            state=state.model_dump(mode="json"),
+            state_version=col(PrimitiveRow.state_version) + 1,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        raise errors.stale_write()
+    return get_primitive(session, primitive_id), outcome
+
+
 def _clean(
     name: str,
     text: str,
@@ -442,16 +502,18 @@ def _set_primitive(
         row = _primitive_row(session, primitive_id)
         if row.definition_version != expected_definition_version:
             raise errors.stale_write()
-        system = _row(session, row.system_id)
-        parent_id = system.parent_id
-        if (
-            row.archived_at is not None
-            or system.archived_at is not None
-            or (
-                parent_id is not None
-                and _row(session, parent_id).archived_at is not None
-            )
-        ):
+        if _is_archived(session, row):
             raise errors.primitive_archived()
         raise errors.wrong_kind()
     return get_primitive(session, primitive_id)
+
+
+def _is_archived(session: Session, row: PrimitiveRow) -> bool:
+    """Whether a primitive, its system or that one's parent is archived."""
+    system = _row(session, row.system_id)
+    parent_id = system.parent_id
+    return (
+        row.archived_at is not None
+        or system.archived_at is not None
+        or (parent_id is not None and _row(session, parent_id).archived_at is not None)
+    )
