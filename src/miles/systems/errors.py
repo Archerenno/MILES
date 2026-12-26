@@ -13,6 +13,8 @@ ARCHIVED = "archived"
 SYSTEM_IS_ACTIVE = "system_is_active"
 NOT_TOP_LEVEL = "not_top_level"
 VALIDATION_FAILED = "validation_failed"
+WRONG_KIND = "wrong_kind"
+STORED_DATA_INVALID = "stored_data_invalid"
 
 
 @dataclass(frozen=True)
@@ -45,12 +47,28 @@ def not_found() -> SystemsError:
     return SystemsError(404, NOT_FOUND, "No system has this id.")
 
 
+def primitive_not_found() -> SystemsError:
+    return SystemsError(404, NOT_FOUND, "No primitive has this id.")
+
+
 def stale_write() -> SystemsError:
     return SystemsError(409, STALE_WRITE, "This changed elsewhere. Load it again.")
 
 
 def archived() -> SystemsError:
     return SystemsError(409, ARCHIVED, "This system is archived.")
+
+
+def primitive_archived() -> SystemsError:
+    return SystemsError(409, ARCHIVED, "This primitive or its system is archived.")
+
+
+def wrong_kind() -> SystemsError:
+    return SystemsError(409, WRONG_KIND, "A primitive's kind can't change.")
+
+
+def stored_data_invalid() -> SystemsError:
+    return SystemsError(500, STORED_DATA_INVALID, "Stored data can't be read.")
 
 
 def system_is_active() -> SystemsError:
