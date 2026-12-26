@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { BrowserRouter, MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../../App";
@@ -224,6 +224,40 @@ describe("saving", () => {
     await focused("Sample chores");
     expect(unsaved()).not.toBeInTheDocument();
     expect(asksBeforeLeaving()).toBe(false);
+  });
+
+  it("says a new one is saved once, not again after a reload or Back", async () => {
+    let created!: Primitive;
+    routes["POST /api/systems/1/primitives"] = (body) => {
+      created = { ...rotation, ...(body as object) };
+      stubPrimitive(created);
+      return json(created, 201);
+    };
+    // The browser's own history, which keeps an entry's state as the app's router does.
+    window.history.pushState(null, "", NEW);
+    const app = (
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    );
+    const user = userEvent.setup();
+    const first = render(app);
+    await heading("New rotation");
+    await user.type(field("Name"), "Sample chores{Enter}");
+    await says("Saved.");
+    await heading("Sample chores");
+
+    first.unmount();
+    render(app);
+    await heading("Sample chores");
+    expect(main().getByRole("status")).toBeEmptyDOMElement();
+
+    await user.click(main().getByRole("link", { name: "Sample household" }));
+    await heading("Sample household");
+    act(() => window.history.back());
+    await heading("Sample chores");
+    expect(main().getByRole("status")).toBeEmptyDOMElement();
+    window.history.pushState(null, "", "/");
   });
 
   it("sends the whole definition at the loaded version, then at the new one", async () => {

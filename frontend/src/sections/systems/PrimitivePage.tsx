@@ -99,8 +99,10 @@ function EditorPage({ systemId, primitiveId, kind }: EditorPageProps) {
   useEffect(() => {
     if ((location.state as { saved?: boolean } | null)?.saved) {
       show("Saved.");
+      // Used once: the browser keeps an entry's state across a reload and Back.
+      void navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location.state, show]);
+  }, [location.pathname, location.state, navigate, show]);
 
   const fail = useCallback(
     (error: unknown) => {
