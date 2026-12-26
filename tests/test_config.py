@@ -163,6 +163,58 @@ def test_absolute_private_dir_kept_unchanged(
     assert load_settings(env_file=None).private_dir == target
 
 
+PATH_FIELDS = ["db_path", "private_dir"]
+
+
+@pytest.mark.parametrize("field", PATH_FIELDS)
+@pytest.mark.parametrize("source", ["environment", "env file", "argument"])
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_empty_or_blank_path_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    field: str,
+    source: str,
+    blank: str,
+) -> None:
+    variable = f"MILES_{field.upper()}"
+    monkeypatch.delenv(variable)
+    arguments, env_file = {}, None
+    if source == "environment":
+        monkeypatch.setenv(variable, blank)
+    elif source == "env file":
+        env_file = _write_env(tmp_path / ".env", [f'{variable}="{blank}"'])
+    else:
+        arguments = {field: blank}
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=env_file, **arguments)
+    (error,) = caught.value.errors()
+    assert error["loc"] == (field,)
+    assert error["msg"] == (
+        f"{variable} is empty or blank. Give it a path, or remove it to use the "
+        "default."
+    )
+
+
+@pytest.mark.parametrize("field", PATH_FIELDS)
+def test_unquoted_empty_env_file_line_is_refused(
+    tmp_path: Path, monkeypatch, field
+) -> None:
+    variable = f"MILES_{field.upper()}"
+    monkeypatch.delenv(variable)
+    env_file = _write_env(tmp_path / ".env", [f"{variable}="])
+    with pytest.raises(ValidationError, match=f"{variable} is empty or blank"):
+        load_settings(env_file=env_file)
+
+
+@pytest.mark.parametrize("field", PATH_FIELDS)
+@pytest.mark.parametrize("value", ["data", " data ", "."])
+def test_normal_path_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setenv(f"MILES_{field.upper()}", value)
+    assert getattr(load_settings(), field) == find_repo_root() / value
+
+
 def test_db_path_does_not_follow_private_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -1052,6 +1052,35 @@ p {
   line-height: 1.25;
 }
 
+/* Days off, below the tiles (frontend/src/timer/DaysOff.tsx). */
+.days-off {
+  padding: var(--space-3);
+}
+
+.days-off .field-row {
+  align-items: flex-end;
+}
+
+.days-off form p {
+  margin-top: var(--space-1);
+}
+
+.card p.dialog-error {
+  color: var(--color-attention);
+}
+
+/* Read out while empty too, without leaving a gap. */
+.days-off-status:empty {
+  position: absolute;
+}
+
+.days-off .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* Form parts (src/forms). Style a control here, never on a page. */
 
 /* Not .field: that is a page's own labelled native field, above. */
@@ -1232,4 +1261,42 @@ textarea.field-control {
 
 .list-editor .list-editor {
   padding-inline-start: var(--space-3);
+}
+
+/* The checklist editor (frontend/src/timer/ChecklistEditor.tsx). Its rows are laid out as the
+   list editor's. */
+.checklist {
+  padding: var(--space-3);
+}
+
+/* Each row's field is named for a screen reader only: the text in it says what it is. */
+.checklist .list-editor-item .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.checklist-unsaved {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-small);
+}
+
+.checklist-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.card p.checklist-error {
+  color: var(--color-attention);
+}
+
+/* Out of the flow, so that the mounted but empty region adds no gap. */
+.checklist-error:empty {
+  position: absolute;
 }

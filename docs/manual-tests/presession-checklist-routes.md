@@ -1,6 +1,6 @@
 # Manual Pre-Session Checklist Routes Testing (dev/test-only)
 
-Covers the five `/api/presession-items` routes (PR #319, issue #292). No screen uses them yet. What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
+Covers the five `/api/presession-items` routes (PR #319, issue #292). The checklist card on the Hours page uses them (PR #340, issue #298); its rows are in [`checklist-editor.md`](checklist-editor.md). What the database itself refuses is in [`focus-timer-tables.md`](focus-timer-tables.md).
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. Each live row starts the real app on a free port with its own new temporary database, and stops it again. All items are invented and live in new folders under `$TEMP/miles-pr319`, never in a real database. Nothing is deleted. Run this block once; it must end with `ready`.
 
