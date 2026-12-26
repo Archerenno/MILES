@@ -1,13 +1,13 @@
 # PR #379: Close known gaps in the automated tests
 
-Issue #312. Plan: [`plan/issue-312-test-gaps.md`](../../plan/issue-312-test-gaps.md). Review approved it in the first round.
+Issue #312. Plan: [`plan/issue-312-test-gaps.md`](../../plan/issue-312-test-gaps.md). Review approved it in the first round, and approved it again in one round after `main` was merged in (§2.7).
 
 ## 1. Criticality
 Criticality: med
 
 - Technical risk: low. Only tests, one test helper and docs change, so nothing the owner runs is different. If a test were wrong, a later fault could go unnoticed or a correct change could be blocked. Reverting the PR would put things right.
 - Design decisions: low. Users experience no change (§3).
-- Considered higher: med, because the offline guard is shared by every backend test and the proof that each new test notices a fault is done by hand. It didn't apply: the guard has its own tests, the change is test-only, and the breaking edits were repeated by the reviewer and again for this summary.
+- Considered higher: med, because the offline guard is shared by every backend test and the proof that each new test notices a fault is done by hand. It didn't apply: the guard has its own tests, the change is test-only, and the breaking edits were repeated by the reviewer and again for this summary, including after the merge of `main`.
 - Criteria resting only on testing-table rows: none
 - Raised from low to med by /autoship-cloud (Step 6 floor): section 5 lists a check that couldn't be done here, the Windows run of `npm run check`. Both axes stay low.
 
@@ -37,6 +37,10 @@ The backend refuses a badly formed section id and the UI ignores that refusal, s
 
 Built as planned. One small addition: the test of the error's own text in §2.4. No new test revealed a fault in MILES.
 
+### 2.7 Since the last summary
+
+The PR couldn't merge because it and `main` had both changed the same place in `docs/TODO.md`. `main` was merged in, and both notes in that place were removed: the iCloud setting test gap, which this PR fixes (§2.2), and a note about a validator's name in the settings code, which PR #380 replaced. Nothing else was changed by hand, so this PR's own tests are the same as before. After the merge, `npm run check` passed on Linux: 4157 backend tests passed and 7 were skipped, and 774 frontend tests passed.
+
 ## 3. Design decisions
 
 None. Nothing changes for users.
@@ -59,7 +63,7 @@ None. Nothing changes for users.
 - `docs/architecture.md`: the guard's new coverage and remaining limits, and what the section test checks.
 - `docs/manual-tests/test-gaps.md`: new page with rows 1 to 12 below.
 - `docs/TESTING_AND_EVALUATION.md`: row 13 below, in section 2.
-- `docs/TODO.md`: the implementation had already removed the closed entries and narrowed "Section registry limits". Nothing further was needed.
+- `docs/TODO.md`: the implementation had already removed the closed entries and narrowed "Section registry limits". The later merge of main also removed the note about the blank-secret validator's name, which PR #380 made out of date.
 
 ## 7. Manual testing for this branch
 
@@ -85,7 +89,7 @@ Rows 1 to 12 need the setup block in [`docs/manual-tests/test-gaps.md`](../manua
 
 - Skipped (this is an /autoship-cloud run, which never runs Verify; it can run on the laptop through /autoship-land)
 
-All 13 rows gave the expected output on Linux while this summary was written. That isn't a Verify run, so they stay `pending`.
+All 13 rows gave the expected output on Linux when run again after the merge of `main`. That isn't a Verify run, so they stay `pending`.
 
 ## 8. Ready to merge?
 
