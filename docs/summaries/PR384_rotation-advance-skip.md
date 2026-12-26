@@ -81,3 +81,12 @@ First follow the setup in [`docs/manual-tests/rotation-actions.md`](../manual-te
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge. The review approved it in one round, and automated tests cover every acceptance criterion except the documentation deliverable (row 14). No further change is needed on this branch.
+
+## Cloud handoff
+Issue: #114
+PR: #384
+Branch: feat/issue-114-rotation-advance-skip
+Base: main
+Plan: plan/issue-114-rotation-advance-skip.md
+Reviewed: 5b6111c4074b7fbbce6f172817e200d5985c51d2
+Needs Verify: none
