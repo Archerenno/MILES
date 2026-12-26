@@ -276,3 +276,12 @@ unset MILES_DB_PATH
 Not yet. Verify still has to pass on the laptop, and you have the formal review in §1.1 to do.
 
 Suggested further changes: none are needed before merging, unless you decide otherwise on an item in §1.1. The one most worth a follow-up is the conversation's room under a large question (§4.2).
+
+## Cloud handoff
+Issue: #107
+PR: #285
+Branch: feat/issue-107-chat-questions
+Base: main
+Plan: plan/issue-107-chat-questions.md
+Reviewed: 33d52763e6dc6241dc864dfe2910001f1dc1114b
+Needs Verify: Q1, Q2, Q4, Q5, Q6, Q7, Q8, Q10, Q11, Q12, Q13, Q14, Q15, Q16, Q19, Q20, Q21, Q24, Q25, Q26, Q27, Q28, Q29, Q30, Q31, Q32, Q33, Q34, Q35, Q36, Q37, Q38, Q39, Q40, Q41, Q42, Q43, Q44, Q45, Q46, Q47, Q48, Q49, Q50, A1, A2, A3, A4, A5, A6, B1, B2
