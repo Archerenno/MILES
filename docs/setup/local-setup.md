@@ -16,6 +16,8 @@ Without the build, MILES starts but shows a "UI not built" page.
 
 **Running MILES.** `uv run miles` opens the desktop window; closing it stops MILES. `uv run miles serve` runs the server only, until Ctrl+C; open `http://127.0.0.1:8765` in a browser. **Both commands create or upgrade the configured database. Before upgrading an existing one they copy it beside the original (see [Migrations](../architecture.md#migrations)). In the main checkout that is the real `private/miles.db`, so set `MILES_DB_PATH` (and `MILES_PRIVATE_DIR`) to a temporary location first when you only want to try something.**
 
+**One click and start with Windows.** See [`start-with-windows.md`](start-with-windows.md).
+
 **Checks.**
 
 ```powershell
