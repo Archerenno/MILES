@@ -27,7 +27,7 @@ export interface SystemsAnswer {
 export interface SystemAnswer {
   system: System;
   sub_systems: System[];
-  /** Always empty until primitives exist. */
+  /** Oldest first. Not typed here, because no page shows them yet. */
   primitives: unknown[];
 }
 
