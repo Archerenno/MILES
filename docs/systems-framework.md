@@ -1,6 +1,6 @@
 # Systems framework
 
-How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Primitives, state actions, export and import are not built yet.
+How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation is the only kind of primitive so far. The other kinds, export and import are not built yet.
 
 ## Model
 
@@ -13,6 +13,46 @@ How MILES holds the owner's systems as data (ML-02). The package is `miles.syste
 - Order is creation order.
 - Nothing is ever deleted. The pointer's table allows only the row with id 1, so that row is changed, never deleted and added again: a new row would get id 2 and be refused.
 
+## Primitives
+
+A **primitive** belongs to one system or sub-system. It has a `uid`, a `name` (1 to 120 characters after trimming), `notes` (up to 2000, kept as sent), a `kind` that never changes, a definition and a state. Primitives are listed in creation order. Archiving works as for systems: an archived primitive, or one in an archived system or sub-system, refuses every write except unarchive, which clears only its own flag.
+
+### Rules every definition follows
+
+- `kind` (the union's tag) and `schema_version` (the integer 1) are at the top. Unknown fields are refused at every level. Types are strict: `"3"` isn't a number, `1` isn't a boolean and `true` isn't a version.
+- **Item id:** `^[a-z0-9][a-z0-9_-]{0,39}$`, supplied by the client, unique across the whole definition. State refers to ids, never positions.
+- **Label:** 1 to 200 characters after trimming. **Text:** 1 to 2000, kept as sent. **Clock:** `HH:MM`, `00:00` to `23:59`, local time, never evaluated. None may hold NUL or half a surrogate pair.
+- A list holds at most 200 entries.
+
+The shared types are in `miles.systems.definitions`. A new kind is a module like `miles.systems.rotation`, an entry in `KINDS` and a member of `AnyDefinition` (both in `miles.systems.kinds`), and no table. The entry gives its definition and state schemas, the first state, whether a stored state fits a definition, how an edit adjusts the state, and the derived values. A kind's definition subclasses `Definition`, types the id of each item it defines as `ItemId` and a reference to one as `ItemRef`, and has no field named like its own tag.
+
+A **state action** of a kind is a pure function in the kind's module that takes the definition and state and returns the new state and a result, or raises a refusal. A function in `miles.systems.service` passes it to `_change_state`, and a thin route calls that. `_change_state` takes the write lock before it reads, because an edit can change the definition, such as an item's availability, without raising `state_version`. It refuses in the order `not_found`, `stale_write`, `archived`, `wrong_kind`, then the kind's own refusals.
+
+### `rotation`
+
+```json
+{
+  "kind": "rotation",
+  "schema_version": 1,
+  "items": [{ "id": "item-a", "label": "Item A", "available": true }]
+}
+```
+
+Every field is required. State is `{ "cursor_item_id": "item-a" }`, the item whose turn it is, or `null` when there are no items. A new rotation's cursor is its first item, available or not. `derived` is `{ "next_item_id" }`: the first available item from the cursor on, wrapping once, or null.
+
+An edit leaves the cursor on its item wherever that moved. If the item was removed, the cursor goes to the first item that followed it in the old order and still exists, wrapping. If none of the old items is left, it goes to the new first item, or `null` without items. Items added to an empty rotation put it on the first.
+
+Two state actions move the cursor. Each is a pure function of the definition and state.
+
+| Action | Effect | `result` |
+|---|---|---|
+| `advance` | The `next_item_id` item was done. If it is the cursor's item, the cursor moves to the item after it. If it is a later one, because the cursor's item is unavailable, the cursor stays, and each further `advance` does the same item again until that changes or the item is skipped. | `{ done_item_id, cursor_moved, wrapped }` |
+| `skip` | The cursor moves to the item after it, whether or not either is available. | `{ skipped_item_id, wrapped }` |
+
+`wrapped` is true when the cursor goes from the last item to the first. With one item, both actions leave the cursor on it, `cursor_moved` is false and `wrapped` is true. Without items both are refused with `rotation_empty`. Without an available item, `advance` is refused with `no_available_item` and `skip` still works.
+
+The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. `wrong_kind` for an action can't happen through the app yet, because rotation is the only kind; the manual test in `docs/manual-tests/rotation-actions.md` (row 12) changes the database by hand to reach it.
+
 ## API
 
 All paths are under `/api`. Bodies and answers are JSON, and times are ISO 8601 UTC.
@@ -20,34 +60,51 @@ All paths are under `/api`. Bodies and answers are JSON, and times are ISO 8601 
 ```text
 System { id, uid, parent_id, name, description, archived_at, version,
          is_active, created_at, updated_at }
+Primitive { id, uid, system_id, kind, name, notes, definition, state, derived,
+            definition_version, state_version, archived_at, created_at, updated_at }
 ```
 
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /systems?include_archived=false` | | `{ systems: [System] }`, every level, flat |
 | `POST /systems` | `{ name, description?, parent_id? }` | 201, `System` |
-| `GET /systems/{id}?include_archived=false` | | `{ system, sub_systems: [System], primitives: [] }` |
+| `GET /systems/{id}?include_archived=false` | | `{ system, sub_systems: [System], primitives: [Primitive] }` |
 | `PUT /systems/{id}` | `{ expected_version, name, description }` | `System` |
 | `POST /systems/{id}/archive` | `{ expected_version }` | `System` |
 | `POST /systems/{id}/unarchive` | `{ expected_version }` | `System` |
+| `POST /systems/{id}/primitives` | `{ name, notes?, definition }` | 201, `Primitive` |
+| `GET /primitives/{id}` | | `Primitive` |
+| `PUT /primitives/{id}` | `{ expected_definition_version, name, notes, definition }` | `Primitive` |
+| `POST /primitives/{id}/archive` | `{ expected_definition_version }` | `Primitive` |
+| `POST /primitives/{id}/unarchive` | `{ expected_definition_version }` | `Primitive` |
+| `POST /primitives/{id}/rotation/advance` | `{ expected_state_version }` | `{ primitive, result }` |
+| `POST /primitives/{id}/rotation/skip` | `{ expected_state_version }` | `{ primitive, result }` |
 | `GET /active-system` | | `{ system_id }`, an id or null |
 | `PUT /active-system` | `{ system_id }`, an id or null | `{ system_id }` |
 
-`GET /systems/{id}` answers for an archived system too; `include_archived` filters only its sub-systems.
+`GET /systems/{id}` answers for an archived system too; `include_archived` filters its sub-systems and primitives. Without it, an archived system lists neither.
 
 **Versions.** A change to a system names the `version` the caller read, as `expected_version`. If the system has changed since, nothing is written and the answer is 409 `stale_write`: read again, then write. An old version is reported as `stale_write` even when another rule would refuse the write too. The active pointer has no version, so the last write wins.
+
+A primitive has two counters. `definition_version` guards its name, notes, definition and archive flag: `PUT /primitives/{id}`, `archive` and `unarchive` take it, as `expected_definition_version`. `state_version` guards its state: `rotation/advance` and `rotation/skip` take it, as `expected_state_version`. A state action raises only `state_version`, also when the cursor stays, so it doesn't make an open edit stale. An edit that has to move the state raises both.
+
+A stored row whose kind, `schema_version` or shape the code doesn't know, or whose state doesn't fit its definition (a cursor that names no item), is answered with 500 `stored_data_invalid`, which repeats no value. Listing a system that holds such a primitive fails too.
 
 **Errors** use the MILES body (`{detail, code, errors?}`) and repeat nothing the caller sent.
 
 | Status | Code | When |
 |---|---|---|
-| 404 | `not_found` | no system has the id, the parent's included |
-| 409 | `stale_write` | `expected_version` isn't the current one |
-| 409 | `archived` | a write to an archived system |
+| 404 | `not_found` | no system or primitive has the id, a parent's included |
+| 409 | `stale_write` | the expected version the route takes isn't the current one |
+| 409 | `archived` | a write to an archived system or primitive, or inside an archived system |
+| 409 | `wrong_kind` | an edit that names another kind, or an action the primitive's kind doesn't have |
+| 409 | `rotation_empty` | `advance` or `skip` on a rotation without items |
+| 409 | `no_available_item` | `advance` when no item is available |
 | 409 | `system_is_active` | archiving the active system |
 | 409 | `not_top_level` | a sub-system as a parent or as the active system |
-| 422 | `validation_failed` | a wrong or missing value; `errors` names each field |
+| 422 | `validation_failed` | a wrong or missing value; `errors` names each field, such as `["definition", "items", 1, "id"]` |
+| 500 | `stored_data_invalid` | a stored primitive can't be read |
 
 ## Examples file
 
-`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, starting with `system`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`.
+`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, such as `system`, `rotation_definition` and `primitive`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`.
