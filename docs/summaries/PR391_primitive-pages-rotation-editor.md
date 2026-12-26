@@ -141,3 +141,12 @@ These are the changed and new rows of section 64 in `docs/TESTING_AND_EVALUATION
 **Yes, once Verify has run the table.** The review is approved and no acceptance criterion is left open.
 
 Suggested further changes, none blocking: settle §4.3 before more kinds are added, and try row 39 on Windows. If the window closes without asking, a follow-up can handle its closing event.
+
+## Cloud handoff
+Issue: #118
+PR: #391
+Branch: feat/issue-118-primitive-pages-rotation-editor
+Base: main
+Plan: plan/issue-118-primitive-pages-rotation-editor.md
+Reviewed: ca0f15d51a2ba5edbb706659c627bb5faee4c3eb
+Needs Verify: none
