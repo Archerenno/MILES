@@ -13,7 +13,7 @@ from miles.db.timer import WorkPause, WorkRun
 CAP = timedelta(hours=4)
 """A stretch longer than this flags its run, running or paused."""
 
-WARN_AFTER = timedelta(hours=2, minutes=30)
+WARN_AFTER = timedelta(hours=3, minutes=30)
 """A stretch this old is warned about, before ``CAP`` flags its run.
 
 The one place to adjust the point. Keep it below ``CAP``.

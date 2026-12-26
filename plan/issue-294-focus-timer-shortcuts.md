@@ -42,7 +42,9 @@ Added after the first build, at the human's request, from issue #341. #341 is bu
 
 Since then main has merged #321: the limit is now 4 hours and a fix keeps at most 240 minutes, both merged into this PR. Where this plan says 3 hours or 180 about what this PR does, that was before the merge.
 
-- ASSUMED: after merging main the limit is main's 4 hours and the warning stays at 2 h 30 min, so it comes 90 minutes before the flag (because this PR never set the limit, the owner named 2 h 30 min, and the owner hasn't said yet whether the warning should move).
+- ASSUMED: after merging main the limit is main's 4 hours and the warning stays at 2 h 30 min, so it comes 90 minutes before the flag (because this PR never set the limit, the owner named 2 h 30 min, and the owner hasn't said yet whether the warning should move). **Settled by the owner:** see below.
+
+The owner has since moved the warning point to 3 h 30 min and accepts the 4-hour flag, so the warning comes 30 minutes before it. In the request's words: "move the warning from 2 h 30 min to 3 h 30 min, so it comes before the 4-hour flag". `WARN_AFTER` is 3 h 30 min. The criteria below keep the wording of the time they were written; read "2 hours 30 minutes" as 3 hours 30 minutes and "3-hour limit" as 4-hour limit.
 
 ### Acceptance criteria
 

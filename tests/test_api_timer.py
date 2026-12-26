@@ -125,7 +125,7 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
         "stretch_started_at": T0,
         "on_task_seconds": 0,
         "interval_seconds": 0,
-        "warn_in_seconds": 9000,
+        "warn_in_seconds": 12600,
         "flag_in_seconds": 14400,
     }
 
@@ -139,7 +139,7 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
         "stretch_started_at": clock.now,
         "on_task_seconds": 600,
         "interval_seconds": 600,
-        "warn_in_seconds": 9000,
+        "warn_in_seconds": 12600,
         "flag_in_seconds": 14400,
     }
     assert get(client) == paused
@@ -165,9 +165,9 @@ def test_a_run_from_start_to_stop(client: TestClient, clock: Clock) -> None:
 @pytest.mark.parametrize(
     ("after", "state", "warn_in", "flag_in"),
     [
-        ({"hours": 2, "minutes": 29, "seconds": 59}, "running", 1, 5401),
-        ({"hours": 2, "minutes": 30}, "running", 0, 5400),
-        ({"hours": 4}, "running", -5400, 0),
+        ({"hours": 3, "minutes": 29, "seconds": 59}, "running", 1, 1801),
+        ({"hours": 3, "minutes": 30}, "running", 0, 1800),
+        ({"hours": 4}, "running", -1800, 0),
         ({"hours": 4, "microseconds": 1}, "flagged", None, None),
     ],
 )

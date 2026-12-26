@@ -20,7 +20,7 @@ const BEGAN = new Date(2031, 3, 3, 14, 5);
 
 /**
  * The server's timer, on the faked clock: a stretch that is `age()` seconds old, warned about from
- * 150 minutes and flagged past 240.
+ * 210 minutes and flagged past 240.
  */
 let server: { state: "idle" | "running" | "paused"; stretch: number; startedAt: number };
 let down: boolean;
@@ -45,7 +45,7 @@ function body(): TimerState {
     stretch_started_at: open ? stretch : null,
     on_task_seconds: open ? 0 : null,
     interval_seconds: open ? 0 : null,
-    warn_in_seconds: counting ? 150 * MINUTE - age() : null,
+    warn_in_seconds: counting ? 210 * MINUTE - age() : null,
     flag_in_seconds: counting ? 240 * MINUTE - age() : null,
     fix_max_minutes: 240,
   };
@@ -130,28 +130,28 @@ async function comeBack() {
 
 describe("when the warning shows", () => {
   it.each(["running", "paused"] as const)(
-    "shows at 2 h 30 min of a %s stretch, not before, with the time left",
+    "shows at 3 h 30 min of a %s stretch, not before, with the time left",
     async (state) => {
       await openAt(0, state);
 
-      await pass(150 * MINUTE * 1000 - 1000);
+      await pass(210 * MINUTE * 1000 - 1000);
       expect(popup()).toBeNull();
 
       await pass(1000);
-      expect(time()).toBe("90:00");
+      expect(time()).toBe("30:00");
       expect(says()).toContain("since Thu 3 Apr, 14:05");
       expect(says()).toContain("will be flagged in");
       expect(announced()).toHaveTextContent("Timer warning");
 
       await pass(1000);
-      expect(time()).toBe("89:59");
+      expect(time()).toBe("29:59");
       await minutes(10);
-      expect(time()).toBe("79:59");
+      expect(time()).toBe("19:59");
     },
   );
 
   it("shows at the point, without waiting for the next reload", async () => {
-    await openAt(149.5);
+    await openAt(209.5);
 
     await pass(30_250);
 
@@ -159,9 +159,9 @@ describe("when the warning shows", () => {
   });
 
   it("shows at once for a stretch that began before the page loaded", async () => {
-    await openAt(165.5);
+    await openAt(225.5);
 
-    expect(time()).toBe("74:30");
+    expect(time()).toBe("14:30");
   });
 
   it("takes the point from the server, not from a copy", async () => {
@@ -186,7 +186,7 @@ describe("when the warning shows", () => {
     visibility = "hidden";
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     change("idle");
-    await minutes(160);
+    await minutes(220);
 
     visibility = "visible";
     await comeBack();
@@ -197,7 +197,7 @@ describe("when the warning shows", () => {
 
 describe("closing it", () => {
   it("stays through Esc, clicks outside and time", async () => {
-    await openAt(150);
+    await openAt(210);
 
     for (let press = 0; press < 3; press += 1) {
       fireEvent.keyDown(closeButton(), { key: "Escape" });
@@ -207,11 +207,11 @@ describe("closing it", () => {
     fireEvent.click(document.body);
     await minutes(2);
 
-    expect(time()).toBe("88:00");
+    expect(time()).toBe("28:00");
   });
 
   it("takes no focus, so keys being typed stay where they were", async () => {
-    await openAt(149);
+    await openAt(209);
     const box = screen.getByLabelText("Box");
     box.focus();
 
@@ -222,7 +222,7 @@ describe("closing it", () => {
   });
 
   it.each(["its button", "Alt W"])("closes with %s and changes nothing", async (way) => {
-    await openAt(150);
+    await openAt(210);
 
     if (way === "Alt W") {
       await chord("w");
@@ -237,7 +237,7 @@ describe("closing it", () => {
   });
 
   it("shows once for each stretch", async () => {
-    await openAt(150);
+    await openAt(210);
     fireEvent.click(closeButton());
 
     await minutes(5);
@@ -246,14 +246,14 @@ describe("closing it", () => {
 
     change("paused");
     await comeBack();
-    await minutes(150);
-    expect(time()).toBe("90:00");
+    await minutes(210);
+    expect(time()).toBe("30:00");
   });
 });
 
 describe("while it is open", () => {
   it("leaves the timer's chords working, and then says that it no longer applies", async () => {
-    await openAt(150);
+    await openAt(210);
 
     await chord("n");
 
@@ -263,7 +263,7 @@ describe("while it is open", () => {
   });
 
   it("says that the run has ended after a stop", async () => {
-    await openAt(150);
+    await openAt(210);
 
     change("idle");
     await comeBack();
@@ -296,27 +296,27 @@ describe("while it is open", () => {
   });
 
   it("says that it may be out of date when the timer can't be read", async () => {
-    await openAt(150);
+    await openAt(210);
 
     down = true;
     await minutes(1);
 
-    expect(time()).toBe("89:00");
+    expect(time()).toBe("29:00");
     expect(says()).toContain("may be out of date");
   });
 
   it("shows a later stretch's warning in place of an old one", async () => {
-    await openAt(150);
+    await openAt(210);
 
     change("running");
     await comeBack();
-    await minutes(150);
+    await minutes(210);
 
-    expect(time()).toBe("90:00");
+    expect(time()).toBe("30:00");
   });
 
   it("waits under another dialog, which keeps the keyboard", async () => {
-    await openAt(149);
+    await openAt(209);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const search = screen.getByRole("combobox");
 
