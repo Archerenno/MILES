@@ -1,6 +1,6 @@
 # PR #345: write queue hook
 
-Issue #195, task T17 of the Tasks epic (#6). Plan: `plan/issue-195-write-queue-hook.md`. Reviewed in one round, approved at bc4d8d5.
+Issue #195, task T17 of the Tasks epic (#6). Plan: `plan/issue-195-write-queue-hook.md`. Approved in one round at bc4d8d5, with no declines. `main` was then merged in (9a67461), which changed none of this PR's code, and a fresh review approved the result with no required changes.
 
 ## 1. Criticality
 Criticality: med
@@ -40,17 +40,18 @@ None that changes how MILES works today. The planner settled four details that w
 - **No time limit.** If the backend takes a request and never answers, later changes in that view wait without any message. A backend that isn't running fails at once and is reported.
 - **Errors in the view's own reaction aren't caught.** If the view's reload or error code throws, the browser console logs an unhandled rejection. The queue still works afterwards.
 - The queue keeps no React state, so it never causes a redraw, also not after the view has closed.
+- **MILES now has two write queues.** While this PR was open, `main` gained the checklist editor on the Hours page (`frontend/src/timer/ChecklistEditor.tsx`), which has a small queue of its own. It also sends changes one at a time, in order. But there a failed change doesn't drop the ones after it: each change handles its own failure, mostly beside the item concerned. It also has no "all saved" signal. Moving it to `useWriteQueue` as it stands would make one failed item cancel the others' changes. Nothing is broken today; the cost is two pieces of similar code to maintain.
 - No new package, setting, route or stored data.
 
 ## 5. Check before merging
 - Whether you agree with §3 item 1, the only assumption that could hide a failed save.
-- Row 4: Verify was skipped, so nothing else in the pipeline has recorded a result for it.
+- Row 4: Verify was skipped, so the table records no result for it. Its command printed both expected lines on the merged branch when this summary was regenerated.
 
 ## 6. Docs updated
 - `docs/conventions/frontend.md`: how to use both parts (written with the code, unchanged here).
 - `docs/architecture.md`: the shared UI row names the new parts.
 - `docs/manual-tests/shared-ui-pieces.md`: the rows below, and the new test count.
-- `docs/TODO.md`: the three limits in §4 and the wording in §3 item 4, for #198 and the owner.
+- `docs/TODO.md`: the first three limits in §4 and the wording in §3 item 4, for #198 and the owner, and the second write queue in §4.
 
 ## 7. Manual testing for this branch
 Run in Git Bash (or any Bash) from the worktree root, after `npm run setup`. No server is needed. There is nothing to try on screen until #198.
