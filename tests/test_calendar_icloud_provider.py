@@ -19,9 +19,11 @@ from conftest import SRC
 from fake_icloud import (
     HOME,
     PRINCIPAL,
+    SHARD,
     Calendar,
     FakeICloud,
     event_response,
+    event_text,
     multistatus,
     response,
 )
@@ -128,6 +130,63 @@ def test_an_event_removed_while_reading_is_left_out() -> None:
 
     assert home.complete
     assert len(home.events) == 1
+
+
+# A file name that starts with ``#`` or ``?``, as it is sent.
+_ODD_NAMES = ["%23odd.ics", "%3Fodd.ics"]
+
+
+def _with_data(href: str, uid: str) -> str:
+    data = f"<C:calendar-data>{event_text(uid)}</C:calendar-data>"
+    return response(href, data)
+
+
+@pytest.mark.parametrize("name", _ODD_NAMES)
+def test_an_event_with_an_odd_file_name_is_read(name: str) -> None:
+    server = _server()
+    server.calendars["home"].events += (_with_data(f"{HOME}home/{name}", "odd"),)
+
+    home = _pull(server)["Home"]
+
+    assert home.complete
+    assert [event.external_key for event in home.events] == ["one", "odd"]
+
+
+@pytest.mark.parametrize("name", _ODD_NAMES)
+def test_an_odd_file_name_without_data_is_not_the_calendar(name: str) -> None:
+    server = _server()
+    bare = response(f"{HOME}home/{name}", "<getetag>1</getetag>")
+    server.calendars["home"].events += (bare,)
+
+    calendars = _pull(server)
+
+    assert not calendars["Home"].complete
+    assert calendars["Work"].complete
+
+
+@pytest.mark.parametrize(
+    "href",
+    [f"{HOME}home/", f"{HOME}home", f"{SHARD}{HOME}home/", f"{SHARD}{HOME}home"],
+)
+def test_the_calendars_own_entry_is_skipped(href: str) -> None:
+    server = _server()
+    itself = response(href, "<getetag>1</getetag>")
+    event = event_response("home", "one")
+    server.calendars["home"].report = (207, multistatus(itself, event))
+
+    home = _pull(server)["Home"]
+
+    assert home.complete
+    assert [event.external_key for event in home.events] == ["one"]
+
+
+def test_an_entry_with_data_is_kept_whatever_its_address() -> None:
+    server = _server()
+    server.calendars["home"].events = (_with_data(f"{HOME}home/", "here"),)
+
+    home = _pull(server)["Home"]
+
+    assert [event.external_key for event in home.events] == ["here"]
 
 
 def test_the_owners_declined_invite_is_dropped() -> None:

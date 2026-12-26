@@ -262,11 +262,15 @@ class ICloudGateway:
         if response.tree is None or response.tree.tag != _MULTISTATUS:
             raise GatewayError("rejected", "UnexpectedAnswer")
         texts = []
+        itself = _path(str(calendar.url))
         for result in response.parse_calendar_query():
-            # iCloud also lists the calendar itself; a 404 was just removed.
-            if result.status == 404 or _path(result.href) == _path(str(calendar.url)):
+            if result.status == 404:  # Just removed.
                 continue
             if not result.calendar_data:
+                # iCloud also lists the calendar itself. The ``href`` is a
+                # decoded path: read as a URL, a ``#`` or ``?`` would cut it.
+                if result.href.rstrip("/") == itself:
+                    continue
                 raise GatewayError("rejected", "MissingCalendarData")
             texts.append(result.calendar_data)
         return texts
