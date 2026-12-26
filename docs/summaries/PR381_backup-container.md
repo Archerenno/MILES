@@ -83,3 +83,12 @@ Run the setup block in `docs/manual-tests/backup-container.md` first. It creates
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge. No changes suggested on this branch. The follow-ups are in `docs/TODO.md`.
+
+## Cloud handoff
+Issue: #363
+PR: #381
+Branch: feat/issue-363-backup-container
+Base: main
+Plan: plan/issue-363-backup-container.md
+Reviewed: eaa7be4330782a2ba629b67b1d7d17ef2fc58243
+Needs Verify: none

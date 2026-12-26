@@ -54,7 +54,7 @@ To decrypt, read 1 MiB + 16 bytes at a time. A chunk is the last one when nothin
 
 | Result | When |
 |---|---|
-| `not_a_backup` | the magic is wrong, or the file is shorter than the header |
+| `not_a_backup` | the magic is wrong, or the file is shorter than the header (unless its version byte is there and unknown, which gives `unsupported_version`) |
 | `unsupported_version` | the magic is right and the version isn't one the reader knows |
 | `wrong_passphrase` | the key-check tag fails |
 | `damaged` | the key check passes and a chunk fails, or no last chunk is found. Also scrypt parameters outside the bounds above |
