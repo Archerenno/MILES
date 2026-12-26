@@ -75,6 +75,10 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Spend line:** to the right of the heading, small muted Geist: "NZ$4.10 of NZ$30 this month (estimated)". From 80% the text is in the attention colour and says so in words. At the cap it says replies are shorter, or that MILES is paused until next month.
 - **Meter:** 4px high and 12rem wide under the spend line, highlight for the used part and line colour for the rest, with an accessible name and value.
 - **Notices:** plain lines in main text above the text field, not pop-ups: no key, a key that looks wrong, and a system document MILES can't use.
+- **Secondary buttons:** "try again" and "delete conversation" have the outline colour, 44px high, 15px.
+- **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
+- **Delete conversation:** at the far right of the heading row, after the spend line, only when there are messages. Its dialog ("Dialog" above) has a line saying what goes, then "delete" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
+- **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
