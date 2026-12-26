@@ -92,6 +92,7 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 
 The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. Both are in `frontend/src/sections/systems/`, with their shared heading and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
 
+- **Primitives aren't shown yet** (T10). `GET /systems/{id}` returns them and the page ignores them. If one can't be read, that request answers 500, so the system's page and its sub-systems' pages show only the error.
 - **The server is the only validator.** A 422 message goes beside the field it names, and one that matches no field goes above the form.
 - **One write at a time per page.** Another press while one is on its way is ignored, or it would send a version that has just been used.
 - **A 409 loads the page again and never repeats the change.** Only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
