@@ -24,7 +24,7 @@ A file is a 51-byte header followed by one or more sealed chunks. Numbers are un
 
 ## Key
 
-`scrypt(passphrase encoded as UTF-8, salt, N = 2 ** log2 N, r, p)`, 32 bytes long. The passphrase is used exactly as typed, with no trimming or Unicode normalisation.
+`scrypt(passphrase encoded as UTF-8, salt, N = 2 ** log2 N, r, p)`, 32 bytes long. The passphrase is used exactly as typed, with no trimming or Unicode normalisation. MILES refuses an empty one.
 
 Always read the three parameters from the header. A reader accepts them only if `1 <= r <= 16`, `1 <= p <= 4`, `1 <= log2 N < 16 * r` and `128 * r * N` is at most 256 MiB, so that a crafted header can't demand unlimited memory.
 
