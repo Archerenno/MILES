@@ -7,6 +7,7 @@ functions only on Windows, except :func:`show_message`, which works everywhere.
 import ctypes
 import sys
 
+APP_ID = "MILES"
 ERROR_ALREADY_EXISTS = 183
 _INFINITE = 0xFFFFFFFF
 _ASFW_ANY = 0xFFFFFFFF
@@ -66,6 +67,17 @@ class Events:
     def allow_foreground(self) -> None:
         """Let another process take the foreground, which this one may do now."""
         ctypes.WinDLL("user32").AllowSetForegroundWindow(_ASFW_ANY)
+
+
+def set_app_id() -> None:
+    """Give this process its own taskbar identity, so the taskbar shows its icon.
+
+    Without one, Windows files the window under ``pythonw.exe``. Call it before
+    the window opens. A refusal is ignored: only the icon is at stake.
+    """
+    shell32 = ctypes.WinDLL("shell32")
+    shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [ctypes.c_wchar_p]
+    shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
 
 
 def raise_window(handle: int) -> None:
