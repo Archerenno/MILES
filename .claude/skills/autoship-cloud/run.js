@@ -124,6 +124,11 @@ if (backlog && !/^- Backlog:[ \t]*on\b/m.test(settings)) {
   die('Backlog mode is off for this project. It merges work nobody asked for by number, so it has to be switched on: add "- Backlog: on" to .claude/workflow.md, commit and push it to ' + branch + '.');
 }
 if (backlog && !mode && !args.includes('--max')) mode = 'steady';
+// On a public repo anyone can open an issue, and agents act on what it says. So no agent is
+// started on an issue unless its author is on this line, however the issue got into the run.
+const trusted = ((/^- Trusted:[ \t]*([^#\r\n]*)/m.exec(settings) || [])[1] || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+if (!trusted.length) die('No trusted authors are set, so no issue can be started. Add "- Trusted: <GitHub account>" to .claude/workflow.md, commit and push it to ' + branch + '.');
+const isTrusted = (i) => !!i.author && trusted.includes(String(i.author.login).toLowerCase());
 const base = git('rev-parse', '-q', '--verify', 'origin/dev').status === 0 ? 'dev' : gh('repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name').trim();
 for (const l of ['status:brief', 'status:cloud', 'status:built', 'status:progress', 'status:review', 'status:blocked']) gh('label', 'create', l, '--force');
 // An earlier run may have been stopped while its local agent worked. Let that finish first.
@@ -141,10 +146,10 @@ saveLock(orphan, old.localSince); // last: --next reads the log as soon as it se
 
 // --- the tracker
 // One list per round holds every open issue, so following many costs no more than following one.
-const FIELDS = 'number,title,body,state,stateReason,labels';
+const FIELDS = 'number,title,body,state,stateReason,labels,author';
 let open = new Map();
 const closed = new Map(); // finished issues, which stay finished
-const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS + ',author')).map((i) => [i.number, i])); };
+const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS)).map((i) => [i.number, i])); };
 function view(n) {
   if (open.has(n)) return open.get(n);
   if (closed.has(n)) return closed.get(n);
@@ -244,6 +249,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
   if (it.state === 'final') return false;
   const i = view(n), labels = labelsOf(i), has = (s) => labels.includes('status:' + s);
   if (i.state === 'CLOSED') return note(n, isDone(i) ? 'done' : 'closed as not planned', 'final');
+  if (!isTrusted(i)) return note(n, 'not started: it was written by ' + ((i.author && i.author.login) || 'a deleted account') + ', who is not on the "- Trusted:" line of .claude/workflow.md', 'you');
 
   // The label can also be changed by the human, or by a chat acting for them.
   const status = (labels.find((l) => l.startsWith('status:')) || 'status:brief').slice(7), was = it.status;
@@ -302,7 +308,6 @@ function step(n) { // looks at one issue; returns true while it is still moving
 const buildingNow = () => [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
 
 // --- backlog mode: choose what to start next
-const me = backlog ? gh('api', 'user', '--jq', '.login').trim() : null;
 let ciChecked = 0, ciBad = false, quiet = null, unlisted = false;
 function ciFailing() { // the latest finished run of each workflow on the base branch
   if (Date.now() - ciChecked < (testing ? 0 : 5 * 60e3)) return ciBad;
@@ -319,8 +324,7 @@ function ciFailing() { // the latest finished run of each workflow on the base b
   return (ciBad = !!bad.length);
 }
 function pick() { // adds ready issues to fill the free slots; returns true if it added any
-  // Only this account's own issues: on a public repo anyone can open one, and agents act on what it says.
-  const mine = [...open.values()].filter((i) => i.author && i.author.login === me && !items.has(i.number));
+  const mine = [...open.values()].filter((i) => isTrusted(i) && !items.has(i.number));
   const has = (i, l) => labelsOf(i).includes(l);
   let added = 0;
   const take = (i) => { add(i.number); added++; };

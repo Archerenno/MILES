@@ -54,6 +54,18 @@ The planner first sorts each ticket by size. A **large** feature isn't planned a
 
 Every issue must have a machine-read `Depends on:` line in its body, e.g. `Depends on: #3, #5` or `Depends on: none`. Before doing anything else, `/autoship` checks it. If the line is missing, or any dependency isn't closed as completed, the run stops without changing anything and reports what it's waiting on. An issue that's split into an epic becomes the epic and stays open until every task has merged, so anything that depends on it waits for the whole epic. Epics made before this change were separate issues, and the original carries a `Replaced by epic: #N` line, which the check follows.
 
+### Who can give the pipeline work
+
+The repo is public, so anyone can open an issue or comment on one, and an agent might do what the text says. The `- Trusted:` line in `.claude/workflow.md` lists the GitHub accounts agents may act on, separated by commas. If it's missing or empty, nobody is trusted and nothing starts.
+
+- **Starting work:** `run.js` (`/work-backlog` and `/autoship-run`) never starts an agent on an issue from anyone else, even if you give its number or it's labelled as an epic task. It reads the line from the pushed branch.
+- **Reading:** the pipeline reads issues and comments through `.claude/skills/autoship-cloud/gh.sh`, which refuses other people's issues and PRs and leaves out their comments and reviews. So a stranger's `Formal review: approved` doesn't count.
+- **Feedback notes:** a note sent from MILES is posted by whichever GitHub account is signed in on that computer. One sent from yours is therefore under your name, whoever typed it. It has no `status:brief` label, so `/work-backlog` leaves it alone until it has been turned into a brief.
+
+To use an outsider's idea, read it yourself and have a new issue written for it. To approve someone, add their account to the line and push it. That lets their issues be built, and low and med changes from them merge without you.
+
+The limit: on your laptop, agents are told to use `gh.sh` but aren't stopped from running plain `gh`.
+
 ### Running several at once
 
 Each issue gets its own branch and git worktree (`../<repo>-<slug>`), and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`). So you can run several `/autoship` sessions at the same time, locally or in the cloud.
