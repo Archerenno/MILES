@@ -16,3 +16,4 @@ Covers what needs Windows (#280). Run on the laptop, in PowerShell, from the rep
 | 10 | Closing stops MILES | Close the window, wait 5 seconds, start it again | It opens normally, with no port message | human |
 | 11 | A folder with a space or apostrophe | Only if your user or repo path has one: run row 1, then row 2 | Both work | human |
 | 12 | Remove leaves nothing | Run `uv run miles shortcuts remove`, repeat the command in row 1's second half, then sign out and in | Two `Removed` lines, no files, and MILES does not start | human |
+| 13 | An unsafe private folder is refused | With MILES open, run `$env:MILES_PRIVATE_DIR="data/exports"; .venv\Scripts\pythonw.exe -m miles.windowed`, then `Remove-Item Env:MILES_PRIVATE_DIR`. This is the program the shortcuts run | A message box starting `MILES could not start: private folder` and ending `Change MILES_PRIVATE_DIR.` The open window doesn't come forward, and no `data` folder appears in the repo | human |

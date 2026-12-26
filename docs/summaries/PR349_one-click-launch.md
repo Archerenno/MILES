@@ -1,11 +1,11 @@
 # PR #349: one-click launch, and start with Windows
 
-Issue #280. Plan: `plan/issue-280-one-click-launch.md`. Three review rounds: round 1 approved, round 2 (thorough) declined and round 3 approved the fix (§2.4). A second thorough pass follows this summary.
+Issue #280. Plan: `plan/issue-280-one-click-launch.md`. The first build took three review rounds: round 2 (thorough) declined it, round 3 approved the fix (§2.4), and a second thorough pass approved the result. The branch was then merged with `main` at the human's request (§2.5). Round 1 of the new count approved that merge, and another thorough pass follows this summary.
 
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. No Windows code has been run: development and CI are on Linux and the tests use fakes, so the real behaviour rests on the laptop rows in §6. It also changes how every window start works. If it's wrong, MILES may not open, a second start may do nothing, a message box may not appear, or MILES may take the keyboard at sign-in (§4.1). It also needed more than one review round. Reverting the PR restores the old start. Shortcuts already added would stay and open nothing, but two small files are easily removed (§4.7). No stored data changes format.
+- Technical risk: med. No Windows code has been run: development and CI are on Linux and the tests use fakes, so the real behaviour rests on the laptop rows in §6. It also changes how every window start works. If it's wrong, MILES may not open, a second start may do nothing, a message box may not appear, or MILES may take the keyboard at sign-in (§4.1). It also needed more than one review round. Reverting the PR restores the old start. Shortcuts already added would stay and open nothing, but two small files are easily removed (§4.7). The merge with `main` had conflicts in the start code (§2.5). No stored data changes format.
 - Design decisions: med. MILES can now start by itself at sign-in (§3.1), and a second start shows the open window instead of failing (§3.2). Both are noticeable, but what MILES does once open is the same.
 - Considered higher: high on both axes. Technical: criteria that only a person can check on Windows count as med, because reverting would put things right. Design: starting with Windows changes how MILES is opened, not how a core part achieves its outcome.
 - Criteria resting only on testing-table rows: 1, 2, 4, 6, 7, 8, 9, 12 (the parts that need real Windows; the logic behind them has automated tests with fakes)
@@ -25,6 +25,11 @@ A start from a shortcut has nowhere to print, so a failure would look like nothi
 Built as planned, except that one planned outcome is unconfirmed: the plan assumes that opening minimised keeps MILES from taking focus, and that may not hold (§4.1). The guide is `docs/setup/start-with-windows.md`.
 
 The revision after round 2 fixed one fault. PowerShell 7 passes its own module list to the programs it starts, and the older Windows PowerShell that makes the shortcuts can't work with that list. So `shortcuts add` would have failed for an owner who types it in PowerShell 7. MILES now leaves the list out (`src/miles/shortcuts.py`), and a test fails without the fix. It hasn't been confirmed on real Windows (row 1).
+
+### 2.5 After merging `main`
+While this branch was open, `main` gained its own check on a window start: it refuses a private folder inside this public repo that Git doesn't ignore, and a path setting left blank. Both changes touched the start code in `src/miles/cli.py`, so the merge had to settle the order. A window start now checks the settings and the private folder first, then whether MILES is already open, then the port and the database. The folder check goes first because it changes nothing and guards the folder that identifies the open copy.
+
+From a shortcut, such a refusal shows in a message box like any other failed start (row 13). A new test covers the order. `uv run miles serve` works as it does on `main`. `npm run check` passed on the merged code.
 
 ## 3. Design decisions
 
@@ -59,10 +64,11 @@ The planner chose `uv run miles shortcuts add` and `remove`, because they need n
 - If PowerShell 7 is installed, run row 1 from it too (§2.4).
 - In rows 3 and 4, note whether the window takes the keyboard and whether it shares the pin's button.
 - Confirm the assumptions in §3.
+- The expected messages in rows 8, 9 and 13 were compared with the merged code on Linux, with temporary data. The message boxes themselves weren't seen.
 
 ## 6. Manual testing for this branch
 
-Rows 1 to 12 match `docs/manual-tests/one-click-launch.md`. Run them on the laptop, in PowerShell, from the repo root, after `npm run setup` and `npm run build`. They use the owner's own MILES and data, because the shortcuts do. Row 13 updates a row in §15 of `docs/TESTING_AND_EVALUATION.md` and needs that section's Git Bash setup first.
+Rows 1 to 13 match `docs/manual-tests/one-click-launch.md`. Run them on the laptop, in PowerShell, from the repo root, after `npm run setup` and `npm run build`. They use the owner's own MILES and data, because the shortcuts do. Row 14 updates a row in §15 of `docs/TESTING_AND_EVALUATION.md` and needs that section's Git Bash setup first.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -78,7 +84,8 @@ Rows 1 to 12 match `docs/manual-tests/one-click-launch.md`. Run them on the lapt
 | 10 | Closing stops MILES | Close the window, wait 5 seconds, start it again | It opens normally, with no port message | human | 👤 human |
 | 11 | A folder with a space or apostrophe | Only if your user or repo path has one: run row 1, then row 2 | Both work | human | 👤 human |
 | 12 | Remove leaves nothing | Run `uv run miles shortcuts remove`, repeat the command in row 1's second half, then sign out and in | Two `Removed` lines, no files, and MILES does not start | human | 👤 human |
-| 13 | A second copy shows the first window and ends | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES is already open.` and `exit 0`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli | pending |
+| 13 | An unsafe private folder is refused | With MILES open, run `$env:MILES_PRIVATE_DIR="data/exports"; .venv\Scripts\pythonw.exe -m miles.windowed`, then `Remove-Item Env:MILES_PRIVATE_DIR`. This is the program the shortcuts run | A message box starting `MILES could not start: private folder` and ending `Change MILES_PRIVATE_DIR.` The open window doesn't come forward, and no `data` folder appears in the repo | human | 👤 human |
+| 14 | A second copy shows the first window and ends | `. "$TEMP/miles-issue27/env.sh"; start_miles; fail_miles; win find; close_miles` | The `window MILES` line. Then `MILES is already open.` and `exit 0`. No `Traceback` and no `MILES database:`. Then the `window MILES` line again, and a clean close | cli | pending |
 
 ### Verification run
 - Skipped (--skip-verify)
@@ -86,13 +93,13 @@ Rows 1 to 12 match `docs/manual-tests/one-click-launch.md`. Run them on the lapt
 ## 7. Docs updated
 
 - `docs/architecture.md`: the new modules in the dependency and entry point tables; start at login is no longer listed as missing.
-- `docs/conventions/backend.md`: how a start from a shortcut works, both variables for a throwaway run, and that not taking focus is unconfirmed.
+- `docs/conventions/backend.md`: how a start from a shortcut works, both variables for a throwaway run, that not taking focus is unconfirmed, and that the private folder check comes before the check for an open copy.
 - `docs/TESTING_AND_EVALUATION.md`: the second-copy row in §15 now expects the new behaviour.
-- `docs/manual-tests/one-click-launch.md`: row 1 also from PowerShell 7, and row 6 now shows clearly whether MILES took focus.
+- `docs/manual-tests/one-click-launch.md`: row 1 also from PowerShell 7, row 6 now shows clearly whether MILES took focus, and row 13 is new for the folder check.
 - `docs/TODO.md`: the gaps in §4.1, §4.2, §4.5 and §4.6. The branch had already removed the two entries this closes.
 - `docs/setup/start-with-windows.md`: run `remove` before going back to an older version.
 - `README.md`: a link to the guide.
 
 ## 8. Ready to merge?
 
-Yes, once the second thorough pass approves, with the Windows rows still to be run on the laptop. No further changes are suggested now. If row 6 fails, the minimised start needs a follow-up change.
+Yes, once the thorough pass on the merged code approves, with the Windows rows still to be run on the laptop. No further changes are suggested now. If row 6 fails, the minimised start needs a follow-up change.
