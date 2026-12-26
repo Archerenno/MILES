@@ -43,7 +43,7 @@ The owner marks one top-level system as the one being worked under. Chat still a
 ### 3.3 Nothing can be deleted, and archiving asks first
 Archiving hides a system and its sub-systems and makes them read-only. The "archive" button turns into "confirm archive" and "cancel", with focus on "cancel", so a stray Enter does nothing. The active time system can't be archived until it's cleared. Chosen by the issue and the existing API. `ASSUMED:` a sub-system of an archived system offers no archive or unarchive until its parent is unarchived.
 
-### 3.4 Changes made elsewhere are never overwritten unnoticed
+### 3.4 A save refused because of a change made elsewhere is explained, not repeated
 After a refused save, typed fields are kept, untouched fields take the newer values, and the owner decides whether to save again (`ASSUMED:`). If the system was archived elsewhere, the typed text stays visible in read-only fields and is described as unsaved (`ASSUMED:`, recorded in the PR body but not in the plan).
 
 ### 3.5 Smaller choices, all `ASSUMED:`
@@ -66,8 +66,10 @@ After a refused save, typed fields are kept, untouched fields take the newer val
 - If a stored building block can't be read, its system's page and its sub-systems' pages show only `Stored data can't be read.`, so none of them can be viewed or changed there. The list still works. It's unlikely now, because building blocks can only be made through the API, which checks them. T10 should decide whether to show the rest.
 - If a system or sub-system is created but the reload after it fails, the load error replaces "Created ...". The owner could think it failed and add it twice, and can then only archive the extra one.
 - Confirming archive throws away unsaved name and description edits without saying so.
+- If the name was changed elsewhere while an unsaved name edit is open here, adding a sub-system loads the newer version without a message. The next save then replaces the newer name. The heading does show it. The same goes for the description, which nothing else on the page shows.
+- If the list failed to load and a new system's name is then refused, the load error goes and "Loading…" stays until the next load.
 
-All three are in `docs/TODO.md`.
+All five are in `docs/TODO.md`.
 
 ## 5. Check before merging
 
