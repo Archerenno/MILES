@@ -54,7 +54,10 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.systems` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_systems_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.calendar`, `miles.systems`, `miles.tasks`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
-| `miles.desktop` | nothing; it's handed the server and socket, and never prints or exits | |
+| `miles.win32` | nothing; holds every `ctypes` call, and loads no Windows library on import | |
+| `miles.instance` | `miles.win32` | |
+| `miles.desktop` | `miles.instance`, `miles.win32`; it's handed the server and socket, and never prints or exits | |
+| `miles.shortcuts` | nothing | |
 | `miles.cli` | everything above; imports `miles.desktop` only inside the window command | |
 
 Only `miles.desktop.open_window` imports `webview`, and only inside the function (`tests/test_no_toplevel_webview.py`). Core code never imports `miles.desktop`, `miles.cli` or `webview`.
@@ -97,7 +100,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Shared route dependencies (`SessionDep`, `EngineDep`, `SettingsDep`, `AIServiceDep`) | `src/miles/api/deps.py` |
 | The API error body, and the handlers for validation errors and the systems service's refusals | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
-| Entry points | `src/miles/cli.py`, `src/miles/server.py`, `src/miles/desktop.py` |
+| Entry points | `src/miles/cli.py`, `src/miles/windowed.py` (from a shortcut, with no terminal), `src/miles/server.py`, `src/miles/desktop.py` |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/` or its feature's folder (such as `frontend/src/timer/Hours.tsx`), plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
@@ -451,7 +454,7 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 - **Python 3.15 is new.** Before adding a dependency, check that it installs on 3.15 on both Windows and Linux; compiled packages such as ctranslate2 (for faster-whisper) are the likely problems. If a stack dependency fails on 3.15, ask the owner rather than switch library or Python version.
 - **Calendar packages (ML-07).** `google-auth-oauthlib` (Google sign-in), `google-auth` (authorised calls to Google Calendar), `caldav` (iCloud), `icalendar` (parsing events), `recurring-ical-events` (expanding repeats) and `tzdata` (named time zones on Windows). They are additions to the original stack; the owner approved them, their licences and the `urllib3-future` source build on 2026-12-19 (#156). `recurring-ical-events` and its dependency `x-wr-timezone` are LGPL-3.0-or-later. `caldav`, `calendaring-config` and `icalendar-searcher` are GPL or Apache-2.0, and are used under Apache-2.0. So far only `google-auth` (by the Google provider) and `icalendar` and `recurring-ical-events` (by `miles.calendar.icloud.parse`, #168) are imported. `caldav` also brings `urllib3-future`, whose wheel copies itself over `urllib3` every time Python starts, so Google's sign-in traffic would silently run on that fork. `[tool.uv]` in `pyproject.toml` builds it from source with `URLLIB3_NO_OVERRIDE` set, which keeps the two apart, and `tests/test_calendar_packages.py` checks it.
 
-Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, start-on-login, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
+Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
 
 ## Hazards
 
