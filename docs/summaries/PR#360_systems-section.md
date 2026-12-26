@@ -5,10 +5,11 @@ Issue #117 (T9 of epic #3). Plan: `plan/issue-117-systems-section.md`.
 ## 1. Criticality
 Criticality: med
 
-- Technical risk: med. New screens plus a small addition to the shared status message, and the work needed more than one review round (three, the first declined). The worst likely fault is a wrong or lost edit to a system's name or description, or a misleading message. The server still checks every change and refuses outdated ones. Nothing is deleted, there is no migration, and reverting the PR removes the screens and leaves the stored systems intact.
+- Technical risk: med. New screens plus a small addition to the shared status message, and the work needed more than one review round (four, the first declined; the last two followed merges of `main`). The worst likely fault is a wrong or lost edit to a system's name or description, or a misleading message. The server still checks every change and refuses outdated ones. Nothing is deleted, there is no migration, and reverting the PR removes the screens and leaves the stored systems intact.
 - Design decisions: med. Systems can be managed on screen for the first time (§3.1), but the screens cover only a name, a description and sub-systems. The first kind of building block, a rotation, now exists behind the API (PR #361), but no screen shows or makes one, and nothing else in MILES acts on systems yet.
 - Considered higher: high, on both axes. Technical: real system names can now be typed in, but the storage format was already merged with its API in PR #346 and this PR doesn't change it. Design: a system doesn't work end to end until the owner can set up its building blocks on screen (T10) and act on them (T11), so one of those is the task to read about.
 - Criteria resting only on testing-table rows: 8 (the visible indent of sub-systems; the automated test checks only that they are nested under their system)
+- Thorough review: approved at med. It confirmed row 8's indent from the styles and the list screenshot.
 
 ## 2. What was built
 
@@ -26,7 +27,7 @@ Criticality: med
 - Text changed back to its old value during a save was lost.
 - Four screenshot links in the PR were broken.
 
-The second round approved the result. The third approved it again after `main` was merged in, which changed only docs and one code comment here.
+The second round approved the result. The third and fourth approved it again after `main` was merged in twice, which changed only docs and one code comment here.
 
 **Against the plan:** everything in the issue is there. Two things were added after the plan: the message for a system archived elsewhere (§3.4), and a way for a page to clear one particular status message (§4).
 
@@ -68,8 +69,9 @@ After a refused save, typed fields are kept, untouched fields take the newer val
 - Confirming archive throws away unsaved name and description edits without saying so.
 - If the name was changed elsewhere while an unsaved name edit is open here, adding a sub-system loads the newer version without a message. The next save then replaces the newer name. The heading does show it. The same goes for the description, which nothing else on the page shows.
 - If the list failed to load and a new system's name is then refused, the load error goes and "Loading…" stays until the next load.
+- A held Enter can repeat on two controls. It can set and then clear the active time system, or replace "Created ..." with "Enter a name." Nothing is lost, and the page shows the result.
 
-All five are in `docs/TODO.md`.
+All six are in `docs/TODO.md`.
 
 ## 5. Check before merging
 
@@ -129,5 +131,5 @@ PR: #360
 Branch: feat/issue-117-systems-section
 Base: main
 Plan: plan/issue-117-systems-section.md
-Reviewed: 16721e13e586076dc6fd3ac1f32a8f8e6120c44f
+Reviewed: 543684da5c939708b21b47173ecd6d42344a763f
 Needs Verify: none
