@@ -2,8 +2,9 @@
 # Sets the PR's labels, so the human can see at a glance what each PR is and what to look at.
 #   criticality:<level>  the summary's rating, on every rated PR
 #   review:ready         high or critical, and nothing left to do but the human's review
-#   ready-label.sh on  <pr> <summary> <base>   set both, if they apply
-#   ready-label.sh off <pr>                    take review:ready off: the code is about to change
+#   ready-label.sh on   <pr> <summary> <base>   set both, if they apply
+#   ready-label.sh rate <pr> <summary> <base>   set only the rating: Verify hasn't run yet
+#   ready-label.sh off  <pr>                    take review:ready off: the code is about to change
 # Run it from the PR's worktree with everything pushed. If the rating doesn't cover the code, or the
 # PR conflicts with its base, "on" takes review:ready off, says why and exits 1. Low and med PRs never
 # get it, because they merge without the human.
@@ -11,7 +12,7 @@
 # Tests: bash skills/merge/test-ready-label.sh
 set -euo pipefail
 label=review:ready
-usage() { echo "usage: ready-label.sh on <pr> <summary> <base> | off <pr>" >&2; exit 2; }
+usage() { echo "usage: ready-label.sh on|rate <pr> <summary> <base> | off <pr>" >&2; exit 2; }
 [[ "${2:-}" =~ ^[0-9]+$ ]] || usage
 pr=$2
 url=$(git remote get-url origin); url=${url%/}; url=${url%.git}
@@ -32,7 +33,7 @@ die() { off || true; echo "NOT READY: $*" >&2; exit 1; }
 
 case "$1" in
 off) [ $# = 2 ] || usage; off; echo "PR #$pr is not labelled $label";;
-on)
+on|rate)
   [ $# = 4 ] || usage
   . "$(dirname "$0")/rating.sh"
   git fetch -q origin || die "can't fetch origin"
@@ -47,6 +48,7 @@ on)
   if ! files=$(git merge-tree --write-tree --name-only --no-messages HEAD "origin/$4"); then
     die "CONFLICTS with $4 in: $(tail -n +2 <<<"$files" | tr '\n' ' ')"
   fi
+  if [ "$1" = rate ]; then off; echo "PR #$pr is rated $level. It gets $label once Verify has run"; exit 0; fi
   add "$label" 0E8A16 "Rated high, and the summary and rating cover the latest code: ready for your review"
   echo "PR #$pr is labelled $label (rated $level)";;
 *) usage;;

@@ -14,6 +14,7 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Startup timeout: 60 s
 - Base URL: http://localhost:5173
 - Allowed hosts: localhost, 127.0.0.1
+- Browser: Browser 2          (the Windows laptop's Chrome; only used if several are connected to the Claude account)
 - Test accounts: none (single user, no sign-in)
 - Verify: on
 

@@ -1,7 +1,7 @@
 ---
 name: work-backlog
-description: Keep working through the project's GitHub issues without being given any numbers. Picks ready issues by itself, builds them in cloud sessions, merges low and med PRs, and goes on until stopped. Only for projects with "Backlog: on" in .claude/workflow.md. Usage: /work-backlog [--max steady|speed|<n>] [--verify]
-argument-hint: "[--max steady|speed|<n>] [--verify]"
+description: Keep working through the project's GitHub issues without being given any numbers. Picks ready issues by itself, builds them in cloud sessions, merges low and med PRs, and goes on until stopped. Only for projects with "Backlog: on" in .claude/workflow.md. Usage: /work-backlog [--max steady|speed|<n>] [--skip-verify]
+argument-hint: "[--max steady|speed|<n>] [--skip-verify]"
 disable-model-invocation: true
 ---
 
@@ -15,6 +15,8 @@ Read `.claude/skills/autoship-run/SKILL.md` and follow it, with these difference
   yourself, and never work round it by passing issue numbers to `/autoship-run`.
 - **If it says a run is already active**, tell them. It has to be stopped before
   this one can start.
+- Every PR is tested on this computer in Chrome before it merges or goes to the human, one at a
+  time. Chrome must be open with the extension connected. `--skip-verify` turns this off.
 - It paces itself with `--max steady` unless told otherwise.
 - **It doesn't end by itself.** When nothing is ready it waits, and starts new issues as
   they are written or unblocked. It ends when the human says stop.

@@ -64,10 +64,14 @@ verification setup`, and continue with anything that can still run.
 ## Step 3: Get the browser (only if there are `browser` rows)
 
 1. Load the Chrome tools in **one** ToolSearch call:
-   `select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__read_console_messages,mcp__claude-in-chrome__read_network_requests,mcp__claude-in-chrome__gif_creator`
+   `select:mcp__claude-in-chrome__list_connected_browsers,mcp__claude-in-chrome__select_browser,mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__read_console_messages,mcp__claude-in-chrome__read_network_requests,mcp__claude-in-chrome__gif_creator`
 2. Call `tabs_context_mcp`, then create **one new tab** for this run. Never
    reuse or touch tabs that were already open: this is the human's real
    browser, with their real sign-ins.
+   If it says several browsers are connected and none is selected, use the one the human named on
+   the setup's `Browser:` line: find its id with `list_connected_browsers`, then `select_browser`.
+   With no such line, or if that browser isn't connected, mark every `browser` row
+   `👤 Chrome unavailable: several browsers connected, none chosen`. Never choose one yourself.
 3. If the tools aren't available or no browser is connected (e.g. Chrome is
    closed because the human is away), mark every `browser` row
    `👤 Chrome unavailable` and carry on with the `cli` rows. Don't retry in a
@@ -165,6 +169,7 @@ Each project using this workflow keeps this section at the top of
 - Startup timeout: 120 s
 - Base URL: http://localhost:3000
 - Allowed hosts: localhost, 127.0.0.1
+- Browser: Browser 2                         (only if several are connected to your Claude account: the name of the one on this computer)
 - Test accounts: `test@example.com` / password in `.env.test` as `TEST_USER_PASSWORD`
 - Reset state (optional): `npm run db:reset:test`
 - Dev-only flags (optional): `?debug=1` enables the spoof panel

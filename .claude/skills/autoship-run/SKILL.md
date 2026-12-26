@@ -1,7 +1,7 @@
 ---
 name: autoship-run
-description: Run issues through the pipeline from this chat. Builds each one in a cloud session, merges low and med PRs with a local agent, tells you when something needs you, and takes your answer here. Usage: /autoship-run 12 14 15 [--max 3|steady|speed] [--verify]
-argument-hint: <issue-number ...> [--max <n>|steady|speed] [--verify]
+description: Run issues through the pipeline from this chat. Builds each one in a cloud session, merges low and med PRs with a local agent, tells you when something needs you, and takes your answer here. Usage: /autoship-run 12 14 15 [--max 3|steady|speed] [--skip-verify]
+argument-hint: <issue-number ...> [--max <n>|steady|speed] [--skip-verify]
 disable-model-invocation: true
 ---
 

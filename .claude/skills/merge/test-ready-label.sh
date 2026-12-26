@@ -58,7 +58,9 @@ git merge -q main >/dev/null 2>&1; echo both > src/a.txt; commit merge; on
 ok "a conflict fix nobody reviewed: the label comes off" '[ $code = 1 ] && ! labelled && grep -q CONFLICT_UNREVIEWED <<<"$out"'
 echo "Conflict fix reviewed: $(git rev-parse HEAD)" >> $s; commit reviewed; on
 ok "labelled once it is reviewed" '[ $code = 0 ] && labelled'
-off; ok "off takes it off, and leaves the rating" '[ $code = 0 ] && ! labelled && rated high'
+out=$(bash "$sut" rate 7 $s main 2>&1); code=$?
+ok "rate sets the rating, and takes the label off until Verify has run" '[ $code = 0 ] && ! labelled && rated high'
+on; off; ok "off takes it off, and leaves the rating" '[ $code = 0 ] && ! labelled && rated high'
 off; ok "off twice is fine" '[ $code = 0 ]'
 touch "$tmp/on" "$tmp/denied"; off; ok "off says so when it fails" '[ $code != 0 ] && grep -q Forbidden <<<"$out"'
 rm "$tmp/denied"; out=$(bash "$sut" on 7 2>&1); code=$?; ok "missing arguments: usage" '[ $code = 2 ] && grep -q usage <<<"$out"'
