@@ -3,7 +3,8 @@
 import json
 from pathlib import Path
 
-from miles.systems.models import System
+from miles.systems import rotation
+from miles.systems.models import Primitive, System
 
 EXAMPLES = (
     Path(__file__).resolve().parent.parent
@@ -13,7 +14,12 @@ EXAMPLES = (
     / "systems.examples.json"
 )
 # A part with no schema here isn't checked, so a new part needs a line.
-SCHEMAS = {"system": System}
+SCHEMAS = {
+    "system": System,
+    "rotation_definition": rotation.RotationDefinition,
+    "rotation_state": rotation.RotationState,
+    "primitive": Primitive,
+}
 
 
 def test_every_example_validates_and_dumps_the_same_json() -> None:
@@ -24,3 +30,16 @@ def test_every_example_validates_and_dumps_the_same_json() -> None:
         dumped = schema.model_validate_json(given).model_dump(mode="json")
         # As text, so that key order and 1 against "1" count too.
         assert json.dumps(dumped) == given
+
+
+def test_the_rotation_examples_agree_with_each_other() -> None:
+    examples = json.loads(EXAMPLES.read_text(encoding="utf-8"))
+    definition = rotation.RotationDefinition.model_validate(
+        examples["rotation_definition"]
+    )
+    state = rotation.RotationState.model_validate(examples["rotation_state"])
+    primitive = examples["primitive"]
+    assert primitive["definition"] == examples["rotation_definition"]
+    assert primitive["state"] == examples["rotation_state"]
+    assert rotation.fits(definition, state)
+    assert primitive["derived"] == rotation.derived(definition, state)

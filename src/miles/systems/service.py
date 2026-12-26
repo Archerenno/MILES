@@ -1,15 +1,17 @@
-"""Systems, sub-systems, archiving and the active time system.
+"""Systems, sub-systems, primitives, archiving and the active time system.
 
 Every function takes the caller's session. A change sends its statements but never
 commits; after an error the caller rolls back or closes the session at once,
 because it may hold SQLite's write lock.
 
-A change to a system is one conditional ``UPDATE`` on ``system.version``. No row
-is ever deleted.
+A change to a system is one conditional ``UPDATE`` on ``system.version``, and a
+change to a primitive one on ``definition_version``. Stored JSON is replaced,
+never changed in place. No row is ever deleted.
 """
 
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import ColumnElement, exists, update
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, col, select
@@ -17,13 +19,17 @@ from sqlmodel import Session, col, select
 from miles.db import base
 from miles.db.systems import ActiveSystem
 from miles.db.systems import System as SystemRow
+from miles.db.systems import SystemPrimitive as PrimitiveRow
 from miles.systems import errors
+from miles.systems.definitions import Definition, Strict
 from miles.systems.errors import FieldError
 from miles.systems.ids import new_uid
-from miles.systems.models import System
+from miles.systems.kinds import KINDS, Kind
+from miles.systems.models import Primitive, System
 
 NAME_MAX = 120
 DESCRIPTION_MAX = 2000
+NOTES_MAX = 2000
 # The table allows only this id, so the pointer's row is changed, never remade.
 _POINTER_ID = 1
 
@@ -143,15 +149,148 @@ def set_active_system(session: Session, system_id: int | None) -> int | None:
     return system_id
 
 
-def _clean(name: str, description: str) -> tuple[str, str]:
-    """The name trimmed, and the description, if both can be stored."""
+def list_primitives(
+    session: Session, system_id: int, *, include_archived: bool = False
+) -> list[Primitive]:
+    """A system's primitives, oldest first.
+
+    Without ``include_archived``, an archived primitive is left out, and so is
+    every primitive of an archived system.
+    """
+    _row(session, system_id)
+    query = (
+        select(PrimitiveRow)
+        .where(col(PrimitiveRow.system_id) == system_id)
+        .order_by(col(PrimitiveRow.id))
+    )
+    if not include_archived:
+        query = query.where(col(PrimitiveRow.archived_at).is_(None), _system_is_live())
+    rows = session.exec(query.execution_options(populate_existing=True)).all()
+    return [_primitive(row) for row in rows]
+
+
+def get_primitive(session: Session, primitive_id: int) -> Primitive:
+    """One primitive, archived or not."""
+    return _primitive(_primitive_row(session, primitive_id))
+
+
+def create_primitive(
+    session: Session,
+    system_id: int,
+    name: str,
+    definition: Definition,
+    notes: str = "",
+) -> Primitive:
+    """Add a primitive to a system or sub-system, with its kind's first state."""
+    name, notes = _clean(name, notes, "notes", NOTES_MAX)
+    _lock(session)
+    system = _row(session, system_id)
+    if system.archived_at is not None or (
+        system.parent_id is not None
+        and _row(session, system.parent_id).archived_at is not None
+    ):
+        raise errors.archived()
+    kind = KINDS[definition.kind]
+    row = PrimitiveRow(
+        uid=new_uid(),
+        system_id=system_id,
+        kind=definition.kind,
+        schema_version=definition.schema_version,
+        name=name,
+        notes=notes,
+        definition=definition.model_dump(mode="json"),
+        state=kind.initial_state(definition).model_dump(mode="json"),
+    )
+    session.add(row)
+    session.flush()
+    return _primitive(row)
+
+
+def update_primitive(
+    session: Session,
+    primitive_id: int,
+    expected_definition_version: int,
+    name: str,
+    notes: str,
+    definition: Definition,
+) -> Primitive:
+    """Replace a primitive's name, notes and definition. Its kind can't change.
+
+    If the new definition moves the state, the state is replaced in the same
+    update and both versions are raised. Otherwise ``state_version`` stays, so a
+    state change doesn't make an open edit stale.
+    """
+    name, notes = _clean(name, notes, "notes", NOTES_MAX)
+    # Held from here, so the state read below is the one the update replaces.
+    _lock(session)
+    row = _primitive_row(session, primitive_id)
+    values: dict[str, Any] = {
+        "name": name,
+        "notes": notes,
+        "definition": definition.model_dump(mode="json"),
+        "schema_version": definition.schema_version,
+    }
+    rules = [
+        col(PrimitiveRow.archived_at).is_(None),
+        _system_is_live(),
+        col(PrimitiveRow.kind) == definition.kind,
+    ]
+    # A stale or wrong-kind edit is refused by the update, whatever the state.
+    if (
+        row.definition_version == expected_definition_version
+        and row.kind == definition.kind
+    ):
+        kind, old_definition, old_state = _stored(row)
+        state = kind.adjust_state(old_definition, definition, old_state)
+        if state != old_state:
+            values["state"] = state.model_dump(mode="json")
+            values["state_version"] = col(PrimitiveRow.state_version) + 1
+            rules.append(col(PrimitiveRow.state_version) == row.state_version)
+    return _set_primitive(
+        session, primitive_id, expected_definition_version, values, *rules
+    )
+
+
+def archive_primitive(
+    session: Session, primitive_id: int, expected_definition_version: int
+) -> Primitive:
+    """Archive a primitive."""
+    return _set_primitive(
+        session,
+        primitive_id,
+        expected_definition_version,
+        {"archived_at": base.utc_now()},
+        col(PrimitiveRow.archived_at).is_(None),
+        _system_is_live(),
+    )
+
+
+def unarchive_primitive(
+    session: Session, primitive_id: int, expected_definition_version: int
+) -> Primitive:
+    """Clear a primitive's own archive time. An archived system still hides it."""
+    return _set_primitive(
+        session,
+        primitive_id,
+        expected_definition_version,
+        {"archived_at": None},
+    )
+
+
+def _clean(
+    name: str,
+    text: str,
+    text_field: str = "description",
+    text_max: int = DESCRIPTION_MAX,
+) -> tuple[str, str]:
+    """The name trimmed, and the other text, if both can be stored."""
     name = name.strip()
     problems = []
     if not name:
         problems.append(FieldError(("name",), "Enter a name.", "name_empty"))
     for field, value, limit in (
         ("name", name, NAME_MAX),
-        ("description", description, DESCRIPTION_MAX),
+        (text_field, text, text_max),
     ):
         if len(value) > limit:
             msg = f"Use {limit} characters or fewer."
@@ -162,7 +301,7 @@ def _clean(name: str, description: str) -> tuple[str, str]:
             problems.append(FieldError((field,), msg, "broken_character"))
     if problems:
         raise errors.validation_failed(problems)
-    return name, description
+    return name, text
 
 
 def _system(row: SystemRow, active_id: int | None) -> System:
@@ -234,3 +373,85 @@ def _refusal(
     ):
         return errors.archived()
     return errors.system_is_active()
+
+
+def _primitive_row(session: Session, primitive_id: int) -> PrimitiveRow:
+    row = session.get(PrimitiveRow, primitive_id, populate_existing=True)
+    if row is None:
+        raise errors.primitive_not_found()
+    return row
+
+
+def _stored(row: PrimitiveRow) -> tuple[Kind, Definition, Strict]:
+    """A row's kind, definition and state, checked as they are read."""
+    kind = KINDS.get(row.kind)
+    if kind is None:
+        raise errors.stored_data_invalid()
+    # ``from None``: a pydantic error must not travel with ours.
+    try:
+        definition = kind.definition.model_validate(row.definition)
+        state = kind.state.model_validate(row.state)
+    except ValidationError:
+        raise errors.stored_data_invalid() from None
+    if (
+        definition.kind != row.kind
+        or definition.schema_version != row.schema_version
+        or not kind.fits(definition, state)
+    ):
+        raise errors.stored_data_invalid()
+    return kind, definition, state
+
+
+def _primitive(row: PrimitiveRow) -> Primitive:
+    kind, definition, state = _stored(row)
+    return Primitive.model_validate(
+        row.model_dump(exclude={"schema_version", "definition", "state"})
+        | {
+            "definition": definition,
+            "state": state.model_dump(mode="json"),
+            "derived": kind.derived(definition, state),
+        }
+    )
+
+
+def _system_is_live() -> ColumnElement[bool]:
+    """Holds when neither a primitive's system nor that one's parent is archived."""
+    live = select(col(SystemRow.id)).where(*_not_archived())
+    return col(PrimitiveRow.system_id).in_(live)
+
+
+def _set_primitive(
+    session: Session,
+    primitive_id: int,
+    expected_definition_version: int,
+    values: dict[str, Any],
+    *rules: ColumnElement[bool],
+) -> Primitive:
+    """Change one primitive, only at the expected version and while ``rules`` hold."""
+    result = session.exec(
+        update(PrimitiveRow)
+        .where(
+            col(PrimitiveRow.id) == primitive_id,
+            col(PrimitiveRow.definition_version) == expected_definition_version,
+            *rules,
+        )
+        .values(**values, definition_version=col(PrimitiveRow.definition_version) + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        row = _primitive_row(session, primitive_id)
+        if row.definition_version != expected_definition_version:
+            raise errors.stale_write()
+        system = _row(session, row.system_id)
+        parent_id = system.parent_id
+        if (
+            row.archived_at is not None
+            or system.archived_at is not None
+            or (
+                parent_id is not None
+                and _row(session, parent_id).archived_at is not None
+            )
+        ):
+            raise errors.primitive_archived()
+        raise errors.wrong_kind()
+    return get_primitive(session, primitive_id)

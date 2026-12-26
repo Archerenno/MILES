@@ -10,5 +10,59 @@
     "is_active": true,
     "created_at": "2026-01-05T09:00:00Z",
     "updated_at": "2026-01-05T09:00:00Z"
+  },
+  "rotation_definition": {
+    "kind": "rotation",
+    "schema_version": 1,
+    "items": [
+      {
+        "id": "item-a",
+        "label": "Item A",
+        "available": false
+      },
+      {
+        "id": "item-b",
+        "label": "Item B",
+        "available": true
+      }
+    ]
+  },
+  "rotation_state": {
+    "cursor_item_id": "item-a"
+  },
+  "primitive": {
+    "id": 1,
+    "uid": "fedcba9876543210fedcba9876543210",
+    "system_id": 1,
+    "kind": "rotation",
+    "name": "Sample rotation",
+    "notes": "An invented primitive for tests.",
+    "definition": {
+      "kind": "rotation",
+      "schema_version": 1,
+      "items": [
+        {
+          "id": "item-a",
+          "label": "Item A",
+          "available": false
+        },
+        {
+          "id": "item-b",
+          "label": "Item B",
+          "available": true
+        }
+      ]
+    },
+    "state": {
+      "cursor_item_id": "item-a"
+    },
+    "derived": {
+      "next_item_id": "item-b"
+    },
+    "definition_version": 1,
+    "state_version": 1,
+    "archived_at": null,
+    "created_at": "2026-01-05T09:00:00Z",
+    "updated_at": "2026-01-05T09:00:00Z"
   }
 }

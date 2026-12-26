@@ -65,7 +65,7 @@ npm run build    # build the UI
 uv run miles     # open MILES
 ```
 
-It's early, so for now the window shows only a simple Home page and the calendar's week and day views. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
+It's early, so for now the window shows only a simple Home page and the calendar's week and day views. To open MILES with one click and start it with Windows, see [this guide](docs/setup/start-with-windows.md). Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
 
 ## For contributors and agents
 
