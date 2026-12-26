@@ -349,6 +349,18 @@ def test_a_link_out_of_the_temporary_folder_is_refused(
         script.fake_settings(data / "miles.db", data / "private", port=8765)
 
 
+def test_fake_settings_ignore_real_backup_settings(
+    temporary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MILES_BACKUP_DIR", str(temporary / "backups"))
+    monkeypatch.setenv("MILES_BACKUP_PASSPHRASE", "invented passphrase")
+    settings = script.fake_settings(
+        temporary / "miles.db", temporary / "private", port=8765
+    )
+    assert settings.backup_dir is None
+    assert settings.backup_passphrase is None
+
+
 def test_a_private_folder_outside_temp_is_refused_even_if_its_document_is_inside(
     temporary: Path, tmp_path: Path
 ) -> None:
