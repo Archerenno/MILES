@@ -92,7 +92,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-14 | iPhone app | Mobile access. Later phase. | #15 | ML-15 | Later |
 | ML-15 | Always-on hosting | Move from the desktop to an always-on box so automation and enforcement keep running 24/7. | #16 | core epics | Later |
 | ML-20 | Phone capture bridge | Closes the phone gap: an iPhone Shortcut (Siri, share sheet) drops captures into an iCloud Drive folder, and MILES on the PC imports them into the inbox. No server needed, so Reminders can be retired before the iPhone app exists. | #39 | ML-05 | Issued |
-| ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | Issued |
+| ML-21 | Encrypted backups & restore | Nightly encrypted snapshots to a cloud-synced folder, with retention and an automatically tested restore. Must land before real data is migrated (ML-04). | #40 | ML-01 | In progress |
 | ML-24 | Evening review agent | I write my journal outside MILES; MILES prepares the rest on one screen (habits, debt, loose ends, tomorrow's plan, clothes) and asks only about exceptions. Under five minutes plus the journal. Adds a small weather service (Open-Meteo, free; approved 2026-12-12). | #43 | ML-02, 05, 16, 17, 35 | Issued |
 | ML-25 | Morning briefing | Today's plan, gear, debt and weather. | #44 | ML-16, 17, 24 | Issued |
 | ML-26 | Sick mode | Declare a sick stage by voice; the engine's cumulative sick mode applies for the day, today's plan is re-drafted, and doses are logged. | #45 | ML-11, 13, 17 | Issued |
@@ -112,6 +112,8 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-43 | Orbit tickets in the chat | **Early value.** MILES reads my Orbit tickets (read-only), works out my ARRO order in code, and answers "what's next at ARRO?" in the chat. The small, early version of ML-19. | #260 | ML-16 | Issued |
 | ML-44 | Learning mode | I pick a topic and ask layers of follow-up questions. MILES saves my spot and my open questions, and asks me about old topics days and weeks later. | #261 | ML-16, 42 | Issued |
 | ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
+| ML-46 | IRL stat tracker | Stats on as much of my life as MILES can capture automatically, for fun. No manual logging at all. Needs scoping first. | #385 | to be decided | Later |
+| ML-47 | Personal budgeting tool | My personal budget lives in MILES. Needs scoping first. | #386 | to be decided | Later |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -330,6 +332,8 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-24: Planning keeps at least 5 days of work that isn't stuck ready to build, and at most 14 days, or 6 weeks including features not yet split. Over the maximum, new feature planning pauses. This replaces the 7-day minimum of 2026-12-23.
 - 2026-12-26: Notes and Reminders are exported on the same day, because some reminders hold system changes that haven't been made yet, but they're retired at different times. Notes goes first (#355), after #146 and backups (#40). Reminders goes once tasks and phone capture exist (#51). One note I read only on my phone stays in Notes until MILES works on the phone.
 - 2026-12-26: The focus timer flags a run after 4 hours, as decided on 2026-12-24, and warns me at 3 h 30 min (#294). This replaces the 3 hours and 2 h 30 min in #341.
+- 2026-12-27: The dev pipeline never merges an outside contributor's PR by itself, but I can review and merge one (#357). A pipeline sync mustn't overwrite the trusted accounts protection (#356, #347).
+- 2026-12-27: Once the iCloud code merges (#169), I create the Apple app-specific password, so MILES shows my real personal calendar.
 
 ## Open questions
 
