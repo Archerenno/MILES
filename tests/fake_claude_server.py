@@ -3,7 +3,7 @@
 Run ``npm run fake-claude``, or ``npm run fake-claude -- --help`` for the options.
 The database and the private folder are new ones in the computer's temporary
 folder, the system document and every other value are invented, and nothing is
-sent to Claude or billed.
+sent to Claude or billed. Feedback notes go to a fake ``gh``, so no issue is made.
 """
 
 import argparse
@@ -39,6 +39,8 @@ CAP_NZD = Decimal("30")
 NZD_PER_USD = Decimal("1.90")
 SPEND_PERCENTS = (14, 80, 100)
 SHORT_TIMEOUT = timedelta(seconds=60)
+FAKE_GH = Path(__file__).resolve().parent / "fake_gh.py"
+GH_MODES = ("ok", "signed-out", "offline", "lost", "missing")
 BAD_KEY = "invented key with spaces"
 """Malformed on purpose: MILES builds no client from it, so it goes nowhere."""
 
@@ -101,6 +103,20 @@ def check_temporary(path: Path) -> None:
         raise UnsafeFolder(f"{path} is not inside the temporary folder {temporary}")
     if resolved.is_relative_to(REPO_ROOT):
         raise UnsafeFolder(f"{path} is inside this checkout")
+
+
+def fake_gh_command(folder: Path, mode: str = "ok") -> tuple[str, ...]:
+    """A stand-in for ``gh`` that keeps its made-up issues in ``folder``.
+
+    Without one, a feedback note sent from a script would make a real, public
+    issue. ``missing`` is as if ``gh`` weren't installed.
+    """
+    check_temporary(folder)
+    if mode == "missing":
+        return (str(folder / "no-gh"),)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "mode").write_text(mode, encoding="utf-8")
+    return (sys.executable, str(FAKE_GH), str(folder))
 
 
 def fake_settings(
@@ -227,6 +243,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="this month's spend, as a percentage of the cap",
     )
     parser.add_argument(
+        "--gh",
+        choices=GH_MODES,
+        default="ok",
+        help="how the fake gh that feedback notes go to behaves (default: ok)",
+    )
+    parser.add_argument(
         "--hard-stop", action="store_true", help="turn the hard stop on"
     )
     parser.add_argument(
@@ -266,7 +288,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             prepare(settings, questions=args.questions, spend=args.spend)
             no_client = args.no_key or args.bad_key
             claude = None if no_client else CannedClaude(args.delay)
-            app = create_app(settings, claude_client=claude)
+            app = create_app(
+                settings,
+                claude_client=claude,
+                gh_command=fake_gh_command(folder / "gh", args.gh),
+            )
             config = uvicorn.Config(
                 app,
                 host=HOST,

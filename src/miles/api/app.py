@@ -21,6 +21,7 @@ from miles.calendar.service import build_calendar_service
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
+from miles.feedback.github import GitHub
 
 
 def create_app(
@@ -30,6 +31,7 @@ def create_app(
     claude_client: ClaudeClient | None = None,
     calendar_providers: Sequence[CalendarProvider] | None = None,
     calendar_auto_pull: bool = True,
+    gh_command: Sequence[str] | None = None,
 ) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
@@ -47,6 +49,9 @@ def create_app(
     due (:mod:`miles.calendar.scheduler`). ``calendar_auto_pull`` is for tests
     only, which switch that off. When the app stops, the task is cancelled, and
     then a calendar pull gets a moment to end before the engine is disposed.
+
+    ``gh_command`` is for tests only, which pass a fake ``gh``. Leave it out and
+    the real GitHub CLI is run, and only when the owner sends a feedback note.
 
     A request for any host but this computer is refused before any route runs
     (:mod:`miles.api.host_check`).
@@ -91,6 +96,7 @@ def create_app(
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.github = GitHub(gh_command)
     install_error_handlers(app)
     # Keep this the outermost middleware: add any other middleware above this
     # line, because the last one added runs first.

@@ -271,6 +271,17 @@ Open follow-ups that were deferred rather than fixed.
 - **Test gap: focus after a checklist item moves.** As for `ListEditor`, jsdom keeps focus when a row moves and has no scrolling, so no automated test would notice if that code broke. Row 5 of [`manual-tests/checklist-editor.md`](manual-tests/checklist-editor.md) covers it. (From PR #340.)
 - **Two list editors exist.** `ListEditor` can't replace the checklist's own editor yet: it has no add field, announces no move, and needs every change applied at once. If another list ever saves its rows one at a time, build one shared part instead of a third editor. (From PR #340.)
 
+## Feedback notes (#329)
+
+- **Owner to send one real note** (row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md)). Every test uses a fake `gh`, so creating a label and an issue with the real one is unproven. (From PR #342.)
+- **Owner to confirm the look** of the dialog, with its "Past notes" link, and of the past notes page (row 11 in the same file). The builder used the keyboard path in Chromium, but the owner hasn't judged the look. (From PR #342.)
+- **A list reload can overlap a send from the past notes page.** Saving or sending in the dialog reloads the list. If the reload shows the note as sent before its send answers, focus is lost instead of moving to the issue link. If an older reload answer arrives after the send's, the row reads "not sent" until the next load; sending again returns the same issue, so there is no duplicate. Found by reading `frontend/src/feedback/Feedback.tsx`, not reproduced. (From PR #342's review.)
+- **The dialog can show an old reason.** If a send fails with a reason and sending again fails with a 500, the earlier reason stays on screen. (From PR #342's review.)
+- **An older save that fails late replaces newer kept text.** Send a note, press `Esc` before the save answers, open the dialog again, type something new and follow "Past notes": if the first save then fails, its text replaces the new text. Keep the newer text, or both. (From PR #342's review.)
+- **`Esc` drops edits to feedback text that came back.** Text kept after a failed save or after following "Past notes" comes back as it was kept, without edits made before `Esc`. Decide whether to keep the edits too. (From PR #342.)
+- **A second issue is possible after an edit.** After a lost reply, MILES finds its own issue by exact title and body, so one edited on GitHub before the note is sent again is created twice. A hidden id in the issue would fix it, but #329 says nothing else is added. (From PR #342.)
+- **Notes can't be edited or deleted in MILES,** so one cancelled during its save stays listed as "not sent". Saving or sending one adds no activity entry. #329 asked for neither. (From PR #342.)
+
 ## Tasks (ML-05)
 
 - **Gaps in the tasks time guard.** `tests/test_tasks_time_guard.py` doesn't report `time.time()`, `date.fromtimestamp(...)` or names brought in with `from datetime import *`. Nothing in `miles.tasks` uses them. Add them when the guard is next changed. (From PR #214's review.)

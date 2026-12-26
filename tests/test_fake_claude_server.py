@@ -383,3 +383,30 @@ def test_npm_run_starts_the_script_without_shell_syntax() -> None:
     package = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
     command = package["scripts"]["fake-claude"]
     assert command == "uv run python tests/fake_claude_server.py"
+
+
+def _feedback(client: TestClient) -> dict:
+    note = client.post(
+        "/api/feedback", json={"text": "an invented note", "client_token": "f"}
+    ).json()
+    return client.post(f"/api/feedback/{note['id']}/send", json={}).json()
+
+
+@pytest.mark.parametrize(
+    ("options", "number", "code"),
+    [
+        ([], 101, None),
+        (["--gh", "missing"], None, "gh_missing"),
+        (["--gh", "signed-out"], None, "gh_signed_out"),
+        (["--gh", "offline"], None, "offline"),
+    ],
+)
+def test_feedback_goes_to_the_fake_gh(
+    run: Run, options: list[str], number: int | None, code: str | None
+) -> None:
+    def use(client: TestClient) -> None:
+        # A real gh would be the suite's missing program, not an issue number.
+        sent = _feedback(client)
+        assert (sent["issue_number"], sent["failure_code"]) == (number, code)
+
+    assert run(options, use) == 0

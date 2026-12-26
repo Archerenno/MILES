@@ -147,14 +147,35 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers Home, Chat, Calendar, then Hours", () => {
-    expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
+  it("registers Home, Chat, Calendar, Hours, then the unlisted Feedback page", () => {
+    expect(
+      defaultSections.map(({ id, label, path, unlisted }) => ({ id, label, path, unlisted })),
+    ).toEqual([
       { id: "home", label: "Home", path: "/" },
       { id: "chat", label: "Chat", path: "/chat" },
       { id: "calendar", label: "Calendar", path: "/calendar" },
       { id: "hours", label: "Hours", path: "/hours" },
+      { id: "feedback", label: "Feedback", path: "/feedback", unlisted: true },
     ]);
     expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);
+  });
+
+  it("has no feedback link in the navigation", () => {
+    renderApp("/");
+    expect(nav().getAllByRole("link").map((item) => item.textContent)).toEqual([
+      "Home",
+      "Chat",
+      "Calendar",
+      "Hours",
+    ]);
+  });
+
+  it("shows past notes at /feedback, with no navigation link current", () => {
+    renderApp("/feedback");
+    expect(main().getByRole("heading", { level: 1, name: "Feedback" })).toBeInTheDocument();
+    for (const item of nav().getAllByRole("link")) {
+      expect(item).not.toHaveAttribute("aria-current");
+    }
   });
 
   it("opens the Calendar section from the navigation", async () => {

@@ -9,7 +9,8 @@ the default ``.env`` lookup disabled. So no test, and no code under test that ca
 ``private/`` folder, which holds personal data. The default UI folder points at
 a missing folder in ``tmp_path``, so no test depends on whether the checkout has
 a built UI. Importing ``webview`` fails, so no test can open a real window, even
-if the code under test calls it by mistake.
+if the code under test calls it by mistake. The ``gh`` MILES runs by default is
+a program that doesn't exist, because the real one creates public GitHub issues.
 
 The test process can only connect to this computer. Any other connection or name
 lookup raises ``OutsideConnectionRefused``, from before collection to the end of
@@ -42,6 +43,7 @@ from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+from miles.feedback import github
 from miles.tasks.clock import FixedClock
 
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -154,6 +156,8 @@ def _isolate_miles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(config, "default_env_file", lambda: None)
     monkeypatch.setattr(ui, "default_ui_dir", lambda: tmp_path / "frontend" / "dist")
     monkeypatch.setitem(sys.modules, "webview", None)
+    # No test may run the real gh, which is signed in and makes public issues.
+    monkeypatch.setattr(github, "DEFAULT_COMMAND", (str(tmp_path / "no-gh"),))
 
 
 @pytest.fixture

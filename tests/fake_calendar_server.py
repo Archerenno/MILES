@@ -15,7 +15,7 @@ from pathlib import Path
 import uvicorn
 
 from fake_calendar import FakeCalendarProvider
-from fake_claude_server import UnsafeFolder, fake_settings
+from fake_claude_server import UnsafeFolder, fake_gh_command, fake_settings
 from miles.api import create_app
 from miles.calendar.events import local_today
 from miles.calendar.model import PulledCalendar, PulledEvent, Source, Window
@@ -159,6 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     InventedCalendarProvider("google"),
                     InventedCalendarProvider("icloud"),
                 ],
+                # A feedback note sent from here makes no real issue.
+                gh_command=fake_gh_command(db_path.parent / "gh"),
             )
             config = uvicorn.Config(
                 app,

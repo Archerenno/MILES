@@ -33,6 +33,8 @@ It's ready when `http://127.0.0.1:8775/api/health` returns 200. Ctrl+C stops it.
 
 For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
+**For anything that sends a feedback note, use a fake backend** (`npm run fake-claude -- --port 8775`, or `fake-calendar`). `miles serve` runs the real `gh` even on a temporary database, so sending a note there makes a real, public issue. The rows are in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md).
+
 For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:
 
 ```bash
@@ -4921,6 +4923,7 @@ npm run fake-claude -- --questions --spend 80
 | `--questions` | Three waiting questions: a choice, a free-text one, and a choice that takes its default after 60 seconds |
 | `--spend 14`, `--spend 80`, `--spend 100` | This month's spend at that percentage of the NZ$30 cap |
 | `--hard-stop` | The hard stop on |
+| `--gh MODE` | How the fake `gh` that feedback notes go to behaves: `ok` (default), `signed-out`, `offline`, `lost` or `missing` |
 | `--delay N` | Each canned reply takes N seconds (default 0) |
 | `--port N` | Another port |
 | `--folder PATH` | The database and private folder in `PATH`, which must be new or empty and inside the temporary folder |

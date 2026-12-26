@@ -87,6 +87,7 @@ describe("command palette", () => {
       "Go to Start",
       "Go to Notes",
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -102,8 +103,15 @@ describe("command palette", () => {
       "Go to Calendar",
       "Go to HoursAlt H",
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
     ]);
+  });
+
+  it("offers send feedback, and no go to feedback", async () => {
+    const user = renderApp("/", realActions, realSections);
+    await user.keyboard("{Control>}k{/Control}feedback");
+    expect(options()).toEqual(["Send feedbackAlt F"]);
   });
 
   it("lists a section's action only in that section", async () => {
@@ -209,6 +217,7 @@ describe("shortcuts", () => {
     const rows = within(help()!).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Log a lapseL",
+      "Send feedbackAlt F",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",
