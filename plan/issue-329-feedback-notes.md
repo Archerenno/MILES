@@ -42,6 +42,8 @@ The owner asked: "feedback must not appear as its own navigation link or section
 - Frontend: `feedback/` holds the dialog (mounted in the shell, opened by a window event, like the lapse log) and the section; `api/feedback.ts`; `Alt F` in the action registry.
 - The past notes page stays at `/feedback`, as a section registry entry marked `unlisted`: it keeps its route and its id (a note written there sends `feedback`, and opens are still recorded) but gets no navigation link and no "Go to" action. The dialog's "past notes" link leads there.
 - The link is hidden while a note is being saved or sent, so it adds no new way to close the dialog then.
+- Closing the dialog (`Esc` or "Cancel") while the note is still being saved stops the send: once the save answers, `send` asks the dialog element whether it is still open. Once the send request has started it can't be recalled, and the button reads "Close".
+- After sending from the past notes page, the row is drawn at once (`flushSync`) and focus moves to its link, only if focus was still on that row's "send" button. A timer can run before React has drawn the link.
 - Tests run a real child process, `tests/fake_gh.py`, in place of `gh`. An autouse fixture points the default command at a missing program, and `npm run fake-claude` and `fake-calendar` use the fake too, so no test or manual check can reach the real `gh`.
 - Docs: only what the criteria ask for, plus the table and package lines the architecture doc already lists.
 
@@ -61,3 +63,4 @@ Non-functional (manual steps): from any screen, `Alt F`, type, `Ctrl Enter`, `En
 - ASSUMED: saving or sending a note records no activity entry (because it isn't asked for).
 - ASSUMED: past notes are reached by a "past notes" link in the dialog to the `/feedback` page, which is in neither the navigation nor the palette (because the issue still requires the list and the owner only asked for the navigation link to go).
 - ASSUMED: text left through that link is kept like text that couldn't be saved: it comes back when the dialog is next opened, also after `Esc`, until it is saved, the dialog is closed with its box cleared, or MILES is reloaded (because losing it is worse than having to clear it).
+- ASSUMED: closing the dialog while the note is still being saved means that press never sends it: if the save worked, the note stays stored and unsent, listed in past notes with "send" (because publishing can't be undone, and the button still reads "Cancel").
