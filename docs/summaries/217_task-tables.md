@@ -119,3 +119,12 @@ First run the setup block in `docs/TESTING_AND_EVALUATION.md` §63, in Git Bash 
 ## 8. Recommendation
 
 **Ready to merge** once the two checks in §5 are done. No further code changes suggested.
+
+## Cloud handoff
+Issue: #179
+PR: #217
+Branch: feat/issue-179-task-tables
+Base: main
+Plan: plan/issue-179-task-tables.md
+Reviewed: 6e9e84e5f37515654d6e197610acfeb898741cab
+Needs Verify: none
