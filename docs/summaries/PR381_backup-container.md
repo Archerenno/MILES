@@ -40,7 +40,7 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 ## 4. Technical notes
 
-1. **Package: `cryptography`** (planner, `ASSUMED:`). It was already installed through Google sign-in and is now declared directly, so a calendar change can't remove it. The alternative was `pyrage`, which writes the standard `age` format with stand-alone tools, but would be another new package and wasn't tried on Python 3.15. If this choice were wrong, a replacement after real backups exist would mean supporting both formats.
+1. **Package: `cryptography`** (approved by the owner). It was already installed through Google sign-in and is now declared directly, so a calendar change can't remove it. The alternative was `pyrage`, which writes the standard `age` format with stand-alone tools, but would be another new package and wasn't tried on Python 3.15. If this choice were wrong, a replacement after real backups exist would mean supporting both formats.
 2. **Damaged header or wrong passphrase** (planner, `ASSUMED:`). Damage to most of the first 51 bytes shows as `wrong_passphrase`, because the header has no other check. The owner could doubt a correct passphrase when the file is the problem. Settings outside the allowed bounds show as `damaged`.
 3. **Cost of opening a file** (planner, `ASSUMED:`). scrypt uses N = 2^17, r = 8, p = 1, about 128 MiB of memory for each file. Each file records its own values, so this can be raised later.
 4. **Empty or invalid passphrase** (planner, `ASSUMED:`). It is refused with an error that doesn't show it.
@@ -51,13 +51,13 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 ## 5. Check before merging
 
-1. Are you happy with `cryptography` rather than `pyrage` (§4 item 1)? It is cheap to change only until the first real backup.
+1. The `cryptography` package (§4 item 1) is approved by the owner. Nothing to check.
 2. The code and tests have run on Linux only, not on the owner's Windows PC.
 
 ## 6. Docs updated
 
 - `docs/manual-tests/backup-container.md`: new page with the script and rows of §7.
-- `docs/TODO.md`: new "Backups (ML-21)" section with the owner's decision and the notes for later tasks.
+- `docs/TODO.md`: the notes for later tasks, under "Encrypted backups (ML-21)".
 - `docs/architecture.md`: the scrypt cost and why, on top of what the build added.
 - `docs/backup-format.md`: says that an empty passphrase is refused.
 

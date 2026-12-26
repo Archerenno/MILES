@@ -31,7 +31,7 @@ Not here: tar, manifest, unpacking, settings, file names, retention or wiring.
 
 ## Assumptions
 
-- ASSUMED: The encryption package is `cryptography` (PyCA; Apache-2.0 or BSD-3-Clause), declared in `pyproject.toml`, for the owner to review; `pyrage` (the `age` format) was the alternative (because it is already locked and installed through `google-auth`, well maintained and probed on Python 3.15, as scope §7 decided).
+- Approved by the owner (PR #381): The encryption package is `cryptography` (PyCA; Apache-2.0 or BSD-3-Clause), declared in `pyproject.toml`; `pyrage` (the `age` format) was the alternative (because it is already locked and installed through `google-auth`, well maintained and probed on Python 3.15, as scope §7 decided).
 - ASSUMED: scrypt parameters outside the accepted bounds are reported as `damaged` (because the magic and version are right but MILES never writes such a header, and the issue names four results only).
 - ASSUMED: A changed byte in the salt, nonce prefix, key-check tag or an in-bounds scrypt parameter is reported as `wrong_passphrase` (because the layout of scope §3.4 has no other check of the header, so the two can't be told apart).
 - ASSUMED: The default scrypt parameters are N = 2^17, r = 8, p = 1 (because this is a common published minimum for scrypt, about 128 MiB, and it runs a few times a day at most; the header carries them, so they can be raised later).

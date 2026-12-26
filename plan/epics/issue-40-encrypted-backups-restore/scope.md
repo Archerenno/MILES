@@ -336,7 +336,7 @@ Backups are not written to the activity history: `KINDS` is for what the owner d
 
 | Decision | Rejected | Why |
 |---|---|---|
-| `cryptography` with a documented chunked AES-256-GCM container | `pyrage` (the `age` format) | `age` has the advantage of a standard format and stand-alone tools. But `pyrage` is not installed and was never tried on Python 3.15 here, and it would be a second new package, while `cryptography` is already locked, installed and probed (§2.11). Flagged for the owner in §7 |
+| `cryptography` with a documented chunked AES-256-GCM container | `pyrage` (the `age` format) | `age` has the advantage of a standard format and stand-alone tools. But `pyrage` is not installed and was never tried on Python 3.15 here, and it would be a second new package, while `cryptography` is already locked, installed and probed (§2.11). Approved by the owner (§7) |
 | | Fernet from `cryptography` | Holds the whole backup in memory (risk 7) |
 | Passphrase in `.env` | Windows Credential Manager or DPAPI | Windows-only and a new package; breaks "runs unchanged on an always-on box". `.env` is where every other secret is, and it is outside the backup |
 | | A public key on the PC, private key only with the owner | The check after each backup has to decrypt, so the secret must be on the PC anyway |
@@ -504,7 +504,7 @@ No open questions block the work. Each line below is a decision made without the
 
 **Flagged for owner review (outside the approved stack)**
 
-- ASSUMED: The encryption package is `cryptography` (PyCA; Apache-2.0 or BSD-3-Clause), declared in `pyproject.toml`, using scrypt and AES-256-GCM in a documented chunked container (because it is well known and maintained, already locked and installed through `google-auth`, and probed on the owner's Python 3.15; `pyrage`/`age` was the alternative and was not tried on 3.15 here).
+- Approved by the owner (PR #381): The encryption package is `cryptography` (PyCA; Apache-2.0 or BSD-3-Clause), declared in `pyproject.toml`, using scrypt and AES-256-GCM in a documented chunked container (because it is well known and maintained, already locked and installed through `google-auth`, and probed on the owner's Python 3.15; `pyrage`/`age` was the alternative and was not tried on 3.15 here).
 - ASSUMED: Desktop notifications are Windows toasts shown by running Windows PowerShell from a small `miles.notify` module, with no new package, and do nothing on other systems (because no notification code exists yet, PR #349 already relies on Windows PowerShell, and #73 can extend the same module).
 
 **What is backed up**
