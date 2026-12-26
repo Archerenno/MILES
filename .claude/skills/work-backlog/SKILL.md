@@ -21,7 +21,7 @@ Read `.claude/skills/autoship-run/SKILL.md` and follow it, with these difference
 
 ## What it picks
 
-Open issues that this GitHub account wrote, labelled `status:brief`, not labelled
+Open issues written by an account on the `- Trusted:` line of `.claude/workflow.md`, labelled `status:brief`, not labelled
 `later`, with a `Depends on:` line whose issues are all finished. In this order:
 labelled `next`, labelled `bug`, tasks of an epic, then the oldest. It splits large
 issues and closes finished epics by itself.

@@ -1,6 +1,6 @@
 # Manual Shared UI Pieces Testing (dev/test-only)
 
-Covers the row grid, the status message and the date helpers in `frontend/src/ui/` (PR #216, issue #194), and the write queue and the error helper there (PR #345, issue #195). No screen uses any of them except the date helpers yet, so there is nothing to try by hand; the first Tasks screen (#198) adds those rows. Calendar uses the day arithmetic: sections 40, 55 and 56 of [`TESTING_AND_EVALUATION.md`](../TESTING_AND_EVALUATION.md) cover it.
+Covers the row grid, the status message and the date helpers in `frontend/src/ui/` (PR #216, issue #194), and the write queue and the error helper there (PR #345, issue #195). No screen uses the row grid, the write queue or the error helper yet, so there is nothing to try by hand for them; the first Tasks screen (#198) adds those rows. The Systems pages use the status message: section 64 of [`TESTING_AND_EVALUATION.md`](../TESTING_AND_EVALUATION.md) covers it. Calendar uses the day arithmetic: sections 40, 55 and 56 of [`TESTING_AND_EVALUATION.md`](../TESTING_AND_EVALUATION.md) cover it.
 
 Run the rows in Git Bash from the worktree root, after `npm run setup`. They need no server.
 

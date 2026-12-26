@@ -6,6 +6,8 @@ import Hours from "../timer/Hours";
 import Calendar from "./Calendar";
 import Chat from "./Chat";
 import Home from "./Home";
+import SystemPage from "./systems/SystemPage";
+import SystemsList from "./systems/SystemsList";
 
 export interface SectionRoute {
   /** Relative to the section's path, no leading slash, e.g. ":systemId". */
@@ -42,6 +44,13 @@ export const sections: readonly Section[] = [
   { id: "chat", label: "Chat", path: "/chat", component: Chat },
   { id: "calendar", label: "Calendar", path: "/calendar", component: Calendar },
   { id: "hours", label: "Hours", path: "/hours", component: Hours, shortcut: { key: "h", alt: true } },
+  {
+    id: "systems",
+    label: "Systems",
+    path: "/systems",
+    component: SystemsList,
+    routes: [{ path: ":systemId", component: SystemPage }],
+  },
   // Past notes. The feedback dialog leads here.
   { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback, unlisted: true },
 ];

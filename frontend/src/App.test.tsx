@@ -106,6 +106,8 @@ describe("App", () => {
     await user.tab();
     expect(link("Hours")).toHaveFocus();
     await user.tab();
+    expect(link("Systems")).toHaveFocus();
+    await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
 
@@ -147,7 +149,7 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
-  it("registers Home, Chat, Calendar, Hours, then the unlisted Feedback page", () => {
+  it("registers Home, Chat, Calendar, Hours, Systems, then the unlisted Feedback page", () => {
     expect(
       defaultSections.map(({ id, label, path, unlisted }) => ({ id, label, path, unlisted })),
     ).toEqual([
@@ -155,9 +157,12 @@ describe("App", () => {
       { id: "chat", label: "Chat", path: "/chat" },
       { id: "calendar", label: "Calendar", path: "/calendar" },
       { id: "hours", label: "Hours", path: "/hours" },
+      { id: "systems", label: "Systems", path: "/systems" },
       { id: "feedback", label: "Feedback", path: "/feedback", unlisted: true },
     ]);
-    expect(defaultSections.every((section) => section.routes === undefined)).toBe(true);
+    expect(
+      defaultSections.flatMap(({ id, routes = [] }) => routes.map(({ path }) => `${id}/${path}`)),
+    ).toEqual(["systems/:systemId"]);
   });
 
   it("has no feedback link in the navigation", () => {
@@ -167,6 +172,7 @@ describe("App", () => {
       "Chat",
       "Calendar",
       "Hours",
+      "Systems",
     ]);
   });
 

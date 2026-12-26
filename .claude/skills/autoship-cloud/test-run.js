@@ -16,7 +16,7 @@ if (db) { // --- standing in for a command
   const save = () => fs.writeFileSync(db, JSON.stringify(s));
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
   const status = (n, l, d = s) => { const i = d.issues[n]; i.labels = i.labels.filter((x) => !x.startsWith('status:')); if (l) i.labels.push('status:' + l); };
-  const out = (n) => { const i = s.issues[n]; return { number: Number(n), title: 't' + n, body: i.body, state: i.done ? 'CLOSED' : 'OPEN', stateReason: i.done ? 'COMPLETED' : '', labels: i.labels.map((x) => ({ name: x })) }; };
+  const out = (n) => { const i = s.issues[n]; return { number: Number(n), title: 't' + n, body: i.body, state: i.done ? 'CLOSED' : 'OPEN', stateReason: i.done ? 'COMPLETED' : '', labels: i.labels.map((x) => ({ name: x })), author: { login: i.by || 'me' } }; };
   const cloudDone = () => { for (const n in s.issues) { const i = s.issues[n]; if (i.building && --i.building === 0) status(n, i.result || 'built'); } save(); };
   const person = (n) => { // the human acts once, a few looks after an issue stops for them
     const h = s.human[n], i = s.issues[n], now = i.labels.find((l) => l.startsWith('status:'));
@@ -29,18 +29,17 @@ if (db) { // --- standing in for a command
   };
   if (name === 'git') {
     if (a[0] === 'branch') console.log('main');
-    if (a[0] === 'show') console.log('- Team: solo\n' + (s.setting || ''));
+    if (a[0] === 'show') console.log('- Team: solo\n' + (s.trusted === undefined ? '- Trusted: me\n' : s.trusted) + (s.setting || ''));
     if (a[0] === 'rev-parse') process.exit(1);
     if (a[0] === 'cat-file' && a[2].includes('.claude') && s.notPushed) process.exit(1);
   } else if (name === 'gh') {
     if (a[0] === 'repo') console.log('main');
-    if (a[0] === 'api') console.log('me');
     if (a[0] === 'run') console.log(JSON.stringify([{ workflowName: 'CI', status: 'completed', conclusion: s.ci && s.ci.length ? (s.ci.length > 1 ? s.ci.shift() : s.ci[0]) : 'success' }])), save();
     if (a[1] === 'view' && a[0] === 'issue') { s.views = (s.views || 0) + 1; save(); console.log(JSON.stringify(out(a[2]))); }
     if (a[0] === 'issue' && a[1] === 'list' && opt('--state') === 'open') { // once a round: time passes
       cloudDone(); Object.keys(s.issues).forEach(person);
       if (s.later) { if (--s.later.in === 0) s.issues[s.later.n] = { body: 'Depends on: none', labels: ['status:brief'] }; save(); }
-      console.log(JSON.stringify(Object.keys(s.issues).filter((n) => !s.issues[n].done).map((n) => ({ ...out(n), author: { login: s.issues[n].by || 'me' } }))));
+      console.log(JSON.stringify(Object.keys(s.issues).filter((n) => !s.issues[n].done).map(out)));
     } else if (a[0] === 'issue' && a[1] === 'list') console.log(JSON.stringify(Object.keys(s.issues).filter((n) => s.issues[n].labels.includes(opt('--label'))).map(out)));
     if (a[1] === 'edit') {
       const i = s.issues[a[2]], drop = (opt('--remove-label') || '').split(',');
@@ -100,6 +99,11 @@ scenario('respects --max and never overlaps local agents', { 1: {}, 2: {}, 3: {}
 scenario('waits for a dependency in the same run, in any order', { 1: { body: 'Depends on: #2' }, 2: {} }, ['1', '2'], (s) => seq(s) === 'cloud 2 | /autoship-land 2 | cloud 1 | /autoship-land 1');
 scenario("doesn't start on an unmet dependency outside the run", { 1: { body: 'Depends on: #2' }, 2: {} }, ['1'], (s, o) => !s.log.length && /depends on #2/.test(o));
 scenario('needs a Depends on line', { 1: { body: 'hi' } }, ['1'], (s, o) => !s.log.length && /needs a "Depends on:" line/.test(o));
+scenario("never starts a stranger's issue, even when given its number", { 1: { by: 'stranger' } }, ['1'], (s, o) => !s.log.length && !s.issues[1].labels.length && /#1 NEEDS YOU: not started: it was written by stranger/.test(o));
+scenario("never lands a stranger's issue", { 1: { by: 'stranger', labels: ['status:built'] } }, ['1'], (s) => !s.log.length);
+scenario("never starts a stranger's issue labelled as an epic task", { 20: { labels: ['epic'], body: 'Depends on: none\nEpic slug: old' }, 21: { labels: ['epic:old'], by: 'stranger' }, 22: { labels: ['epic:old'] } }, ['20'], (s) => seq(s) === 'cloud 22 | /autoship-land 22');
+scenario('starts issues from every trusted account, whatever the case', { 1: { by: 'Friend' }, 2: {}, 3: { by: 'friend2' } }, ['1', '2', '3'], (s) => s.issues[1].done && s.issues[2].done && !s.log.includes('cloud 3'), { trusted: '- Trusted: me, friend  # not friend2\n' });
+scenario('starts nothing when no trusted accounts are set', { 1: {} }, ['1'], (s, o, code) => code === 1 && !s.log.length && /No trusted authors/.test(o), { trusted: '- Trusted:   # nobody\n' });
 scenario('leaves high PRs for the human', { 1: { result: 'review' } }, ['1'], (s, o) => seq(s) === 'cloud 1' && /NEEDS YOU: ready for your review/.test(o));
 scenario('reports a blocked build', { 1: { result: 'blocked' } }, ['1'], (s, o) => seq(s) === 'cloud 1' && /blocked/.test(o));
 scenario('retries an issue that was blocked before', { 1: { labels: ['status:blocked'] } }, ['1'], (s) => seq(s) === 'cloud 1 | /autoship-land 1');

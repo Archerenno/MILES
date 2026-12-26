@@ -102,6 +102,7 @@ describe("command palette", () => {
       "Go to Chat",
       "Go to Calendar",
       "Go to HoursAlt H",
+      "Go to Systems",
       "Log a lapseL",
       "Send feedbackAlt F",
       "Show keyboard shortcuts?",
