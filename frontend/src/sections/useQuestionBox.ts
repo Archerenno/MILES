@@ -28,6 +28,8 @@ export function useQuestionBox({ questions, answer, outcomeOf, messaging, announ
   /** The number key that last chose, so that the box ignores it while it stays held. */
   const chosenBy = useRef<string | null>(null);
   const checkShownAt = useRef(0);
+  const heldAt = useRef(-CONFIRM_PAUSE_MS);
+  const held = () => performance.now() - heldAt.current < CONFIRM_PAUSE_MS;
 
   const pending = questions.filter((question) => question.status === "pending");
   // Brought up to date while rendering, so that no key meets a question that has gone.
@@ -119,6 +121,11 @@ export function useQuestionBox({ questions, answer, outcomeOf, messaging, announ
     view,
     messaging,
     chosenBy,
+    /** Makes Enter wait, after a press of it that moved the focus to the question. */
+    hold: () => {
+      heldAt.current = performance.now();
+    },
+    held,
     sending: sending.size > 0,
     dispatch,
     choose: (index: number) => answerWith({ type: "choose", index }),
@@ -126,7 +133,7 @@ export function useQuestionBox({ questions, answer, outcomeOf, messaging, announ
     listedAnswers,
     /** Sends exactly what the confirm view lists, once that has been up long enough. */
     confirm: () => {
-      if (performance.now() - checkShownAt.current >= CONFIRM_PAUSE_MS) {
+      if (!held() && performance.now() - checkShownAt.current >= CONFIRM_PAUSE_MS) {
         void send(listedAnswers, set);
       }
     },

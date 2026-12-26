@@ -207,6 +207,11 @@ export default function Chat() {
   const shown = useRef<number | undefined>(undefined);
   /** The distance from the bottom to hold while an older page is added above. */
   const fromBottom = useRef<number | null>(null);
+  /** Whether the conversation is at its end, where it then stays as its room changes. */
+  const atEnd = useRef(true);
+  const lastTop = useRef(0);
+  /** The first row in view before the resolved questions change, and where it was. */
+  const inView = useRef<{ row: Element; top: number } | null>(null);
   const keyNoticeId = useId();
 
   const busy = outgoing !== null || retrying !== null;
@@ -224,8 +229,11 @@ export default function Chat() {
     questions,
     answer,
     outcomeOf,
-  } = useQuestions(since, (question) =>
-    setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
+  } = useQuestions(
+    since,
+    messages[0]?.conversation_id ?? null,
+    (question) => setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
+    holdPlace,
   );
   const box = useQuestionBox({
     questions,
@@ -259,6 +267,29 @@ export default function Chat() {
     ...resolved.map((question) => ({ at: question.created_at, question, message: undefined })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const shownQuestions = resolved.map((question) => question.id).join();
+  const last = items.at(-1);
+  const lastRow = last && (last.message ? `m${last.message.id}` : `q${last.question.id}`);
+
+  function toEnd() {
+    if (log.current) {
+      log.current.scrollTop = log.current.scrollHeight;
+      lastTop.current = log.current.scrollTop;
+      atEnd.current = true;
+    }
+  }
+
+  /** Called before a question's row comes or goes, so that what's in view can stay there. */
+  function holdPlace() {
+    const view = log.current;
+    if (!view) {
+      return;
+    }
+    const edge = view.getBoundingClientRect().top;
+    const row = [...view.querySelectorAll(".message")].find(
+      (item) => item.getBoundingClientRect().bottom > edge,
+    );
+    inView.current = row ? { row, top: row.getBoundingClientRect().top - edge } : null;
+  }
 
   useEffect(() => {
     input.current?.focus();
@@ -301,12 +332,8 @@ export default function Chat() {
     return () => controller.abort();
   }, []);
 
-  // Stays at the newest message: on opening, and whenever it changes or one is being sent.
-  useLayoutEffect(() => {
-    if (log.current) {
-      log.current.scrollTop = log.current.scrollHeight;
-    }
-  }, [newest?.id, newest?.reply_status, outgoing, retryingNewest, shownQuestions, set.at]);
+  // Goes to the end: on opening, when the last row changes and when a message is being sent.
+  useLayoutEffect(toEnd, [lastRow, newest?.reply_status, outgoing, retryingNewest]);
 
   // An older page goes in above, so what was in view stays where it was.
   useLayoutEffect(() => {
@@ -316,6 +343,33 @@ export default function Chat() {
       fromBottom.current = null;
     }
   }, [messages]);
+
+  // Resolved questions come in among the messages, also above what's in view, and the panel
+  // takes its height from the conversation. Neither moves what is being read.
+  useLayoutEffect(() => {
+    const held = inView.current;
+    inView.current = null;
+    if (atEnd.current) {
+      toEnd();
+    } else if (held?.row.isConnected && log.current) {
+      const top = held.row.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+      log.current.scrollTop += top - held.top;
+    }
+  }, [shownQuestions, set.at]);
+
+  // The room also changes with the panel's lines, the status lines and the window.
+  useEffect(() => {
+    if (!log.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) {
+        toEnd();
+      }
+    });
+    observer.observe(log.current);
+    return () => observer.disconnect();
+  }, []);
 
   // A reply can finish while this view has no request of its own waiting for it.
   useEffect(() => {
@@ -422,10 +476,16 @@ export default function Chat() {
     }
   }
 
-  // The focus follows what the keys act on, but is never taken from outside Chat.
+  // The focus follows what the keys act on. It is never taken from outside Chat, from "Try
+  // again" or "Delete conversation", where Enter means something else, or from an open dialog.
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (active && active !== document.body && !card.current?.contains(active)) {
+    const elsewhere =
+      active &&
+      active !== document.body &&
+      (!card.current?.contains(active) ||
+        active.matches(".chat-heading button, .chat-log button"));
+    if (elsewhere || document.querySelector("dialog[open]")) {
       return;
     }
     focusView();
@@ -453,7 +513,9 @@ export default function Chat() {
   /** Enter. Which of these it does is what the text box's label says. */
   async function send() {
     if (view === "words") {
-      box.take();
+      if (!box.held()) {
+        box.take();
+      }
       return;
     }
     if (view === "gone") {
@@ -496,11 +558,14 @@ export default function Chat() {
     if (pending) {
       return;
     }
-    // The button goes while the reply is awaited, so the focus moves to the box.
-    input.current?.focus();
+    // The button goes while the reply is awaited, so the focus moves to what the keys act on.
+    // A second press of Enter must not reach a question that way.
+    box.hold();
+    focusView();
     setRetrying(id);
     setRetryProblem(null);
-    setSendFailed(false);
+    // A message that still waits for the box keeps its line.
+    setSendFailed(unsent !== null);
     setAnnouncement("");
     try {
       addResult(await retryMessage(id));
@@ -542,7 +607,18 @@ export default function Chat() {
   }
 
   function onScroll() {
-    if (log.current && log.current.scrollTop <= 0) {
+    const view = log.current;
+    if (!view) {
+      return;
+    }
+    // Only a move upwards leaves the end: less room for the conversation doesn't.
+    if (view.scrollHeight - view.scrollTop - view.clientHeight <= 1) {
+      atEnd.current = true;
+    } else if (view.scrollTop < lastTop.current) {
+      atEnd.current = false;
+    }
+    lastTop.current = view.scrollTop;
+    if (view.scrollTop <= 0) {
       void loadOlder();
     }
   }
@@ -559,10 +635,11 @@ export default function Chat() {
     setOlder(NO_OLDER);
     setOlderFailed(false);
     setRetryProblem(null);
-    setSendFailed(false);
+    setSendFailed(unsent !== null);
     setConfirming(false);
     setAnnouncement("Conversation deleted.");
-    input.current?.focus();
+    box.hold();
+    focusView();
   }
 
   function submit(event: FormEvent) {

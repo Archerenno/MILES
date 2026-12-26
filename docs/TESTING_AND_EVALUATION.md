@@ -5107,8 +5107,15 @@ The three questions, in order, are `How long a break before polishing the lamp?`
 | Q41 | Closing the palette over a new question | An empty start. With the focus in the box, press Ctrl+K, run command B, wait 15 seconds, press Esc, then press `2` | After Esc `[1] Yes` has the thicker outline of the focused list. `2` adds `Your answer: [2] No` to the conversation | browser |
 | Q42 | Closing the lapse dialog over a new question | As Q41, but after Ctrl+K type `lapse` and press Enter before running the command | As Q41 | browser |
 | Q43 | A long question can all be read | Window at 800 x 600, an empty start, run command D, wait 15 seconds. Press Shift+Tab, then Down until the text ends at `END?`, then press Tab | At first the question shows from its start, with the choices and the keys line, which includes `Shift+Tab to read the whole question`. With the question focused the line starts `↑ ↓ scroll the question` and `[1]` stays highlighted. After Tab the choices have the focus again | browser |
+| Q44 | "Try again" under a waiting question | Press Esc, type `please fail`, press Enter. When the question has the box again, press Shift+Tab once, then press Enter twice quickly | Shift+Tab gives the conversation some room, with `try again` outlined. The first Enter retries and puts the focus back on the choices. The second does nothing: no question is answered or picked | browser |
+| Q45 | Delete keeps the waiting questions and picks | Press Esc, type `hello`, press Enter. Press `2`. Click `delete conversation`, press Shift+Tab, then Enter. Then press Left | The conversation empties. The panel stays on `question 2 of 3` with the box in the focus, and Left shows question 1 with `[2] One hour` still `picked, not sent` | browser |
+| Q46 | The delete dialog's keys are its own | Press Esc, type `hello`, press Enter. Click `delete conversation`, press `2`, Down, then Esc | The dialog closes and nothing else changes: `question 1 of 3`, `[1]` marked, nothing `picked, not sent`, and the label still `Choose an answer above` | browser |
+| Q47 | A question doesn't take the focus from "delete conversation" | An empty start. Send `hello`, press Shift+Tab until `delete conversation` is outlined, run command B, wait 15 seconds, then press Enter | The outline stays on the button while the panel appears. Enter opens the dialog and answers nothing | browser |
+| Q48 | A paused long question says how to read it | Window at 800 x 600, an empty start, run command D, wait 15 seconds, press Esc | The panel ends `Writing to MILES. Esc on an empty box returns to the question. Shift+Tab reads the question.` and all of that line shows | browser |
+| Q49 | An older resolved question arrives with its page | An empty start. Send `one`, run command B, wait 15 seconds, press `1`. Then run command E and reload. Scroll to the top | `one`, its reply and `Is the lamp lit?` are not there at first. At the top they are added above, with the question after `one`'s reply, and the message that was at the top stays where it was | browser |
+| Q50 | Reading back isn't interrupted | An empty start. Run command E, reload, scroll up to the middle, run command B and wait 15 seconds | The panel appears and the lines at the top of the conversation stay where they were | browser |
 
-The commands, from the worktree root in Git Bash. A raises a free-text question, B a choice question, C one with six choices and D one with a long question:
+The commands, from the worktree root in Git Bash. A raises a free-text question, B a choice question, C one with six choices, D one with a long question and E sends 30 messages:
 
 ```bash
 export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db"
@@ -5120,6 +5127,8 @@ uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.co
 uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Which lamp first?', choices=[Choice(str(n), 'Lamp ' + 'i' * n) for n in range(1, 7)])"
 # D
 uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='The lamp is being polished. ' * 40 + 'END?', choices=[Choice('y', 'Yes'), Choice('n', 'No')])"
+# E
+for i in $(seq 30); do curl -s -o /dev/null --json "{\"text\": \"invented $i\", \"client_token\": \"q$i\"}" http://127.0.0.1:8775/api/chat/messages; done
 unset MILES_DB_PATH
 ```
 

@@ -434,6 +434,12 @@ p {
   white-space: nowrap;
 }
 
+/* A large question can leave the conversation no room. Tabbing into it, to read back or to
+   reach "Try again", gets some from the choices until the focus leaves. */
+.chat:has(.question-panel) .chat-log:focus-within {
+  min-height: 4rem;
+}
+
 .question-panel-meta .question-waiting {
   color: var(--color-highlight);
 }

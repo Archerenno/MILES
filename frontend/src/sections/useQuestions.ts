@@ -43,21 +43,37 @@ const isGone = (error: unknown) => error instanceof ApiError && error.status ===
 /**
  * The questions Chat shows: every pending one, and those raised since `since`. They are
  * read on opening and then every 15 seconds while the window is visible. A read that
- * fails leaves what is shown, and the next one tries again.
+ * fails leaves what is shown, and the next one tries again. Resolved ones go when the
+ * conversation they were shown in is deleted or replaced. `beforeChange` is called while
+ * what's on screen is still as it was.
  */
-export function useQuestions(since: string | null, onNew: (question: Question) => void) {
+export function useQuestions(
+  since: string | null,
+  conversationId: number | null,
+  onNew: (question: Question) => void,
+  beforeChange: () => void,
+) {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [known, setKnown] = useState<Known>(new Map());
   const knownRef = useRef(known);
   const sinceRef = useRef(since);
+  const conversationRef = useRef(conversationId);
+  /** Goes up when the conversation goes, so that a read of its questions is thrown away. */
+  const epoch = useRef(0);
+  const beforeChangeRef = useRef(beforeChange);
   const onNewRef = useRef(onNew);
   const refresh = useRef<() => void>(() => {});
   /** Questions whose answer got no clear reply: read again before sending another. */
   const unsure = useRef(new Set<number>());
 
   const update = useCallback((change: (current: Known) => Known) => {
-    knownRef.current = change(knownRef.current);
-    setKnown(knownRef.current);
+    const next = change(knownRef.current);
+    if (next === knownRef.current) {
+      return;
+    }
+    beforeChangeRef.current();
+    knownRef.current = next;
+    setKnown(next);
   }, []);
 
   const store = useCallback(
@@ -77,6 +93,7 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
 
   useEffect(() => {
     onNewRef.current = onNew;
+    beforeChangeRef.current = beforeChange;
   });
 
   useEffect(() => {
@@ -88,6 +105,7 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
     let readSince: string | null = null;
 
     async function read() {
+      const started = epoch.current;
       const pending = (await listPendingQuestions(signal)).questions;
       // One that has left the list has an outcome now: it is read by its id.
       const ids = new Set(pending.map((question) => question.id));
@@ -113,9 +131,10 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
       if (signal.aborted) {
         return;
       }
-      readSince = from;
+      const stale = started !== epoch.current;
+      readSince = stale ? null : from;
       const added = loaded ? pending.filter((q) => !knownRef.current.has(q.id)) : [];
-      store([...earlier, ...pending, ...outcomes.filter((q) => q !== null)]);
+      store([...(stale ? [] : earlier), ...pending, ...outcomes.filter((q) => q !== null)]);
       loaded = true;
       setState("ready");
       added.forEach((question) => onNewRef.current(question));
@@ -158,15 +177,21 @@ export function useQuestions(since: string | null, onNew: (question: Question) =
   }, [store, forget]);
 
   useEffect(() => {
+    const before = conversationRef.current;
+    conversationRef.current = conversationId;
+    if (before !== null && before !== conversationId) {
+      epoch.current += 1;
+      update((current) => new Map([...current].filter(([, q]) => q.status === "pending")));
+    }
+  }, [conversationId, update]);
+
+  useEffect(() => {
     const before = sinceRef.current;
     sinceRef.current = since;
     if (since !== null && since !== before) {
       refresh.current();
-    } else if (since === null && before !== null) {
-      // The conversation is gone: its resolved questions go with it.
-      update((current) => new Map([...current].filter(([, q]) => q.status === "pending")));
     }
-  }, [since, update]);
+  }, [since]);
 
   /** Reads the question again, and says whether it has an outcome. */
   async function settled(id: number): Promise<boolean> {

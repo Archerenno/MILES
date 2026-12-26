@@ -19,7 +19,7 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 
 - `src/miles/ai/ask.py`: match a typed number as a position first, then values and labels. `raise_question` compares only values and labels between choices, not numbers.
 - "Other": MILES adds it as the position after the caller's choices. It isn't stored in `question.choices`, so there is no migration. The words are sent with `other: true`. `answer_value` holds them, and `ask.own_words` tells a caller that the answer is none of the values. The server's `other_needs_text` rule stays for other callers; Chat never sends the position of "Other".
-- `frontend/src/sections/questionSet.ts`: a pure reducer for the set (place, unsent picks, what the box is for). `useQuestionBox.ts` connects it to the box and sends. `QuestionPanel.tsx` is the panel. `Chat.tsx`, which #106 also edits, holds only the box and its keys.
+- `frontend/src/sections/questionSet.ts`: a pure reducer for the set (place, unsent picks, what the box is for). `useQuestionBox.ts` connects it to the box and sends. `QuestionPanel.tsx` is the panel. `Chat.tsx`, shared with #106 (merged as PR #300), holds the box, its keys, the conversation's place and the focus.
 - In a small window the conversation gives up its room first, then the choices scroll, so the question and the footer stay in sight. The list is scrolled by itself, never the panel, and focusing it doesn't scroll. Under 700 px high the box is one line while it takes an answer.
 - The message draft and each question's words are kept apart, so no text can move from one to another by itself.
 - The set is brought up to date while rendering, so no key meets a question that has gone.
@@ -58,6 +58,11 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - ASSUMED: with words typed the keys line says "at the start: ↑ choices, ← previous · at the end: → next" (because the longer wording didn't fit).
 - ASSUMED: for a choice question, "words taken, not sent" is on the line of "Other" (because a line of its own pushed the footer out of sight).
 - ASSUMED: when a dialog closes, Chat moves the focus only if nothing usable has it: not from a control, and not while another dialog is open (because the shell decides where a dialog gives it back).
+- ASSUMED: after "Try again" or a delete, the focus goes to what the keys act on, and Enter doesn't choose or send for 500 ms (because a second press would otherwise answer a question).
+- ASSUMED: a question arriving or changing doesn't take the focus from "Try again" or "delete conversation", though the number keys then wait for the focus to return (because Enter there means something else).
+- ASSUMED: a view scrolled up from the end stays where it is when a question arrives, resolves or changes the panel's height (because jumping would lose the owner's place).
+- ASSUMED: deleting or replacing the conversation removes every resolved question on screen, including one resolved while Chat was open (because they belonged to it).
+- ASSUMED: while the focus is in a conversation squeezed to nothing, it takes 4rem from the choices (because "try again" must be seen to be pressed).
 
 ## Known limits
 

@@ -51,13 +51,15 @@ function showInList(option: HTMLElement) {
 /** `cut`: the question doesn't all show. `reading`: it has the focus, so arrows scroll it. */
 function keysLine(box: QuestionBox, cut: boolean, reading: boolean): string {
   const { set, view } = box;
-  if (view === "gone") {
-    return "Empty the box to answer this one.";
-  }
-  if (view === "message") {
-    return set.left
-      ? "Writing to MILES. Esc on an empty box returns to the question."
-      : "Writing to MILES. Send or empty the box to answer.";
+  if (view === "gone" || view === "message") {
+    const state =
+      view === "gone"
+        ? "Empty the box to answer this one."
+        : set.left
+          ? "Writing to MILES. Esc on an empty box returns to the question."
+          : "Writing to MILES. Send or empty the box to answer.";
+    // A long question can still be read while it is paused.
+    return cut && !reading ? `${state} Shift+Tab reads the question.` : state;
   }
   // With words typed, an arrow moves the caret until it can't go further that way.
   const typed = view === "words" && current(set)!.words !== "";
@@ -175,7 +177,7 @@ export default function QuestionPanel({ box, choicesRef, reviewRef, onSharedKey 
     } else if (entry?.choices) {
       if (move) {
         box.dispatch({ type: "highlight", index: entry.highlight + move });
-      } else {
+      } else if (digit || !box.held()) {
         if (digit) {
           box.chosenBy.current = key;
         }
