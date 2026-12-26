@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { getNotes, sendNote, type FeedbackNote } from "../api/feedback";
 import { Button } from "../forms/Button";
@@ -58,10 +59,12 @@ export default function Feedback() {
     try {
       const note = await sendNote(id);
       const hadFocus = document.activeElement === button;
-      setNotes((current) => current?.map((old) => (old.id === note.id ? note : old)) ?? null);
+      // Drawn now, not when React next gets to it, so that the link is there to focus.
+      flushSync(() => {
+        setNotes((current) => current?.map((old) => (old.id === note.id ? note : old)) ?? null);
+      });
       if (note.issue_number != null && hadFocus) {
-        // After the row has been drawn with its link.
-        setTimeout(() => row?.querySelector("a")?.focus());
+        row?.querySelector("a")?.focus();
       }
     } catch {
       show("MILES couldn't send the note.", "error");

@@ -140,6 +140,11 @@ function NoteDialog({ section, initial, onKeep, onReplace, onSaved, onClose }: N
       onSaved(sending.token);
       setSaved(note);
       announceFeedbackChange();
+      // Closed while saving: the owner cancelled, so this press publishes nothing. The dialog is
+      // asked directly, because its `close` event and the unmount come later.
+      if (!dialog.current?.open) {
+        return;
+      }
     }
 
     try {

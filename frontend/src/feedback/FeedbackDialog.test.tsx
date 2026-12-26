@@ -113,6 +113,7 @@ const box = () => screen.getByRole("textbox", { name: /Note/ });
 const button = (name: RegExp) => within(dialog()!).getByRole("button", { name });
 const saves = () => calls.filter((c) => c.method === "POST" && c.path === "/api/feedback");
 const sends = () => calls.filter((c) => c.path.endsWith("/send"));
+type User = ReturnType<typeof userEvent.setup>;
 
 describe("the feedback dialog", () => {
   it.each([
@@ -189,6 +190,71 @@ describe("the feedback dialog", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(sends()).toHaveLength(1);
     expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Esc", (user: User) => user.keyboard("{Escape}")],
+    ["the Cancel button", (user: User) => user.click(button(/Cancel/))],
+  ])("never sends a note closed with %s while it's being saved", async (_, cancel) => {
+    const saving = held();
+    onSave = () => saving.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}regretted{Control>}{Enter}{/Control}");
+    await cancel(user);
+    expect(dialog()).not.toBeInTheDocument();
+    onList = () => json({ notes: [note({ text: "regretted" })] });
+    await act(async () => saving.answer(note({ text: "regretted" })));
+    expect(saves()).toHaveLength(1);
+    expect(sends()).toEqual([]);
+    // Stored and unsent, so it can still be sent from past notes; the box starts empty.
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+    await followPastNotes(user);
+    const list = await screen.findByRole("list", { name: "Notes" });
+    const row = within(list).getByRole("listitem");
+    expect(row).toHaveTextContent("regretted");
+    expect(row).toHaveTextContent("not sent");
+    expect(within(row).getByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(sends()).toEqual([]);
+  });
+
+  it("doesn't send for a closed dialog when another is open by the time the save answers", async () => {
+    const saving = held();
+    onSave = () => saving.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}regretted{Control>}{Enter}{/Control}{Escape}{Alt>}f{/Alt}");
+    await act(async () => saving.answer(note()));
+    expect(sends()).toEqual([]);
+  });
+
+  it("lists a note cancelled during its save, and drops the text kept from before", async () => {
+    onSave = () => json({}, 500);
+    const user = renderApp("/feedback");
+    await user.keyboard("{Alt>}f{/Alt}retried{Control>}{Enter}{/Control}");
+    await screen.findByRole("alert");
+    const saving = held();
+    onSave = () => saving.promise;
+    await user.keyboard("{Control>}{Enter}{/Control}{Escape}");
+    onList = () => json({ notes: [note({ text: "retried" })] });
+    await act(async () => saving.answer(note({ text: "retried" })));
+    expect(await screen.findByText("retried")).toBeInTheDocument();
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(box()).toHaveValue("");
+    expect(sends()).toEqual([]);
+  });
+
+  it("offers Cancel only until the send has started", async () => {
+    const saving = held();
+    const sending = held();
+    onSave = () => saving.promise;
+    onSend = () => sending.promise;
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}going{Control>}{Enter}{/Control}");
+    expect(button(/Cancel/)).toBeInTheDocument();
+    await act(async () => saving.answer(note()));
+    expect(sends()).toHaveLength(1);
+    expect(button(/Close/)).toBeInTheDocument();
+    expect(within(dialog()!).queryByRole("button", { name: /Cancel/ })).not.toBeInTheDocument();
   });
 
   it("shows why a saved note wasn't sent, and sends the same note again", async () => {
@@ -468,6 +534,60 @@ describe("the past notes page", () => {
     expect(sends()).toHaveLength(1);
     await act(async () => sending.answer(SENT));
     await waitFor(() => expect(screen.getByRole("link", { name: "issue #101" })).toHaveFocus());
+  });
+
+  it("focuses the link however soon a timer would run, as in a browser", async () => {
+    const sending = held();
+    onList = () => json({ notes: [note()] });
+    onSend = () => sending.promise;
+    const user = renderApp("/feedback");
+    (await screen.findByRole("button", { name: "Send" })).focus();
+    await user.keyboard("{Enter}");
+    // Outside `act`, React draws when it gets to it. Every timer asked for here runs first.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const realTimeout = window.setTimeout.bind(window);
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((run: () => void) => {
+      queueMicrotask(run);
+      return 0;
+    }) as unknown as typeof window.setTimeout);
+    try {
+      sending.answer(SENT);
+      await new Promise((resolve) => realTimeout(resolve, 50));
+    } finally {
+      timers.mockRestore();
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(screen.getByRole("link", { name: "issue #101" })).toHaveFocus();
+  });
+
+  it("moves focus only from the button that went away, over two sends and a reload", async () => {
+    const first = held();
+    const second = held();
+    const answers = [first.promise, second.promise];
+    onList = () => json({ notes: [note({ id: 2, text: "newer" }), note()] });
+    onSend = () => answers.shift()!;
+    const user = renderApp("/feedback");
+    const [newer, older] = await screen.findAllByRole("button", { name: "Send" });
+    newer.focus();
+    await user.keyboard("{Enter}");
+    older.focus();
+    await user.keyboard("{Enter}");
+    expect(sends()).toHaveLength(2);
+    await act(async () => first.answer({ ...SENT, id: 2, text: "newer" }));
+    expect(older).toHaveFocus();
+    // A reload while the second send is under way leaves its button where it was.
+    onList = () => json({ notes: [{ ...SENT, id: 2, text: "newer" }, note()] });
+    await act(async () => void window.dispatchEvent(new Event("miles:feedback-changed")));
+    expect(older).toHaveFocus();
+    await act(async () =>
+      second.answer({
+        ...SENT,
+        issue_number: 102,
+        issue_url: "https://github.com/example/repo/issues/102",
+      }),
+    );
+    expect(screen.getByRole("link", { name: "issue #102" })).toHaveFocus();
   });
 
   it("says when a send or the list fails", async () => {
