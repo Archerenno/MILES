@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 
 import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
 import { localToday } from "../localToday";
+import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { ChoiceList } from "./ChoiceList";
 import { digitHandler, type Choice } from "./keys";
 import { OPEN_LAPSE_LOG } from "./openLapseLog";
@@ -27,6 +28,8 @@ export function LapseLog() {
   const [message, setMessage] = useState("");
   const button = useRef<HTMLButtonElement>(null);
   const openedFrom = useRef<Element | null>(null);
+  // A held Enter would otherwise open the dialog again straight after a save.
+  const guardButton = useHeldKeyGuard();
 
   const show = useCallback(() => {
     openedFrom.current = document.activeElement;
@@ -47,12 +50,7 @@ export function LapseLog() {
         className="button"
         aria-haspopup="dialog"
         onClick={show}
-        // A held Enter would otherwise open the dialog again straight after a save.
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.repeat) {
-            event.preventDefault();
-          }
-        }}
+        {...guardButton}
       >
         Log a lapse
       </button>
@@ -88,6 +86,7 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
+  const guardHeldKeys = useHeldKeyGuard();
   const [today] = useState(localToday);
   const [cause, setCause] = useState<LapseCause | null>(null);
   const [problem, setProblem] = useState<"cause" | "save" | null>(null);
@@ -162,6 +161,7 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
       aria-labelledby={`${id}-title`}
       onClose={onClose}
       onKeyDown={onKeyDown}
+      {...guardHeldKeys}
     >
       <form className="dialog-body" autoComplete="off" onSubmit={save}>
         <h2 id={`${id}-title`}>Log a lapse</h2>

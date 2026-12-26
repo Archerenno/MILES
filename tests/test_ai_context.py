@@ -575,6 +575,10 @@ def test_the_request_holds_no_path_or_setting(
     monkeypatch.setenv("MILES_AI_MONTHLY_CAP_NZD", "77.25")
     monkeypatch.setenv("MILES_AI_HARD_STOP", "true")
     monkeypatch.setenv("MILES_AI_NZD_PER_USD", "1.6789")
+    # Their defaults are single digits, which any prompt could hold.
+    monkeypatch.setenv("MILES_BACKUP_KEEP_DAILY", "4811")
+    monkeypatch.setenv("MILES_BACKUP_KEEP_WEEKLY", "4822")
+    monkeypatch.setenv("MILES_BACKUP_KEEP_MONTHLY", "4833")
     settings = load_settings()
     path = settings.private_dir / "systems" / "active-system.md"
     path.parent.mkdir(parents=True)

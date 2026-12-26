@@ -9,7 +9,8 @@ chat's ``conversation`` and ``message``, in :mod:`miles.db.conversation`,
 the activity history, ``activity_entry``, in :mod:`miles.db.activity`, the
 questions MILES asks, ``question``, in :mod:`miles.db.question`, and the focus
 timer's ``work_run``, ``work_pause``, ``day_off`` and ``presession_item``, in
-:mod:`miles.db.timer`.
+:mod:`miles.db.timer`, and ML-05's eleven tables: the task tables in
+:mod:`miles.db.tasks` and the checklist tables in :mod:`miles.db.checklists`.
 """
 
 from miles.db import (  # noqa: F401
@@ -17,8 +18,10 @@ from miles.db import (  # noqa: F401
     ai_call,
     base,
     calendar,
+    checklists,
     conversation,
     question,
     systems,
+    tasks,
     timer,
 )
