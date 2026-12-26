@@ -277,16 +277,12 @@ Open follow-ups that were deferred rather than fixed.
 - **The conversion to local time is repeated in five service packages:** `miles.ai.budget`, `miles.activity.localday`, `miles.calendar.localtime`, `miles.timer.localday` and `miles.tasks.clock`. A service package can't import a sibling, so sharing it needs a module below the service layer. Decide whether to add one, so that they can't come to disagree about which day it is. (From PR #214.)
 - **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)
 - **Owner to confirm the look of the status message.** It is a proposal, under "Proposed in #6" in [`design.md`](design.md). (From PR #216.)
-<<<<<<< HEAD
-- **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. (From PR #216's review.)
 - **For #198: hold the write queue above the view switcher.** A queue belongs to the component that calls `useWriteQueue`. If each view held its own, switching views with a write in flight would start a second queue, so two writes could be in flight at once, and a failure in the old view would be shown to nobody. (From PR #345's review.)
 - **A write that never settles blocks its queue.** `useWriteQueue` has no timeout, so if the backend accepts a request and never answers, every later write in that view waits and nothing says so. A backend that isn't running fails at once and is reported. Decide with #198 whether writes need a time limit. (From PR #345's review.)
 - **An error thrown by a write queue listener isn't caught.** If `onEmpty` or `onFailure` throws, it surfaces as an unhandled rejection in the console. The queue keeps working, but the reload or message is lost, so a listener must handle its own errors. (From PR #345's review.)
 - **Two write queues exist.** `frontend/src/timer/ChecklistEditor.tsx` has its own inline queue, written while `useWriteQueue` was in review. There a failed write doesn't drop the later ones, each write handles its own failure, and nothing is called when the queue empties. `useWriteQueue` can't replace it as it is, because one failed item would cancel the other items' writes. If another view needs that behaviour, decide whether to make it an option of the hook. (From PR #345.)
 - **Owner to confirm the sentence for an unknown failure.** `showError` shows "Something went wrong. Try again." when the server gave no readable reason, such as when the backend isn't running. (From PR #345.)
-=======
 - **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. `useHeldKeyGuard` (`frontend/src/ui/`) does that. (From PR #216's review.)
->>>>>>> origin/main
 
 ## Encrypted backups (ML-21)
 
