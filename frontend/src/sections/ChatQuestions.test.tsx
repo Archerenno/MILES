@@ -196,6 +196,8 @@ async function press(key: string, extra: KeyboardEventInit = {}) {
   await flush();
   return allowed;
 }
+/** Ctrl+Enter, which sends from the text box. */
+const ctrlEnter = () => press("Enter", { ctrlKey: true });
 async function keys(...pressed: string[]) {
   for (const key of pressed) {
     await press(key);
@@ -204,7 +206,7 @@ async function keys(...pressed: string[]) {
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
 async function enter(text: string) {
   type(text);
-  await press("Enter");
+  await ctrlEnter();
 }
 async function click(element: HTMLElement, detail = 1) {
   fireEvent.click(element, { detail });
@@ -565,12 +567,12 @@ describe("Chat questions: Other and free text", () => {
     expect(label()).toBe(ownLabel);
   });
 
-  it("leaves Enter with Shift as a new line, and ignores a held Enter", async () => {
+  it("leaves Enter with Shift as a new line, and ignores a held Ctrl+Enter", async () => {
     questions = [free(1)];
     await openChat();
     type("Seven");
     expect(await press("Enter", { shiftKey: true })).toBe(true);
-    await press("Enter", { repeat: true });
+    expect(await press("Enter", { ctrlKey: true, repeat: true })).toBe(false);
     expect(posts()).toHaveLength(0);
   });
 
@@ -581,7 +583,7 @@ describe("Chat questions: Other and free text", () => {
     expect(box()).toHaveFocus();
     expect(label()).toBe(`Answering: ${prompt(1)}`);
     expect(within(panel()).queryByRole("listbox")).not.toBeInTheDocument();
-    expect(panel()).toHaveTextContent("Enter sends · Esc write to MILES");
+    expect(panel()).toHaveTextContent("Ctrl+Enter sends · Esc write to MILES");
     expect(await press("ArrowUp")).toBe(true);
 
     await enter("  Two Words  ");
@@ -595,7 +597,8 @@ describe("Chat questions: Other and free text", () => {
     await openChat();
     await enter("Seven");
     expect(box()).toHaveAttribute("readonly");
-    await keys("Enter", "Escape");
+    await ctrlEnter();
+    await press("Escape");
     fireEvent.click(button("Send"));
     expect(posts()).toHaveLength(1);
     expect(label()).toBe(`Answering: ${prompt(1)}`);
@@ -734,7 +737,7 @@ describe("Chat questions: several", () => {
     await press("ArrowRight");
     await keys("1");
     expect(listed()[0]).toBe(
-      `${prompt(1)} | No answer: your words weren't entered with Enter. It stays waiting.`,
+      `${prompt(1)} | No answer: your words weren't entered with Ctrl+Enter. It stays waiting.`,
     );
 
     // Words changed after being entered need entering again.
@@ -1148,7 +1151,8 @@ describe("Chat questions: changes meanwhile", () => {
     // The next question shows, but takes no keys or clicks yet.
     expect(panel()).toHaveTextContent("Empty the box to answer this one.");
     await click(options()[0]!);
-    await keys("Enter", "Enter");
+    await ctrlEnter();
+    await ctrlEnter();
     expect(posts()).toHaveLength(0);
     expect(status()).toHaveTextContent("That question already has an outcome.");
     expect(box()).toHaveValue("something private");
@@ -1171,14 +1175,14 @@ describe("Chat questions: changes meanwhile", () => {
     type("something private");
     remove(1);
     await later();
-    await press("Enter");
+    await ctrlEnter();
     expect(posts()).toHaveLength(0);
     noPanel();
 
     await press("Escape");
     expect(label()).toBe("Message to MILES");
     expect(box()).toHaveValue("something private");
-    await press("Enter");
+    await ctrlEnter();
     expect(sentTo()).toEqual(["/api/chat/messages"]);
   });
 
@@ -1412,7 +1416,7 @@ describe("Chat questions: Esc and messages", () => {
   });
 
   it.each([
-    ["sent", () => press("Enter")],
+    ["sent", () => ctrlEnter()],
     ["emptied", () => Promise.resolve(type(""))],
   ])("keeps a message being typed until it is %s", async (_name, finish) => {
     await openChat();
@@ -1476,7 +1480,7 @@ describe("Chat questions: Esc and messages", () => {
     type("Seven");
     await fail();
     expect(box()).toHaveValue("Seven");
-    await press("Enter");
+    await ctrlEnter();
 
     expect(posts().at(-1)).toEqual(post(1, "Seven"));
     expect(box()).toHaveValue("a message");
@@ -1507,14 +1511,14 @@ describe("Chat questions: while they load", () => {
     const read = await openUnread();
     type("2");
     expect(label()).toBe("Message to MILES");
-    await press("Enter");
+    await ctrlEnter();
     expect(posts()).toHaveLength(0);
 
     await read();
     expect(label()).toBe("Message to MILES");
     expect(box()).toHaveValue("2");
     expect(panel()).toHaveTextContent("Send or empty the box to answer.");
-    await press("Enter");
+    await ctrlEnter();
     expect(sentTo()).toEqual(["/api/chat/messages"]);
     expect(label()).toBe("Choose an answer above");
   });
@@ -1530,7 +1534,7 @@ describe("Chat questions: while they load", () => {
     await later();
 
     expect(label()).toBe("Message to MILES");
-    await press("Enter");
+    await ctrlEnter();
     expect(sentTo()).toEqual(["/api/chat/messages"]);
   });
 
@@ -1785,7 +1789,7 @@ describe("Chat questions: the keys line with words typed", () => {
 
     type("Seven");
     expect(panel()).toHaveTextContent(
-      "Enter takes your words · at the start: ↑ choices, ← previous · at the end: → next · " +
+      "Ctrl+Enter takes your words · at the start: ↑ choices, ← previous · at the end: → next · " +
         "Esc write to MILES",
     );
   });
@@ -1796,7 +1800,7 @@ describe("Chat questions: the keys line with words typed", () => {
     await press("4");
     type("Seven");
     expect(panel()).toHaveTextContent(
-      "Enter sends · at the start: ↑ choices · Esc write to MILES",
+      "Ctrl+Enter sends · at the start: ↑ choices · Esc write to MILES",
     );
   });
 });
@@ -1984,5 +1988,301 @@ describe("Chat questions: after a dialog closes", () => {
     await later();
     await press("Escape");
     expect(button("Log a lapse")).toHaveFocus();
+  });
+});
+
+describe("the send key in the text box", () => {
+  /** A key on the box that reaches the browser, or not: false means no new line. */
+  const enterKey = (extra: KeyboardEventInit = {}) => press("Enter", extra);
+  const WORDS = "Invented first line\nsecond line";
+
+  /** Enter on a focused button, which a browser turns into a click. */
+  async function enterOn(name: string) {
+    button(name).focus();
+    await press("Enter");
+    await click(button(name));
+  }
+
+  it.each([
+    ["a free-text answer", () => [free(1)], async () => {}, post(1, "Seven")],
+    ["words for Other", () => [question(1)], () => press("4"), post(1, "Seven", true)],
+  ])("sends %s with Ctrl+Enter, and Enter starts a new line", async (_name, waiting, open, sent) => {
+    questions = waiting();
+    await openChat();
+    await open();
+    type("Seven");
+
+    expect(await enterKey()).toBe(true);
+    expect(posts()).toHaveLength(0);
+    expect(await enterKey({ ctrlKey: true })).toBe(false);
+    expect(posts()).toEqual([sent]);
+  });
+
+  it("sends a message with Ctrl+Enter, and Enter starts a new line", async () => {
+    await openChat();
+    type(WORDS);
+
+    expect(await enterKey()).toBe(true);
+    expect(posts()).toHaveLength(0);
+    await ctrlEnter();
+    expect(posts().map((p) => p.body.text)).toEqual([WORDS]);
+  });
+
+  it("starts a new line with Enter for words whose question has gone", async () => {
+    questions = [free(1)];
+    await openChat();
+    type("Seven");
+    timeOut(1);
+    await later();
+
+    expect(await enterKey()).toBe(true);
+    expect(status()).not.toHaveTextContent("already has an outcome");
+    await ctrlEnter();
+    expect(status()).toHaveTextContent("That question already has an outcome.");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it.each([
+    ["Shift", { shiftKey: true }],
+    ["Ctrl and Shift", { ctrlKey: true, shiftKey: true }],
+    ["AltGr", { ctrlKey: true, altKey: true }],
+    ["Ctrl and Meta", { ctrlKey: true, metaKey: true }],
+    ["Meta", { metaKey: true }],
+  ])("leaves Enter with %s to the browser", async (_name, modifiers) => {
+    await openChat();
+    type("a message");
+    expect(await enterKey(modifiers)).toBe(true);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("doesn't send while an input method is composing, or on a repeat", async () => {
+    await openChat();
+    type("a message");
+    await enterKey({ ctrlKey: true, isComposing: true });
+    expect(await enterKey({ ctrlKey: true, repeat: true })).toBe(false);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("sends a message once for a doubled Ctrl+Enter", async () => {
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>(() => {})
+        : Promise.resolve(backend(String(url), init)),
+    );
+    await openChat();
+    type("a message");
+    await ctrlEnter();
+    type("another");
+    await ctrlEnter();
+    expect(sentTo()).toEqual(["/api/chat/messages"]);
+  });
+
+  it("does nothing with Ctrl+Enter on the choices or the check", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await ctrlEnter();
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    await keys("1", "1");
+    await readCheck();
+    await ctrlEnter();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("doesn't send the check that a held or doubled Ctrl+Enter opened", async () => {
+    questions = [question(1), free(2)];
+    await openChat();
+    await press("1");
+    type("Seven");
+    await ctrlEnter();
+    expect(review()).toBeInTheDocument();
+
+    await enterKey({ ctrlKey: true, repeat: true });
+    await ctrlEnter();
+    await readCheck();
+    await enterKey({ ctrlKey: true, repeat: true });
+    // Ctrl let go first, with Enter still down.
+    await enterKey({ repeat: true });
+    await ctrlEnter();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it.each([
+    ["a choice in a set", () => [question(1), free(2)]],
+    ["a single question", () => [question(1)]],
+  ])(
+    "adds no line for an Enter held or pressed twice after choosing %s",
+    async (_name, waiting) => {
+      questions = waiting();
+      await openChat();
+      await press("Enter");
+      expect(box()).toHaveFocus();
+
+      expect(await enterKey({ repeat: true })).toBe(false);
+      await later(499);
+      expect(await enterKey()).toBe(false);
+      expect(await enterKey({ repeat: true })).toBe(false);
+      await later(500);
+      expect(await enterKey()).toBe(true);
+    },
+  );
+
+  it("adds no line for a second Enter after sending from the check", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await keys("1", "1");
+    await readCheck();
+    await press("Enter");
+    expect(box()).toHaveFocus();
+    expect(await enterKey({ repeat: true })).toBe(false);
+    expect(await enterKey()).toBe(false);
+  });
+
+  it("adds no line for a second Enter after a button led to the box", async () => {
+    questions = [free(1), question(2)];
+    await openChat();
+    await press("ArrowRight");
+    await enterOn("previous question");
+    expect(box()).toHaveFocus();
+    expect(await enterKey()).toBe(false);
+  });
+
+  it.each(["Try again", "Delete conversation"])(
+    "adds no line for a second Enter after %s",
+    async (what) => {
+      messages = [{ ...message(1, "2031-04-07T09:00:00Z", "hello"), reply_status: "failed" }];
+      standInForModalDialogs();
+      await openChat();
+      await enterOn(what);
+      if (what !== "Try again") {
+        await enterOn("Delete");
+      }
+      expect(box()).toHaveFocus();
+      expect(await enterKey({ repeat: true })).toBe(false);
+      expect(await enterKey()).toBe(false);
+    },
+  );
+
+  it("adds no line for an Enter still held after Ctrl+Enter, once Ctrl is let go", async () => {
+    questions = [free(1), free(2)];
+    await openChat();
+    type("Seven");
+    await ctrlEnter();
+    expect(label()).toBe(`Answering: ${prompt(2)}`);
+    expect(await enterKey({ repeat: true })).toBe(false);
+  });
+
+  it("lets a held Enter that began in the box go on adding lines", async () => {
+    await openChat();
+    expect(await enterKey()).toBe(true);
+    expect(await enterKey({ repeat: true })).toBe(true);
+  });
+
+  it.each([
+    ["a number chose", () => press("1")],
+    ["a key was typed", async () => (await press("Enter"), await press("a"))],
+    ["the box was clicked", async () => (await press("Enter"), fireEvent.pointerDown(box()))],
+    [
+      "text was put in",
+      async () => (await press("Enter"), type("pasted")),
+    ],
+  ])("takes a deliberate Enter at once after %s", async (_name, act_) => {
+    questions = [question(1), free(2)];
+    await openChat();
+    await act_();
+    expect(box()).toHaveFocus();
+    expect(await enterKey()).toBe(true);
+  });
+
+  it("sends nothing for a message of only new lines and spaces, which isn't one", async () => {
+    await openChat();
+    type("\n \n");
+    await ctrlEnter();
+    expect(posts()).toHaveLength(0);
+
+    // Nor does it keep the box from a question.
+    arrive(question(1));
+    await later();
+    expect(label()).toBe("Choose an answer above");
+    await press("Escape");
+    await press("Escape");
+    expect(label()).toBe("Choose an answer above");
+  });
+
+  it("takes no words of only new lines, and keeps none from a question that goes", async () => {
+    questions = [free(1), free(2)];
+    await openChat();
+    type("\n\n");
+    await ctrlEnter();
+    expect(panel()).toHaveTextContent("question 1 of 2");
+    timeOut(1);
+    await later();
+    expect(label()).toBe(`Answering: ${prompt(2)}`);
+  });
+
+  it("releases the box when the words of a gone question are cut to new lines", async () => {
+    questions = [free(1)];
+    await openChat();
+    type("Seven");
+    timeOut(1);
+    await later();
+    type("\n");
+    expect(label()).toBe("Message to MILES");
+  });
+
+  it("keeps several lines back and forward, on the check, when sent and shown", async () => {
+    questions = [free(1), question(2)];
+    await openChat();
+    type(WORDS);
+    await ctrlEnter();
+    await press("4");
+    type(WORDS);
+    await press("ArrowLeft");
+    // Left only leaves the box from the very start.
+    expect(label()).toBe(`Your own answer to: ${prompt(2)}`);
+    caret(0);
+    await press("ArrowLeft");
+    expect(box()).toHaveValue(WORDS);
+    caret(WORDS.length);
+    await press("ArrowRight");
+    expect(box()).toHaveValue(WORDS);
+    await ctrlEnter();
+
+    expect(listed()).toEqual([
+      `${prompt(1)} | Your answer: ${WORDS}`,
+      `${prompt(2)} | Your own answer: ${WORDS}`,
+    ]);
+    await readCheck();
+    await press("Enter");
+    expect(posts()).toEqual([post(1, WORDS), post(2, WORDS, true)]);
+    const shown = [...log().querySelectorAll(".question-outcome")].map((p) => p.textContent);
+    expect(shown).toEqual([`Your answer: ${WORDS}`, `Your own answer: ${WORDS}`]);
+  });
+
+  it("leaves Up, Left and Right to the caret between lines", async () => {
+    questions = [question(1), question(2)];
+    await openChat();
+    await press("4");
+    type(WORDS);
+    caret(WORDS.indexOf("second"));
+    for (const key of ["ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      expect(await press(key)).toBe(true);
+    }
+    expect(label()).toBe(`Your own answer to: ${prompt(1)}`);
+  });
+
+  it("brings a failed message back with its lines, over a box of only new lines", async () => {
+    let fail: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url, init) =>
+      String(url) === "/api/chat/messages"
+        ? new Promise<Response>((resolve) => (fail = resolve))
+        : Promise.resolve(backend(String(url), init)),
+    );
+    await openChat();
+    type(WORDS);
+    await ctrlEnter();
+    type("\n");
+    await act(async () => fail(json409("no_api_key")));
+    await flush();
+    expect(box()).toHaveValue(WORDS);
   });
 });

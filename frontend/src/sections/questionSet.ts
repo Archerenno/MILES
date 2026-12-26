@@ -96,6 +96,9 @@ export type Action =
   | { type: "sendDone" }
   | { type: "error"; text: string };
 
+/** Only new lines and spaces count as nothing typed. */
+export const isBlank = (text: string) => text.trim() === "";
+
 export const isOther = (entry: Entry, index: number) =>
   entry.choices !== null && index === entry.choices.length - 1;
 
@@ -145,10 +148,10 @@ function remove(
     if (!outcomeOf) {
       continue;
     }
-    if (id === set.at && viewOf(set, messaging) === "words" && entry.words !== "") {
+    if (id === set.at && viewOf(set, messaging) === "words" && !isBlank(entry.words)) {
       gone = { prompt: entry.prompt, words: entry.words };
     }
-    const touched = entry.picked !== null || entry.words !== "";
+    const touched = entry.picked !== null || !isBlank(entry.words);
     if (touched || id === set.at || (set.at === "confirm" && set.listed.includes(id))) {
       notes.push(`${NOTES[outcomeOf(id)]}: ${entry.prompt}`);
     }
@@ -273,7 +276,7 @@ export function reduce(set: QuestionSet, action: Action): QuestionSet {
       return other ? chosen : advance(chosen);
     }
     case "words":
-      // Changed words are no longer the answer until Enter takes them again.
+      // Changed words are no longer the answer until they are taken again.
       return entry
         ? withEntry(set, set.at as number, {
             words: action.text,
@@ -281,7 +284,7 @@ export function reduce(set: QuestionSet, action: Action): QuestionSet {
           })
         : set;
     case "take":
-      if (!entry || entry.words.trim() === "") {
+      if (!entry || isBlank(entry.words)) {
         return set;
       }
       return advance(withEntry({ ...set, error: null }, set.at as number, { picked: "words" }));
@@ -309,8 +312,8 @@ export function reduce(set: QuestionSet, action: Action): QuestionSet {
       return set.gone
         ? {
             ...set,
-            gone: action.words === "" ? null : { ...set.gone, words: action.words },
-            error: action.words === "" ? null : set.error,
+            gone: isBlank(action.words) ? null : { ...set.gone, words: action.words },
+            error: isBlank(action.words) ? null : set.error,
           }
         : set;
     case "sendStarted":

@@ -8,7 +8,7 @@ import {
   type Ref,
 } from "react";
 
-import { current, type Entry } from "./questionSet";
+import { current, isBlank, type Entry } from "./questionSet";
 import { choiceText } from "./QuestionRow";
 import type { QuestionBox } from "./useQuestionBox";
 
@@ -25,13 +25,13 @@ interface PanelProps {
 /** What the confirm view says will happen to one question. */
 function outcomeLine(entry: Entry): string {
   if (entry.picked === "words") {
-    return `${entry.choices ? "Your own answer" : "Your answer"}: ${entry.words}`;
+    return `${entry.choices ? "Your own answer" : "Your answer"}: ${entry.words.trim()}`;
   }
   if (entry.picked !== null) {
     return `Your answer: ${choiceText(entry.choices![entry.picked - 1]!)}`;
   }
-  if (entry.words.trim() !== "") {
-    return "No answer: your words weren't entered with Enter. It stays waiting.";
+  if (!isBlank(entry.words)) {
+    return "No answer: your words weren't entered with Ctrl+Enter. It stays waiting.";
   }
   return "No answer, so it stays waiting.";
 }
@@ -77,7 +77,7 @@ function keysLine(box: QuestionBox, cut: boolean, reading: boolean): string {
     return ["↑ ↓ move", "Enter or a number chooses", ...move, ...more, leave].join(" · ");
   }
   const entry = current(set)!;
-  const enter = set.several ? "Enter takes your words" : "Enter sends";
+  const enter = set.several ? "Ctrl+Enter takes your words" : "Ctrl+Enter sends";
   if (typed) {
     // Shorter words, so that the line still fits beside the buttons.
     const atStart = [...(entry.choices ? ["↑ choices"] : []), ...(set.several ? ["← previous"] : [])];

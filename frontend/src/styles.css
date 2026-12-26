@@ -651,6 +651,8 @@ p {
 .card p.question-outcome {
   color: var(--color-text);
   font-size: var(--font-size-small);
+  /* Words of several lines keep them, as on the check. */
+  white-space: pre-wrap;
 }
 
 .composer .text-field:disabled {

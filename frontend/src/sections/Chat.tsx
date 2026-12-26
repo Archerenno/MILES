@@ -25,12 +25,13 @@ import { DeleteDialog } from "../chat/DeleteDialog";
 import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
-import { current } from "./questionSet";
+import { current, isBlank } from "./questionSet";
 import QuestionPanel from "./QuestionPanel";
 import QuestionRow from "./QuestionRow";
 import { useFocusAfterDialog } from "./useFocusAfterDialog";
 import { useQuestionBox } from "./useQuestionBox";
 import { useQuestions } from "./useQuestions";
+import { useStrayEnter } from "./useStrayEnter";
 
 const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the rules engine.";
 
@@ -200,6 +201,7 @@ export default function Chat() {
   const choices = useRef<HTMLUListElement>(null);
   const review = useRef<HTMLOListElement>(null);
   const inputId = useId();
+  const stray = useStrayEnter(input);
   /** Goes up on delete, so that a read begun before it is thrown away. */
   const epoch = useRef(0);
   const loadingOlder = useRef(false);
@@ -239,7 +241,7 @@ export default function Chat() {
     questions,
     answer,
     outcomeOf,
-    messaging: draft !== "",
+    messaging: !isBlank(draft),
     announce: setAnnouncement,
   });
   const { set, view, dispatch } = box;
@@ -496,11 +498,12 @@ export default function Chat() {
   useEffect(() => {
     if (unsent !== null && view === "message") {
       setUnsent(null);
-      setDraft((typed) => (typed === "" ? unsent : `${unsent}\n${typed}`));
+      setDraft((typed) => (isBlank(typed) ? unsent : `${unsent}\n${typed}`));
     }
   }, [unsent, view]);
 
   function change(text: string) {
+    stray.acted();
     if (view === "words") {
       dispatch({ type: "words", text });
     } else if (view === "gone") {
@@ -510,7 +513,7 @@ export default function Chat() {
     }
   }
 
-  /** Enter. Which of these it does is what the text box's label says. */
+  /** Ctrl+Enter, or the button. Which of these it does is what the text box's label says. */
   async function send() {
     if (view === "words") {
       if (!box.held()) {
@@ -523,7 +526,7 @@ export default function Chat() {
       return;
     }
     const text = draft;
-    if (load === "loading" || questionsState === "loading" || text.trim() === "") {
+    if (load === "loading" || questionsState === "loading" || isBlank(text)) {
       return;
     }
     // Only messages need Claude: an answer is sent with no key.
@@ -559,7 +562,7 @@ export default function Chat() {
       return;
     }
     // The button goes while the reply is awaited, so the focus moves to what the keys act on.
-    // A second press of Enter must not reach a question that way.
+    // A second press of Enter must not reach a question that way, nor add a line to the box.
     box.hold();
     focusView();
     setRetrying(id);
@@ -657,9 +660,9 @@ export default function Chat() {
     }
     if (questionsState === "loading") {
       // No question is known yet, so what Esc would switch away from isn't either.
-      dispatch({ type: draft === "" && set.left ? "return" : "leave" });
+      dispatch({ type: isBlank(draft) && set.left ? "return" : "leave" });
     } else if (view === "message") {
-      if (!set.left || draft !== "" || set.at === null) {
+      if (!set.left || !isBlank(draft) || set.at === null) {
         return false;
       }
       dispatch({ type: "return" });
@@ -698,15 +701,24 @@ export default function Chat() {
       event.preventDefault();
       return;
     }
-    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+    if (stray.isStray(event)) {
+      event.preventDefault();
       return;
     }
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      // A held Enter would go on to whatever the box turns into next.
-      if (!event.repeat && (!box.sending || view === "message")) {
-        void send();
+    const { ctrlKey, altKey, metaKey, shiftKey } = event;
+    // Enter alone, or with Shift, is left to the box: it starts a new line. Ctrl alone sends,
+    // as AltGr arrives with Alt too.
+    if (event.key === "Enter" && ctrlKey && !altKey && !metaKey && !shiftKey) {
+      if (!event.nativeEvent.isComposing) {
+        event.preventDefault();
+        // A held key would go on to send whatever the box turns into next.
+        if (!event.repeat && (!box.sending || view === "message")) {
+          void send();
+        }
       }
+      return;
+    }
+    if (ctrlKey || altKey || metaKey || shiftKey) {
       return;
     }
     onSharedKey(event);
@@ -819,6 +831,8 @@ export default function Chat() {
             readOnly={box.sending && view !== "message"}
             onChange={(event) => change(event.target.value)}
             onKeyDown={onKeyDown}
+            onPointerDown={stray.acted}
+            onBlur={stray.left}
             aria-describedby={blocked ? keyNoticeId : undefined}
           />
           <button

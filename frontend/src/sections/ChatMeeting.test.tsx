@@ -192,6 +192,9 @@ async function press(key: string, extra: KeyboardEventInit = {}) {
   await flush();
 }
 
+/** Ctrl+Enter, which sends from the text box. */
+const ctrlEnter = () => press("Enter", { ctrlKey: true });
+
 /** Enter on a focused button, which a browser turns into a click. */
 async function pressButton(name: string) {
   button(name).focus();
@@ -259,13 +262,13 @@ describe("Try again with a question waiting", () => {
     await pressButton("Try again");
     expect(document.activeElement).toBe(box());
 
-    await press("Enter");
+    await ctrlEnter();
     expect(posts()).toEqual(["POST /api/chat/messages/1/retry"]);
     await reply(json({ detail: "Made up.", code: "no_api_key" }, 409));
     expect(box()).toHaveValue("Invented words");
 
     await pass(500);
-    await press("Enter");
+    await ctrlEnter();
     expect(posts()).toEqual(["POST /api/chat/messages/1/retry", "POST /api/questions/1/answer"]);
   });
 
@@ -273,7 +276,7 @@ describe("Try again with a question waiting", () => {
     questions = [free(1), free(2)];
     await openChat();
     fireEvent.change(box(), { target: { value: "one" } });
-    await press("Enter");
+    await ctrlEnter();
     await press("ArrowRight");
     await pass(500);
     await pressButton("Try again");
@@ -414,7 +417,7 @@ describe("A message that couldn't be sent, with retry and delete", () => {
     conversation = page([failed(1, "Old message")]);
     await openChat();
     fireEvent.change(box(), { target: { value: "Unsent words" } });
-    await press("Enter");
+    await ctrlEnter();
     questions = [question(1)];
     await pass(REREAD_MS);
     await reply(json({ detail: "Made up.", code: "internal_error" }, 500));
