@@ -278,7 +278,7 @@ Open follow-ups that were deferred rather than fixed.
 - **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. `useHeldKeyGuard` (`frontend/src/ui/`) does that. (From PR #216's review.)
 - **Owner to confirm the look of the date field, the shared dialog and the "Something went wrong" page.** They are proposals, under "Proposed in #6" in [`design.md`](design.md). The screenshots are in PR #348. (From PR #348.)
 - **Check the shared dialog on the first real screen that uses it (T21 to T23).** No screen uses it yet. It was tried only on a test page in Chromium, and nobody has listened to it with a screen reader, which may stop on the empty focus guard at each end. (From PR #348.)
-- **Dialogs that don't use the shared one.** The lapse log, the command palette and Chat's delete dialog keep their own `<dialog>` code, because #196 didn't ask to move them. Decide whether they should use `frontend/src/ui/Dialog.tsx`. (From PR #348.)
+- **Dialogs that don't use the shared one.** The lapse log, the command palette and Chat's delete dialog keep their own `<dialog>` code, because #196 didn't ask to move them. Chat's delete dialog is also the only one without `useHeldKeyGuard`. Decide whether they should use `frontend/src/ui/Dialog.tsx`. (From PR #348.)
 - **A failed section is tried again only when the path changes.** Pressing the link of the section that failed, or changing only its query, leaves the message up; `Reload the page` or another section clears it. Calendar and Hours have their own boundaries inside. (From PR #348.)
 
 ## Encrypted backups (ML-21)
