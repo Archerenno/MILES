@@ -1,0 +1,14 @@
+# Manual testing: the MILES icon
+
+Covers the logo as the window, taskbar and shortcut icon (#362). Except for row 8, run on the laptop, in PowerShell, from the repo root, after `npm run setup` and `npm run build`. These rows use your own MILES and data, because the shortcuts do. The automated tests check the icon files and what MILES asks Windows for, not what Windows draws.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | Both shortcuts carry the icon | Run `uv run miles shortcuts add`, then `$s = New-Object -ComObject WScript.Shell; foreach ($f in Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter "MILES*.lnk") { $s.CreateShortcut($f.FullName).IconLocation }` | Two `Added` lines, then two lines that both end in `\frontend\assets\miles.ico,0`, inside this repo folder | cli |
+| 2 | The Start menu shows the icon | After row 1, press Start and type `MILES`. Then open the full app list and find MILES there, where the icon is small | In both places: an upright green bar on a dark rounded tile, sharp and easy to make out. Not a Python or blank-page icon. If the old icon shows, sign out and in and look again | human |
+| 3 | The startup shortcut shows the icon | After row 1, press Win+R, type `shell:startup` and press Enter | `MILES (start with Windows)` has the same green bar icon | human |
+| 4 | The window and the taskbar show the icon, and match | Close MILES, then open it from the Start menu. Look at the left end of the title bar and at the taskbar button, then hold Alt and press Tab | All three show the same green bar on a dark tile as the Start menu. The bar is still clear at title bar size. No Python icon | human |
+| 5 | The icon shows on a light and a dark taskbar | With MILES open, go to Settings > Personalisation > Colours and set "Choose your mode" to Light, look at the taskbar, then set it to Dark and look again. Put your own setting back | The bar is easy to see both times. On light, the dark tile shows round it. On dark, the tile nearly disappears and the green bar stands out | human |
+| 6 | A pinned MILES shows the icon | Unpin MILES if it is pinned. Right-click it in the Start menu, choose "Pin to taskbar", close MILES and click the pin | The pin and the open window both show the green bar. Note whether the window shares the pin's button or gets a second one: a second one is a known possibility, not a failure | human |
+| 7 | A start from the terminal shows the same icon | Close MILES, run `uv run miles` and look at the title bar and the taskbar button | The same green bar on a dark tile in both. No Python or terminal icon on the MILES button | human |
+| 8 | The icon file has every size | `uv run python -c "import pathlib; d=pathlib.Path('frontend/assets/miles.ico').read_bytes(); print([d[6+16*i] or 256 for i in range(d[4])])"` (any computer) | `[16, 20, 24, 32, 40, 48, 64, 128, 256]` | cli |

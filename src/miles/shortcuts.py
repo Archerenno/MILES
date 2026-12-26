@@ -20,6 +20,7 @@ $link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT_PATH)
 $link.TargetPath = $env:SHORTCUT_TARGET
 $link.Arguments = $env:SHORTCUT_ARGUMENTS
 $link.WorkingDirectory = $env:SHORTCUT_FOLDER
+$link.IconLocation = $env:SHORTCUT_ICON
 $link.Save()
 """
 
@@ -46,24 +47,24 @@ def shortcuts(appdata: Path) -> tuple[Shortcut, Shortcut]:
     )
 
 
-def add(appdata: Path, python: Path, folder: Path) -> list[Path]:
+def add(appdata: Path, python: Path, folder: Path, icon: Path) -> list[Path]:
     """Create or replace both shortcuts, and give their paths.
 
     ``python`` is this environment's interpreter; the shortcuts run the
     ``pythonw.exe`` beside it, which opens no terminal. ``folder`` is where they
-    start.
+    start. ``icon`` is the ``.ico`` file they show.
     """
     target = python.with_name("pythonw.exe")
     if not target.is_file():
         raise ShortcutError(f'{target} is missing. Run "npm run setup" first.')
     made = []
     for shortcut in shortcuts(appdata):
-        _create(shortcut, target, folder)
+        _create(shortcut, target, folder, icon)
         made.append(shortcut.path)
     return made
 
 
-def _create(shortcut: Shortcut, target: Path, folder: Path) -> None:
+def _create(shortcut: Shortcut, target: Path, folder: Path, icon: Path) -> None:
     powershell = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")).joinpath(
         "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
     )
@@ -72,6 +73,8 @@ def _create(shortcut: Shortcut, target: Path, folder: Path) -> None:
         "SHORTCUT_TARGET": str(target),
         "SHORTCUT_ARGUMENTS": shortcut.arguments,
         "SHORTCUT_FOLDER": str(folder),
+        # "file,index": the first icon in the file, which holds every size.
+        "SHORTCUT_ICON": f"{icon},0",
     }
     command = [str(powershell), "-NoProfile", "-NonInteractive", "-Command"]
     # PowerShell 7 puts its own modules first in PSModulePath, and Windows
