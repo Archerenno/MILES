@@ -102,7 +102,9 @@ def clean_loc(loc: Sequence[str | int], body: Any, error_type: str) -> list[str 
     Errors outside the body (query, path, header) keep their whole ``loc``. For
     the body, the leading ``body`` and every tagged-union tag are removed. A
     tag is found by walking ``body``: it is a segment that isn't a key of the
-    object it sits on, unless it's the last segment of a ``missing`` error.
+    object it sits on, unless it's the last segment of a ``missing`` error. A
+    segment that equals the object's ``kind`` is its tag even when the client
+    also sent a key of that name, unless it's the last segment.
     """
     if not loc or loc[0] != "body":
         return list(loc)
@@ -112,8 +114,17 @@ def clean_loc(loc: Sequence[str | int], body: Any, error_type: str) -> list[str 
     rest = list(loc[1:])
     cleaned: list[str | int] = []
     current = body
+    tagged = None
     for index, segment in enumerate(rest):
         last = index == len(rest) - 1
+        if (
+            not last
+            and isinstance(current, Mapping)
+            and current is not tagged
+            and current.get("kind") == segment
+        ):
+            tagged = current
+            continue
         if isinstance(current, Mapping) and segment in current:
             cleaned.append(segment)
             current = current[segment]

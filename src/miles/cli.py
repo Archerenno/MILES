@@ -1,43 +1,65 @@
 """The ``miles`` command, and all the wording it shows the owner.
 
 ``miles`` opens the MILES window and runs until it is closed. ``miles serve``
-runs the HTTP server in the foreground, without a window, until interrupted. A
-start that fails prints one message and exits with code 1. No message shows a
-setting's rejected value or an unexpected error's text: either could be personal.
+runs the HTTP server in the foreground, without a window, until interrupted.
+``miles shortcuts add`` and ``remove`` set up one-click and automatic start on
+Windows. A start that fails prints one message (or shows it, when started from a
+shortcut) and exits with code 1. No message shows a setting's rejected value or
+an unexpected error's text: either could be personal.
 """
 
 import argparse
+import os
 import signal
 import socket
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from pathlib import Path
 
 import uvicorn
 from pydantic import ValidationError
 
+from miles import instance, shortcuts
 from miles.config import Settings, find_repo_root, load_settings
 from miles.db.migrate import DatabaseSetupError, migrate_to_head
 from miles.privatefiles import check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 SERVER_FAILED = "the server failed during startup. The error is above."
+SERVER_FAILED_UNSEEN = (
+    'the server failed during startup. Run "uv run miles serve" to see the error.'
+)
 
 
 class StartupError(Exception):
     """MILES could not start. The message is written for the owner."""
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the ``miles`` command and return its exit code."""
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    show_error: Callable[[str], None] | None = None,
+) -> int:
+    """Run the ``miles`` command and return its exit code.
+
+    ``show_error`` is for a start with no terminal: it gets the message of a
+    failed start instead of the error output.
+    """
     args = _build_parser().parse_args(argv)
+    if args.command == "shortcuts":
+        return _shortcuts(args.action)
     try:
         if args.command == "serve":
             _serve()
         else:
-            _desktop()
+            _desktop(minimised=args.minimised, unseen=show_error is not None)
     except StartupError as error:
-        print(f"MILES could not start: {error}", file=sys.stderr)
+        message = f"MILES could not start: {error}"
+        if show_error is None:
+            print(message, file=sys.stderr)
+        else:
+            show_error(message)
         return 1
     except KeyboardInterrupt:
         # How a clean shutdown of "serve" ends: uvicorn raises the interrupt again.
@@ -50,42 +72,84 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="miles",
         description='Open the MILES window. "miles serve" runs MILES without one.',
     )
+    parser.add_argument(
+        shortcuts.MINIMISED_ARGUMENT,
+        action="store_true",
+        help="open the window minimised, as the automatic start does",
+    )
     commands = parser.add_subparsers(dest="command")
     summary = "run the MILES server in the foreground until interrupted"
     commands.add_parser("serve", help=summary, description=summary)
+    summary = "add or remove the Start menu shortcut and the start with Windows"
+    command = commands.add_parser("shortcuts", help=summary, description=summary)
+    command.add_argument("action", choices=["add", "remove"])
     return parser
 
 
-def _desktop() -> None:
+def _shortcuts(action: str) -> int:
+    try:
+        appdata = os.environ.get("APPDATA")
+        if sys.platform != "win32" or not appdata:
+            raise shortcuts.ShortcutError("shortcuts need Windows.")
+        if action == "add":
+            paths = shortcuts.add(Path(appdata), Path(sys.executable), find_repo_root())
+        else:
+            paths = shortcuts.remove(Path(appdata))
+    except shortcuts.ShortcutError as error:
+        print(f"MILES could not {action} the shortcuts: {error}", file=sys.stderr)
+        return 1
+    done = "Added" if action == "add" else "Removed"
+    for path in paths:
+        print(f"{done} {path}")
+    if not paths:
+        print("There were no MILES shortcuts to remove.")
+    return 0
+
+
+def _desktop(*, minimised: bool, unseen: bool) -> None:
     from miles import desktop  # only this command needs it
 
-    with _prepared_server(_check_private_folder) as (server, sock, settings):
-        print(
-            f"MILES is opening its window at http://{HOST}:{settings.port} "
-            "(close the window to stop)",
-            flush=True,
-        )
-        storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
-        try:
-            desktop.run(server, sock, storage_dir)
-        except desktop.ServerNotReadyError as error:
-            if not error.timed_out:
-                raise StartupError(SERVER_FAILED) from error
-            raise StartupError(
-                f"the server was not ready after {desktop.READY_TIMEOUT:g} seconds. "
-                'Run "uv run miles serve" to see whether it starts without the window.'
-            ) from error
-        except desktop.StorageDirError as error:
-            raise StartupError(
-                f"the folder {storage_dir} is not MILES's own. MILES keeps the "
-                "window's temporary data there and deletes the folder on exit. Move "
-                "or delete it, then start MILES again."
-            ) from error
-        except desktop.WindowError as error:
-            raise StartupError(
-                f"the window could not be opened ({error.kind}). MILES still works "
-                'in a browser: run "uv run miles serve".'
-            ) from error
+    settings = _load_settings()
+    # Before the claim: it changes nothing, and it guards the folder that names it.
+    _check_private_folder(settings)
+    # Before the port and the database, so a second start only shows the first.
+    with instance.claim(settings.private_dir) as claim:
+        if not claim.first:
+            # An automatic start never takes focus.
+            if not minimised:
+                claim.ask_to_show()
+            print("MILES is already open.")
+            return
+        with _prepared_server(settings) as (server, sock):
+            print(
+                f"MILES is opening its window at http://{HOST}:{settings.port} "
+                "(close the window to stop)",
+                flush=True,
+            )
+            storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
+            try:
+                desktop.run(server, sock, storage_dir, minimised=minimised, claim=claim)
+            except desktop.ServerNotReadyError as error:
+                if not error.timed_out:
+                    failed = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED
+                    raise StartupError(failed) from error
+                raise StartupError(
+                    "the server was not ready after "
+                    f"{desktop.READY_TIMEOUT:g} seconds. "
+                    'Run "uv run miles serve" to see whether it starts without '
+                    "the window."
+                ) from error
+            except desktop.StorageDirError as error:
+                raise StartupError(
+                    f"the folder {storage_dir} is not MILES's own. MILES keeps the "
+                    "window's temporary data there and deletes the folder on exit. "
+                    "Move or delete it, then start MILES again."
+                ) from error
+            except desktop.WindowError as error:
+                raise StartupError(
+                    f"the window could not be opened ({error.kind}). MILES still "
+                    'works in a browser: run "uv run miles serve".'
+                ) from error
 
 
 def _check_private_folder(settings: Settings) -> None:
@@ -102,7 +166,7 @@ def _check_private_folder(settings: Settings) -> None:
 
 
 def _serve() -> None:
-    with _prepared_server() as (server, sock, _):
+    with _prepared_server(_load_settings()) as (server, sock):
         print(
             f"MILES is starting at http://{HOST}:{server.config.port} "
             "(press Ctrl+C to stop)",
@@ -119,16 +183,13 @@ def _serve() -> None:
 
 @contextmanager
 def _prepared_server(
-    check_settings: Callable[[Settings], None] = lambda settings: None,
-) -> Iterator[tuple[uvicorn.Server, socket.socket, Settings]]:
-    """Do every check a start needs, then give the server, bound socket and settings.
+    settings: Settings,
+) -> Iterator[tuple[uvicorn.Server, socket.socket]]:
+    """Do every check a start needs, then give the server and bound socket.
 
-    ``check_settings`` runs first, so a start it refuses changes nothing. The
-    port comes before the database, so a second copy of MILES never opens the
-    database. Raises :class:`StartupError`; the socket is always closed.
+    The port comes before the database, so a second copy of MILES never opens
+    the database. Raises :class:`StartupError`; the socket is always closed.
     """
-    settings = _load_settings()
-    check_settings(settings)
     try:
         sock = bind_socket(settings.port)
     except PortUnavailableError as error:
@@ -139,7 +200,7 @@ def _prepared_server(
         ) from error
     with sock:
         _upgrade_database(settings)
-        yield build_server(settings), sock, settings
+        yield build_server(settings), sock
 
 
 def _load_settings() -> Settings:
