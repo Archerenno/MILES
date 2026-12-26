@@ -22,9 +22,10 @@ from miles.timer.localday import local_day, midnight
 class HoursSummary:
     """The totals for ``day`` and for its week, which starts on ``week_start``.
 
-    ``average_seconds`` is the on-task time on working days divided by
-    ``working_days``, and ``None`` when there are none. ``flagged`` says that the
-    open run is flagged, and so is in none of the figures.
+    ``working_days`` counts the days from ``week_start`` to the day before
+    ``day`` that aren't days off. ``average_seconds`` is the on-task time on them
+    divided by that number, and ``None`` when there are none. ``flagged`` says
+    that the open run is flagged, and so is in none of the figures.
     """
 
     day: date
@@ -69,7 +70,8 @@ def read_hours(session: Session, *, zone: tzinfo | None = None) -> HoursSummary:
             select(DayOff.day).where(col(DayOff.day).between(week_start, today))
         )
     )
-    working = [day for day in days if day not in off]
+    # Today is left out: an unfinished day would make the average read low.
+    working = [day for day in days if day < today and day not in off]
     return HoursSummary(
         day=today,
         week_start=week_start,

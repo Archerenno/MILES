@@ -10,14 +10,15 @@ import argparse
 import signal
 import socket
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 
 import uvicorn
 from pydantic import ValidationError
 
-from miles.config import Settings, load_settings
+from miles.config import Settings, find_repo_root, load_settings
 from miles.db.migrate import DatabaseSetupError, migrate_to_head
+from miles.privatefiles import check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 SERVER_FAILED = "the server failed during startup. The error is above."
@@ -58,7 +59,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _desktop() -> None:
     from miles import desktop  # only this command needs it
 
-    with _prepared_server() as (server, sock, settings):
+    with _prepared_server(_check_private_folder) as (server, sock, settings):
         print(
             f"MILES is opening its window at http://{HOST}:{settings.port} "
             "(close the window to stop)",
@@ -87,6 +88,19 @@ def _desktop() -> None:
             ) from error
 
 
+def _check_private_folder(settings: Settings) -> None:
+    """Refuse a private folder that the window must not keep its data in."""
+    try:
+        refusal = check_private_dir(settings.private_dir.resolve(), find_repo_root())
+    except OSError as error:
+        raise StartupError(
+            f"the private folder could not be checked ({type(error).__name__}). "
+            "Check MILES_PRIVATE_DIR."
+        ) from error
+    if refusal is not None:
+        raise StartupError(f"{refusal}. Change MILES_PRIVATE_DIR.")
+
+
 def _serve() -> None:
     with _prepared_server() as (server, sock, _):
         print(
@@ -104,13 +118,17 @@ def _serve() -> None:
 
 
 @contextmanager
-def _prepared_server() -> Iterator[tuple[uvicorn.Server, socket.socket, Settings]]:
+def _prepared_server(
+    check_settings: Callable[[Settings], None] = lambda settings: None,
+) -> Iterator[tuple[uvicorn.Server, socket.socket, Settings]]:
     """Do every check a start needs, then give the server, bound socket and settings.
 
-    The port comes before the database, so a second copy of MILES never opens
-    the database. Raises :class:`StartupError`; the socket is always closed.
+    ``check_settings`` runs first, so a start it refuses changes nothing. The
+    port comes before the database, so a second copy of MILES never opens the
+    database. Raises :class:`StartupError`; the socket is always closed.
     """
     settings = _load_settings()
+    check_settings(settings)
     try:
         sock = bind_socket(settings.port)
     except PortUnavailableError as error:
@@ -148,7 +166,10 @@ def _load_settings() -> Settings:
 def _describe_setting(field: str, problem: str) -> str:
     if field == "port":
         return "MILES_PORT must be a whole number from 1 to 65535."
-    return f"MILES_{field.upper()}: {problem}"
+    variable = f"MILES_{field.upper()}"
+    if problem.startswith(variable):
+        return problem
+    return f"{variable}: {problem}"
 
 
 def _upgrade_database(settings: Settings) -> None:
