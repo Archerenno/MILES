@@ -200,11 +200,6 @@ Open follow-ups that were deferred rather than fixed.
 - **Minor: `read_question(engine, True)` reads question 1,** because Python treats `True` as 1. No caller passes a boolean. (From PR #245.)
 - **Owner to confirm the ask rules.** (1) A question whose choices overlap is refused when a feature raises it, so "2 / 4 / 6" is refused, because `2` could mean the second choice or the label "2". (2) An answer at the exact instant of the timeout counts as late. (3) The limits are 2,000 characters for a question, 100 for a choice and 4,000 for an answer. (From #100.)
 
-## Tasks core (ML-05)
-
-- **Deleting a checklist series or occurrence leaves its generated tasks behind.** The database removes only the rows in `checklist_occurrence_task`, so the tasks stay, belonging to no checklist. The checklist service must delete them itself. (From PR #217.)
-- **Rules the task tables don't enforce.** The service code, from T4 (#182) on, must check text lengths and number ranges (an empty title or a gear level of 500 is accepted today), that a series' first date isn't after its last, that subtasks go only one level deep, and that the tag a blocked task waits for is one of that task's own tags. Default values are set in Python, so code that writes SQL directly must supply every required value. (From PR #217.)
-
 ## Calendar (ML-07)
 
 - **Owner to confirm the look of Calendar.** It is a proposal, described in "Calendar" in `docs/design.md`. Look at the day headings too: at 1280px most wrap onto two lines, while a short one such as "Friday 25 December" fits on one. (From #173, PR #274.) From the day view and buttons (PR #275), also confirm that opening a day from its heading moves focus to the `day` button, and that each button press or key adds a step to the browser's Back history.
@@ -277,6 +272,8 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Tasks (ML-05)
 
+- **Deleting a checklist series or occurrence leaves its generated tasks behind.** The database removes only the rows in `checklist_occurrence_task`, so the tasks stay, belonging to no checklist. The checklist service must delete them itself. (From PR #217.)
+- **Rules the task tables don't enforce.** The service code, from T4 (#182) on, must check text lengths and number ranges (an empty title or a gear level of 500 is accepted today), that a series' first date isn't after its last, that subtasks go only one level deep, that the tag a blocked task waits for is one of that task's own tags, that tag names are trimmed and lower-case, that a generated checklist task has exactly one row in `checklist_occurrence_task` and no due date, and that a parent's status follows its subtasks. Default values are set in Python, so code that writes SQL directly must supply every required value. (From PR #217.)
 - **Gaps in the tasks time guard.** `tests/test_tasks_time_guard.py` doesn't report `time.time()`, `date.fromtimestamp(...)` or names brought in with `from datetime import *`. Nothing in `miles.tasks` uses them. Add them when the guard is next changed. (From PR #214's review.)
 - **The conversion to local time is repeated in five service packages:** `miles.ai.budget`, `miles.activity.localday`, `miles.calendar.localtime`, `miles.timer.localday` and `miles.tasks.clock`. A service package can't import a sibling, so sharing it needs a module below the service layer. Decide whether to add one, so that they can't come to disagree about which day it is. (From PR #214.)
 - **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)
