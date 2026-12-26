@@ -278,3 +278,11 @@ Open follow-ups that were deferred rather than fixed.
 - **Check the row grid and the status message in a real browser with the first Tasks screen (#198).** Their tests run in jsdom, which has no layout: scrolling is only checked as a call being made, and real focus, the look and screen reader announcements aren't checked at all. (From PR #216.)
 - **Owner to confirm the look of the status message.** It is a proposal, under "Proposed in #6" in [`design.md`](design.md). (From PR #216.)
 - **For #198 and #200: a held `Enter` on a button.** The row grid makes a held `Enter` act once on checkboxes only. A button that removes its row or toggles a mode must ignore repeats itself. (From PR #216's review.)
+
+## Backups (ML-21)
+
+- **Owner to confirm the encryption package.** `cryptography` is an addition to the approved stack; `pyrage` (the `age` format) was the alternative. The reasons are under "Backup encryption" in "Design decisions" in [`architecture.md`](architecture.md). Changing it is cheap only until the first real backup is made. (From PR #381.)
+- **For the archive reader (T4) and every later caller: read `DecryptingReader` on to `b""`.** `tarfile` stops at the end of the archive, which can come before the last encrypted chunk has been checked. Until `read` has returned `b""`, nothing that was unpacked may be trusted. (From PR #381's review.)
+- **For `miles backup verify` and restore (T9, T10): `wrong_passphrase` can also mean a damaged header.** A changed byte in the first 51 bytes can't be told apart from a wrong passphrase, so the advice should mention trying another copy of the file. An accented passphrase can also fail if another computer encodes the accent differently, because it is used exactly as typed. (From PR #381.)
+- **The encrypting writer needs a target that blocks.** `_write_all` in `miles.backup.encryption` would loop forever, or fail, on a raw non-blocking stream whose `write` returns 0 or `None`. Ordinary files and buffers never do. (From PR #381's review.)
+- **The backup container has only been run on Linux.** Run [`manual-tests/backup-container.md`](manual-tests/backup-container.md) once on the owner's Windows PC before relying on backups. (From PR #381.)
