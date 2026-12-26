@@ -74,6 +74,7 @@ def refused(db: Engine, action: Callable[..., Any], *args: Any) -> str:
 
 def test_the_constants() -> None:
     assert rules.CAP == timedelta(hours=4)
+    assert rules.WARN_AFTER == timedelta(hours=3, minutes=30) < rules.CAP
     assert rules.FIX_MAX_MINUTES == 240
     assert rules.INTERVAL_SECONDS == 900
     assert rules.RESETTING_KINDS == {"off_task"}
@@ -220,6 +221,45 @@ def test_a_stretch_is_flagged_only_past_the_cap(
     assert state.on_task_seconds == state.interval_seconds == 7200
     assert state.pause_kind == ("needs" if paused else None)
     assert read(db, runs.interval) is None
+
+
+def countdown(db: Engine) -> tuple[float | None, float | None]:
+    state = read(db)
+    return state.warn_in_seconds, state.flag_in_seconds
+
+
+def test_each_pause_and_resume_starts_the_countdown_again(
+    db: Engine, clock: Clock
+) -> None:
+    act(db, runs.start)
+    clock.at(hours=2)
+    assert countdown(db) == (5400, 7200)
+
+    assert act(db, runs.pause, "needs").flag_in_seconds == 14400
+    # A run left paused counts down too.
+    clock.at(hours=5, minutes=40)
+    assert read(db).state == "paused"
+    assert countdown(db) == (-600, 1200)
+
+    assert act(db, runs.resume).flag_in_seconds == 14400
+    clock.at(hours=6)
+    assert countdown(db) == (11400, 13200)
+
+
+def test_the_countdown_follows_a_clock_set_back(db: Engine, clock: Clock) -> None:
+    act(db, runs.start)
+    clock.at(minutes=-10)
+
+    assert countdown(db) == (13200, 15000)
+
+
+def test_the_warning_point_is_read_from_the_rules(
+    db: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rules, "WARN_AFTER", timedelta(hours=1))
+    act(db, runs.start)
+
+    assert countdown(db) == (3600, 14400)
 
 
 def test_fix_keeps_nothing_by_default(db: Engine, clock: Clock) -> None:

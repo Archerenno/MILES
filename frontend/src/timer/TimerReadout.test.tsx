@@ -34,6 +34,9 @@ const timer = (state: TimerState["state"], more: Partial<TimerState> = {}): Time
   stretch_started_at: null,
   on_task_seconds: null,
   interval_seconds: state === "idle" ? null : 0,
+  warn_in_seconds: null,
+  flag_in_seconds: null,
+  fix_max_minutes: 240,
   ...more,
 });
 
@@ -98,13 +101,13 @@ async function next(state: TimerState) {
 }
 
 describe("timer readout", () => {
-  it("shows one muted line when idle, and never ticks", async () => {
+  it("shows one muted line with the start chord when idle, and never ticks", async () => {
     await open();
 
-    expect(line()).toBe("timer idle");
+    expect(line()).toBe("timer idle | Alt S start");
     expect(readout()).toHaveAttribute("data-state", "idle");
     await pass(59_000);
-    expect(line()).toBe("timer idle");
+    expect(line()).toBe("timer idle | Alt S start");
     // Only the minute reload is waiting.
     expect(vi.getTimerCount()).toBe(1);
   });
@@ -199,7 +202,7 @@ describe("timer readout", () => {
     );
     await open();
 
-    expect(line()).toMatch(/^flagged · left going since Thu,? 3 Apr,? (at )?14:05$/);
+    expect(line()).toMatch(/^flagged · left going since Thu,? 3 Apr,? (at )?14:05 \| Alt S fix$/);
     expect(readout()).toHaveAttribute("data-state", "flagged");
     const styles = readFileSync("src/styles.css", "utf8");
     expect(styles).toMatch(
@@ -265,7 +268,7 @@ describe("timer readout", () => {
     serve(timer("idle"));
     fireEvent.click(screen.getByRole("link", { name: "Other" }));
     await pass(0);
-    expect(line()).toBe("timer idle");
+    expect(line()).toBe("timer idle | Alt S start");
   });
 
   it("never takes focus and holds nothing that can", async () => {
