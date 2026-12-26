@@ -55,21 +55,21 @@ The browser reports an unfinished date as empty. A screen that saves it without 
 ### 4.4 When a failed section is tried again
 Only when the path changes. Pressing the link of the section that is already open and failed does nothing; the reload link does. Recorded in `docs/TODO.md`.
 
-### 4.5 Two dialogs keep their own code
-The lapse log and the command palette weren't moved to `Dialog`, because the issue didn't ask for it. Recorded in `docs/TODO.md`.
+### 4.5 Three dialogs keep their own code
+The lapse log, the command palette and Chat's delete confirmation (`frontend/src/chat/DeleteDialog.tsx`, which arrived with `main`) don't use `Dialog`, because the issue didn't ask to move any. The delete confirmation already opens on "cancel", like §3.2, but nothing in its own code keeps `Tab` inside (§4.1). Recorded in `docs/TODO.md`.
 
 ## 5. Anything the human should check
 
 1. The look of the date field, the dialog and the message. It is a proposal that the owner hasn't seen. Screenshots are in the PR.
 2. The order of day, month and year in the owner's own window. The screenshots show the American order, because that is the language of the browser that took them.
-3. `main` has gained PR #214 since this branch was made. The PR says the two merge cleanly, but the full check wasn't run on the combination.
+3. Nothing more about the merge with `main` (1f53a9b). Only two docs files conflicted and both sides were kept. The PR reports `npm run check` passing on the combination: backend 4139 passed and 7 skipped, frontend 775 passed.
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: the shell now wraps every section, and the dialog is a shared part.
 - `docs/conventions/frontend.md`: removed a reference to #116 as unfinished.
 - `docs/TESTING_AND_EVALUATION.md` §61: the new control count and two date field rows.
-- `docs/manual-tests/shared-ui-pieces.md`: rows for the dialog and the error message, with a script that shows the dialog.
+- `docs/manual-tests/shared-ui-pieces.md`: rows for the dialog and the error message, with a script that shows the dialog. The row about section links now lists the messages of the cards that Hours gained on `main`.
 - `docs/TODO.md`: four follow-ups under "Tasks (ML-05)".
 - `docs/design.md` was updated by the build and needed nothing more.
 
@@ -88,7 +88,7 @@ Start the UI as in "Local verification setup" in `docs/TESTING_AND_EVALUATION.md
 | 7 | Closing with a button returns focus too | Do the dialog setup. Focus **Open it**, press Enter, then Enter again on **Cancel** | The dialog is gone and **Open it** has the focus | browser | pending |
 | 8 | The dialog's controls are at least 44px high with text at least 15px | Do the dialog setup and open the dialog. Run in the page: `JSON.stringify([...document.querySelectorAll('dialog input, dialog button')].map(e=>[e.getBoundingClientRect().height,parseFloat(getComputedStyle(e).fontSize)]))` | Returns `[[48,16],[52,16],[52,16]]` | browser | pending |
 | 9 | A section that can't be shown gives a message, and the rest of the window stays | Open `/chat` at 800 x 600. Run in the page: `window.real = window.fetch; window.fetch = async () => new Response('null')`. Click `home`. Then run: `(()=>{const e=document.querySelector('main .reload-link');return e.getBoundingClientRect().height+' '+getComputedStyle(e).fontSize})()` | In place of Home: `Something went wrong`, `This page couldn't be shown.` and the link `Reload the page`. The navigation and the bottom line are still there. The script returns `44 16px` | browser | pending |
-| 10 | The section links still work after a failure, and the failed section is tried again | Directly after the row above, without reloading, run `window.fetch = window.real` in the page. Move to `hours` with Tab and press Enter. Then click `home` | Hours opens with its heading (and `Couldn't load hours.` without a backend). Home then shows its card again, without `Something went wrong` | browser | pending |
+| 10 | The section links still work after a failure, and the failed section is tried again | Directly after the row above, without reloading, run `window.fetch = window.real` in the page. Move to `hours` with Tab and press Enter. Then click `home` | Hours opens with its heading (without a backend also `Couldn't load hours.`, `Couldn't load days off.` and `Couldn't load the checklist.`). Home then shows its card again, without `Something went wrong` | browser | pending |
 | 11 | The reload link recovers the page | Do the row before last again, then click `Reload the page` | The page loads again and Home shows its card | browser | pending |
 | 12 | The shared pieces pass their tests | `npm --prefix frontend run test -- src/ui; echo "exit $?"` | Every test in 4 files passes (86 at the time of writing) and the last line is `exit 0` | cli | pending |
 | 13 | The look suits the owner, and the date order is the one the owner expects | Look at the **Date field** card on `/forms-preview.html` in the desktop window's browser engine (Edge on Windows), and at the screenshots in PR #348 | The owner approves the date field, the dialog and the message, or lists changes. The date shows in the order of the owner's own browser language | human | 👤 human |
@@ -96,10 +96,11 @@ Start the UI as in "Local verification setup" in `docs/TESTING_AND_EVALUATION.md
 ### Verification run
 
 - Skipped (--skip-verify (cloud run; the laptop can run Verify later))
+- The Verify stage hasn't run, so the rows stay `pending`. While this summary was updated, a script ran rows 1 to 11 in headless Chromium on Linux against the UI dev server, without a backend, on the code merged with `main`. Row 12 was run in a shell. All gave the expected output. Row 10 was run before its text was corrected: the script showed the two extra messages that it now lists. Row 13 needs the owner.
 
 ## 8. Ready to merge? / Suggested further changes?
 
-**Ready to merge**, once rows 1, 8 and 9 have been checked or the thorough reviewer has checked that criterion. No changes are needed on this branch. The follow-ups in §4.4 and §4.5 can wait.
+**Ready to merge**, once Verify or the thorough reviewer has confirmed rows 1, 8 and 9. They gave the expected output in the run described under §7, which wasn't a Verify run. No changes are needed on this branch. The follow-ups in §4.4 and §4.5 can wait.
 
 ## Cloud handoff
 Issue: #196
