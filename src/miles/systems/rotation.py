@@ -6,6 +6,7 @@ State names items by id, never by position.
 
 from typing import Literal
 
+from miles.systems import errors
 from miles.systems.definitions import (
     Definition,
     Entries,
@@ -32,6 +33,18 @@ class RotationDefinition(Definition):
 class RotationState(Strict):
     cursor_item_id: ItemRef | None
     """The item whose turn it is. ``None`` only when there are no items."""
+
+
+class Advanced(Strict):
+    done_item_id: str
+    cursor_moved: bool
+    wrapped: bool
+    """Whether the cursor went past the last item, back to the first."""
+
+
+class Skipped(Strict):
+    skipped_item_id: str
+    wrapped: bool
 
 
 def initial_state(definition: RotationDefinition) -> RotationState:
@@ -81,3 +94,44 @@ def derived(
     definition: RotationDefinition, state: RotationState
 ) -> dict[str, str | None]:
     return {"next_item_id": next_item_id(definition, state)}
+
+
+def advance(
+    definition: RotationDefinition, state: RotationState
+) -> tuple[RotationState, Advanced]:
+    """The next item was done.
+
+    If that is the cursor's item, the cursor moves on. If it is a later one,
+    because the cursor's item is unavailable, the cursor stays, so the
+    unavailable item keeps its turn.
+    """
+    if not definition.items:
+        raise errors.rotation_empty()
+    done = next_item_id(definition, state)
+    if done is None:
+        raise errors.no_available_item()
+    if done != state.cursor_item_id:
+        return state, Advanced(done_item_id=done, cursor_moved=False, wrapped=False)
+    new, wrapped = _step(definition, state)
+    result = Advanced(done_item_id=done, cursor_moved=new != state, wrapped=wrapped)
+    return new, result
+
+
+def skip(
+    definition: RotationDefinition, state: RotationState
+) -> tuple[RotationState, Skipped]:
+    """The cursor's item loses its turn, available or not."""
+    if state.cursor_item_id is None:
+        raise errors.rotation_empty()
+    new, wrapped = _step(definition, state)
+    return new, Skipped(skipped_item_id=state.cursor_item_id, wrapped=wrapped)
+
+
+def _step(
+    definition: RotationDefinition, state: RotationState
+) -> tuple[RotationState, bool]:
+    """The cursor on the item after its own, and whether that wrapped."""
+    ids = [item.id for item in definition.items]
+    after = ids.index(state.cursor_item_id) + 1
+    wrapped = after == len(ids)
+    return RotationState(cursor_item_id=ids[after % len(ids)]), wrapped
