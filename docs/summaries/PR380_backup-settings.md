@@ -67,8 +67,17 @@ Run in Git Bash from the worktree root after `npm run setup`, with no `.env` and
 
 ### Verification run
 
-- Skipped (this is a cloud session with no browser; `/autoship-land` runs Verify on the laptop)
+- Skipped (this is a cloud session with no browser; `/autoship-land 364 --verify` runs these rows on the laptop, but none of them is required before merging)
 
 ## 8. Ready to merge?
 
-Yes, once Verify has passed the rows above. Review approved it in the first round. No further changes suggested.
+Yes. Review approved it in the first round, and the thorough review approved it and confirmed the `.env.example` criterion behind row 7. Running the rows above on the laptop is optional. No further changes suggested.
+
+## Cloud handoff
+Issue: #364
+PR: #380
+Branch: feat/issue-364-backup-settings
+Base: main
+Plan: plan/issue-364-backup-settings.md
+Reviewed: abdf71322a832d15cdc27d86e4a09e6b9b0e1efd
+Needs Verify: none

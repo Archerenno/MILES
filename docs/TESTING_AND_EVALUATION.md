@@ -132,7 +132,7 @@ Covers the `miles` package skeleton, the locked dependency set, the npm task run
 
 ## 2. Manual Settings and Test Isolation Testing (dev/test-only)
 
-Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53), the Claude settings (issue #87) the iCloud settings (PR #204, issue #155) and the backup settings (PR #380, issue #364). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
+Covers `miles.config` (`Settings`, `load_settings()`), `.env.example` and the suite-wide isolation fixture in `tests/conftest.py` (PR #35, issue #21), plus the private-folder setting `MILES_PRIVATE_DIR` (PR #62, issue #53), the Claude settings (issue #87), the iCloud settings (PR #204, issue #155) and the backup settings (PR #380, issue #364). The automated tests deliberately block the default `.env` lookup, so only these rows prove that a plain `load_settings()` reads the repo root's `.env`.
 
 Run these from the repo root after `npm run setup`, with synthetic values only. Several rows create and delete `.env`, so use a separate clean worktree, or move any real `.env` aside first (`move .env .env.bak` / `mv .env .env.bak`) and restore it afterwards.
 
