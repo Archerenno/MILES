@@ -208,7 +208,7 @@ Look and feel: [`docs/design.md`](design.md).
 - A `shortcut` is `{ key, ctrl?, alt? }`, with a letter in lower case. Without `ctrl` or `alt` it is a plain key: it does nothing while typing in a text field, and a letter needs Shift up. Frequent actions get one.
 - Two actions on one shortcut in one scope fail `Commands.test.tsx`; a section's shortcut also clashes with a global one. The test sees only the registry, so check other key handlers too: the reason prompt uses `1` to `4`, `N` and `Esc`, and while it shows these win, its `N` over Calendar's.
 - Don't use what the browser reserves (`Ctrl+T`, `Ctrl+N`, `Ctrl+W`) or text editing uses (such as `Ctrl+A`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
-- One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone, and so is a held key. While a modal dialog is open nothing runs, so open dialogs with `showModal`.
+- One listener, on `window`, runs shortcuts. A key that something else already took with `preventDefault` is left alone. A held key runs its action once: its repeats run nothing. While a modal dialog is open nothing runs, so open dialogs with `showModal`. In both cases a `Ctrl` or `Alt` shortcut is still kept from the browser.
 
 ### The Chat section
 
