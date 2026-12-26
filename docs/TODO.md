@@ -246,6 +246,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm when a calendar's name is left out of the log.** Only its number is logged when the name has `@ / \ : %`, looks like a phone number (seven or more digits), or contains the password or the part of the Apple ID before `@`. Other names are logged, cut at 60 characters. (From PR #322.)
 - **The iCloud timeout is per network wait, not per whole request.** A server that sends data very slowly can take longer than 30 seconds. (From PR #322's review.)
 - **`calendar.name` is deprecated in `caldav`.** `_calendars` in `miles.calendar.icloud.gateway` uses it. Replace it with `get_display_name()`. (From PR #322's review.)
+- **An iCloud calendar whose own address holds an encoded `#` or `?` is misread.** For `.../a%23b/`, `caldav` (`_quote_url_path` in its `collection.py`) builds an address that ends at `.../a`, so `miles.calendar.icloud.gateway` asks for calendar `a` and gives both the same `external_id`. If `a` exists, the other calendar's events never appear and `a` can be stored under its name; `a`'s own events are kept. If the name starts with `#` or `?`, the calendar can look complete and empty. The wrong address and id were confirmed against the invented iCloud; the rest was found by reading the code. Real iCloud ids are UUIDs or simple names such as `home`, so fix it only if one turns up: mark a calendar whose URL has a query or fragment as incomplete, with an id of its own. (From PR #322's review.)
 
 ## Focus timer (ML-38)
 

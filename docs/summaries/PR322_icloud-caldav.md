@@ -48,7 +48,7 @@ On `main`, filling in the iCloud settings does nothing: Calendar says "not fetch
 
 ### 2.2 Failing safely
 
-MILES deletes stored events that a complete pull no longer contains. So an answer that only looks empty, such as an error page, would wipe the calendar. The gateway therefore treats anything it can't trust as a failure or an incomplete calendar, and stored events stay. One unlikely exception is in §4.6.
+MILES deletes stored events that a complete pull no longer contains. So an answer that only looks empty, such as an error page, would wipe the calendar. The gateway therefore treats anything it can't trust as a failure or an incomplete calendar, and stored events stay. One unlikely exception, which loses no correctly stored event, is in §4.6.
 
 ### 2.3 Built only when set up
 
@@ -133,9 +133,11 @@ A repeat rule that can never match, such as hourly on 30 February, can hold up a
 
 If iCloud's list request fails with a 5xx answer that claims to be XML but is broken, Calendar says the answer couldn't be read instead of that iCloud couldn't be reached. MILES's log line has the same wrong category (`rejected`), but it also shows the real HTTP status, such as `status=503`, so the cause can be seen there. No events are lost. Not fixed; it is in `docs/TODO.md`.
 
-### 4.6 An event file with an unusual name is skipped
+### 4.6 A calendar with an unusual address is misread
 
-iCloud's answer can list the calendar itself next to its events, and `_event_texts` in `gateway.py` skips that entry. An event file whose name starts with `#` or `?` (sent as `%23` or `%3F`) is mistaken for it and skipped too, while its calendar still counts as complete. So the event is missing from MILES, or deleted from its stored copy. The event in iCloud isn't touched. This was confirmed against the invented iCloud. Such names are very unlikely on iCloud. Suggested fix: apply the "calendar itself" skip only when `result.calendar_data` is empty. Not fixed; it is in `docs/TODO.md`.
+If a calendar's own address holds an encoded `#` or `?` (`%23` or `%3F`), `caldav` cuts the address short there. MILES then asks iCloud for the wrong calendar, so the events of the right one never appear. The calendar can still look complete, and another calendar can be stored under its name. No correctly stored event is lost. Real iCloud ids are UUIDs or simple names such as `home`, so this is very unlikely. Not fixed; it is in `docs/TODO.md`, with a suggested fix.
+
+Event files with such names are not affected. An event file whose name starts with `#` or `?` is read, or makes its calendar incomplete if iCloud sends no data for it. iCloud's answer can also list the calendar itself. `_event_texts` in `gateway.py` leaves out an entry as that one only if it has no data and its address is exactly the calendar's own.
 
 ### 4.7 The timeout is per network wait
 
@@ -148,9 +150,9 @@ The gateway reads a calendar's name with `calendar.name`, which `caldav` has dep
 ## 5. Check before merging
 
 - The checklist in §1.1.
-- **Decide on the skipped event file in §4.6:** fix it before merging, or leave it in `docs/TODO.md`. This decision is open and doesn't block the merge.
-- Review ran in two cycles, the second after the owner's logging choice (§2.5). Each first declined the PR because private text could reach the output, and approved it once that was fixed. The approved code is ea004e0, and no code has changed since. The gaps in §4.6 to §4.8 came from review.
-- The scripts behind rows 1 to 8 were rerun on Linux on that code, against the invented iCloud, and the output matched the table in §7. This was not the Verify stage, so the rows stay pending.
+- Review ran in three cycles. The second followed the owner's logging choice (§2.5). Each of the first two declined the PR because private text could reach the output, and approved it once that was fixed. The third followed the owner's choice to fix skipped event files before merging (§4.6), and approved it with no required changes. The approved code is 3a51a94. The gaps in §4.6 to §4.8 came from review.
+- The scripts behind rows 1 to 8 were last run on Linux on ea004e0, before the event file fix, against the invented iCloud. The output matched the table in §7. This was not the Verify stage, so the rows stay pending.
+- `main` has moved well over 100 commits ahead with no conflict, and a trial merge passed ruff and 800 calendar and import tests; the merge stage still has to bring `main` in.
 
 ## 6. Docs updated
 
@@ -182,13 +184,4 @@ Run the setup in `docs/manual-tests/icloud-provider.md` first. Rows 1 to 8 use a
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first. The fix in §4.6 is optional. Rows 9 and 10 need real iCloud credentials and don't block the merge.
-
-## Cloud handoff
-Issue: #169
-PR: #322
-Branch: feat/issue-169-icloud-caldav
-Base: main
-Plan: plan/issue-169-icloud-caldav.md
-Reviewed: ea004e0d5eb063028df12c831fabfeefbbd1dc7c
-Needs Verify: none
+Ready once rows 1 to 8 pass and the owner has done the review in §1.1. No change is required first. Rows 9 and 10 need real iCloud credentials and don't block the merge.
