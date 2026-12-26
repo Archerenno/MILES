@@ -101,6 +101,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The API error body, and the handlers for validation errors and the systems service's refusals | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/windowed.py` (from a shortcut, with no terminal), `src/miles/server.py`, `src/miles/desktop.py` |
+| The app icon | `frontend/assets/`: `miles.svg` (the source) and `miles.ico`. Not part of the UI build. `ICON` in `src/miles/cli.py` holds the path; see [`docs/design.md`](design.md#desktop-window) |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/` or its feature's folder (such as `frontend/src/timer/Hours.tsx`), plus an entry in `frontend/src/sections/registry.ts` |
 | The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
