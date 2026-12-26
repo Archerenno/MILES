@@ -177,7 +177,7 @@ def test_a_refused_action(
 ) -> None:
     for step in before:
         if step == "wait":
-            clock.at(hours=4)
+            clock.at(hours=5)
         else:
             post(client, step, **WRITES[step])
     rows, recorded = stored(app), entries(client)
@@ -219,7 +219,7 @@ def test_a_body_takes_no_extra_field_and_must_be_sent(
         ("fix", {"minutes": 5.0}),
         ("fix", {"minutes": True}),
         ("fix", {"minutes": -1}),
-        ("fix", {"minutes": 181}),
+        ("fix", {"minutes": 241}),
     ],
 )
 def test_a_bad_value_is_refused_without_being_repeated(
@@ -231,14 +231,14 @@ def test_a_bad_value_is_refused_without_being_repeated(
 ) -> None:
     post(client, "start")
     if action == "fix":
-        clock.at(hours=4)
+        clock.at(hours=5)
     rows = stored(app)
 
     response = client.post(f"/api/timer/{action}", json=body)
 
     assert response.status_code == 422
     assert MARKER not in response.text
-    assert "181" not in response.text
+    assert "241" not in response.text
     assert stored(app) == rows
 
 
@@ -250,7 +250,7 @@ def test_a_run_past_the_cap_reads_as_flagged(
     clock.at(minutes=10)
     if paused:
         post(client, "pause", kind="needs")
-    clock.at(hours=3, minutes=11)
+    clock.at(hours=4, minutes=11)
 
     state = get(client)
 
@@ -263,7 +263,7 @@ def test_a_run_past_the_cap_reads_as_flagged(
     assert entries(client) == []
 
 
-@pytest.mark.parametrize("minutes", [0, 25, 180])
+@pytest.mark.parametrize("minutes", [0, 25, 240])
 def test_a_run_fixed_days_later_is_recorded(
     client: TestClient, app: FastAPI, clock: Clock, minutes: int
 ) -> None:
@@ -306,7 +306,7 @@ def test_a_lost_entry_does_not_fail_the_action(
 ) -> None:
     post(client, "start")
     if action == "fix":
-        clock.at(hours=4)
+        clock.at(hours=5)
     with app.state.engine.begin() as connection:
         connection.execute(text("DROP TABLE activity_entry"))
 
@@ -334,7 +334,7 @@ def test_a_failed_commit_stores_nothing_and_leaves_no_lock(
     for step in before:
         post(client, step, **WRITES[step])
     if action == "fix":
-        clock.at(hours=4)
+        clock.at(hours=5)
     rows = stored(app)
 
     def wait_briefly(connection: Any, *_: Any) -> None:

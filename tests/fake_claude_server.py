@@ -128,6 +128,8 @@ def fake_settings(
         ai_nzd_per_usd=NZD_PER_USD,
         icloud_username=None,
         icloud_app_password=None,
+        backup_dir=None,
+        backup_passphrase=None,
     )
 
 
