@@ -60,7 +60,7 @@ function isFreshEnter(event: KeyboardEvent): boolean {
 type FocusTarget = { kind: "element"; element: Element | null } | { kind: "row"; index: number };
 
 /** What to scroll back into view, clear of the command line, once a change is in the DOM. */
-type Reveal = { key: number | "add"; part: "field" | "message" };
+type Reveal = { key: number | "add"; part: "field" | "message" | "unsaved" };
 
 /** The owner's pre-session checklist: add, change, reorder and remove, all by keyboard. */
 export function ChecklistEditor() {
@@ -165,12 +165,13 @@ export function ChecklistEditor() {
     if (!input || !area?.contains(document.activeElement)) {
       return;
     }
-    const target =
-      part === "field"
-        ? input
-        : document.getElementById(input.getAttribute("aria-describedby") ?? "");
+    const targets = {
+      field: input,
+      message: document.getElementById(input.getAttribute("aria-describedby") ?? ""),
+      unsaved: area.querySelector(".checklist-unsaved"),
+    };
     // jsdom has no scrolling.
-    target?.scrollIntoView?.({ block: "nearest" });
+    targets[part]?.scrollIntoView?.({ block: "nearest" });
   }, [reveal]);
 
   function add(event: FormEvent) {
@@ -353,6 +354,7 @@ export function ChecklistEditor() {
                         onChange={(text) => {
                           setDrafts((all) => ({ ...all, [item.id]: text }));
                           setErrors((all) => without(all, item.id));
+                          setReveal({ key: item.id, part: "unsaved" });
                         }}
                         onKeyDown={(event) => {
                           if (isFreshEnter(event)) {
