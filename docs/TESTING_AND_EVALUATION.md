@@ -4986,7 +4986,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
+| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`, `systems`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
 | S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
 | S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter: no message row appears. Then one `you` row appears, with `one` and `two` on separate lines | browser |
 | S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
@@ -5853,9 +5853,9 @@ The exports keep every row away from a real database. A `warning:` line from uv 
 
 ## 63. Manual Systems Pages Testing (dev/test-only)
 
-Covers the Systems section's list page and system page (issue #117). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/`.
+Covers the Systems section's list page and system page (PR #360, issue #117). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/`.
 
-Run the rows in order. Use only invented names.
+Run the rows in order: later rows use what earlier ones made. Use only invented names. Button names are written as they look, in lower case. What happens to text typed while a save is still on its way is covered only by `Systems.test.tsx`, because a local save is too quick to do it by hand.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -5872,5 +5872,10 @@ Run the rows in order. Use only invented names.
 | 11 | Archive and show archived | Open `Sample garden`, press `archive`, then `confirm archive`. Press `all systems`, then tick **Show archived** with Space | `Archived.`, the fields can't be typed in, there is no `save`, and focus is on `unarchive`. The list leaves `Sample garden` out until the box is ticked, then marks it `archived` | browser |
 | 12 | Unarchive | Open `Sample garden` and press `unarchive` | `Unarchived.`, the fields can be typed in again and focus is on `archive` | browser |
 | 13 | A change made elsewhere isn't overwritten unnoticed | Open `Sample garden` in two tabs. In the first, change **Description** and save. In the second, change **Name** and press Enter | The second says it wasn't saved and the edits are kept. Its **Name** is what was typed and its **Description** is the first tab's. Pressing `save` then says `Saved.` | browser |
-| 14 | An unknown address is handled | Open `/systems/999`, then `/systems/abc` | Both show `System not found` and an `all systems` link | browser |
-| 15 | A stopped backend is reported | On a system page, stop `miles serve` and press `save` | An orange line says the change may not have been saved. What was typed stays | browser |
+| 14 | A save on a system archived elsewhere is explained | Open `Sample garden` in two tabs. In the first, press `archive`, then `confirm archive`. In the second, add ` unsaved` to **Name** and press Enter. Afterwards press `unarchive` in the second tab | The second says `This was archived elsewhere, so your edit wasn't saved. Any text you changed is still shown here, unsaved.` The typed name is still there, the fields can't be typed in and there is no `save`. After `unarchive`, `Unarchived.` shows and `save` is back | browser |
+| 15 | The active time system is cleared | Open `Sample household` and press `clear active time system` | `The active time system is cleared.` The button reads `set as active time system`, and the green `active time system` line above the form is gone | browser |
+| 16 | A sub-system of an archived system can't be changed | On `Sample household`, press `archive`, then `confirm archive`. Press `all systems`, tick **Show archived** and open `Sample shed`. Afterwards open `Sample household` through the `Part of` link and press `unarchive` | In the list, both `Sample household` and `Sample shed` are marked `archived`. The `Sample shed` page says `The system this is part of is archived. Unarchive that one to change this.`, its fields can't be typed in, and there is no `save`, `archive` or `unarchive`. After `unarchive`, `Sample shed` is listed on the `Sample household` page again | browser |
+| 17 | An unknown address is handled | Open `/systems/999`, then `/systems/abc` | Both show `System not found` and an `all systems` link | browser |
+| 18 | Data that can't be shown gives a message, not a blank app | Open `/`. Run in the page: `const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/systems') ? Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })) : f(u, o)`. Click `systems` in the navigation. Then click `Reload the page` | `Something went wrong` and `This page couldn't be shown.` show, with the navigation still above them. After the reload the list shows | browser |
+| 19 | A stopped backend is reported | On the `Sample garden` page, add ` two` to **Name**, stop `miles serve` and press `save` | `The change may not have been saved (status 502).` in orange. What was typed stays | browser |
+| 20 | A load error goes away after a later load works | With the backend still stopped, press `all systems`. Start `miles serve` again with the same database and wait until it's ready. Tick **Show archived** | First `Couldn't load this (status 502).` in orange. After the tick, the systems are listed and the orange line is gone | browser |
