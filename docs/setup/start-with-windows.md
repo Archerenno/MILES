@@ -23,7 +23,7 @@ A taskbar pin you made yourself stays; right-click it and choose "Unpin from tas
 
 The shortcuts point at this checkout. If you move the folder, run `add` again. Also run it once if you added the shortcuts before MILES had its own icon. Windows may keep showing the old icon for a while. They use your `.env` and your data where they are. A `MILES_` variable set only in one terminal doesn't apply to them.
 
-Run `remove` before going back to a version of MILES from before the shortcuts existed. Otherwise they stay behind and open nothing.
+Run `remove` before going back to a version of MILES from before the shortcuts existed. Otherwise they stay behind and open nothing. After going back to a version from before the icon, run `add` again: until then the shortcuts still open MILES but point at a missing icon.
 
 ## Updating MILES
 
