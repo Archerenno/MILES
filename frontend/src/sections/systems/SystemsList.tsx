@@ -56,7 +56,9 @@ function ListPage() {
   const [errors, setErrors] = useState(NO_ERRORS);
   const nameField = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
-  const { message, show, clear } = useStatusMessage();
+  /** The message about the last failed load, until a load succeeds. */
+  const loadError = useRef<number | null>(null);
+  const { message, show, clear, dismiss } = useStatusMessage();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,16 +67,20 @@ function ListPage() {
       (answer) => {
         if (!signal.aborted) {
           setSystems(answer.systems);
+          if (loadError.current !== null) {
+            dismiss(loadError.current);
+            loadError.current = null;
+          }
         }
       },
       (error: unknown) => {
         if (!signal.aborted) {
-          show(loadFailure(error), "error");
+          loadError.current = show(loadFailure(error), "error");
         }
       },
     );
     return () => controller.abort();
-  }, [showArchived, loads, show]);
+  }, [showArchived, loads, show, dismiss]);
 
   useEffect(() => {
     if (errors.name !== undefined) {

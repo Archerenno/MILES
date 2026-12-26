@@ -207,6 +207,33 @@ describe("Systems list page", () => {
     expect(main().queryByText("Loading…")).not.toBeInTheDocument();
   });
 
+  it("clears a load error once a later load succeeds", async () => {
+    routes["GET /api/systems"] = () => new Response("", { status: 500 });
+    routes["GET /api/systems?include_archived=true"] = list(garden);
+    const user = open("/systems");
+    await says("Couldn't load this (status 500).");
+
+    await user.click(main().getByRole("checkbox", { name: "Show archived" }));
+
+    await main().findByRole("link", { name: "Sample garden" });
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it("keeps what was created when the list loads again", async () => {
+    routes["GET /api/systems"] = () => new Response("", { status: 500 });
+    routes["POST /api/systems"] = () => {
+      routes["GET /api/systems"] = list(garden);
+      return json(garden, 201);
+    };
+    const user = open("/systems");
+    await says("Couldn't load this (status 500).");
+
+    await user.type(field("New system name"), "Sample garden{Enter}");
+
+    await main().findByRole("link", { name: "Sample garden" });
+    expect(status()).toHaveTextContent("Created Sample garden.");
+  });
+
   it("says when MILES can't be reached", async () => {
     open("/systems");
 
@@ -286,6 +313,59 @@ describe("System page", () => {
 
     await says("Saved.");
     expect(field("Name")).toHaveValue("Sample household one two");
+  });
+
+  it("keeps text changed back while a save is on its way", async () => {
+    stubHousehold();
+    let answer!: (response: Response) => void;
+    routes["PUT /api/systems/1"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = open("/systems/1");
+    await heading("Sample household");
+
+    await user.type(field("Name"), "X{Enter}");
+    await user.type(field("Name"), "{Backspace}");
+    await act(async () => answer(json({ ...household, name: "Sample householdX", version: 2 })));
+
+    await says("Saved.");
+    expect(field("Name")).toHaveValue("Sample household");
+  });
+
+  it("follows the server again for text changed back during a refused save", async () => {
+    stubHousehold();
+    let answer!: (response: Response) => void;
+    routes["PUT /api/systems/1"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = open("/systems/1");
+    await heading("Sample household");
+
+    await user.type(field("Name"), "X{Enter}");
+    await user.type(field("Name"), "{Backspace}");
+    stubHousehold({ ...household, name: "Renamed elsewhere", version: 2 });
+    await act(async () => answer(refusal(409, "stale_write", "Synthetic.")()));
+
+    await says("it wasn't saved");
+    expect(field("Name")).toHaveValue("Renamed elsewhere");
+  });
+
+  it.each([
+    ["the system", 1, "stale_write"],
+    ["its parent", 2, "archived"],
+  ])("says a save was not made when %s was archived elsewhere", async (_, id, code) => {
+    routes["GET /api/systems/1"] = detail(household);
+    routes["GET /api/systems/2"] = detail(shed);
+    routes[`PUT /api/systems/${id}`] = () => {
+      routes["GET /api/systems/1"] = detail({ ...household, archived_at: archivedAt, version: 2 });
+      return refusal(409, code, "Synthetic.")();
+    };
+    const user = open(`/systems/${id}`);
+    await heading(id === 1 ? "Sample household" : "Sample shed");
+
+    await user.type(field("Name"), " unsaved{Enter}");
+
+    await says("archived elsewhere, so your edit wasn't saved");
+    expect(status()).toHaveTextContent("still shown here, unsaved");
+    expect(status()).not.toHaveTextContent("save again");
+    noButton("Save");
+    expect((field("Name") as HTMLInputElement).value).toMatch(/ unsaved$/);
   });
 
   it("shows 422 messages beside each field and focuses the first", async () => {

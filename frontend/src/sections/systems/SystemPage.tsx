@@ -39,6 +39,11 @@ async function loadDetail(id: number, signal?: AbortSignal): Promise<Detail> {
   return { system, subSystems: sub_systems, parent };
 }
 
+/** An archived system, or one under an archived parent, can't be changed. */
+function isReadOnly({ system, parent }: Detail): boolean {
+  return system.archived_at !== null || (parent !== null && parent.archived_at !== null);
+}
+
 /** Only what the owner has changed. An untouched field follows the server. */
 interface Edits {
   name?: string;
@@ -63,6 +68,7 @@ function DetailPage({ id }: { id: number }) {
   /** Set to move focus once the buttons have changed. */
   const [focusOn, setFocusOn] = useState<{ button: "cancel" | "archive" } | null>(null);
   const sending = useRef(false);
+  const saving = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
   const descriptionField = useRef<HTMLTextAreaElement>(null);
   const subNameField = useRef<HTMLInputElement>(null);
@@ -70,7 +76,7 @@ function DetailPage({ id }: { id: number }) {
   const cancelButton = useRef<HTMLButtonElement>(null);
   const { message, show, clear } = useStatusMessage();
 
-  /** Loads the page again. False, with a message, when it can't. */
+  /** Loads the page again. Null, with a message, when it can't. */
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       try {
@@ -78,7 +84,7 @@ function DetailPage({ id }: { id: number }) {
         if (!signal?.aborted) {
           setDetail(loaded);
         }
-        return true;
+        return loaded;
       } catch (error) {
         if (!signal?.aborted) {
           if (error instanceof ApiError && error.status === 404) {
@@ -87,7 +93,7 @@ function DetailPage({ id }: { id: number }) {
             show(loadFailure(error), "error");
           }
         }
-        return false;
+        return null;
       }
     },
     [id, show],
@@ -129,7 +135,14 @@ function DetailPage({ id }: { id: number }) {
    */
   async function write(
     change: () => Promise<void>,
-    { onFields, stale }: { onFields?: (error: unknown) => boolean; stale?: string } = {},
+    {
+      onFields,
+      onConflict,
+    }: {
+      onFields?: (error: unknown) => boolean;
+      /** The message for a refusal, chosen from what was loaded again. */
+      onConflict?: (loaded: Detail, staleWrite: boolean) => string | undefined;
+    } = {},
   ) {
     if (sending.current) {
       return;
@@ -143,11 +156,13 @@ function DetailPage({ id }: { id: number }) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         const staleWrite = error.code === "stale_write";
-        if (await refresh()) {
+        const loaded = await refresh();
+        if (loaded) {
           show(
-            staleWrite
-              ? (stale ?? "This changed elsewhere, so nothing was saved. It's loaded again.")
-              : writeFailure(error),
+            onConflict?.(loaded, staleWrite) ??
+              (staleWrite
+                ? "This changed elsewhere, so nothing was saved. It's loaded again."
+                : writeFailure(error)),
             "error",
           );
         }
@@ -165,12 +180,14 @@ function DetailPage({ id }: { id: number }) {
     const topLevel = system.parent_id === null;
     const ownArchived = system.archived_at !== null;
     const parentArchived = parent !== null && parent.archived_at !== null;
-    const readOnly = ownArchived || parentArchived;
+    const readOnly = isReadOnly({ system, subSystems, parent });
     const name = edits.name ?? system.name;
     const description = edits.description ?? system.description;
 
     function edit(field: keyof Edits, value: string) {
-      setEdits((now) => ({ ...now, [field]: value === system[field] ? undefined : value }));
+      // During a save the stored value is about to change, so what is typed is kept until then.
+      const untouched = !saving.current && value === system[field];
+      setEdits((now) => ({ ...now, [field]: untouched ? undefined : value }));
     }
 
     function save(event: FormEvent) {
@@ -180,22 +197,38 @@ function DetailPage({ id }: { id: number }) {
       }
       void write(
         async () => {
-          const saved = await updateSystem(id, {
-            expected_version: system.version,
-            name,
-            description,
-          });
-          replace(saved);
-          // What was typed since it was sent stays.
-          setEdits((now) => ({
-            name: now.name === edits.name ? undefined : now.name,
-            description: now.description === edits.description ? undefined : now.description,
-          }));
-          show("Saved.");
+          let saved: System | undefined;
+          saving.current = true;
+          try {
+            saved = await updateSystem(id, {
+              expected_version: system.version,
+              name,
+              description,
+            });
+            replace(saved);
+            show("Saved.");
+          } finally {
+            saving.current = false;
+            const stored = saved ?? system;
+            // What was typed since it was sent stays, unless it matches what is stored.
+            setEdits((now) => {
+              const left = (field: keyof Edits) =>
+                (saved && now[field] === edits[field]) || now[field] === stored[field]
+                  ? undefined
+                  : now[field];
+              return { name: left("name"), description: left("description") };
+            });
+          }
         },
         {
-          stale:
-            "This changed elsewhere, so it wasn't saved. Your edits are kept: save again to replace the newer version.",
+          onConflict: (loaded, staleWrite) => {
+            if (isReadOnly(loaded)) {
+              return "This was archived elsewhere, so your edit wasn't saved. Any text you changed is still shown here, unsaved.";
+            }
+            return staleWrite
+              ? "This changed elsewhere, so it wasn't saved. Your edits are kept: save again to replace the newer version."
+              : undefined;
+          },
           onFields: (error) => {
             const fields = formErrors(error, ["name", "description"]);
             if (fields) {
