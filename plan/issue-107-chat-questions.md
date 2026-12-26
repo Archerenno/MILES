@@ -60,7 +60,7 @@ The owner's criteria override the issue, the scope and earlier assumptions where
 - ASSUMED: when a dialog closes, Chat moves the focus only if nothing usable has it: not from a control, and not while another dialog is open (because the shell decides where a dialog gives it back).
 - ASSUMED: after "Try again" or a delete, the focus goes to what the keys act on, and Enter doesn't choose or send for 500 ms (because a second press would otherwise answer a question).
 - ASSUMED: a question arriving or changing doesn't take the focus from "Try again" or "delete conversation", though the number keys then wait for the focus to return (because Enter there means something else).
-- ASSUMED: a view scrolled up from the end stays where it is when a question arrives, resolves or changes the panel's height (because jumping would lose the owner's place).
+- ASSUMED: a view scrolled up from the end stays where it is when a question arrives, changes the panel's height, or resolves into a row above the last one (because jumping would lose the owner's place). A question that resolves into the last row takes the view to the end, as a new message does.
 - ASSUMED: deleting or replacing the conversation removes every resolved question on screen, including one resolved while Chat was open (because they belonged to it).
 - ASSUMED: while the focus is in a conversation squeezed to nothing, it takes 4rem from the choices (because "try again" must be seen to be pressed).
 
