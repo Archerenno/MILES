@@ -10,20 +10,18 @@ Criticality: high
 
 ### 1.1 Formal review checklist
 
-Your own decisions aren't listed: Ctrl+Enter to send a message, with Enter for a new line and nothing special on Shift+Enter, one question at a time, arrows or numbers, the box off while choices show, "Other" on every choice question, going back, the check before several answers are sent, the 15-second re-read, a typed number meaning the position, a waiting question taking over, and its return after Esc and one message.
+Your own decisions aren't listed: Ctrl+Enter to send a message, with Enter for a new line and nothing special on Shift+Enter, one question at a time, arrows or numbers, the box off while choices show, "Other" on every choice question, going back, the check before several answers are sent, the 15-second re-read, a typed number meaning the position, a waiting question taking over, its return after Esc and one message, no check for a single question, and no hint that names Ctrl+Enter.
 
 Decide, most consequential first:
 
-1. **With one question waiting, one press sends the answer for good.** That is a number key or Enter on a choice, or Ctrl+Enter on words you typed. There is no check, and a stored answer can't be changed (§3.4).
-2. **Ctrl+Enter also takes and sends your words for a question, not only messages.** Enter starts a new line in every state of the box. You named only the message, so confirm this (§3.2).
-3. **Picks you haven't confirmed are lost when you leave Chat, and a question that times out before the check is sent takes its default,** even if you had picked something else (§3.4).
-4. **Esc turns words written for "Other", or for a free-text question, into a message to MILES.** The next Ctrl+Enter then sends them to Claude (§3.3).
-5. **With no question waiting, nothing on screen names Ctrl+Enter.** If you are used to Enter, you just get a new line. Decide whether you want a small hint beside `send`, as a follow-up (§4.2).
-6. **A large question leaves almost no conversation in sight,** even at 1280 x 800. Accept this for now, or ask for a change (§4.2).
-7. **For 500 ms after the check opens, Enter doesn't send it, and for 500 ms after "try again" or a delete, neither Enter nor Ctrl+Enter answers a question.** Nothing on screen says so. A later second press can still send (§3.4, §4.2).
-8. **Only Ctrl sends.** Cmd or Meta with Enter doesn't, and neither does Ctrl with Shift or Alt (§3.2).
-9. **Text typed while the questions load stays a message to MILES,** and Ctrl+Enter does nothing until they have been read or the read has failed (§3.3).
-10. **Once a set has held two questions, it ends in the check,** even if only one is left. Questions you skipped come straight up again after the send (§3.4).
+1. **Ctrl+Enter also takes and sends your words for a question, not only messages.** Enter starts a new line in every state of the box. You named only the message, so confirm this (§3.2).
+2. **Picks you haven't confirmed are lost when you leave Chat, and a question that times out before the check is sent takes its default,** even if you had picked something else (§3.4).
+3. **Esc turns words written for "Other", or for a free-text question, into a message to MILES.** The next Ctrl+Enter then sends them to Claude (§3.3).
+4. **A large question leaves almost no conversation in sight,** even at 1280 x 800. Accept this for now, or ask for a change (§4.2).
+5. **For 500 ms after the check opens, Enter doesn't send it, and for 500 ms after "try again" or a delete, neither Enter nor Ctrl+Enter answers a question.** Nothing on screen says so. A later second press can still send (§3.4, §4.2).
+6. **Only Ctrl sends.** Cmd or Meta with Enter doesn't, and neither does Ctrl with Shift or Alt (§3.2).
+7. **Text typed while the questions load stays a message to MILES,** and Ctrl+Enter does nothing until they have been read or the read has failed (§3.3).
+8. **Once a set has held two questions, it ends in the check,** even if only one is left. Questions you skipped come straight up again after the send (§3.4).
 
 Check:
 
@@ -44,7 +42,7 @@ To message MILES instead, press Esc. After one message the question returns.
 
 Code matches the answers, never Claude, and no Claude key is needed. If a question's time limit runs out, its default is used and Chat says so.
 
-You could adjust how often Chat looks for questions (15 seconds), whether a single question needs a check, whether unsent picks are kept, whether the box names its send key, and how much room the conversation keeps. Notifications come later (#73).
+You could adjust how often Chat looks for questions (15 seconds), whether unsent picks are kept, and how much room the conversation keeps. Notifications come later (#73).
 
 ## 2. What was built, compared with the plan
 
@@ -132,9 +130,10 @@ Assumed:
 
 ### 3.4 One question is sent at once, several are checked first
 
-Component: answering, the core of this feature. You asked for the check when there are several questions. Assumed:
+Component: answering, the core of this feature. You asked for the check when there are several questions, and decided on 2026-12-26 that a single question has none: its number, Enter on a choice, or Ctrl+Enter on your words stores the answer for good. The alternative was a second key press for every question.
 
-- A single question has no check: its number, Enter on a choice, or Ctrl+Enter on your words stores the answer for good. The alternative is a second key press for every question.
+Assumed:
+
 - A set that has held two questions always ends in the check, until nothing waits, so that a second press can't send the next one unread.
 - Unsent picks are only on screen. Leaving Chat loses them, and the questions stay waiting. A time limit keeps running, and the default is used if it ends before you send.
 - The check ignores Enter and its send button for 500 ms each time it comes up. For 500 ms after "try again" or a delete, Enter doesn't choose and Ctrl+Enter doesn't take or send words for a question. Number keys and messages don't wait.
@@ -168,11 +167,11 @@ Review history:
 
 ### 4.2 Known gaps
 
-All are in `docs/TODO.md`. The reviewer judged none of them blocking.
+All but the first are in `docs/TODO.md`. The reviewer judged none of them blocking.
 
 **For your attention:**
 
-- With no question waiting, nothing on screen names Ctrl+Enter, so Enter just gives a new line. The keys line names it only while the box holds an answer. A small hint beside `send` is a possible follow-up, for you to decide.
+- With no question waiting, nothing on screen names Ctrl+Enter, so Enter just gives a new line. The keys line names it only while the box holds an answer. You decided on 2026-12-26 not to add a hint.
 - Under a large question, such as one with six choices, the conversation shrinks to about 16 px, even at 1280 x 800. You can hardly read it until you answer or Tab into it, which gives it at least 64 px. From the box or the panel, Page Up and Page Down then move it only about 14 px. A fixed share for the conversation would take choices off a small window.
 
 Lesser:
@@ -318,7 +317,7 @@ unset MILES_DB_PATH
 
 Not yet. Verify still has to pass on the laptop, and you have the formal review in §1.1 to do.
 
-Suggested further changes: none are needed before merging, unless you decide otherwise on an item in §1.1. The two most worth a follow-up are a hint that names Ctrl+Enter beside `send`, and the conversation's room under a large question (§4.2).
+Suggested further changes: none are needed before merging, unless you decide otherwise on an item in §1.1. The one most worth a follow-up is the conversation's room under a large question (§4.2).
 
 ## Cloud handoff
 Issue: #107
