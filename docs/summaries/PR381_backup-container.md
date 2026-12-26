@@ -32,7 +32,15 @@ A backup is most needed when MILES itself doesn't run. `docs/backup-format.md` d
 
 ### 2.4 Compared with the plan
 
-Built as planned, with no divergence. Approved in review round 1. Packing the files, settings, retention and the actual backup run are later tasks.
+Built as planned, with no divergence. The first build was approved in review round 1 and in a thorough review. Packing the files, settings, retention and the actual backup run are later tasks.
+
+The owner then asked for three changes, approved in round 1 of a new count. They touch documents only, not the encryption code or its tests:
+
+- `main` is merged in, with both sides' notes in `docs/TODO.md` under one ML-21 heading.
+- `docs/TESTING_AND_EVALUATION.md` has a section 63 that points to the manual tests.
+- The owner's approval of the package is recorded: "use of new crypto library is approved for 363".
+
+After the merge, `npm run check` passes: 4266 backend tests (7 skipped) and 771 frontend tests.
 
 ## 3. Design decisions
 
@@ -40,7 +48,7 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 ## 4. Technical notes
 
-1. **Package: `cryptography`** (approved by the owner). It was already installed through Google sign-in and is now declared directly, so a calendar change can't remove it. The alternative was `pyrage`, which writes the standard `age` format with stand-alone tools, but would be another new package and wasn't tried on Python 3.15. If this choice were wrong, a replacement after real backups exist would mean supporting both formats.
+1. **Package: `cryptography`** (approved by the owner). The approval covers the package; using it for scrypt and AES-256-GCM in MILES's own container is still `ASSUMED:`. It was already installed through Google sign-in and is now declared directly, so a calendar change can't remove it. The alternative was `pyrage`, which writes the standard `age` format with stand-alone tools, but would be another new package and wasn't tried on Python 3.15. If this choice were wrong, a replacement after real backups exist would mean supporting both formats.
 2. **Damaged header or wrong passphrase** (planner, `ASSUMED:`). Damage to most of the first 51 bytes shows as `wrong_passphrase`, because the header has no other check. The owner could doubt a correct passphrase when the file is the problem. Settings outside the allowed bounds show as `damaged`.
 3. **Cost of opening a file** (planner, `ASSUMED:`). scrypt uses N = 2^17, r = 8, p = 1, about 128 MiB of memory for each file. Each file records its own values, so this can be raised later.
 4. **Empty or invalid passphrase** (planner, `ASSUMED:`). It is refused with an error that doesn't show it.
@@ -51,12 +59,15 @@ None that users experience: no screen, command or setting uses this yet. The cho
 
 ## 5. Check before merging
 
-1. The `cryptography` package (§4 item 1) is approved by the owner. Nothing to check.
+1. The `cryptography` package (§4 item 1) is approved by the owner. The planner's choices in §4 items 1 to 4 are still assumptions. The format is cheap to change only until the first real backup.
 2. The code and tests have run on Linux only, not on the owner's Windows PC.
+3. Section 63 has no line in the Contents list of `docs/TESTING_AND_EVALUATION.md`, unlike section 62. It was left alone because the owner asked for nothing else to change.
+4. The "Checks" section of the PR description still shows the test counts from before the merge. The current ones are in §2.4.
 
 ## 6. Docs updated
 
 - `docs/manual-tests/backup-container.md`: new page with the script and rows of §7.
+- `docs/TESTING_AND_EVALUATION.md`: new section 63, which points to that page.
 - `docs/TODO.md`: the notes for later tasks, under "Encrypted backups (ML-21)".
 - `docs/architecture.md`: the scrypt cost and why, on top of what the build added.
 - `docs/backup-format.md`: says that an empty passphrase is refused.
@@ -82,7 +93,7 @@ Run the setup block in `docs/manual-tests/backup-container.md` first. It creates
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge. No changes suggested on this branch. The follow-ups are in `docs/TODO.md`.
+Ready to merge. The only suggestion is the missing Contents line (§5 item 3), which doesn't block the merge. The follow-ups are in `docs/TODO.md`.
 
 ## Cloud handoff
 Issue: #363
