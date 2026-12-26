@@ -114,6 +114,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
 62. [Manual Folder Settings Testing (dev/test-only)](#62-manual-folder-settings-testing-devtest-only)
 63. [Manual Task Storage Testing (dev/test-only)](#63-manual-task-storage-testing-devtest-only)
+64. [Manual Systems Pages Testing (dev/test-only)](#64-manual-systems-pages-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -1392,7 +1393,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 
 Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115), and JSON writes (PR #241, issue #102). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
 
-The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+The rows that call `window.__try` need a helper, because no screen shows all of these error details. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
 
 ```js
 window.__client = await import('/src/api/client.ts');
@@ -1409,7 +1410,7 @@ window.__try = async (fakeFetch, init) => {
 'ready'
 ```
 
-The rows that call `window.__write` need the write helper, because no screen uses `apiWrite` yet. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
+The rows that call `window.__write` need the write helper, because no screen shows exactly what `apiWrite` sends. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
 
 ```js
 window.__client = await import('/src/api/client.ts');
@@ -4995,7 +4996,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
+| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`, `systems`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
 | S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
 | S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter: no message row appears. Then one `you` row appears, with `one` and `two` on separate lines | browser |
 | S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
@@ -5947,3 +5948,33 @@ EOF
 | Deleting a checklist occurrence finds its links through an index, not by reading the whole table | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/index/miles.db"; migrate; try "EXPLAIN QUERY PLAN SELECT id FROM checklist_occurrence_task WHERE occurrence_id = 1"` | `migrated`, then one line containing `SEARCH checklist_occurrence_task USING COVERING INDEX ix_checklist_occurrence_task_occurrence_id (occurrence_id=?)`. It doesn't contain `SCAN` | cli |
 | Known limit: the database accepts an empty name and a series that ends before it starts | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/loose/miles.db"; migrate; try "INSERT INTO checklist_template (created_at, updated_at, name) VALUES (NOW, '')" "$S VALUES (NOW, 1, 'x', '2026-03-30', '2026-01-05', 'day', 7)"` | `migrated`, `ok`, `ok` | cli |
 | MILES starts on a new database and reports the new revision | Port 8791 must be free. `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8791; uv run miles serve > "$W/serve.log" 2>&1 & P=$!; for i in $(seq 60); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 0.5; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"eefb818b2246"}` | cli |
+
+## 64. Manual Systems Pages Testing (dev/test-only)
+
+Covers the Systems section's list page and system page (PR #360, issue #117). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/`.
+
+Run the rows in order: later rows use what earlier ones made. Use only invented names. Button names are written as they look, in lower case. What happens to text typed while a save is still on its way is covered only by `Systems.test.tsx`, because a local save is too quick to do it by hand.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The section opens by keyboard, with focus on its heading | From Home, press Ctrl+K, type `systems` and press Enter. Then press Tab once | `/systems` opens, `systems` is current in the navigation, and `No systems to show.` shows. Before Tab, `document.activeElement.textContent` is `Systems`. After Tab the cursor is in **New system name** | browser |
+| 2 | A system is made with a name and Enter | Type `Sample household`, press Enter, type `Sample garden`, press Enter | Each is listed, `Created Sample garden.` shows, and the field is empty and still has the cursor | browser |
+| 3 | A refused name is shown beside the field | With the field empty, press Enter | `Enter a name.` in orange under the field, which has an orange border and the cursor. Nothing is added | browser |
+| 4 | A system page opens filled in | Tab to the `Sample household` link and press Enter | The heading is `Sample household` and has focus. **Name** holds `Sample household` | browser |
+| 5 | Name and description are saved | Type `An invented system.` in **Description**, then focus `save` and press Enter. Reload the page | `Saved.` shows. After the reload the description is still there | browser |
+| 6 | A long name is refused beside the field | Fill **Name** with 121 letters and press Enter | `Use 120 characters or fewer.` under **Name**, which has focus and keeps the text. Reloading shows `Sample household` | browser |
+| 7 | The active time system is set | Press `set as active time system`, then `all systems` | `This is now the active time system.` and the button reads `clear active time system`. The help text says it is separate from the system document MILES answers from. In the list, `active time system` follows `Sample household` only | browser |
+| 8 | A sub-system is added and indented | Open `Sample household`, type `Sample shed` in **New sub-system name** and press Enter. Press `all systems` | `Created Sample shed.` and it is listed on the page. In the list it is indented under `Sample household` | browser |
+| 9 | A sub-system has no active or sub-system parts | Open `Sample shed` | `Part of Sample household` with a link, a form and `archive`. No `set as active time system` and no `add sub-system` | browser |
+| 10 | The active system can't be archived, and the message is in view | Set the window to 800 x 600. On `Sample household`, Tab to `archive`, press Enter twice, then Enter on `archive` again and Shift+Tab to `confirm archive`, and press Enter | The first Enter shows `confirm archive` and `cancel` with focus on `cancel`. The second puts `archive` back. After `confirm archive`, `The active time system can't be archived.` shows in orange at the top of the window, and focus is on `archive` | browser |
+| 11 | Archive and show archived | Open `Sample garden`, press `archive`, then `confirm archive`. Press `all systems`, then tick **Show archived** with Space | `Archived.`, the fields can't be typed in, there is no `save`, and focus is on `unarchive`. The list leaves `Sample garden` out until the box is ticked, then marks it `archived` | browser |
+| 12 | Unarchive | Open `Sample garden` and press `unarchive` | `Unarchived.`, the fields can be typed in again and focus is on `archive` | browser |
+| 13 | A change made elsewhere isn't overwritten unnoticed | Open `Sample garden` in two tabs. In the first, change **Description** and save. In the second, change **Name** and press Enter | The second says it wasn't saved and the edits are kept. Its **Name** is what was typed and its **Description** is the first tab's. Pressing `save` then says `Saved.` | browser |
+| 14 | A save on a system archived elsewhere is explained | Open `Sample garden` in two tabs. In the first, press `archive`, then `confirm archive`. In the second, add ` unsaved` to **Name** and press Enter. Afterwards press `unarchive` in the second tab | The second says `This was archived elsewhere, so your edit wasn't saved. Any text you changed is still shown here, unsaved.` The typed name is still there, the fields can't be typed in and there is no `save`. After `unarchive`, `Unarchived.` shows and `save` is back | browser |
+| 15 | The active time system is cleared | Open `Sample household` and press `clear active time system` | `The active time system is cleared.` The button reads `set as active time system`, and the green `active time system` line above the form is gone | browser |
+| 16 | A sub-system of an archived system can't be changed | On `Sample household`, press `archive`, then `confirm archive`. Press `all systems`, tick **Show archived** and open `Sample shed`. Afterwards open `Sample household` through the `Part of` link and press `unarchive` | In the list, both `Sample household` and `Sample shed` are marked `archived`. The `Sample shed` page says `The system this is part of is archived. Unarchive that one to change this.`, its fields can't be typed in, and there is no `save`, `archive` or `unarchive`. After `unarchive`, `Sample shed` is listed on the `Sample household` page again | browser |
+| 17 | An unknown address is handled | Open `/systems/999`, then `/systems/abc` | Both show `System not found` and an `all systems` link | browser |
+| 18 | Data that can't be shown gives a message, not a blank app | Open `/`. Run in the page: `const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/systems') ? Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })) : f(u, o)`. Click `systems` in the navigation. Then click `Reload the page` | `Something went wrong` and `This page couldn't be shown.` show, with the navigation still above them. After the reload the list shows | browser |
+| 19 | A stopped backend is reported | On the `Sample garden` page, add ` two` to **Name**, stop `miles serve` and press `save` | `The change may not have been saved (status 502).` in orange. What was typed stays | browser |
+| 20 | A load error goes away after a later load works | With the backend still stopped, press `all systems`. Start `miles serve` again with the same database and wait until it's ready. Tick **Show archived** | First `Couldn't load this (status 502).` in orange. After the tick, the systems are listed and the orange line is gone | browser |
+| 21 | A building block that can't be read stops its system's page, not the list | With the backend running, in Git Bash from the worktree root: `curl -s -o /dev/null -w '%{http_code}\n' --json '{"name": "Sample rotation", "definition": {"kind": "rotation", "schema_version": 1, "items": []}}' http://localhost:5173/api/systems/1/primitives`. Open `/systems/1`. Then run `MILES_DB_PATH="$TEMP/miles-verify/miles.db" uv run python -c "import os, sqlite3; c = sqlite3.connect(os.environ['MILES_DB_PATH']); c.execute('update system_primitive set schema_version = 99'); c.commit()"` (use the backend's own `MILES_DB_PATH` if you chose another) and reload. Press `all systems`, then open `Sample shed` | `201`. The page first opens as usual, with no sign of `Sample rotation`. After the reload it shows `Stored data can't be read.` in orange and no form. The list still shows every system. The `Sample shed` page shows the same message, because it loads its parent too | browser |
