@@ -1,11 +1,12 @@
-"""``/api/systems`` and ``/api/active-system``.
+"""``/api/systems``, ``/api/primitives`` and ``/api/active-system``.
 
-Names and descriptions are personal. They travel only in JSON bodies, and a URL
-carries only ids and ``include_archived``. Routes only call the service and
-commit; a refusal is a ``SystemsError``, answered by :mod:`miles.api.errors`.
+Names, descriptions, notes and definitions are personal. They travel only in JSON
+bodies, and a URL carries only ids and ``include_archived``. Routes only call the
+service and commit; a refusal is a ``SystemsError``, answered by
+:mod:`miles.api.errors`.
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Path
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from miles.api.commit import guarded_commit
 from miles.api.deps import SessionDep
 from miles.systems import service
-from miles.systems.models import System
+from miles.systems.kinds import AnyDefinition
+from miles.systems.models import Primitive, System
 
 MAX_ID = 2**63 - 1
 """The largest integer SQLite can store."""
@@ -27,6 +29,7 @@ class _Body(BaseModel):
 
 Id = Annotated[int, Field(strict=True, ge=1, le=MAX_ID)]
 SystemId = Annotated[int, Path(ge=1, le=MAX_ID)]
+PrimitiveId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
 class CreateBody(_Body):
@@ -45,6 +48,23 @@ class VersionBody(_Body):
     expected_version: Id
 
 
+class CreatePrimitiveBody(_Body):
+    name: str
+    notes: str = ""
+    definition: AnyDefinition
+
+
+class UpdatePrimitiveBody(_Body):
+    expected_definition_version: Id
+    name: str
+    notes: str
+    definition: AnyDefinition
+
+
+class PrimitiveVersionBody(_Body):
+    expected_definition_version: Id
+
+
 class ActiveSystemBody(_Body):
     system_id: Id | None
 
@@ -61,8 +81,8 @@ class SystemsResponse(BaseModel):
 class SystemResponse(BaseModel):
     system: System
     sub_systems: list[System]
-    primitives: list[Any]
-    """Always empty until primitives exist."""
+    primitives: list[Primitive]
+    """Oldest first."""
 
 
 @router.get("/systems")
@@ -86,7 +106,10 @@ def get_system(
     sub_systems = service.list_sub_systems(
         session, system_id, include_archived=include_archived
     )
-    return SystemResponse(system=system, sub_systems=sub_systems, primitives=[])
+    primitives = service.list_primitives(
+        session, system_id, include_archived=include_archived
+    )
+    return SystemResponse(system=system, sub_systems=sub_systems, primitives=primitives)
 
 
 @router.put("/systems/{system_id}")
@@ -112,6 +135,60 @@ def post_unarchive(
     system = service.unarchive_system(session, system_id, body.expected_version)
     guarded_commit(session)
     return system
+
+
+@router.post("/systems/{system_id}/primitives", status_code=201)
+def post_primitive(
+    system_id: SystemId, body: CreatePrimitiveBody, session: SessionDep
+) -> Primitive:
+    primitive = service.create_primitive(
+        session, system_id, body.name, body.definition, body.notes
+    )
+    guarded_commit(session)
+    return primitive
+
+
+@router.get("/primitives/{primitive_id}")
+def get_primitive(primitive_id: PrimitiveId, session: SessionDep) -> Primitive:
+    return service.get_primitive(session, primitive_id)
+
+
+@router.put("/primitives/{primitive_id}")
+def put_primitive(
+    primitive_id: PrimitiveId, body: UpdatePrimitiveBody, session: SessionDep
+) -> Primitive:
+    primitive = service.update_primitive(
+        session,
+        primitive_id,
+        body.expected_definition_version,
+        body.name,
+        body.notes,
+        body.definition,
+    )
+    guarded_commit(session)
+    return primitive
+
+
+@router.post("/primitives/{primitive_id}/archive")
+def post_primitive_archive(
+    primitive_id: PrimitiveId, body: PrimitiveVersionBody, session: SessionDep
+) -> Primitive:
+    primitive = service.archive_primitive(
+        session, primitive_id, body.expected_definition_version
+    )
+    guarded_commit(session)
+    return primitive
+
+
+@router.post("/primitives/{primitive_id}/unarchive")
+def post_primitive_unarchive(
+    primitive_id: PrimitiveId, body: PrimitiveVersionBody, session: SessionDep
+) -> Primitive:
+    primitive = service.unarchive_primitive(
+        session, primitive_id, body.expected_definition_version
+    )
+    guarded_commit(session)
+    return primitive
 
 
 @router.get("/active-system")

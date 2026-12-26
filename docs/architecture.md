@@ -75,7 +75,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Engine and sessions | `src/miles/db/engine.py`, `src/miles/db/session.py` |
 | A migration | `src/miles/migrations/versions/`; the runner is `src/miles/db/migrate.py`, and the copy made first is `src/miles/db/upgrade_copy.py` |
 | Logic that isn't storage or HTTP (a service) | a service package such as `src/miles/ai/` or `src/miles/tasks/`, with its own guard test copied from `tests/test_ai_imports.py` |
-| Systems, sub-systems and the active time system (ML-02) | `miles.systems.service`, the only module that reads or writes the systems tables. Over HTTP: `miles.api.systems`. See [Systems framework](systems-framework.md) |
+| Systems, sub-systems, primitives and the active time system (ML-02) | `miles.systems.service`, the only module that reads or writes the systems tables. Over HTTP: `miles.api.systems`. See [Systems framework](systems-framework.md) |
 | Today's date, or the current time, in task code | a `Clock` from `miles.tasks.clock`, handed in; never `date.today`, `datetime.now` or `utc_now` |
 | The dates of a repeat rule (ML-05) | `Rule` in `miles.tasks.recurrence`; never step from the previous date. Weekly is `day` 7 and fortnightly is `day` 14. `None` from `first_after` means no date is left up to 2100-12-31, so a caller must handle it. The dates you pass in may lie outside 2000-01-01 to 2100-12-31, but an anchor or interval outside its limits raises `ValueError`. `between` over a long period returns many dates (a daily rule over the whole range gives about 36,900), so a caller that writes rows must limit the period |
 | An error a task rule raises | `TaskError` from `miles.tasks.errors` (status, code, fixed sentence) |
