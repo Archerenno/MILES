@@ -35,7 +35,9 @@ Each summary's manual testing table tags every row with a `Mode`: `browser`, `cl
 
 **Cloud-built PRs** are tested on the laptop, because a cloud session has no browser. `/autoship-land`, which `/work-backlog` and `/autoship-run` start by themselves, runs Verify on every one. Low and med PRs then merge, and high ones get `review:ready` and wait for you. If Chrome isn't connected, a PR with `browser` rows waits, and isn't merged untested.
 
-**Several browsers:** if more than one is connected to your Claude account, Verify uses the one named on the `- Browser:` line of the setup section.
+**Several browsers:** if more than one is connected to your Claude account, Verify uses the one on the computer it runs on.
+
+**What's left to you:** rows about look and feel, the desktop window, and real accounts an agent can't use. Verify runs slow and failing network rows itself, and calls the real services listed under `Real services` in the setup section, within the limits given there. Anything under `Not tested` gets no rows.
 
 **Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. `/work-backlog` and `/autoship-run` take it too. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
 

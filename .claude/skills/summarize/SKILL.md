@@ -92,7 +92,14 @@ follow it literally:
   - `human`: only a person can judge it, or automating it would be unsafe:
     subjective look and feel, real third-party side effects (payments, real
     emails/SMS), native `alert`/`confirm` dialogs, production-only
-    behaviour, multi-device or physical steps. Use it sparingly: an
+    behaviour, multi-device or physical steps. **Never** use it for:
+    - a slow, failing or missing reply. Give the row a way to cause it: a delay option of the
+      project's fake server, or a small script in the row's setup that delays or breaks the reply.
+    - a real service listed under `Real services` in `## Local verification setup`. Write a
+      `browser` or `cli` row that starts it as that line says, on invented data. Say what a
+      good reply must and must not contain, because the exact words vary.
+
+    Write no row at all for anything listed there under `Not tested`. Use `human` sparingly: an
     acceptance criterion that only a `human` row checks makes the change
     **high** (see the technical-risk rubric).
 - **Verified** is filled in by Verify. Write `pending` for `browser`/`cli`
