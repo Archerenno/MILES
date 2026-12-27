@@ -22,6 +22,38 @@ const STEPS: Record<string, number> = {
   ArrowRight: 1,
 };
 
+/** How soon after the Enter that closed the dialog a second one is still the same press. */
+const DOUBLED_MS = 500;
+
+const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta"]);
+
+/**
+ * The browser gives focus back as the dialog closes, so the rest of that Enter, or a quick second
+ * one, would press whatever opened it, such as a button that removes an item. Drops them. Anything
+ * else done ends the wait, which outlives the dialog.
+ */
+function swallowStrayEnter() {
+  const closedAt = performance.now();
+
+  function onKeyDown(event: globalThis.KeyboardEvent) {
+    if (event.key === "Enter" && (event.repeat || performance.now() - closedAt < DOUBLED_MS)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (!MODIFIERS.has(event.key)) {
+      stop();
+    }
+  }
+
+  function stop() {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("pointerdown", stop, true);
+  }
+
+  // Capture: before the element with focus, or anything on the page, acts on the key.
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("pointerdown", stop, true);
+}
+
 /** Mounted only while open, so each opening starts unticked. The browser gives focus back. */
 export function ChecklistDialog({ items, onConfirm, onClose }: ChecklistDialogProps) {
   const id = useId();
@@ -61,6 +93,10 @@ export function ChecklistDialog({ items, onConfirm, onClose }: ChecklistDialogPr
       event.preventDefault();
       return;
     }
+    // Every Enter in here closes the dialog: from a box below, or by pressing a button.
+    if (event.key === "Enter") {
+      swallowStrayEnter();
+    }
     const step = STEPS[event.key];
     if (plain && step !== undefined) {
       event.preventDefault();
@@ -83,7 +119,16 @@ export function ChecklistDialog({ items, onConfirm, onClose }: ChecklistDialogPr
       <div className="dialog-body">
         <h2 id={`${id}-title`}>Before you start</h2>
         {/* Not a Tab stop of its own: the boxes are. */}
-        <div className="presession-list" tabIndex={-1}>
+        <div
+          className="presession-list"
+          tabIndex={-1}
+          // The browser scrolls only as far as the box, cutting off its outline and long text.
+          onFocus={(event) => {
+            if (event.target instanceof HTMLInputElement) {
+              event.target.parentElement?.scrollIntoView?.({ block: "nearest" });
+            }
+          }}
+        >
           {items.map((item) => (
             <Checkbox
               key={item.id}

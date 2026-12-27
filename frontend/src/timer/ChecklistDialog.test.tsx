@@ -243,6 +243,99 @@ describe("the checklist before a work block", () => {
     expect(writes()).toEqual(["start {}"]);
   });
 
+  describe.each([
+    ["a box", 0, ["start {}"]],
+    ["the start button", 3, ["start {}"]],
+    ["the cancel button", 4, []],
+  ])("after Enter on %s", (_name, tabs, expected) => {
+    let pressed: number;
+
+    /** Opens from a button, as on the Hours page, and closes the list with one Enter. */
+    async function closeOverOpener() {
+      const user = await open();
+      pressed = 0;
+      const opener = document.body.appendChild(document.createElement("button"));
+      opener.addEventListener("click", () => pressed++);
+      opener.focus();
+      await altS();
+      for (let i = 0; i < tabs; i++) {
+        await user.tab();
+      }
+      const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+      await user.keyboard("{Enter}");
+      expect(dialog()).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+      return { user, clock, opener };
+    }
+
+    afterEach(() => {
+      document.querySelector("body > button")?.remove();
+      vi.restoreAllMocks();
+    });
+
+    it("keeps a quick second Enter from the opener", async () => {
+      const { user, clock } = await closeOverOpener();
+
+      clock.mockReturnValue(1499);
+      await user.keyboard("{Enter}");
+
+      expect(pressed).toBe(0);
+      expect(writes()).toEqual(expected);
+    });
+
+    it("keeps the held press from the opener, however long", async () => {
+      const { clock, opener } = await closeOverOpener();
+      clock.mockReturnValue(5000);
+
+      // False: the browser's own press of the button is prevented.
+      expect(fireEvent.keyDown(document.activeElement!, { key: "Enter", repeat: true })).toBe(false);
+      expect(opener).toHaveFocus();
+      expect(pressed).toBe(0);
+    });
+
+    it("lets a later Enter through", async () => {
+      const { user, clock } = await closeOverOpener();
+
+      clock.mockReturnValue(1500);
+      await user.keyboard("{Enter}");
+
+      expect(pressed).toBe(1);
+    });
+
+    it.each([
+      ["another key", (user: ReturnType<typeof userEvent.setup>) => user.keyboard("a")],
+      ["a click", (user: ReturnType<typeof userEvent.setup>) => user.click(document.body)],
+    ])("stops waiting after %s", async (_what, doSomething) => {
+      const { user, opener } = await closeOverOpener();
+
+      await doSomething(user);
+      act(() => opener.focus());
+      await user.keyboard("{Enter}");
+
+      expect(pressed).toBe(1);
+    });
+  });
+
+  it("scrolls the whole row of the box that gets focus into view", async () => {
+    const scrolled: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      scrolled.push([this, options]);
+    };
+    const row = (index: number) => [boxes()[index]!.parentElement, { block: "nearest" }];
+    try {
+      const user = await openChecklist();
+      expect(scrolled.at(-1)).toEqual(row(0));
+      await user.keyboard("{ArrowDown}");
+      expect(scrolled.at(-1)).toEqual(row(1));
+      await user.tab();
+      expect(scrolled.at(-1)).toEqual(row(2));
+      await user.keyboard("{ArrowUp}");
+      expect(scrolled.at(-1)).toEqual(row(1));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("ignores held and repeated keys", async () => {
     await openChecklist();
     const [first] = boxes();
