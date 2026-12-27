@@ -119,6 +119,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 62. [Manual Folder Settings Testing (dev/test-only)](#62-manual-folder-settings-testing-devtest-only)
 63. [Manual Task Storage Testing (dev/test-only)](#63-manual-task-storage-testing-devtest-only)
 64. [Manual Systems Pages Testing (dev/test-only)](#64-manual-systems-pages-testing-devtest-only)
+65. [Manual Backup Container Testing (dev/test-only)](#65-manual-backup-container-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6091,3 +6092,7 @@ Run the rows in order: later rows use what earlier ones made. Use only invented 
 | 19 | A stopped backend is reported | On the `Sample garden` page, add ` two` to **Name**, stop `miles serve` and press `save` | `The change may not have been saved (status 502).` in orange. What was typed stays | browser |
 | 20 | A load error goes away after a later load works | With the backend still stopped, press `all systems`. Start `miles serve` again with the same database and wait until it's ready. Tick **Show archived** | First `Couldn't load this (status 502).` in orange. After the tick, the systems are listed and the orange line is gone | browser |
 | 21 | A building block that can't be read stops its system's page, not the list | With the backend running, in Git Bash from the worktree root: `curl -s -o /dev/null -w '%{http_code}\n' --json '{"name": "Sample rotation", "definition": {"kind": "rotation", "schema_version": 1, "items": []}}' http://localhost:5173/api/systems/1/primitives`. Open `/systems/1`. Then run `MILES_DB_PATH="$TEMP/miles-verify/miles.db" uv run python -c "import os, sqlite3; c = sqlite3.connect(os.environ['MILES_DB_PATH']); c.execute('update system_primitive set schema_version = 99'); c.commit()"` (use the backend's own `MILES_DB_PATH` if you chose another) and reload. Press `all systems`, then open `Sample shed` | `201`. The page first opens as usual, with no sign of `Sample rotation`. After the reload it shows `Stored data can't be read.` in orange and no form. The list still shows every system. The `Sample shed` page shows the same message, because it loads its parent too | browser |
+
+## 65. Manual Backup Container Testing (dev/test-only)
+
+Covers the encrypted container of a backup file (PR #381, issue #363). The rows are in [`manual-tests/backup-container.md`](manual-tests/backup-container.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
