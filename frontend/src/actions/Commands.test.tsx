@@ -87,6 +87,11 @@ describe("command palette", () => {
       "Go to Start",
       "Go to Notes",
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -103,6 +108,11 @@ describe("command palette", () => {
       "Go to HoursAlt H",
       "Go to Systems",
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
     ]);
   });
@@ -241,6 +251,11 @@ describe("shortcuts", () => {
     const rows = within(help()!).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",
