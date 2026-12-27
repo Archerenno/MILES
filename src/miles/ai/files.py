@@ -18,7 +18,7 @@ import stat
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -58,12 +58,6 @@ class OwnerFile:
     source: Source
     title: str
     lines: tuple[str, ...]
-    modified: date | None = None
-    """When an export was last modified."""
-
-    modified_from_file: bool = False
-    """``modified`` is the file's own date, because the export holds none."""
-
     copied: datetime | None = None
     """When the tickets were copied, in local time."""
 
@@ -83,28 +77,20 @@ def load_owner_files(settings: Settings) -> list[OwnerFile]:
     for name in reader.names("systems", (".md", ".txt")):
         if name.casefold() == _ACTIVE_SYSTEM:
             continue
-        if found := reader.read("systems", name):
-            files.append(_system_file(name, found[0]))
-    if found := reader.read("goals.txt"):
-        files.append(OwnerFile(Source.GOALS, "Goals", _lines(found[0])))
-    if found := reader.read("orbit", "tickets.md"):
-        lines = _lines(found[0])
+        if text := reader.read("systems", name):
+            files.append(_system_file(name, text))
+    if text := reader.read("goals.txt"):
+        files.append(OwnerFile(Source.GOALS, "Goals", _lines(text)))
+    if text := reader.read("orbit", "tickets.md"):
+        lines = _lines(text)
         files.append(
             OwnerFile(Source.TICKETS, "Work tickets", lines, copied=_copy_date(lines))
         )
     for name in reader.names("notes", (".txt",)):
-        if found := reader.read("notes", name):
-            files.append(_note(name, *found))
-    if found := reader.read("onenote", "lists.md"):
-        files.append(
-            OwnerFile(
-                Source.LISTS,
-                "OneNote lists",
-                _lines(found[0]),
-                modified=found[1],
-                modified_from_file=True,
-            )
-        )
+        if text := reader.read("notes", name):
+            files.append(_note(name, text))
+    if text := reader.read("onenote", "lists.md"):
+        files.append(OwnerFile(Source.LISTS, "OneNote lists", _lines(text)))
     files += _reminder_lists(reader)
     return files
 
@@ -141,26 +127,24 @@ class _Reader:
         except OSError:
             return []
 
-    def read(self, *parts: str) -> tuple[str, date] | None:
-        """The file's text and its own date, or ``None`` if it isn't read."""
+    def read(self, *parts: str) -> str | None:
+        """The file's text, or ``None`` if it isn't read."""
         path = self._root.joinpath(*parts)
         if not self._real(path):
             return None
         try:
-            status = os.stat(path)
             # Never open a pipe or a device: it could block the message.
-            if not stat.S_ISREG(status.st_mode):
+            if not stat.S_ISREG(os.stat(path).st_mode):
                 return None
             with open(path, "rb") as file:
                 data = file.read(MAX_DOCUMENT_BYTES + 1)
-            modified = date.fromtimestamp(status.st_mtime)
-        except OSError, OverflowError, ValueError:
+        except OSError, ValueError:
             return None
         if len(data) > MAX_DOCUMENT_BYTES:
             return None
         text = data.removeprefix(b"\xef\xbb\xbf").decode("utf-8", errors="replace")
         text = text.replace("\r\n", "\n").replace("\r", "\n")
-        return (text, modified) if text.strip() else None
+        return text if text.strip() else None
 
 
 def _lines(text: str) -> tuple[str, ...]:
@@ -181,7 +165,7 @@ def _system_file(name: str, text: str) -> OwnerFile:
     return OwnerFile(Source.SYSTEM, title or _stem_title(name), lines)
 
 
-def _note(name: str, text: str, file_date: date) -> OwnerFile:
+def _note(name: str, text: str) -> OwnerFile:
     lines = _lines(text)
     title, headers, start = _stem_title(name), {}, 0
     if lines[0].startswith("# "):
@@ -194,14 +178,7 @@ def _note(name: str, text: str, file_date: date) -> OwnerFile:
             start += 1
         if lines[start : start + 1] == ("",):
             start += 1
-    modified = _find_date(headers.get("Modified", ""))
-    return OwnerFile(
-        Source.NOTE,
-        title,
-        lines[start:],
-        modified=modified.date() if modified else file_date,
-        modified_from_file=modified is None,
-    )
+    return OwnerFile(Source.NOTE, title, lines[start:])
 
 
 def _find_date(text: str) -> datetime | None:
@@ -238,36 +215,23 @@ def _reminder_lists(reader: _Reader) -> Iterator[OwnerFile]:
     A file with another layout is a document of its own.
     """
     lists: defaultdict[str, list[str]] = defaultdict(list)
-    dates: dict[str, date] = {}
     other: list[OwnerFile] = []
     for name in sorted(reader.names("reminders", (".txt",)), key=_export_order):
-        found = reader.read("reminders", name)
-        if not found:
+        text = reader.read("reminders", name)
+        if not text:
             continue
-        text, file_date = found
         lines = _lines(text)
         reminder = _reminder(lines)
         if reminder is None:
-            other.append(
-                OwnerFile(
-                    Source.REMINDERS,
-                    _stem_title(name),
-                    lines,
-                    modified=file_date,
-                    modified_from_file=True,
-                )
-            )
+            other.append(OwnerFile(Source.REMINDERS, _stem_title(name), lines))
             continue
         list_name, entry = reminder
         lists[list_name] += entry
-        dates[list_name] = max(file_date, dates.get(list_name, file_date))
     for list_name, entries in lists.items():
         yield OwnerFile(
             Source.REMINDERS,
             f"{list_name} reminders" if list_name else "Reminders",
             tuple(entries),
-            modified=dates[list_name],
-            modified_from_file=True,
         )
     yield from other
 

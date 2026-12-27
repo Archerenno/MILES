@@ -25,9 +25,9 @@ from sqlmodel import Session, col, select
 from miles.ai.budget import BudgetStatus, budget_status, limits_for
 from miles.ai.client import Category, Turn
 from miles.ai.context import (
-    KIND_EXPORT,
     KIND_OUTLINE,
     KIND_OWNER_FILE,
+    KIND_OWNER_LIST,
     KIND_SYSTEM_DOCUMENT,
     KIND_SYSTEM_FILE,
     KIND_WORK_TICKETS,
@@ -72,7 +72,7 @@ _OWN_KINDS = frozenset(
         KIND_SYSTEM_DOCUMENT,
         KIND_SYSTEM_FILE,
         KIND_OWNER_FILE,
-        KIND_EXPORT,
+        KIND_OWNER_LIST,
         KIND_WORK_TICKETS,
     }
 )

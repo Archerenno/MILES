@@ -525,7 +525,7 @@ def test_extra_sections_are_sent_only_as_data(chat: Chat) -> None:
         [DataSection("system_document", "One", "ZQ")],
         [DataSection("other_system_document", "One", "ZQ")],
         [DataSection("owner_file", "One", "ZQ")],
-        [DataSection("export", "One", "ZQ")],
+        [DataSection("owner_list", "One", "ZQ")],
         [DataSection("work_tickets", "One", "ZQ")],
         [DataSection("event", "12345", "x" * (MAX_EXTRA_SECTION_CHARS - 4))],
         [DataSection("event", "1", "x" * 4_000)] * 2,
@@ -538,7 +538,7 @@ def test_extra_sections_are_sent_only_as_data(chat: Chat) -> None:
         "document",
         "other system",
         "owner file",
-        "export",
+        "owner_list",
         "tickets",
         "long",
         "long together",
@@ -913,7 +913,7 @@ def test_everything_sent_is_limited(
     message = "xylophone " + "x" * 3_990
     chat.send(client, message, extra_sections=extras * MAX_EXTRA_SECTIONS)
     (request,) = client.requests
-    files = _section(request, "export")
+    files = _section(request, "owner_list")
     assert 0 < sum(map(len, files)) <= (3_000 if spent else 12_000)
     assert sum(len(turn.text) for turn in request.messages[:-1]) <= history
     (listed,) = _section(request, "outline")

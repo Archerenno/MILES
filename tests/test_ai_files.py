@@ -3,7 +3,7 @@
 import logging
 import os
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,7 +23,7 @@ from miles.db.ai_call import AICall
 from miles.db.migrate import migrate_to_head
 
 NOW = datetime(2031, 6, 3, 12, 0, tzinfo=UTC)
-FILE_KINDS = ("other_system_document", "owner_file", "export", "work_tickets")
+FILE_KINDS = ("other_system_document", "owner_file", "owner_list", "work_tickets")
 
 # Invented words, so that nothing else in a list shares them.
 THINGS = [f"Widget {n:03d}" for n in range(1, 401)]
@@ -115,10 +115,7 @@ def test_a_long_list_in_a_note_is_sent_around_the_named_item(owner: Owner) -> No
     owner.note("NotesExport-1", "Orion things", BULLETS + "\n- filler" * 2_000)
     request, sources = owner.ask("What comes after Copper walrus?")
     kind, label, text = only(request)
-    assert (kind, label) == (
-        "export",
-        "Orion things (export, last modified 2031-03-07)",
-    )
+    assert (kind, label) == ("owner_list", "Orion things")
     assert "- Purple zeppelin\n- Copper walrus\n- Velvet anchor\n" in text
     assert len(text) <= 12_000
     assert sources == ["Orion things"]
@@ -153,8 +150,8 @@ def test_reminders_of_one_list_are_searched_in_export_order(owner: Owner) -> Non
     owner.reminder("Other", "Pantry", "Plain flour")
     request, sources = owner.ask("On Hangar, what comes after Copper walrus?")
     ((kind, label, text),) = sections(request)
-    assert (kind, sources) == ("export", ["Hangar reminders"])
-    assert label.startswith("Hangar reminders (export, file dated ")
+    assert (kind, sources) == ("owner_list", ["Hangar reminders"])
+    assert label == "Hangar reminders"
     assert text.split("\n") == [f"- {thing}" for thing in THINGS[190:215]]
 
 
@@ -216,24 +213,23 @@ def test_no_private_folder_sends_nothing(owner: Owner) -> None:
 # Precedence and labels
 
 
-def test_an_export_and_a_system_document_are_told_apart(owner: Owner) -> None:
+def test_a_note_and_a_system_document_are_told_apart(owner: Owner) -> None:
     owner.write("systems/active-system.md", "# Rotation\nThe zeppelin day is Monday.")
     owner.write("systems/hangar.md", "# Hangar\nThe zeppelin day is Tuesday.")
     owner.note("old", "Zeppelin", "zeppelin day is Friday")
     request, sources = owner.ask("when is zeppelin day?")
     assert {(kind, label) for kind, label, _ in sections(request)} == {
         ("other_system_document", "Hangar"),
-        ("export", "Zeppelin (export, last modified 2031-03-07)"),
+        ("owner_list", "Zeppelin"),
     }
     assert sections(request, "system_document")[0][1] == "Rotation"
     assert "the active system document wins over every other file" in request.system
-    assert "other system documents win over exports" in request.system
-    assert "Exports can be out of date" in request.system
+    assert "other system documents win over the rest" in request.system
     assert sources[0] == "Rotation"
     assert set(sources[1:]) == {"Hangar", "Zeppelin"}
 
 
-def test_a_system_document_isnt_crowded_out_by_exports(owner: Owner) -> None:
+def test_a_system_document_isnt_crowded_out_by_notes(owner: Owner) -> None:
     for n in range(8):
         owner.note(f"n{n}", "Zeppelin day", "- zeppelin day is Friday\n" * 1_000)
     owner.write("systems/hangar.md", "# Hangar\nThe zeppelin day is Tuesday.")
@@ -255,6 +251,32 @@ def test_sources_hold_titles_and_no_path(owner: Owner) -> None:
     owner.write("goals.txt", "walrus")
     _, sources = owner.ask("walrus care")
     assert sources == ["walrus care", "Goals"]
+
+
+def test_imported_lists_are_current_and_carry_no_date(owner: Owner) -> None:
+    owner.note("one", "Walrus note", "walrus")
+    owner.reminder("Export", "Walrus", "Feed the walrus")
+    owner.write("reminders/walrus-odd.txt", "walrus")
+    owner.write("onenote/lists.md", "- walrus")
+    owner.write("orbit/tickets.md", "Copied 2031-06-01\n## Next\n- walrus")
+    request, _ = owner.ask("walrus")
+    found = sections(request)
+    assert {label for kind, label, _ in found if kind == "owner_list"} == {
+        "Walrus note",
+        "Walrus reminders",
+        "walrus odd",
+        "OneNote lists",
+    }
+    assert "Modified" not in request.messages[-1].text
+    prompt = request.system.lower()
+    for claim in ("out of date", "outdated", "export", "stale"):
+        assert claim not in prompt
+    assert "current notes, reminder lists or onenote lists" in prompt
+    assert 'don\'t mention how old an "owner_list" is' in prompt
+    assert "say how old the copy is" in prompt
+    assert [label for kind, label, _ in found if kind == "work_tickets"] == [
+        "Work tickets (copied 2 days ago, more than a day old)"
+    ]
 
 
 # Tickets
@@ -439,7 +461,7 @@ def test_the_matches_stay_within_their_own_limit(
     assert 1 <= len(found) <= 5
     total = sum(len(label) + len(text) + 150 for _, label, text in found)
     assert limit * 0.8 < total <= limit
-    assert all("(export, last modified 2031-03-07)" in label for _, label, _ in found)
+    assert all(kind == "owner_list" for kind, _, _ in found)
 
 
 def test_one_huge_line_is_cut_to_the_limit(owner: Owner) -> None:
@@ -454,6 +476,10 @@ def test_a_thousand_files_are_searched_quickly(owner: Owner) -> None:
     for n in range(1_000):
         owner.note(f"n{n}", f"Note {n}", body)
     owner.note("target", "Walrus", "- Copper walrus")
+    # The first read of newly written files is slow on some computers (a virus
+    # scanner, say). Read them once, so that the limit measures MILES.
+    for path in owner.settings.private_dir.rglob("*.txt"):
+        path.read_bytes()
     started = time.perf_counter()
     found = find(owner, "what comes after copper walrus in my walrus note?")
     assert time.perf_counter() - started < 5
@@ -626,13 +652,10 @@ def test_file_text_is_only_ever_data(owner: Owner) -> None:
     assert "ZQ" not in request.system
 
 
-def test_files_are_read_fresh_and_dated_by_the_file_when_needed(owner: Owner) -> None:
+def test_files_are_read_fresh(owner: Owner) -> None:
     path = owner.write("notes/plain.txt", "walrus")
-    stamp = datetime(2030, 2, 3, 12).timestamp()
-    os.utime(path, (stamp, stamp))
     (match,) = find(owner, "walrus plain")
-    assert match.section.label == "plain (export, file dated 2030-02-03)"
-    assert load_owner_files(owner.settings)[0].modified == date(2030, 2, 3)
+    assert match.section.label == "plain"
     path.write_text("zeppelin", encoding="utf-8")
     assert find(owner, "walrus") == []
 

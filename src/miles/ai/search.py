@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from miles.ai.context import (
-    KIND_EXPORT,
     KIND_OWNER_FILE,
+    KIND_OWNER_LIST,
     KIND_SYSTEM_FILE,
     KIND_WORK_TICKETS,
     DataSection,
@@ -30,7 +30,7 @@ from miles.ai.selection import PART_OVERHEAD_CHARS, words_of
 
 MAX_MATCHES = 5
 MAX_TITLE_CHARS = 120
-"""So that the date after a title is never cut off."""
+"""So that the tickets' age after their title is never cut off."""
 
 GAP = "[...]"
 """Marks lines left out of an excerpt."""
@@ -48,7 +48,7 @@ _COVER_SHARE = 3 / 4
 can't crowd out a file that disagrees with it."""
 
 _SYSTEM_SHARE = 1 / 4
-"""Room held back for another system document, which wins over exports."""
+"""Room held back for another system document, which wins over notes and lists."""
 
 _ANCHORS = 3
 _GAP_RESERVE = 60
@@ -83,9 +83,9 @@ _KINDS = {
     Source.SYSTEM: KIND_SYSTEM_FILE,
     Source.GOALS: KIND_OWNER_FILE,
     Source.TICKETS: KIND_WORK_TICKETS,
-    Source.NOTE: KIND_EXPORT,
-    Source.LISTS: KIND_EXPORT,
-    Source.REMINDERS: KIND_EXPORT,
+    Source.NOTE: KIND_OWNER_LIST,
+    Source.LISTS: KIND_OWNER_LIST,
+    Source.REMINDERS: KIND_OWNER_LIST,
 }
 
 _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
@@ -307,7 +307,7 @@ def _best(scored: list[_Scored], best: float) -> list[_Scored]:
         key=lambda item: (-item.score, order.index(item.file.source)),
     )
     chosen = ranked[:MAX_MATCHES]
-    # A system document wins over exports, so it isn't left out for their number.
+    # A system document wins over notes and lists, so their number can't leave it out.
     system = next((i for i in ranked if i.file.source is Source.SYSTEM), None)
     if system is not None and system not in chosen:
         chosen[-1] = system
@@ -473,18 +473,17 @@ def _names_a_line(
 
 
 def _label(title: str, file: OwnerFile, now: datetime) -> str:
-    if file.source is Source.TICKETS:
-        if file.copied is None:
-            return f"{title} (copy date unknown)"
-        age = now.replace(tzinfo=None) - file.copied
-        if age <= timedelta(days=1):
-            return f"{title} (copied within the last day)"
-        unit = "day" if age.days == 1 else "days"
-        return f"{title} (copied {age.days} {unit} ago, more than a day old)"
-    if file.modified is None:
+    # Only the tickets are a copy of something kept elsewhere, so only they have
+    # an age. The owner's notes and lists were imported once and are current.
+    if file.source is not Source.TICKETS:
         return title
-    how = "file dated" if file.modified_from_file else "last modified"
-    return f"{title} (export, {how} {file.modified.isoformat()})"
+    if file.copied is None:
+        return f"{title} (copy date unknown)"
+    age = now.replace(tzinfo=None) - file.copied
+    if age <= timedelta(days=1):
+        return f"{title} (copied within the last day)"
+    unit = "day" if age.days == 1 else "days"
+    return f"{title} (copied {age.days} {unit} ago, more than a day old)"
 
 
 def _excerpt(item: _Scored, room: int) -> str:

@@ -70,6 +70,11 @@ with tempfile.TemporaryDirectory() as folder:
     for path, text in SETS[name].items():
         (private / path).parent.mkdir(parents=True, exist_ok=True)
         (private / path).write_text(text, encoding="utf-8")
+    # The first read of newly written files is slow on some computers, so read
+    # them once before timing starts.
+    for path in private.rglob("*"):
+        if path.is_file():
+            path.read_bytes()
     if name == "broken":
         (private / "notes" / "folder.txt").mkdir()
     settings = Settings(private_dir=private, db_path=Path(folder) / "x.db")
@@ -92,23 +97,23 @@ A `VIRTUAL_ENV` warning from `uv` can be ignored. The script prints up to five l
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| 1 | The item after a named one in a 400-line exported note is sent in order | `probe note "what comes after copper walrus on my hangar list?"` | `matches: 1`, `within limit: True`, `export "Hangar (export, last modified 2031-03-07)"`, then `- Purple zeppelin \| - Copper walrus \| - Velvet anchor \| - Widget 203 \| - Widget 204` | cli |
+| 1 | The item after a named one in a 400-line exported note is sent in order | `probe note "what comes after copper walrus on my hangar list?"` | `matches: 1`, `within limit: True`, `owner_list "Hangar"`, then `- Purple zeppelin \| - Copper walrus \| - Velvet anchor \| - Widget 203 \| - Widget 204` | cli |
 | 2 | The same works in another system document | `probe system "what comes after copper walrus on my hangar list?"` | `other_system_document "Hangar"`, then the same line as row 1 | cli |
-| 3 | The same works for reminders, although each is a file of its own | `probe reminders "what comes after copper walrus on my hangar list?"` | `export "Hangar reminders (export, file dated <today>)"`, then the same line as row 1 | cli |
-| 4 | The same works in the OneNote lists, below another list | `probe onenote "what comes after copper walrus on my hangar list?"` | `export "OneNote lists (export, file dated <today>)"`, then the same line as row 1 | cli |
+| 3 | The same works for reminders, although each is a file of its own | `probe reminders "what comes after copper walrus on my hangar list?"` | `owner_list "Hangar reminders"`, then the same line as row 1 | cli |
+| 4 | The same works in the OneNote lists, below another list | `probe onenote "what comes after copper walrus on my hangar list?"` | `owner_list "OneNote lists"`, then the same line as row 1 | cli |
 | 5 | Past the monthly cap (3,000 characters) the item is still found | `probe note "what comes after copper walrus on my hangar list?" 3000` | `within limit: True`, then the same label and line as row 1 | cli |
-| 6 | Spelling, capitals, accents and punctuation in a title don't hide it | `probe spelling "what's on my todo cafe tripps?"` | `matches: 1` and `export "To-Do: Café Trips (export, last modified 2031-03-07)"`, then `- Alpha \| - Beta` | cli |
+| 6 | Spelling, capitals, accents and punctuation in a title don't hide it | `probe spelling "what's on my todo cafe tripps?"` | `matches: 1` and `owner_list "To-Do: Café Trips"`, then `- Alpha \| - Beta` | cli |
 | 7 | Nothing matching sends nothing | `probe note "quartz violin"` | Only the first line, starting `matches: 0` | cli |
-| 8 | A note and a system document that disagree are both sent, with different kinds | `probe disagree "when is walrus feeding?"` | `matches: 2`. `export "Walrus feeding (export, last modified 2031-03-07)"` with `at six`, and `other_system_document "Animal care"` with `at nine` | cli |
+| 8 | A note and a system document that disagree are both sent, with different kinds | `probe disagree "when is walrus feeding?"` | `matches: 2`. `owner_list "Walrus feeding"` with `at six`, and `other_system_document "Animal care"` with `at nine` | cli |
 | 9 | Twenty long matching files stay within both limits | `probe many "walrus food"`, then `probe many "walrus food" 3000` | Both times `matches: 2` and `within limit: True` | cli |
 | 10 | A thousand files are searched quickly | `probe thousand "what comes after copper walrus on my hangar list?"` | `matches: 1`, `under 5 s: True`, then the label of `Hangar` and `- Copper walrus` | cli |
 | 11 | The tickets' label says how old the copy is | `for s in old fresh undated; do probe $s "what's next at ARRO?"; done` | Labels in this order: `Work tickets (copied 2 days ago, more than a day old)`, `Work tickets (copied within the last day)`, `Work tickets (copy date unknown)`. Each is followed by a line ending `## Next \| - Fix the gantry` | cli |
 | 12 | Long tickets are answered from their Next part, not the top | `probe long "what's next at ARRO?"` | `[...] \| ## Next \| - Fix the gantry \| - Paint the hull`. No `old ticket` | cli |
-| 13 | Only the listed places are searched | `probe places walrus` | `matches: 3`: `other_system_document "a"`, `owner_file "Goals"` and `export "c (export, file dated <today>)"`. Nothing named secrets, b, d, other or e | cli |
-| 14 | A file over 1 MiB, a blank one and a folder named like a note are skipped without an error | `probe broken walrus` | `matches: 1` and `export "Good (export, last modified 2031-03-07)"`. No traceback | cli |
+| 13 | Only the listed places are searched | `probe places walrus` | `matches: 3`: `other_system_document "a"`, `owner_file "Goals"` and `owner_list "c"`. Nothing named secrets, b, d, other or e | cli |
+| 14 | A file over 1 MiB, a blank one and a folder named like a note are skipped without an error | `probe broken walrus` | `matches: 1` and `owner_list "Good"`. No traceback | cli |
 | 15 | Links are never followed, unsafe folders are refused and nothing private is logged | `uv run --frozen pytest -q tests/test_ai_files.py; echo "exit $?"` | Nothing failed and the last line is `exit 0`. The link tests may be skipped on Windows without the right to make links | cli |
 | 16 | The guide and the README describe the same places, limits and order | Read the output of `sed -n '/^### Other files/,/^### Prompt assembly/p' docs/architecture.md; grep 'When I chat' README.md; grep -n 'file_chars=' src/miles/ai/budget.py` | The guide lists `systems/` (except `active-system.md`), `notes/`, `reminders/`, `onenote/lists.md`, `goals.txt` and `orbit/tickets.md`, and limits of 12,000 and 3,000. The README names other systems, notes and reminders, lists, goals and copied work tickets. The code shows `12_000` and `3_000` | cli |
 | 17 | The sources under a reply name the file's title, never its path | In one window run `npm run fake-claude -- --port 8775 --folder "$TEMP/miles-issue326/app"` (the folder must not exist yet) and start the UI dev server. In another: `mkdir -p "$TEMP/miles-issue326/app/private/notes" && printf '# Hangar list\n\n- Copper walrus\n- Velvet anchor\n' > "$TEMP/miles-issue326/app/private/notes/a.txt"`. Open `/chat`, type `what comes after copper walrus?` and press Enter | The canned reply appears. Its `from:` line ends with `Hangar list` and shows no `notes`, `a.txt` or folder | browser |
 | 18 | A message that matches no file adds no source, without a restart | With row 17 still running, send `quartz violin` in `/chat` | The new reply's `from:` line names only parts of `The lighthouse keeper's handbook (invented)`, not `Hangar list` | browser |
-| 19 | The real Claude answers from a list | In your own MILES with a Claude key, ask what comes after an item you know on one of your lists. Costs a few cents. Don't copy the reply anywhere public | The right next item, in one to three short sentences, and the list's title in the `from:` line | human |
+| 19 | The real Claude answers from a list | In your own MILES with a Claude key, ask what comes after an item you know on one of your lists. Costs a few cents. Don't copy the reply anywhere public | The right next item, in one to three short sentences, and the list's title in the `from:` line. It fails if the reply mentions an export date or says the list may be outdated | human |
 | 20 | The real Claude follows the order of precedence and says when tickets are old | In your own MILES, ask about something where a note disagrees with your active system document. Then, with a tickets copy more than a day old, ask `What's next at ARRO?` | The active system document's version is given. The second reply gives the first ticket of the Next part and says how old the copy is | human |
