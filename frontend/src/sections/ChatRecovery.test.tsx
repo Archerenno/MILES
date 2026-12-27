@@ -375,6 +375,26 @@ describe("Chat: clearing the chat", () => {
     expect(clearButton()).not.toBeInTheDocument();
   });
 
+  it("throws away a read begun before clearing", async () => {
+    holdReads = true;
+    render(
+      <MemoryRouter initialEntries={["/chat"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await drop();
+    await user.keyboard(`new${SEND}`);
+    // After a failed first load, the send is followed by a read of the conversation.
+    await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
+    const read = requests.at(-1)!;
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await answer(json({ cleared: true }));
+    await act(async () => read.resolve(json(page([owner(5, "new"), miles(6, "Hi")]))));
+    expect(rows()).toHaveLength(0);
+  });
+
   it.each([
     ["reply_in_progress", "MILES is still answering."],
     ["internal_error", "Couldn't clear the chat."],
