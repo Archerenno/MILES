@@ -1,14 +1,14 @@
 # PR #396: pre-session checklist dialog before a work block starts
 
-Issue #295. Plan: `plan/issue-295-pre-session-checklist-dialog.md`. Approved in the first review round.
+Issue #295. Plan: `plan/issue-295-pre-session-checklist-dialog.md`. Approved in the third review round, after a revision that keeps a stray Enter from the element that gets focus back and scrolls the whole focused item into view.
 
 ## 1. Criticality
 Criticality: med
-Rated: 70bca547f04cc6248160d40501b37fea80844e07
+Rated: a7726f52564b48ec15d9eb87ac1edecf10dfb15d
 
-- Technical risk: med. The list now stands in front of every start from idle, in the shared code that runs all the timer's shortcuts. If it's wrong, `Alt S` could do nothing, start a run the owner didn't confirm, or skip the list without saying so (§4.1). Two criteria, the fit at 800 x 600 and the return of focus, have no automated test in a real browser. Reverting the PR restores the old start. It changes no stored format, route or dependency, and a run started by mistake is an ordinary run that can be stopped.
+- Technical risk: med. The list now stands in front of every start from idle, in the shared code that runs all the timer's shortcuts. If it's wrong, `Alt S` could do nothing, start a run the owner didn't confirm, or skip the list without saying so (§4.1). Two criteria, the fit at 800 x 600 and the return of focus, have no automated test in a real browser. It also took three review rounds: the second found that a double or held `Enter` could permanently remove or move a checklist item on the Hours page (§2.2), which is now fixed and tested. Reverting the PR restores the old start. It changes no stored format, route or dependency, and a run started by mistake is an ordinary run that can be stopped.
 - Design decisions: med. Starting a work block gains a step whenever items are stored (§3.1). It's noticeable every time, but the timer measures and stores work as before.
-- Considered higher: high for design, because starting a block is a core flow. It didn't apply because this is one extra key in front of the same start, the owner controls it through the items, and with no items nothing changes.
+- Considered higher: high for technical risk, because a revert wouldn't bring back a checklist item removed by a stray `Enter`. It didn't apply because that fault is fixed, covered by automated tests and confirmed in Chromium, and what could be lost is one short line that is quick to retype. Also high for design, because starting a block is a core flow. It didn't apply because this is one extra key in front of the same start, the owner controls it through the items, and with no items nothing changes.
 - Criteria resting only on testing-table rows: 12, 17
 
 ## 2. What was built
@@ -19,13 +19,17 @@ The owner could already keep a list of things to get ready before working, on th
 The arrows or `Tab` move between items and `Space` ticks. The dialog handles these keys itself (`frontend/src/timer/ChecklistDialog.tsx`), because MILES switches its normal shortcuts off while a dialog is open. The quickest route is `Alt S`, then `Enter`.
 
 ### 2.2 Protection against stray keys
-The keys that open the list may still be held when it appears, so repeated key events neither tick nor confirm. A quick double `Enter` starts one run, because the timer accepts one command at a time (`frontend/src/timer/useTimerCommands.ts`).
+The keys that open the list may still be held when it appears, so repeated key events neither tick nor confirm. A quick double `Enter` starts one run, because the timer accepts one command at a time (`frontend/src/timer/useTimerCommands.ts`). After an `Enter` closes the dialog, the rest of that press and a second `Enter` within 500 ms are dropped, so they can't press the element that gets focus back, such as a "Remove" button on the Hours page (`frontend/src/timer/ChecklistDialog.tsx`).
+
+One gap remains when starting from the command palette (§4, note 6).
 
 ### 2.3 Keeping the start fast
 MILES asks for the items at the same moment as it asks for the timer's state, so the wait is the slower of the two and not their sum. If the items don't come within 2 seconds, it stops waiting and starts the timer.
 
 ### 2.4 Compared with the plan
 Built as planned, with no backend change. Checking in Chromium during the build found one fault the tests couldn't show: the browser put the focus on the scrolling list, so `Space` scrolled and ticked nothing. The first box now gets the focus explicitly, and a test covers it.
+
+The second review round found two more, both fixed and confirmed in Chromium in the third: the stray `Enter` (§2.2), and a focused item that was partly cut off at 800 x 600. The whole item now scrolls into view.
 
 ## 3. Design decisions
 
@@ -44,6 +48,7 @@ All are `ASSUMED:`.
 - If another dialog was opened while the items were loading, no list opens and nothing starts. Starting would skip the list.
 - The dialog closes on `Enter` without waiting for the server. If the start fails, the timer line shows its usual "timer action failed".
 - The arrows stop at the first and last item.
+- After an `Enter` closes the dialog, a second one within 500 ms is dropped. Any other key or a click ends that at once.
 - The heading is "Before you start" and the buttons are "Start" and "Cancel".
 
 ## 4. Technical notes
@@ -53,12 +58,14 @@ All are `ASSUMED:`.
 3. **The 2-second limit covers only the items.** If the timer's own state or start request never returns, its shortcuts still do nothing until the page is reloaded. That was already so, and is in `docs/TODO.md`.
 4. **The checklist is only a step in the UI.** The server doesn't know about it, so a start sent straight to the API skips it.
 5. **Item text is private.** Failures while loading it are not written to the console, and a test checks that a failed start logs no item.
+6. **Known gap: a quick double `Enter` in the command palette.** Starting the timer from the palette with two fast presses of `Enter` could confirm the checklist as soon as it appears, because the second is a new press and not a repeat of a held key. The owner would see the timer start with the list barely shown. Nothing is lost, and the run can be stopped. This comes from reading the code and hasn't been tested. It is in `docs/TODO.md`.
 
 ## 5. Check before deciding to merge
 
-1. The testing table hasn't been run (§6). Rows 12 and 17 matter most, because no automated test covers what they check.
+1. The testing table hasn't been run (§6). Rows 12 and 17 matter most, because no automated test covers what they check. Row 20 repeats, in a real browser, the fault that could remove an item.
 2. Whether starting silently without the list is right (§3.2).
 3. The look and wording (row 19). There was no mockup.
+4. Whether the palette gap (§4, note 6) can wait. It is unfixed and untested.
 
 ## 6. Manual testing for this branch
 
@@ -85,6 +92,7 @@ These rows match `docs/manual-tests/checklist-dialog.md`, which has the setup an
 | 17 | A long list with long texts fits at 800 x 600 | Run `ENV; fresh $(seq -f 'Item%g' 14) $(printf 'x%.0s' $(seq 200))`, set the window to 800 x 600, reload `/` and press Alt+S. Run in the page: `[[...document.querySelectorAll('dialog[open] h2, dialog[open] button')].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), (() => { const l = document.querySelector('.presession-list'); return l.scrollHeight > l.clientHeight && l.scrollWidth <= l.clientWidth; })()]`. Then press Down 14 times | The heading and both buttons are in view while only the list scrolls. The script gives `[true, true]`. The long text wraps. Each item scrolls into view with its whole focus outline as it gets focus | browser | pending |
 | 18 | Ticks aren't sent, and item text isn't logged | Reset. Open the browser's network and console panels. Press Alt+S, Space, Down, Space, Enter. Run `ENV; grep -cE "Water\|Desk\|Phone" "$W/serve.log"` | Between the dialog opening and Enter, ticking sends no request. Enter sends one `POST /api/timer/start` whose body is `{}`. No item text is in the console. The command prints `0` | browser | pending |
 | 19 | The look, and the desktop window | Reset. Look at the dialog at 1280 x 800 and at 800 x 600, with one box ticked. Then open it in the desktop window (row 15 of [`focus-timer-shortcuts.md`](../manual-tests/focus-timer-shortcuts.md) says how) and confirm it with Enter | The owner is happy with the heading, the wording and the spacing. In the window the keys work the same, with no beep | human | 👤 human |
+| 20 | A stray Enter doesn't reach what had focus | Reset. Open `/hours`, Tab to the button that removes `Water`, press Alt+S, then Enter twice as fast as possible. Then Reset and repeat, holding Enter for 2 seconds instead. Wait a second and press Enter once | After the double and the held Enter the dialog is closed, the timer line shows `running`, and all three items are still there. The last, separate Enter removes `Water` | browser | pending |
 
 ### Verification run
 - Skipped (this is a cloud session, so the laptop's `/autoship-land` runs the testing table later)
@@ -95,8 +103,8 @@ These rows match `docs/manual-tests/checklist-dialog.md`, which has the setup an
 - `docs/manual-tests/checklist-editor.md` and `focus-timer-shortcuts.md`: links to it. The second also says its rows need a database with no items.
 - `docs/architecture.md`: the start step and its 2-second limit, and the dialog's place beside the checklist editor.
 - `docs/design.md`: the dialog's look, marked as not yet confirmed by the owner.
-- `docs/TODO.md`: the choices to confirm, the browser test gap, and the note about requests that never return.
+- `docs/TODO.md`: the choices to confirm, the browser test gap, the palette gap, and the note about requests that never return.
 
 ## 8. Ready to merge? / Suggested further changes?
 
-Ready to merge once the testing table has been run on the laptop and rows 12 and 17 pass. No further changes suggested.
+Ready to merge once the testing table has been run on the laptop and rows 12, 17 and 20 pass. One optional change: close the palette gap (§4, note 6), here or later.
