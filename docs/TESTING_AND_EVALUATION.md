@@ -15,6 +15,10 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Base URL: http://localhost:5173
 - Allowed hosts: localhost, 127.0.0.1
 - Test accounts: none (single user, no sign-in)
+- Real services:
+  - Claude: `npm run real-claude` (port 8775, so the UI dev server uses it). It takes the owner's key by itself and runs on invented data. At most 10 messages a run. All runs together stop at NZ$3 a month
+  - GitHub: for the feedback notes only, one issue a run in this repo, titled `Test note from MILES`, with no other text of your own. Close it afterwards
+- Not tested: screen readers
 - Verify: on
 
 This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. Every screen shows `timer unavailable` at the bottom left and logs a failed `/api/timer` request on load, about once a minute and when the window gets focus. That is expected. Sections that need a backend say how to start it.

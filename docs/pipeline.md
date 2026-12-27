@@ -33,7 +33,13 @@ Each summary's manual testing table tags every row with a `Mode`: `browser`, `cl
 - **❌** goes back to Execute as a revision, which counts as a review round. Nobody edits an expected output to make a row pass.
 - If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks it from the code, and if it can't, the issue is marked blocked for you to check. On a high change, the row goes on your review checklist instead.
 
-**Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
+**Cloud-built PRs** are tested on the laptop, because a cloud session has no browser. `/autoship-land`, which `/work-backlog` and `/autoship-run` start by themselves, runs Verify on every one. Low and med PRs then merge, and high ones get `review:ready` and wait for you. If Chrome isn't connected, a PR with `browser` rows waits, and isn't merged untested.
+
+**Several browsers:** if more than one is connected to your Claude account, Verify uses the one on the computer it runs on.
+
+**What's left to you:** rows about look and feel, the desktop window, and real accounts an agent can't use. Verify runs slow and failing network rows itself, and calls the real services listed under `Real services` in the setup section, within the limits given there. Anything under `Not tested` gets no rows.
+
+**Skipping it:** `/autoship 12 --skip-verify` skips Verify for that run. `/work-backlog` and `/autoship-run` take it too. To turn it off for the whole project, add `- Verify: off` to the `## Local verification setup` section.
 
 Setup: the `## Local verification setup` section at the top of `docs/TESTING_AND_EVALUATION.md` tells Verify how to start the app (start command, readiness check, base URL, allowed hosts, test accounts). The format is in `.claude/skills/verify/SKILL.md`. Keep it current when the way the app starts changes; without it, Verify can't start the app and marks those rows 👤.
 
@@ -87,3 +93,9 @@ Compare the average per run for each stage with Conductor's `metrics/baseline-20
 Tickets are GitHub Issues on the project repo, managed with the `gh` CLI (`gh auth login` once). The pipeline creates these labels on first use:
 - `status:brief`, `status:progress`, `status:review`, `status:blocked`, `status:done`
 - `epic` for epic issues, and `epic:<slug>` for each epic's tasks
+- `criticality:low`, `criticality:med`, `criticality:high`, on PRs: the rating in the summary.
+- `review:ready`, on high PRs only: the PR waits for nothing but your formal review. Its summary and rating cover the latest code, Verify has run, and it didn't conflict with `main` when it was labelled. The label comes off when the pipeline starts changing the PR, for example because you asked it to fix a conflict, and returns once that is fixed, reviewed and rated. To take it off yourself: `gh pr edit <n> --remove-label review:ready`.
+
+`.claude/skills/merge/ready-label.sh` sets both, using the `Rated:` line in the summary. It doesn't notice new conflicts, or code you push by hand, until the pipeline next works on the PR.
+
+To list what you can review now: `gh pr list --label review:ready`

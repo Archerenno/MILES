@@ -11,6 +11,7 @@
     "alembic": "uv run alembic",
     "dev:ui": "npm --prefix frontend run dev",
     "fake-claude": "uv run python tests/fake_claude_server.py",
+    "real-claude": "uv run python tests/real_claude_server.py",
     "fake-calendar": "uv run python tests/fake_calendar_server.py"
   }
 }

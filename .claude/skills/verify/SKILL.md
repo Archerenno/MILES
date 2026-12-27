@@ -44,7 +44,12 @@ code and not the base branch.
    `docs/summaries/PR#_<feature-slug>.md`. Each row has a `Mode`:
    - `browser`: you run it with Claude in Chrome.
    - `cli`: you run it with Bash (curl, the project's CLI, scripts).
-   - `human`: you skip it. Leave its Verified cell as `👤 human`.
+   - `human`: you skip it. Leave its Verified cell as `👤 human`. The exception is a row that is
+     only `human` because it needs a slow or failing reply, or a service listed under `Real
+     services` in the setup. Run that one yourself, and use the setup's way to start the service
+     where the row says to use the human's own app or data.
+   - Any row about something the setup lists under `Not tested`: write `not tested in this
+     project`, whatever its mode.
 3. Record the commit you are testing: `git rev-parse --short HEAD`.
 
 If the setup section is missing, don't guess how to run the app: mark every
@@ -64,10 +69,14 @@ verification setup`, and continue with anything that can still run.
 ## Step 3: Get the browser (only if there are `browser` rows)
 
 1. Load the Chrome tools in **one** ToolSearch call:
-   `select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__read_console_messages,mcp__claude-in-chrome__read_network_requests,mcp__claude-in-chrome__gif_creator`
+   `select:mcp__claude-in-chrome__list_connected_browsers,mcp__claude-in-chrome__select_browser,mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__read_console_messages,mcp__claude-in-chrome__read_network_requests,mcp__claude-in-chrome__gif_creator`
 2. Call `tabs_context_mcp`, then create **one new tab** for this run. Never
    reuse or touch tabs that were already open: this is the human's real
    browser, with their real sign-ins.
+   If it says several browsers are connected and none is selected, call `list_connected_browsers`
+   and `select_browser` the one with `isLocal: true`: the app runs on this computer. Go by that,
+   not by names, which change. If it isn't exactly one, mark every `browser` row
+   `👤 Chrome unavailable: can't tell which browser is on this computer`.
 3. If the tools aren't available or no browser is connected (e.g. Chrome is
    closed because the human is away), mark every `browser` row
    `👤 Chrome unavailable` and carry on with the `cli` rows. Don't retry in a
@@ -105,6 +114,12 @@ For every `browser` or `cli` row:
 - Only use the test accounts and secrets the setup names. Never type the
   human's own credentials, and never use a session that was already signed in
   to a real service.
+- **Real services.** The human allows the ones listed under `Real services` in the setup, used only
+  as that line says and within its limit. They may cost money, so send the fewest calls that
+  prove the row, and don't repeat a call to get a better answer. Send only invented data. Never
+  open, print or copy the key or password, and never record private data in the table. If the
+  budget is used up, mark the row `👤 budget used up`. The other rules here still cover every
+  service that isn't listed.
 - Never click something you expect to open a native `alert`/`confirm`/
   `prompt` dialog. It freezes the extension for the rest of the run. Mark
   such rows `👤 native dialog`.
@@ -166,6 +181,8 @@ Each project using this workflow keeps this section at the top of
 - Base URL: http://localhost:3000
 - Allowed hosts: localhost, 127.0.0.1
 - Test accounts: `test@example.com` / password in `.env.test` as `TEST_USER_PASSWORD`
+- Real services (optional): one line each, with how to start or reach it and a limit, e.g. `Claude: npm run real-claude, at most 10 messages a run`
+- Not tested (optional): kinds of check this project never makes, e.g. `screen readers`
 - Reset state (optional): `npm run db:reset:test`
 - Dev-only flags (optional): `?debug=1` enables the spoof panel
 - Verify: on                                 (optional; `off` makes /autoship always skip Verify in this project)
