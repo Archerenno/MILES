@@ -4,7 +4,7 @@ Covers how long and how focused Chat's replies are (PR #335, issue #328). Extend
 
 These rows need your own MILES with a Claude key and your system document, because the fake Claude always gives the same reply. They cost a few cents. Don't copy replies or your rules into an issue, a PR or this file.
 
-Open Chat, start a new conversation and send the four questions in order. Swap the words in angle brackets for something from your own system.
+Open Chat, start a new conversation and send the four questions in order, each with Ctrl+Enter. Swap the words in angle brackets for something from your own system.
 
 | # | Question | Type this | Expected shape of the reply | Mode |
 |---|---|---|---|---|

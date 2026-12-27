@@ -40,6 +40,10 @@ class TimerState:
 
     A flagged run's seconds are those up to the start of the stretch that was
     left going. ``pause_id`` and ``pause_kind`` are those of an open pause.
+
+    ``warn_in_seconds`` and ``flag_in_seconds`` count from ``as_of``, for a
+    running or paused run only. The warning is due from 0; the run is flagged
+    only below 0.
     """
 
     state: str
@@ -51,6 +55,8 @@ class TimerState:
     stretch_started_at: datetime | None = None
     on_task_seconds: int | None = None
     interval_seconds: int | None = None
+    warn_in_seconds: float | None = None
+    flag_in_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -243,11 +249,14 @@ def _state(current: _Open | None, now: datetime) -> TimerState:
         return TimerState(state=IDLE, as_of=now)
     run, pauses, open_pause = current.run, current.pauses, current.pause
     stretch = rules.stretch_start(run, pauses)
+    warn_in = flag_in = None
     if rules.is_flagged(run, pauses, now):
         name, until = FLAGGED, stretch
     else:
         name = RUNNING if open_pause is None else PAUSED
         until = _not_before_stretch(current, now)
+        warn_in = rules.seconds_until(rules.WARN_AFTER, run, pauses, now)
+        flag_in = rules.seconds_until(rules.CAP, run, pauses, now)
     return TimerState(
         state=name,
         as_of=now,
@@ -258,4 +267,6 @@ def _state(current: _Open | None, now: datetime) -> TimerState:
         stretch_started_at=stretch,
         on_task_seconds=rules.on_task_seconds(run, pauses, until),
         interval_seconds=rules.interval_seconds(run, pauses, until),
+        warn_in_seconds=warn_in,
+        flag_in_seconds=flag_in,
     )

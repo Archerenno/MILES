@@ -599,6 +599,19 @@ describe("the checklist editor", () => {
       await expectShown(field(2), says);
     });
 
+    it("scrolls to the line that says an edit isn't saved", async () => {
+      seed("Water", "Desk");
+      await open();
+      await tabTo(field(2));
+      await user.keyboard("{End}s");
+      const line = checklist().getByText(/^Not saved/);
+      expect(scrolled).toEqual([{ element: line, text: line.textContent }]);
+      // Back to the stored text: the line is gone, so there is nothing to show.
+      await user.keyboard("{Backspace}");
+      expect(line).not.toBeInTheDocument();
+      expect(scrolled).toHaveLength(1);
+    });
+
     it("scrolls to the message of a failed removal", async () => {
       seed("Water", "Desk");
       await open();
@@ -637,6 +650,8 @@ describe("the checklist editor", () => {
         await user.click(button("Remove item 1"));
       }
       await user.click(addField());
+      // Typing the edit scrolled to its "Not saved" line.
+      scrolled = [];
       await release();
       expect(message(field(1))).not.toBeEmptyDOMElement();
       expect(scrolled).toEqual([]);

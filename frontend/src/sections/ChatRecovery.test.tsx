@@ -18,6 +18,9 @@ const BUDGET: SendResult["budget"] = {
   hard_stop: false,
 };
 
+/** Ctrl+Enter, which sends from the text box. */
+const SEND = "{Control>}{Enter}{/Control}";
+
 function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
@@ -98,6 +101,10 @@ beforeEach(() => {
     if (url === "/api/chat/status") {
       return Promise.resolve(json({ ai: "ready", document: "loaded", budget: BUDGET }));
     }
+    // No question waits. ChatMeeting.test.tsx has the two together.
+    if (url.startsWith("/api/questions?")) {
+      return Promise.resolve(json({ questions: [], truncated: false }));
+    }
     if (url === "/api/chat/conversations/current") {
       reads += 1;
       if (!holdReads) {
@@ -127,8 +134,8 @@ const log = () => screen.getByRole("region", { name: "Conversation" });
 const rows = () => within(log()).queryAllByRole("listitem");
 const texts = () => rows().map((row) => row.querySelector(".message-text")?.textContent);
 const tryAgain = () => screen.getByRole("button", { name: "Try again" });
-const deleteButton = () => screen.queryByRole("button", { name: "Delete conversation" });
-const dialog = () => screen.queryByRole("dialog", { name: "Delete conversation" });
+const clearButton = () => screen.queryByRole("button", { name: "Clear chat" });
+const dialog = () => screen.queryByRole("dialog", { name: "Clear chat" });
 
 async function openChat() {
   const view = render(
@@ -278,23 +285,23 @@ describe("Chat: a failed message", () => {
     expect(rows()[0]).not.toHaveTextContent("another message");
   });
 
-  it("isn't retried, and nothing is deleted, while a send is in flight", async () => {
+  it("isn't retried, and nothing is cleared, while a send is in flight", async () => {
     stored = page([failed(1, "q")]);
     const { user } = await openChat();
-    await user.keyboard("next{Enter}");
+    await user.keyboard(`next${SEND}`);
     await user.click(tryAgain());
-    await user.click(deleteButton()!);
+    await user.click(clearButton()!);
     expect(requests).toHaveLength(1);
     expect(dialog()).not.toBeInTheDocument();
   });
 });
 
-describe("Chat: deleting the conversation", () => {
+describe("Chat: clearing the chat", () => {
   const two = () => page([owner(1, "q"), miles(2, "a")]);
 
-  it("has no button while there is nothing to delete", async () => {
+  it("has no button while there is nothing to clear", async () => {
     await openChat();
-    expect(deleteButton()).not.toBeInTheDocument();
+    expect(clearButton()).not.toBeInTheDocument();
   });
 
   it("asks first, with the focus on Cancel", async () => {
@@ -302,80 +309,104 @@ describe("Chat: deleting the conversation", () => {
     const { user } = await openChat();
     await user.tab({ shift: true });
     await user.tab({ shift: true });
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     await user.keyboard("{Enter}");
 
     expect(dialog()).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(dialog()).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     expect(requests).toHaveLength(0);
     expect(rows()).toHaveLength(2);
   });
 
-  it("closes on Esc and deletes nothing", async () => {
+  it("closes on Esc and clears nothing", async () => {
     stored = two();
     const { user } = await openChat();
-    await user.click(deleteButton()!);
+    await user.click(clearButton()!);
     await user.keyboard("{Escape}");
     expect(dialog()).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     expect(requests).toHaveLength(0);
     expect(rows()).toHaveLength(2);
   });
 
-  it("deletes once on confirm, empties the view and starts afresh", async () => {
+  it("clears once on confirm by keyboard, empties the view and starts afresh", async () => {
     stored = page(two().messages, 1);
     const { user } = await openChat();
-    await user.click(deleteButton()!);
+    expect(dialog()).not.toBeInTheDocument();
     await user.tab({ shift: true });
-    expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    expect(dialog()).toHaveTextContent("The messages leave the screen and stay saved.");
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Clear" })).toHaveFocus();
     await user.keyboard("{Enter}{Enter}");
 
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ method: "DELETE", url: "/api/chat/conversations/7" });
-    await answer(json({ deleted: true }));
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "/api/chat/conversations",
+      body: {},
+    });
+    await answer(json({ cleared: true }));
 
     expect(dialog()).not.toBeInTheDocument();
     expect(rows()).toHaveLength(0);
-    expect(deleteButton()).not.toBeInTheDocument();
+    expect(clearButton()).not.toBeInTheDocument();
     expect(box()).toHaveFocus();
-    expect(status()).toHaveTextContent("Conversation deleted.");
     fireEvent.scroll(log());
     expect(requests).toHaveLength(1);
 
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     const fresh = { conversation_id: 8 };
     await answer(json(answered(owner(3, "new", fresh), { ...miles(4, "Hi"), ...fresh })));
     expect(texts()).toEqual(["new", "Hi"]);
-    // The deleted conversation's older page isn't asked for in the new one.
+    // The cleared conversation's older page isn't asked for in the new one.
     fireEvent.scroll(log());
     expect(requests).toHaveLength(2);
   });
 
-  it("counts a conversation that is already gone as deleted", async () => {
-    stored = two();
-    const { user } = await openChat();
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
-    await answer(refusal("not_found", 404));
-    expect(dialog()).not.toBeInTheDocument();
+  it("opens empty on a cleared chat", async () => {
+    stored = { conversation_id: 8, messages: [], older_before: null };
+    await openChat();
+    expect(rows()).toHaveLength(0);
+    expect(clearButton()).not.toBeInTheDocument();
+  });
+
+  it("throws away a read begun before clearing", async () => {
+    holdReads = true;
+    render(
+      <MemoryRouter initialEntries={["/chat"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await drop();
+    await user.keyboard(`new${SEND}`);
+    // After a failed first load, the send is followed by a read of the conversation.
+    await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
+    const read = requests.at(-1)!;
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await answer(json({ cleared: true }));
+    await act(async () => read.resolve(json(page([owner(5, "new"), miles(6, "Hi")]))));
     expect(rows()).toHaveLength(0);
   });
 
   it.each([
     ["reply_in_progress", "MILES is still answering."],
-    ["internal_error", "Couldn't delete the conversation."],
+    ["internal_error", "Couldn't clear the chat."],
   ])("stays open and keeps the messages on %s", async (code, words) => {
     stored = two();
     const { user } = await openChat();
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
     await answer(refusal(code));
     expect(screen.getByRole("alert")).toHaveTextContent(words);
     expect(rows()).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(requests).toHaveLength(2);
   });
 });
@@ -426,13 +457,13 @@ describe("Chat: older messages", () => {
     expect(rows()).toHaveLength(4);
   });
 
-  it("drops a page that arrives after the conversation was deleted", async () => {
+  it("drops a page that arrives after the chat was cleared", async () => {
     stored = newest();
     const { user } = await openChat();
     scrollTo(0);
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
-    await answer(json({ deleted: true }));
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await answer(json({ cleared: true }));
     await act(async () => requests[0]?.resolve(older()));
     expect(rows()).toHaveLength(0);
   });
@@ -461,7 +492,7 @@ describe("Chat: older messages", () => {
     const { user } = await openChat();
     // The conversation was deleted in another window, and the reply had just arrived.
     scrollTo(0);
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     await act(async () => requests[0]?.resolve(json(page([]))));
 
@@ -476,7 +507,7 @@ describe("Chat: older messages", () => {
     const { user } = await openChat();
     scrollTo(0);
     await answer(json(page([owner(2, "two")], 2)));
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     scrollTo(0);
     expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=2&limit=50");
@@ -496,7 +527,7 @@ describe("Chat: a conversation replaced from another window", () => {
 
   function send(text: string) {
     fireEvent.change(box(), { target: { value: text } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
   }
 
   const sent = () => json(answered(other(owner(20, "mine")), other(miles(21, "Hi"))));
@@ -574,7 +605,7 @@ describe("Chat: after a failed first load", () => {
     const user = userEvent.setup();
     await drop();
     expect(status()).toHaveTextContent("Couldn't load the conversation.");
-    await user.keyboard("new{Enter}");
+    await user.keyboard(`new${SEND}`);
     await answer(json(answered(owner(5, "new"), miles(6, "Hi"))));
     expect(log().scrollTop).toBe(600);
     const whole = [owner(3, "three"), miles(4, "four"), owner(5, "new"), miles(6, "Hi")];
@@ -589,7 +620,7 @@ describe("Chat: after a failed first load", () => {
     expect(requests.at(-1)?.url).toBe("/api/chat/conversations/7/messages?before=3&limit=50");
 
     // A later send doesn't load it again.
-    await user.keyboard("more{Enter}");
+    await user.keyboard(`more${SEND}`);
     await answer(json(answered(owner(7, "more"), miles(8, "ok"))));
     expect(reads).toBe(2);
   });
@@ -615,7 +646,7 @@ describe("Chat: a reply still being made", () => {
     await pass(PENDING_REREAD_MS * 3);
     expect(requests).toHaveLength(2);
     fireEvent.change(box(), { target: { value: "next" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     expect(requests.at(-1)?.url).toBe("/api/chat/messages");
   });
 
@@ -635,7 +666,7 @@ describe("Chat: a reply still being made", () => {
     await openChatOnFakeTimers();
     stored = page([...stored.messages, waiting(3, "unseen")]);
     fireEvent.change(box(), { target: { value: "mine" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     await answer(refusal("reply_in_progress"));
 
     expect(texts()).toEqual(["q", "a", "unseen"]);
@@ -651,7 +682,7 @@ describe("Chat: a reply still being made", () => {
   it("isn't read for when a send fails some other way", async () => {
     await openChatOnFakeTimers();
     fireEvent.change(box(), { target: { value: "mine" } });
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
     await answer(refusal("no_api_key"));
     expect(reads).toBe(1);
   });

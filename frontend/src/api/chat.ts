@@ -90,6 +90,7 @@ export function retryMessage(messageId: number): Promise<SendResult> {
   return apiWrite<SendResult>("POST", `/chat/messages/${messageId}/retry`, {});
 }
 
-export function deleteConversation(conversationId: number): Promise<{ deleted: true }> {
-  return apiWrite<{ deleted: true }>("DELETE", `/chat/conversations/${conversationId}`);
+/** Empties the chat. The messages stay saved. */
+export function clearChat(): Promise<{ cleared: true }> {
+  return apiWrite<{ cleared: true }>("POST", "/chat/conversations", {});
 }

@@ -62,7 +62,7 @@ What problem this solves and why it matters.
 
 ## Requirements
 - Functional requirements (numbered)
-- Non-functional requirements (performance, security, accessibility)
+- Non-functional requirements (performance, security)
 
 ## Proposed implementation
 Files to change or create, the approach, key decisions, and alternatives you
