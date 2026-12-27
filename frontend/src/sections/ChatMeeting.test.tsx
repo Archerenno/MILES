@@ -181,7 +181,7 @@ const panel = () => screen.getByRole("region", { name: "Waiting question" });
 const list = () => within(panel()).getByRole("listbox");
 const highlighted = () => within(list()).getByRole("option", { selected: true });
 const button = (name: string) => screen.getByRole("button", { name });
-const dialog = () => screen.queryByRole("dialog", { name: "Delete conversation" });
+const dialog = () => screen.queryByRole("dialog", { name: "Clear chat" });
 const rows = () =>
   within(log())
     .queryAllByRole("listitem")
@@ -217,11 +217,11 @@ const retried = (text: string) =>
     budget: BUDGET,
   });
 
-async function deleteConversation() {
-  await pressButton("Delete conversation");
+async function clearChat() {
+  await pressButton("Clear chat");
   conversation = page([]);
-  fireEvent.click(button("Delete"));
-  await reply(json({ deleted: true }));
+  fireEvent.click(button("Clear"));
+  await reply(json({ cleared: true }));
 }
 
 describe("Try again with a question waiting", () => {
@@ -294,8 +294,8 @@ describe("Try again with a question waiting", () => {
   });
 });
 
-describe("Focus on a button that retry or delete added", () => {
-  it.each(["Try again", "Delete conversation"])(
+describe("Focus on a button that retry or clear added", () => {
+  it.each(["Try again", "Clear chat"])(
     "stays on '%s' when a question arrives, so Enter there answers nothing",
     async (name) => {
       conversation = page([failed(1, "Invented message")]);
@@ -313,14 +313,14 @@ describe("Focus on a button that retry or delete added", () => {
   );
 });
 
-describe("The delete dialog with a question", () => {
+describe("The clear dialog with a question", () => {
   beforeEach(() => {
     conversation = page([message(1, "Invented message")]);
   });
 
   it("keeps the focus and its keys when a question arrives under it", async () => {
     await openChat();
-    await pressButton("Delete conversation");
+    await pressButton("Clear chat");
     questions = [question(1)];
     await pass(REREAD_MS);
     expect(document.activeElement).toBe(button("Cancel"));
@@ -335,11 +335,11 @@ describe("The delete dialog with a question", () => {
   it("closes on Esc without leaving the question", async () => {
     questions = [question(1)];
     await openChat();
-    await pressButton("Delete conversation");
+    await pressButton("Clear chat");
     await press("Escape");
 
     expect(dialog()).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(button("Delete conversation"));
+    expect(document.activeElement).toBe(button("Clear chat"));
     expect(highlighted()).toHaveTextContent("2 blocks");
     expect(screen.getByLabelText("Choose an answer above")).toBeDisabled();
   });
@@ -352,7 +352,7 @@ describe("The delete dialog with a question", () => {
     await press("ArrowRight"); // question 2 untouched
     fireEvent.change(box(), { target: { value: "Invented words" } });
 
-    await deleteConversation();
+    await clearChat();
 
     expect(rows()).toEqual([]);
     expect(panel()).toHaveTextContent("question 3 of 3");
@@ -367,17 +367,17 @@ describe("The delete dialog with a question", () => {
     expect(within(list()).getByRole("option", { name: /4 blocks/ })).toHaveTextContent(
       "picked, not sent",
     );
-    expect(posts()).toEqual(["DELETE /api/chat/conversations/1"]);
+    expect(posts()).toEqual(["POST /api/chat/conversations"]);
   });
 
   it("gives the focus to the choices, where a second press of Enter does nothing", async () => {
     questions = [question(1)];
     await openChat();
-    await deleteConversation();
+    await clearChat();
     expect(document.activeElement).toBe(list());
 
     await press("Enter");
-    expect(posts()).toEqual(["DELETE /api/chat/conversations/1"]);
+    expect(posts()).toEqual(["POST /api/chat/conversations"]);
     await pass(500);
     await press("Enter");
     expect(posts()).toContain("POST /api/questions/1/answer");
@@ -390,7 +390,7 @@ describe("The delete dialog with a question", () => {
     await openChat();
     expect(held).toHaveLength(1);
 
-    await deleteConversation();
+    await clearChat();
     await act(async () => held[0]!());
     await flush();
 
@@ -412,8 +412,8 @@ describe("The delete dialog with a question", () => {
   });
 });
 
-describe("A message that couldn't be sent, with retry and delete", () => {
-  it.each(["retry", "delete"])("still says it comes back after a %s", async (how) => {
+describe("A message that couldn't be sent, with retry and clear", () => {
+  it.each(["retry", "clear"])("still says it comes back after a %s", async (how) => {
     conversation = page([failed(1, "Old message")]);
     await openChat();
     fireEvent.change(box(), { target: { value: "Unsent words" } });
@@ -427,7 +427,7 @@ describe("A message that couldn't be sent, with retry and delete", () => {
       await pressButton("Try again");
       await reply(retried("Old message"));
     } else {
-      await deleteConversation();
+      await clearChat();
     }
     expect(status()).toHaveTextContent("It comes back when the box is free");
     await pass(500);
