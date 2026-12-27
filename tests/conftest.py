@@ -35,6 +35,7 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlmodel import Session
 
 from fake_calendar import FakeCalendarProvider
 from fake_claude import FakeClaudeClient
@@ -42,6 +43,8 @@ from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+from miles.db.tasks import Task, TaskList
+from miles.tasks import service
 from miles.tasks.clock import FixedClock
 
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -282,6 +285,42 @@ def free_port() -> int:
 def fixed_clock() -> FixedClock:
     """A clock fixed at ``FIXED_TODAY``, 12:00 UTC. Move it with ``move_to``."""
     return FixedClock(FIXED_TODAY)
+
+
+@pytest.fixture
+def task_session(settings: Settings, engine: Engine) -> Iterator[Session]:
+    """A session on a migrated database, for tests of the task service."""
+    migrate.migrate_to_head(settings)
+    with Session(engine) as session:
+        yield session
+
+
+class TaskFactory:
+    """Synthetic lists and tasks, made through the service. Commits nothing."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.made = 0
+
+    def _name(self, kind: str) -> str:
+        self.made += 1
+        return f"Synthetic {kind} {self.made}"
+
+    def list(self, name: str | None = None) -> TaskList:
+        return service.create_list(self.session, name or self._name("list"))
+
+    def task(self, task_list: TaskList | None = None, **fields: object) -> Task:
+        """A task in the inbox, or at the end of ``task_list``."""
+        title = fields.pop("title", None) or self._name("task")
+        task = service.create_inbox_task(self.session, title, **fields)
+        if task_list is not None:
+            service.move_task(self.session, task.id, place="list", list_id=task_list.id)
+        return task
+
+
+@pytest.fixture
+def make(task_session: Session) -> TaskFactory:
+    return TaskFactory(task_session)
 
 
 def head_revision(settings: Settings) -> str:
