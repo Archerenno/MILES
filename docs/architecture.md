@@ -435,6 +435,20 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **After `database_busy`** on an answer, read the question before sending the answer again. Nothing is half stored, but if the lock came between the write and the read that follows it, the answer is already in. Sending it twice can't store it twice.
 - **Privacy.** Text travels only in JSON bodies. URLs hold only ids, times and `pending`, because the access log prints them. No exception leaves a route, because the server would log its traceback; the route logs its own name and the exception's class.
 
+### Why chat is built this way
+
+Choices made when MILES chat was scoped (ML-16, epic #17). Respect these reasons before changing the design.
+
+- **Contracts other features build on:** `AIService.call` for any Claude call, `send_message` for anything the owner says, `DataSection` for outside text, and `miles.ai.ask` for asking the owner something. A second input or caller uses these rather than a path of its own.
+- **Advisory until the rules engine says otherwise.** Every reply from Claude is stored with `advisory: true` and shown with the label, because nothing can yet tell reliably whether an answer depended on the rules. Acting on data (#9) removes it area by area, as the rules engine (#7) covers each one. Rejected: asking the model whether its answer depended on rules, which would rest the label on its own judgement.
+- **Chat always asks for `standard` quality (Haiku).** `high` is there for later callers. Claude is given no tools, so chat can't change anything.
+- **One conversation on screen.** The tables and the API handle many, addressed by id; the UI shows only the current one (the highest id), so typed and later spoken messages land together. A list of past ones would need titles and sub-pages.
+- **No streaming and no push channel.** A reply arrives whole, which keeps cost logging and storage simple, and Chat polls. Server-sent events would add a second transport and partial replies to store.
+- **Questions are not sent to Claude.** They and their answers belong to the feature that asked, and are not part of the conversation history. No HTTP route raises or cancels one.
+- **The ask service has no callbacks or timer.** A caller may be gone when the answer arrives, nothing in memory survives a restart, and the computer may be asleep at the timeout. Callers read the answer back by id. Answers are matched by code and never interpreted by Claude.
+- **A fixed exchange rate and prices in code.** A live rate would be a new outside service and a call that can fail, for a figure that is an estimate anyway. Both US and NZ costs are stored on each row with the rate used, so a rate change doesn't rewrite history. The spend shown is an estimate; the Claude Console is the bill.
+- **No scheduled AI runs exist yet.** Only the rule they must obey is built (`scheduled`, non-essential calls are refused at the cap). The first one (#18) should keep its calls short or revisit the one-call-at-a-time lock, which would make a chat message wait behind it.
+
 ## Commands
 
 The first-time flow is in [Local setup](setup/local-setup.md).
@@ -493,7 +507,7 @@ Not part of the core platform, to be added only by an epic that needs it: auth a
 - **The worst-case estimate can be too low for unusual text.** One token per three characters is generous for English prose, but text that is mostly digits, symbols or non-Latin script can use more tokens. The estimate never gates the call it belongs to, and real usage replaces it when a reply arrives. If the reply is lost, the estimate stays, so the month's spend can be slightly too low.
 - **Two MILES processes can pass the same budget check.** The AI lock covers one process, so two windows, or a script beside the app, on one database can both see room under the cap. The lock that stops a chat message being answered twice is per process too. One's startup sweep can also mark the other's call in progress `unknown`, until that call's final update corrects it.
 - **The budget month follows the computer's clock and time zone.** A wrong clock, a zone change or a move to a machine in another zone shifts when the Claude budget resets, so calls near the 1st can count towards the wrong month.
-- **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API (scope §6.7 item 48). If the API refuses it, every call fails as `rejected`.
+- **Thinking effort `low` is unproved.** Every Claude call sends `output_config: {"effort": "low"}`, checked against the docs but not yet against the real API. If the API refuses it, every call fails as `rejected`.
 - **Re-run the Claude client tests after any `anthropic` upgrade.** Which environment variables, stored sign-ins and headers the SDK consults is pinned by `tests/test_ai_client.py` and `tests/test_ai_client_secrets.py` against SDK 2.22.0. A new SDK version could add a source that changes the key or the address. The completeness test also fails if the SDK exports a new error class.
 - **Deleting a conversation relies on foreign keys being on.** Its messages go through `ON DELETE CASCADE`, which SQLite applies only when the connection has turned foreign keys on, as MILES's own engine does. Deleting a `conversation` row with another tool that leaves them off keeps the private messages behind.
 - **An overdue question can become answerable again.** A timeout is written only when something reads or answers a question. If the clock passes `expires_at` and is set back before that, the question is still open.
