@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from miles.api.commit import guarded_commit
 from miles.api.deps import SessionDep
-from miles.systems import service
+from miles.systems import rotation, service
 from miles.systems.kinds import AnyDefinition
 from miles.systems.models import Primitive, System
 
@@ -65,6 +65,10 @@ class PrimitiveVersionBody(_Body):
     expected_definition_version: Id
 
 
+class StateVersionBody(_Body):
+    expected_state_version: Id
+
+
 class ActiveSystemBody(_Body):
     system_id: Id | None
 
@@ -83,6 +87,16 @@ class SystemResponse(BaseModel):
     sub_systems: list[System]
     primitives: list[Primitive]
     """Oldest first."""
+
+
+class AdvanceResponse(BaseModel):
+    primitive: Primitive
+    result: rotation.Advanced
+
+
+class SkipResponse(BaseModel):
+    primitive: Primitive
+    result: rotation.Skipped
 
 
 @router.get("/systems")
@@ -189,6 +203,28 @@ def post_primitive_unarchive(
     )
     guarded_commit(session)
     return primitive
+
+
+@router.post("/primitives/{primitive_id}/rotation/advance")
+def post_rotation_advance(
+    primitive_id: PrimitiveId, body: StateVersionBody, session: SessionDep
+) -> AdvanceResponse:
+    primitive, result = service.advance_rotation(
+        session, primitive_id, body.expected_state_version
+    )
+    guarded_commit(session)
+    return AdvanceResponse(primitive=primitive, result=result)
+
+
+@router.post("/primitives/{primitive_id}/rotation/skip")
+def post_rotation_skip(
+    primitive_id: PrimitiveId, body: StateVersionBody, session: SessionDep
+) -> SkipResponse:
+    primitive, result = service.skip_rotation(
+        session, primitive_id, body.expected_state_version
+    )
+    guarded_commit(session)
+    return SkipResponse(primitive=primitive, result=result)
 
 
 @router.get("/active-system")

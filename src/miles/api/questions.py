@@ -4,6 +4,10 @@ Lists and reads questions, and stores the owner's answer. No route raises,
 cancels, edits or deletes one. Choices are matched in :mod:`miles.ai.ask`, by
 code; nothing here can reach Claude, and no key is needed.
 
+The ``choices`` of a choice question end with "Other", which MILES adds. An answer
+that only picks it is refused with ``other_needs_text``; the owner's own words are
+then sent with ``other`` true. ``matched_choice`` is null for such an answer.
+
 Questions and answers are the owner's private words. They travel only in JSON
 bodies: a URL carries an id, a time or ``pending``, because the access log
 prints it. No log line, 422 answer or exception may hold them, so no exception
@@ -26,11 +30,14 @@ from sqlalchemy.exc import OperationalError
 from miles.ai.ask import (
     CODE_ALREADY_RESOLVED,
     CODE_NO_MATCHING_CHOICE,
+    CODE_OTHER_NEEDS_TEXT,
     MAX_ANSWER_CHARS,
+    OTHER_LABEL,
     AnswerRefused,
     InvalidAnswer,
     QuestionNotFound,
     answer_question,
+    own_words,
     pending_questions,
     questions_since,
     read_question,
@@ -67,6 +74,7 @@ _BROKEN = ("lone_surrogate", "The text holds a broken character.")
 REFUSALS = {
     CODE_ALREADY_RESOLVED: "This question already has an outcome.",
     CODE_NO_MATCHING_CHOICE: "That isn't one of the choices.",
+    CODE_OTHER_NEEDS_TEXT: "Write your own answer for Other.",
 }
 INVALID_ANSWERS = {
     "empty": _EMPTY,
@@ -136,6 +144,8 @@ class AnswerBody(_Model):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(max_length=MAX_ANSWER_CHARS)
+    other: bool = Field(default=False, strict=True)
+    """Whether ``text`` is the owner's own answer, after picking "Other"."""
 
     @field_validator("text", mode="before")
     @classmethod
@@ -176,15 +186,19 @@ QuestionId = Annotated[int, Path(ge=1, le=MAX_ID)]
 def _choices_out(question: Question) -> list[ChoiceOut] | None:
     if question.choices is None:
         return None
+    other = {"value": OTHER_LABEL, "label": OTHER_LABEL}
     return [
         ChoiceOut(number=number, value=choice["value"], label=choice["label"])
-        for number, choice in enumerate(question.choices, start=1)
+        for number, choice in enumerate([*question.choices, other], start=1)
     ]
 
 
 def _question_out(question: Question) -> QuestionOut:
     choices = _choices_out(question)
-    matched = [c for c in choices or [] if c.value == question.answer_value]
+    matched = []
+    # Own words may read "Other", so they are never compared with that choice.
+    if own_words(question) is None:
+        matched = [c for c in choices or [] if c.value == question.answer_value]
     return QuestionOut(
         id=question.id,
         source=question.source,
@@ -298,7 +312,8 @@ def post_answer(
     question_id: QuestionId, body: AnswerBody, engine: EngineDep
 ) -> QuestionOut | JSONResponse:
     try:
-        return _question_out(answer_question(engine, question_id, body.text))
+        answered = answer_question(engine, question_id, body.text, other=body.other)
+        return _question_out(answered)
     except AnswerRefused as refusal:
         if refusal.code != CODE_NO_MATCHING_CHOICE:
             raise
