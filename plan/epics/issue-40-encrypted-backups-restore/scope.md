@@ -59,7 +59,7 @@ In or beside those places, but not owner data:
 
 | Item | Why it matters |
 |---|---|
-| `<private_dir>/webview/` | WebView2's live data. Files are locked while the window is open, and the whole folder is deleted when the window closes (`STORAGE_DIR_NAME` in `src/miles/desktop.py`). MILES refuses to open its window if that folder holds anything but `EBWebView`, so restoring into it would stop MILES from opening |
+| `<private_dir>/webview/` | WebView2's live data. Files are locked while the window is open, and the whole folder is deleted when the window closes (`STORAGE_DIR_NAME` in `src/miles/privatefiles.py`). MILES refuses to open its window if that folder holds anything but `EBWebView`, so restoring into it would stop MILES from opening |
 | `<db>.before-upgrade-<time>.db`, `*.partial.db` | Full plain copies of the database, up to 3 or more (§2.3) |
 | `<db>-journal`, `-wal`, `-shm` | SQLite working files. They must never be mixed with another copy of the database |
 | `*.tmp` beside a target | Leftovers of `write_bytes_atomic` after a kill |

@@ -25,9 +25,6 @@ BACKGROUND = "#1a1b1d"
 SIZE = (1280, 800)
 MIN_SIZE = (800, 600)
 
-STORAGE_DIR_NAME = "webview"
-"""Folder for WebView2's data, inside the private folder."""
-
 WEBVIEW2_DIR_NAME = "EBWebView"
 """The one thing WebView2 creates in the folder it is given."""
 

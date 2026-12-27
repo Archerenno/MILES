@@ -121,6 +121,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 64. [Manual Systems Pages Testing (dev/test-only)](#64-manual-systems-pages-testing-devtest-only)
 65. [Manual Backup Container Testing (dev/test-only)](#65-manual-backup-container-testing-devtest-only)
 66. [Manual Backup Files Testing (dev/test-only)](#66-manual-backup-files-testing-devtest-only)
+67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6131,3 +6132,7 @@ Covers the encrypted container of a backup file (PR #381, issue #363). The rows 
 ## 66. Manual Backup Files Testing (dev/test-only)
 
 Covers backup file names, the set id, listing and the retention rule (PR #399, issue #367). The rows are in [`manual-tests/backup-files.md`](manual-tests/backup-files.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 67. Manual Backup Archive Testing (dev/test-only)
+
+Covers the database snapshot and the archive inside a backup (PR #398, issue #365). The rows are in [`manual-tests/backup-archive.md`](manual-tests/backup-archive.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.

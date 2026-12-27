@@ -97,7 +97,7 @@ def test_guard_allows_the_lower_layers_activity_and_itself(tmp_path: Path) -> No
 
 def test_importing_backup_loads_no_http_window_or_higher_layer() -> None:
     code = (
-        "import sys, miles.backup, miles.backup.encryption, miles.backup.errors\n"
+        "import sys, miles.backup.archive, miles.backup.encryption\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview')\n"
         "loaded = [m for m in sys.modules\n"

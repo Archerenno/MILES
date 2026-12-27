@@ -20,6 +20,11 @@ MAX_BUSY_STEPS = 20
 """How often the backup may find the database locked before it fails (about 13 s)."""
 
 
+def copy_name_pattern(db_name: str) -> str:
+    """A regex for the name of a copy of ``db_name``, up to its ``.db`` ending."""
+    return re.escape(db_name) + r"\.before-upgrade-\d{8}T\d{12}Z"
+
+
 def copy_database(db_path: Path) -> Path:
     """Copy the database beside itself with SQLite's online backup, and return it.
 
@@ -60,12 +65,21 @@ def prune_copies(db_path: Path, newest: Path) -> None:
 
 
 def _copies_of(db_path: Path) -> list[Path]:
-    name = re.compile(re.escape(db_path.name) + r"\.before-upgrade-\d{8}T\d{12}Z\.db")
+    name = re.compile(copy_name_pattern(db_path.name) + r"\.db")
     return [
         path
         for path in db_path.parent.iterdir()
         if name.fullmatch(path.name) and path.is_file() and not path.is_symlink()
     ]
+
+
+def back_up(source_path: Path, target_path: Path) -> None:
+    """Copy one database into ``target_path`` with SQLite's online backup.
+
+    ``source_path`` must exist: SQLite would create it. Raises
+    ``sqlite3.Error``, also if it stays locked.
+    """
+    _back_up(source_path, target_path)
 
 
 def _back_up(source_path: Path, target_path: Path) -> None:
