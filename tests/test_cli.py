@@ -151,6 +151,8 @@ def test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown(
             icloud_app_password=["made-up-secret"],
         )
 
+    # If the settings were accepted, a real server would start and hang the test.
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
     monkeypatch.setattr(cli, "load_settings", load_bad_settings)
     assert main(["serve"]) == 1
     out, err = capsys.readouterr()
@@ -218,6 +220,8 @@ def test_any_other_upgrade_error_shows_only_its_type(
         raise ValueError("made-up-secret")
 
     monkeypatch.setattr(cli, "migrate_to_head", fail)
+    # If the upgrade were skipped, a real server would start and hang the test.
+    monkeypatch.setattr(cli, "build_server", lambda settings: pytest.fail("built"))
     assert main(["serve"]) == 1
     err = capsys.readouterr().err
     assert err.startswith("MILES could not start: ")
@@ -413,7 +417,9 @@ assert sys.modules["webview"] is None
 def window(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
     """Replaces the window. Holds the arguments of each call."""
     calls = []
-    monkeypatch.setattr(desktop, "open_window", lambda *args: calls.append(args))
+    monkeypatch.setattr(
+        desktop, "open_window", lambda *args, **kwargs: calls.append(args)
+    )
     return calls
 
 
@@ -492,7 +498,7 @@ def test_desktop_mode_reports_a_startup_failure_inside_uvicorn(
 def test_a_window_error_shows_only_its_type(
     monkeypatch: pytest.MonkeyPatch, port: int, capsys
 ) -> None:
-    def fail(url: str, storage_dir: Path) -> None:
+    def fail(url: str, storage_dir: Path, **kwargs) -> None:
         raise ValueError("made-up-secret")
 
     monkeypatch.setattr(desktop, "open_window", fail)
@@ -571,7 +577,7 @@ def writing_window(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """A window that writes its data as WebView2 does. Holds each folder."""
     folders = []
 
-    def open_window(url: str, storage_dir: Path) -> None:
+    def open_window(url: str, storage_dir: Path, **kwargs) -> None:
         (storage_dir / desktop.WEBVIEW2_DIR_NAME).mkdir(parents=True)
         folders.append(storage_dir)
 
@@ -599,6 +605,19 @@ def test_an_unignored_private_folder_stops_the_window_before_anything_is_written
     assert writing_window == []
     assert list(made_up_repo.iterdir()) == []
     assert not settings.db_path.exists()
+
+
+def test_from_a_shortcut_an_unsafe_folder_is_shown_before_the_claim(
+    monkeypatch: pytest.MonkeyPatch, made_up_repo: Path
+) -> None:
+    monkeypatch.setattr(
+        cli.instance, "claim", lambda private_dir: pytest.fail("claimed")
+    )
+    monkeypatch.setenv("MILES_PRIVATE_DIR", "data")
+    shown = []
+    assert main([], show_error=shown.append) == 1
+    assert len(shown) == 1
+    assert "Change MILES_PRIVATE_DIR." in shown[0]
 
 
 def test_a_link_into_an_unignored_folder_stops_the_window(
@@ -667,7 +686,7 @@ def test_serve_starts_with_an_unignored_private_folder(
 def test_an_interrupt_while_the_window_is_open_exits_cleanly(
     monkeypatch: pytest.MonkeyPatch, port: int, capsys
 ) -> None:
-    def interrupt(url: str, storage_dir: Path) -> None:
+    def interrupt(url: str, storage_dir: Path, **kwargs) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(desktop, "open_window", interrupt)

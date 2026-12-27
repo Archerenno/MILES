@@ -6,6 +6,7 @@ module needs no display and no window library.
 """
 
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -13,6 +14,9 @@ from http.client import HTTPException
 from pathlib import Path
 
 import uvicorn
+
+from miles import win32
+from miles.instance import Instance
 
 TITLE = "MILES"
 BACKGROUND = "#1a1b1d"
@@ -55,11 +59,21 @@ class WindowError(RuntimeError):
         self.kind = kind
 
 
-def run(server: uvicorn.Server, sock: socket.socket, storage_dir: Path) -> None:
+def run(
+    server: uvicorn.Server,
+    sock: socket.socket,
+    storage_dir: Path,
+    *,
+    minimised: bool = False,
+    claim: Instance | None = None,
+    icon: Path | None = None,
+) -> None:
     """Serve on a thread, open the window, and stop the server when it closes.
 
     Main thread only. ``sock`` is already listening, and the caller closes it.
-    ``storage_dir`` is deleted when the window closes.
+    ``storage_dir`` is deleted when the window closes. ``claim`` is this copy's
+    claim from :mod:`miles.instance`, so a later start can show the window.
+    ``icon`` is the ``.ico`` file for the window and the taskbar.
     """
     _check_storage_dir(storage_dir)
     host, port = sock.getsockname()
@@ -72,7 +86,7 @@ def run(server: uvicorn.Server, sock: socket.socket, storage_dir: Path) -> None:
     try:
         _wait_until_ready(server, thread, f"{url}api/health")
         try:
-            open_window(url, storage_dir)
+            open_window(url, storage_dir, minimised=minimised, claim=claim, icon=icon)
         except Exception as error:
             raise WindowError(type(error).__name__) from error
     finally:
@@ -80,14 +94,23 @@ def run(server: uvicorn.Server, sock: socket.socket, storage_dir: Path) -> None:
         thread.join(STOP_TIMEOUT)
 
 
-def open_window(url: str, storage_dir: Path) -> None:
+def open_window(
+    url: str,
+    storage_dir: Path,
+    *,
+    minimised: bool = False,
+    claim: Instance | None = None,
+    icon: Path | None = None,
+) -> None:
     """Open the MILES window and block until it is closed. Main thread only."""
     import webview
 
+    if sys.platform == "win32":
+        win32.set_app_id()
     webview.settings["ALLOW_DOWNLOADS"] = False
     webview.settings["ALLOW_FILE_URLS"] = False
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    webview.create_window(
+    window = webview.create_window(
         TITLE,
         url,
         width=SIZE[0],
@@ -95,8 +118,20 @@ def open_window(url: str, storage_dir: Path) -> None:
         min_size=MIN_SIZE,
         background_color=BACKGROUND,
         text_select=True,
+        minimized=minimised,
     )
-    webview.start(private_mode=True, storage_path=str(storage_dir))
+    if claim is not None:
+
+        def listen() -> None:
+            handle = window.native.Handle.ToInt64()
+            claim.on_ask(lambda: win32.raise_window(handle))
+
+        window.events.shown += listen
+    webview.start(
+        private_mode=True,
+        storage_path=str(storage_dir),
+        icon=None if icon is None else str(icon),
+    )
 
 
 def _check_storage_dir(storage_dir: Path) -> None:

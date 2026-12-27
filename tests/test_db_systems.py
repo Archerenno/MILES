@@ -276,6 +276,9 @@ expected |= {"conversation", "message"}
 expected |= {"activity_entry"}
 expected |= {"question"}
 expected |= {"work_run", "work_pause", "day_off", "presession_item"}
+expected |= {"task_list", "task", "tag", "task_tag", "task_occurrence"}
+expected |= {"checklist_template", "checklist_section", "checklist_item"}
+expected |= {"checklist_series", "checklist_occurrence", "checklist_occurrence_task"}
 assert set(metadata.tables) == expected, sorted(metadata.tables)
 """
 

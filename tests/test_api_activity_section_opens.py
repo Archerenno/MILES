@@ -1,11 +1,15 @@
 """Tests for ``POST /api/activity/section-opens`` (synthetic data only)."""
 
+import logging
+import traceback
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from miles.db import base
@@ -145,3 +149,32 @@ def test_a_body_sent_as_plain_text_is_refused(
     assert response.json()["code"] == "validation_failed"
     assert MARKER not in response.text
     assert _rows(engine) == []
+
+
+def _drop_the_table(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE activity_entry"))
+
+
+def test_a_storage_failure_is_a_plain_500(
+    app: FastAPI, engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    with TestClient(
+        app, base_url="http://127.0.0.1", raise_server_exceptions=False
+    ) as client:
+        _drop_the_table(engine)
+        response = client.post(SECTION_OPENS, json={"section": MARKER})
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    assert MARKER not in caplog.text
+
+
+def test_the_exception_of_a_failed_write_shows_no_sent_value(
+    client: TestClient, engine: Engine
+) -> None:
+    _drop_the_table(engine)
+    with pytest.raises(OperationalError) as caught:
+        client.post(SECTION_OPENS, json={"section": MARKER})
+    # What uvicorn would print.
+    assert MARKER not in "".join(traceback.format_exception(caught.value))

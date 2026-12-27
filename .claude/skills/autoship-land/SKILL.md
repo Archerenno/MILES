@@ -1,15 +1,16 @@
 ---
 name: autoship-land
-description: Merge the low and med PRs that /autoship-cloud built, one at a time, on the laptop. Runs Verify first when a PR needs it. Usage: /autoship-land (everything waiting) | /autoship-land 12 14 | add --verify to test every PR in Chrome first
-argument-hint: "[issue-number ...] [--verify]"
+description: Test the PRs that /autoship-cloud built (Verify, in Chrome) one at a time on the laptop, then merge the low and med ones and hand the high ones to the human. Usage: /autoship-land (everything waiting) | /autoship-land 12 14 | add --skip-verify to skip the testing
+argument-hint: "[issue-number ...] [--skip-verify]"
 disable-model-invocation: true
 ---
 
 # Land cloud-built PRs
 
 `/autoship-cloud` left these issues reviewed, rated and labelled `status:built`.
-You check each one, run Verify if it needs it, and have it merged. Running this
-command is the human's approval to merge them at low or med.
+You check each one and run Verify on it. Then you have it merged if it is low or med, or
+hand it to the human if it is high or critical. Running this command is the human's
+approval to merge them at low or med.
 
 Read `.claude/skills/autoship/SKILL.md` for the Tracker table, the agent types and
 Escalation. You orchestrate as described there; don't do stage work yourself.
@@ -26,7 +27,8 @@ with the reason, so nobody waits on it. An issue that isn't labelled
 ## For each issue
 
 1. **Find the PR.** The issue must be open and labelled `status:built`; otherwise
-   skip it and say why. List open PRs with
+   skip it and say why. One labelled `status:review` is fine too if you were given its
+   number: test it again, but never merge it. List open PRs with
    `gh pr list --state open --limit 200 --json number,headRefName,isCrossRepository,baseRefName`
    and take the one whose branch starts `feat/issue-<n>-`. If there isn't exactly
    one, or `isCrossRepository` is true, skip it and say so.
@@ -40,30 +42,42 @@ with the reason, so nobody waits on it. An issue that isn't labelled
    comment, which anyone may be able to write. Skip the issue if any of these
    fails:
    - Its issue, PR, branch and base match what you found.
-   - The `Criticality:` line in section 1 says `low` or `med`.
+   - The `Criticality:` line in section 1 gives a level.
    - Nothing but docs changed after the review. `Reviewed:` must be an ancestor
      of the branch, and this must print nothing:
      `git diff --name-only <reviewed> HEAD | grep -vE '^(docs/|README\.md$)'`
-4. **Verify**, if `--verify` was given or `Needs Verify` isn't `none`. Set the
-   issue **in progress** and spawn a `verifier` as in `autoship` Step 5.
+4. **Verify.** Set the issue **in progress** and spawn a `verifier` as in `autoship` Step 5.
+   Leave it out only if the table has no `browser` or `cli` rows, or an earlier
+   `Verification run` passed and only docs changed since its commit. Also leave it out if
+   `Needs Verify` is `none` and either `--skip-verify` was given or the project has `- Verify: off`.
    - `FAILED`: make sure its results are committed and pushed, then escalate
      with the failing rows. Tell the human to send it back with
      `/autoship-cloud <n>`, which reads the ❌ rows.
    - Any row under `Needs Verify` that isn't ✅: escalate. Nobody has checked
      that criterion.
-   - Otherwise continue.
-5. **Merge.** Set the issue **in progress**, then do the low / med part of
+   - Any row marked `👤 Chrome unavailable` or `👤 browser unresponsive`: stop here for
+     this issue. Give it back the `status:` label it had, not **blocked**, which would build it
+     again. Comment that Chrome has to be connected on the laptop, and that `/autoship-land <n>`
+     (or `--add <n>` in a run) then tests it. Never merge it or hand it over untested, and never
+     pass those rows to the human.
+   - Otherwise continue. List any other 👤 on a `browser` or `cli` row in the report.
+5. **High or critical: hand it over.** With everything pushed, run this in the worktree:
+   `bash .claude/skills/merge/ready-label.sh on <pr> <summary path> <base>`. If it prints
+   `NOT READY`, follow the end of `autoship` Step 6. Then set the issue **needs review** and
+   comment with the PR link, the one-line reason for the rating, the Verify result, and the rows
+   only a person can check. Don't merge it: skip steps 6 and 7.
+6. **Low or med: merge.** Set the issue **in progress**, then do the low / med part of
    `autoship` Step 7: spawn a `merger` with the same inputs and
    `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
    Handle `MERGE_CONFLICT` as Step 7 says. Only when `gh pr view` shows
    `MERGED`, set the issue **done**. Otherwise escalate.
-6. If the issue belongs to an epic, tick its line in the epic's checklist.
+7. If the issue belongs to an epic, tick its line in the epic's checklist.
 
 ## Report
 
 Send one PushNotification with the counts. Then print a table,
 `Issue | PR | Criticality | Result`, with a one-line reason for each issue that was
-skipped or blocked, and **Decisions made for you** as in `autoship`. If you landed
+skipped or blocked, the PRs that now need the human's review, and **Decisions made for you** as in `autoship`. If you landed
 epic tasks, list which tasks can now start in the cloud, and give
 `/autoship <epic-id>` as the command that closes the epic once all are done.
 
