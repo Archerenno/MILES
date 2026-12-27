@@ -14,6 +14,9 @@ class Failure(StrEnum):
     UNSUPPORTED_VERSION = "unsupported_version"
     WRONG_PASSPHRASE = "wrong_passphrase"
     DAMAGED = "damaged"
+    SET_ID_INVALID = "set_id_invalid"
+    DESTINATION_UNREADABLE = "destination_unreadable"
+    NAME_TAKEN = "name_taken"
 
 
 class BackupError(Exception):

@@ -514,6 +514,9 @@ def test_the_failure_codes() -> None:
         "unsupported_version",
         "wrong_passphrase",
         "damaged",
+        "set_id_invalid",
+        "destination_unreadable",
+        "name_taken",
     ]
 
 
