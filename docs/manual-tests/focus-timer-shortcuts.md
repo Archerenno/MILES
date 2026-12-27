@@ -1,6 +1,6 @@
 # Manual Focus Timer Shortcuts Testing (dev/test-only)
 
-Covers the timer's four shortcuts, the fix dialog and the warning before a run is flagged (PR #332, issues #294 and #341). The timer line itself is in [`focus-timer-readout.md`](focus-timer-readout.md), and the palette and `?` rows in [`command-palette.md`](command-palette.md) (rows 2 and 8).
+Covers the timer's four shortcuts, the fix dialog and the warning before a run is flagged (PR #332, issues #294 and #341). The timer line itself is in [`focus-timer-readout.md`](focus-timer-readout.md), and the palette and `?` rows in [`command-palette.md`](command-palette.md) (rows 2 and 8). The checklist that Alt+S shows first when items are stored is in [`checklist-dialog.md`](checklist-dialog.md); these rows need a database with no items, which the Setup gives.
 
 **Setup.** Do the whole Setup of [`focus-timer-readout.md`](focus-timer-readout.md): the backend, the UI dev server, and the second terminal with `W` and `t`. Then run this once in that second terminal; it must end with `ready`:
 
