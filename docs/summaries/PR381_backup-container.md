@@ -76,18 +76,19 @@ Run the setup block in `docs/manual-tests/backup-container.md` first. It creates
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Content of every size comes back unchanged | `uv run python "$W/check.py" sizes` | Five lines: `0 67 True`, `1 68 True`, `1048576 1048643 True`, `1048577 1048660 True`, `3145735 3145850 True` | cli | pending |
-| 2 | The header is as documented, and two files of the same content share nothing | `uv run python "$W/check.py" header` | `MILESBAK 1 17 8 1`, then `True True True` | cli | pending |
-| 3 | Each kind of failure has its own result | `uv run python "$W/check.py" results` | Four lines: `not_a_backup`, `unsupported_version`, `wrong_passphrase`, `damaged` | cli | pending |
-| 4 | A file that was changed is never accepted | `uv run python "$W/check.py" tamper` | Seven lines. All end in `: damaged`, except `salt changed: wrong_passphrase` | cli | pending |
-| 5 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `200 True` (200 MiB written and read back, with a peak under 6 MiB of Python memory) | cli | pending |
-| 6 | A backup that stopped halfway can't pass as complete | `uv run python "$W/check.py" stopped` | `invented failure`, then `damaged` | cli | pending |
-| 7 | The script in the format document opens a file without MILES's own code | `uv run python "$W/check.py" document` | `invented content` | cli | pending |
-| 8 | An empty passphrase is refused | `uv run python "$W/check.py" empty` | `the passphrase is empty or isn't valid text` | cli | pending |
-| 9 | The automated cases pass, including the pinned version 1 file, the passphrase checks and the import guards | `uv run pytest -q tests/test_backup_encryption.py tests/test_backup_imports.py tests/test_api_imports.py` | Every test passes | cli | pending |
+| 1 | Content of every size comes back unchanged | `uv run python "$W/check.py" sizes` | Five lines: `0 67 True`, `1 68 True`, `1048576 1048643 True`, `1048577 1048660 True`, `3145735 3145850 True` | cli | ✅ auto: all five lines matched |
+| 2 | The header is as documented, and two files of the same content share nothing | `uv run python "$W/check.py" header` | `MILESBAK 1 17 8 1`, then `True True True` | cli | ✅ auto: `MILESBAK 1 17 8 1`, then `True True True` |
+| 3 | Each kind of failure has its own result | `uv run python "$W/check.py" results` | Four lines: `not_a_backup`, `unsupported_version`, `wrong_passphrase`, `damaged` | cli | ✅ auto: `not_a_backup`, `unsupported_version`, `wrong_passphrase`, `damaged` |
+| 4 | A file that was changed is never accepted | `uv run python "$W/check.py" tamper` | Seven lines. All end in `: damaged`, except `salt changed: wrong_passphrase` | cli | ✅ auto: seven lines, six `damaged` and `salt changed: wrong_passphrase` |
+| 5 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `200 True` (200 MiB written and read back, with a peak under 6 MiB of Python memory) | cli | ✅ auto: `200 True` |
+| 6 | A backup that stopped halfway can't pass as complete | `uv run python "$W/check.py" stopped` | `invented failure`, then `damaged` | cli | ✅ auto: `invented failure`, then `damaged` |
+| 7 | The script in the format document opens a file without MILES's own code | `uv run python "$W/check.py" document` | `invented content` | cli | ✅ auto: `invented content` |
+| 8 | An empty passphrase is refused | `uv run python "$W/check.py" empty` | `the passphrase is empty or isn't valid text` | cli | ✅ auto: `the passphrase is empty or isn't valid text` |
+| 9 | The automated cases pass, including the pinned version 1 file, the passphrase checks and the import guards | `uv run pytest -q tests/test_backup_encryption.py tests/test_backup_imports.py tests/test_api_imports.py` | Every test passes | cli | ✅ auto: 155 passed, 1 deprecation warning from FastAPI telemetry |
 
 ### Verification run
-- Skipped (--skip-verify)
+- Commit: fe8722c · Date: 2026-12-27 · Result: PASS
+- ✅ 9 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge? / Suggested further changes?
 
