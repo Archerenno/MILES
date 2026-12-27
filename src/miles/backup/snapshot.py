@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from miles.backup.errors import BackupError, Failure
 from miles.db.migrate import current_revision
-from miles.db.upgrade_copy import DatabaseLockedError, back_up
+from miles.db.upgrade_copy import back_up
 
 
 @dataclass(frozen=True)
@@ -60,8 +60,6 @@ def _copy(db_path: Path, target: Path) -> Snapshot:
 
 
 def _failure(error: Exception) -> Failure:
-    if isinstance(error, DatabaseLockedError):
-        return Failure.DATABASE_BUSY
     # The extended code's low byte is the general one.
     code = getattr(error, "sqlite_errorcode", 0) & 0xFF
     if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
