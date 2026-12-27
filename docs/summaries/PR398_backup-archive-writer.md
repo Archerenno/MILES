@@ -78,18 +78,19 @@ First run the setup block in [`docs/manual-tests/backup-archive.md`](../manual-t
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | The archive holds the database, the private folder and a manifest, in that order | `uv run python "$W/check.py" contents` | `database/miles.db`, `private/empty`, `private/goals.txt`, `private/secrets`, `private/secrets/token.json`, `manifest.json`, one a line. Then `format_version created_at set_id database_revision database_size database_sha256 skipped files`, `skipped 0 hashes match True` and `[('alpha',), ('beta',)]` | cli | pending |
-| 2 | Database working files, upgrade copies, `.tmp` files, `webview/` and `backup-work/` are left out. A deeper folder called `webview` is kept | `uv run python "$W/check.py" left-out` | `database/miles.db`, `private/kept`, `private/kept/webview`, `private/kept/webview/x`, `manifest.json`, one a line, then `skipped 0` | cli | pending |
-| 3 | A link out of the private folder (a real junction on Windows) is counted and not followed | `uv run python "$W/check.py" link` | `database/miles.db`, `manifest.json`, then `skipped 1`. No line contains `secret.txt` | cli | pending |
-| 4 | A missing database fails and no empty one is created | `uv run python "$W/check.py" missing` | `database_missing`, then `files: 0` | cli | pending |
-| 5 | A database that stays locked fails and leaves no copy | `uv run python "$W/check.py" locked` | After 5 to 30 seconds, `database_busy`, then `copy left: False` | cli | pending |
-| 6 | A private file that grows while it is read fails the backup | `uv run python "$W/check.py" changed` | `source_changed` | cli | pending |
-| 7 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (over 100 MiB written, with a peak under 6 MiB of Python memory) | cli | pending |
-| 8 | The archive goes through encryption, and ordinary `tar` lists the decrypted content | `uv run python "$W/check.py" encrypted && (cd "$W" && tar -tzf content.bin)` | `decrypted`, then `database/miles.db`, `private/goals.txt`, `manifest.json` | cli | pending |
-| 9 | The automated cases pass, including unreadable files, an unsafe private folder and unchanged upgrade copies | `uv run pytest -q tests/test_backup_archive.py tests/test_db_upgrade_copy.py tests/test_backup_imports.py` | Every test passes. Tests that need links or named pipes may be skipped on Windows | cli | pending |
+| 1 | The archive holds the database, the private folder and a manifest, in that order | `uv run python "$W/check.py" contents` | `database/miles.db`, `private/empty`, `private/goals.txt`, `private/secrets`, `private/secrets/token.json`, `manifest.json`, one a line. Then `format_version created_at set_id database_revision database_size database_sha256 skipped files`, `skipped 0 hashes match True` and `[('alpha',), ('beta',)]` | cli | ✅ auto: the six entries in order, the eight manifest keys, `skipped 0 hashes match True`, both rows read back |
+| 2 | Database working files, upgrade copies, `.tmp` files, `webview/` and `backup-work/` are left out. A deeper folder called `webview` is kept | `uv run python "$W/check.py" left-out` | `database/miles.db`, `private/kept`, `private/kept/webview`, `private/kept/webview/x`, `manifest.json`, one a line, then `skipped 0` | cli | ✅ auto: only the five listed entries, `skipped 0` |
+| 3 | A link out of the private folder (a real junction on Windows) is counted and not followed | `uv run python "$W/check.py" link` | `database/miles.db`, `manifest.json`, then `skipped 1`. No line contains `secret.txt` | cli | ✅ auto: real junction: `database/miles.db`, `manifest.json`, `skipped 1`, no `secret.txt` |
+| 4 | A missing database fails and no empty one is created | `uv run python "$W/check.py" missing` | `database_missing`, then `files: 0` | cli | ✅ auto: `database_missing`, `files: 0` |
+| 5 | A database that stays locked fails and leaves no copy | `uv run python "$W/check.py" locked` | After 5 to 30 seconds, `database_busy`, then `copy left: False` | cli | ✅ auto: after 14 s, `database_busy`, `copy left: False` |
+| 6 | A private file that grows while it is read fails the backup | `uv run python "$W/check.py" changed` | `source_changed` | cli | ✅ auto: `source_changed` |
+| 7 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (over 100 MiB written, with a peak under 6 MiB of Python memory) | cli | ✅ auto: `True True` |
+| 8 | The archive goes through encryption, and ordinary `tar` lists the decrypted content | `uv run python "$W/check.py" encrypted && (cd "$W" && tar -tzf content.bin)` | `decrypted`, then `database/miles.db`, `private/goals.txt`, `manifest.json` | cli | ✅ auto: `decrypted`, then `tar` listed the three entries |
+| 9 | The automated cases pass, including unreadable files, an unsafe private folder and unchanged upgrade copies | `uv run pytest -q tests/test_backup_archive.py tests/test_db_upgrade_copy.py tests/test_backup_imports.py` | Every test passes. Tests that need links or named pipes may be skipped on Windows | cli | ✅ auto: 73 passed, 2 skipped (no links here, needs named pipes) |
 
 ### Verification run
-- Skipped (cloud session, `/autoship-land` runs Verify on the laptop)
+- Commit: 1f3c39b · Date: 2026-12-27 · Result: PASS
+- ✅ 9 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge? / Suggested further changes?
 
