@@ -58,14 +58,14 @@ All are `ASSUMED:`.
 3. **The 2-second limit covers only the items.** If the timer's own state or start request never returns, its shortcuts still do nothing until the page is reloaded. That was already so, and is in `docs/TODO.md`.
 4. **The checklist is only a step in the UI.** The server doesn't know about it, so a start sent straight to the API skips it.
 5. **Item text is private.** Failures while loading it are not written to the console, and a test checks that a failed start logs no item.
-6. **Known gap: a quick double `Enter` in the command palette.** Starting the timer from the palette with two fast presses of `Enter` could confirm the checklist as soon as it appears, because the second is a new press and not a repeat of a held key. The owner would see the timer start with the list barely shown. Nothing is lost, and the run can be stopped. This comes from reading the code and hasn't been tested. It is in `docs/TODO.md`.
+6. **Known gap: a quick double `Enter` in the command palette.** Starting the timer from the palette with two fast presses of `Enter` could confirm the checklist as soon as it appears, because the second is a new press and not a repeat of a held key. The owner would see the timer start with the list barely shown. Nothing is lost, and the run can be stopped. The thorough review confirmed it in Chromium with the presses 30 to 200 ms apart. It is in `docs/TODO.md`.
 
 ## 5. Check before deciding to merge
 
 1. The testing table hasn't been run (§6). Rows 12 and 17 matter most, because no automated test covers what they check. Row 20 repeats, in a real browser, the fault that could remove an item.
 2. Whether starting silently without the list is right (§3.2).
 3. The look and wording (row 19). There was no mockup.
-4. Whether the palette gap (§4, note 6) can wait. It is unfixed and untested.
+4. Whether the palette gap (§4, note 6) can wait. It is unfixed, and confirmed in Chromium.
 
 ## 6. Manual testing for this branch
 
@@ -108,3 +108,12 @@ These rows match `docs/manual-tests/checklist-dialog.md`, which has the setup an
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge once the testing table has been run on the laptop and rows 12, 17 and 20 pass. One optional change: close the palette gap (§4, note 6), here or later.
+
+## Cloud handoff
+Issue: #295
+PR: #396
+Branch: feat/issue-295-pre-session-checklist-dialog
+Base: main
+Plan: plan/issue-295-pre-session-checklist-dialog.md
+Reviewed: 09a384491c0c32ae3628a17997a7c1b0fb0e1636
+Needs Verify: none
