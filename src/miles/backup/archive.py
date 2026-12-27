@@ -225,7 +225,7 @@ def _add_file(tar: tarfile.TarFile, name: str, path: Path) -> FileRecord:
         info.mode = 0o600
         reader = _HashingReader(source, info.size)
         tar.addfile(info, reader)
-        if source.read(1) or os.fstat(source.fileno()).st_size != info.size:
+        if os.fstat(source.fileno()).st_size != info.size:
             raise BackupError(Failure.SOURCE_CHANGED)
     return FileRecord(name, info.size, reader.digest.hexdigest())
 

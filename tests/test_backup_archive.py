@@ -69,17 +69,19 @@ class Install:
             set_id=SET_ID,
         )
 
-    def archive(self) -> tuple[dict[str, bytes | None], dict]:
+    def archive(
+        self, snapshot: Snapshot | None = None
+    ) -> tuple[dict[str, bytes | None], dict]:
         """Every entry in order (folders as ``None``), and the manifest."""
         target = io.BytesIO()
-        returned = self.write(target)
+        returned = self.write(target, snapshot)
         entries = read_tar(target.getvalue())
         manifest = json.loads(entries["manifest.json"])
         assert manifest["skipped"] == returned.skipped
         return entries, manifest
 
-    def private_names(self) -> list[str]:
-        entries, _ = self.archive()
+    def private_names(self, snapshot: Snapshot | None = None) -> list[str]:
+        entries, _ = self.archive(snapshot)
         return [name[8:] for name in entries if name.startswith("private/")]
 
 
@@ -232,6 +234,8 @@ def test_entries_and_manifest(
 
 def test_everything_on_the_left_out_list_is_absent(install: Install) -> None:
     copy = f"miles.db.before-upgrade-{STAMP}"
+    # Taken first: SQLite deletes made-up working files when it opens the source.
+    snapshot = install.snapshot()
     for name in (
         "miles.db-journal",
         "miles.db-wal",
@@ -254,7 +258,7 @@ def test_everything_on_the_left_out_list_is_absent(install: Install) -> None:
     ]
     for name in kept:
         put(install.private, name)
-    entries, manifest = install.archive()
+    entries, manifest = install.archive(snapshot)
     assert sorted(f["path"] for f in manifest["files"]) == sorted(kept)
     assert "private/webview" not in entries
     assert "private/backup-work" not in entries
@@ -274,11 +278,12 @@ def test_a_database_elsewhere_or_renamed_is_left_out(
     tmp_path: Path, db_path: str
 ) -> None:
     install = Install(tmp_path, db_path)
+    snapshot = install.snapshot()
     for suffix in ("-journal", "-wal", "-shm"):
         put(install.db.parent, install.db.name + suffix)
     put(install.db.parent, f"other.sqlite.before-upgrade-{STAMP}.db")
     put(install.private, "miles.db", b"an ordinary file under this setting")
-    names = install.private_names()
+    names = install.private_names(snapshot)
     assert [name for name in names if "other" in name] == []
     assert "miles.db" in names
 
