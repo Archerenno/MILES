@@ -15,6 +15,10 @@ Read by `/verify` (format in `.claude/skills/verify/SKILL.md`). Keep it current:
 - Base URL: http://localhost:5173
 - Allowed hosts: localhost, 127.0.0.1
 - Test accounts: none (single user, no sign-in)
+- Real services:
+  - Claude: `npm run real-claude` (port 8775, so the UI dev server uses it). It takes the owner's key by itself and runs on invented data. At most 10 messages a run. All runs together stop at NZ$3 a month
+  - GitHub: for the feedback notes only, one issue a run in this repo, titled `Test note from MILES`, with no other text of your own. Close it afterwards
+- Not tested: screen readers
 - Verify: on
 
 This starts only the UI dev server, so `/api/...` requests return 502 unless a backend runs on port 8775. Home then shows its error state, and the console logs one failed `/api/health` request each time it opens. Opening a section also logs one failed `/api/activity/section-opens` request. Every screen shows `timer unavailable` at the bottom left and logs a failed `/api/timer` request on load, about once a minute and when the window gets focus. That is expected. Sections that need a backend say how to start it.
@@ -114,6 +118,8 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 61. [Manual Form Parts Testing (dev/test-only)](#61-manual-form-parts-testing-devtest-only)
 62. [Manual Folder Settings Testing (dev/test-only)](#62-manual-folder-settings-testing-devtest-only)
 63. [Manual Task Storage Testing (dev/test-only)](#63-manual-task-storage-testing-devtest-only)
+64. [Manual Systems Pages Testing (dev/test-only)](#64-manual-systems-pages-testing-devtest-only)
+65. [Manual Backup Container Testing (dev/test-only)](#65-manual-backup-container-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -188,6 +194,7 @@ It prints three lines: the private folder, the database path, and whether the pr
 | Private folder: tests ignore the developer's `.env` and shell | `echo 'MILES_PRIVATE_DIR=data/from-dotenv' > .env; MILES_PRIVATE_DIR=data/from-shell uv run --frozen pytest -q; rm .env; ls -d data private` | pytest reports that all tests passed. `ls` reports that neither `data` nor `private` exists | cli |
 | Tests don't see the developer's calendar variables | `CALDAV_URL=http://example.invalid CALDAV_PASSWORD=invented PYTHON_CALDAV_COMMDUMP=1 OAUTHLIB_INSECURE_TRANSPORT=1 GOOGLE_CLOUD_PROJECT=invented uv run --frozen pytest -q tests/test_isolation.py tests/test_calendar_packages.py; echo "exit=$?"` | pytest reports that all tests passed (a deprecation warning is fine), and the last line is `exit=0` | cli |
 | A test that contacts another computer fails with the guard's error | `printf 'import socket\n\n\ndef test_probe():\n    socket.create_connection(("192.0.2.1", 443), timeout=1)\n' > tests/test_tmp_probe.py; uv run --frozen pytest -q tests/test_tmp_probe.py; rm tests/test_tmp_probe.py` | `1 failed`, and the output contains `OutsideConnectionRefused: tests may only connect to this computer; refused 192.0.2.1:443` | cli |
+| A test that looks up another computer's name or address fails with the guard's error | `printf 'import socket\n\nimport pytest\n\n\n@pytest.mark.parametrize("name", ["gethostbyname", "gethostbyname_ex", "gethostbyaddr"])\ndef test_probe(name):\n    getattr(socket, name)("example.invalid")\n\n\ndef test_address():\n    socket.gethostbyaddr("192.0.2.1")\n\n\ndef test_local():\n    socket.gethostbyaddr("127.0.0.1")\n' > tests/test_tmp_probe.py; uv run --frozen pytest -q tests/test_tmp_probe.py; rm tests/test_tmp_probe.py` | `4 failed, 1 passed`. The output contains `OutsideConnectionRefused: tests may only connect to this computer; refused example.invalid:None` three times and `refused 192.0.2.1:None` once | cli |
 | Setup keeps the real `urllib3` beside `urllib3-future` | `npm run setup; echo "exit=$?"; uv run --frozen python -c "import urllib3, importlib.metadata as m; print(urllib3.__version__ == m.version('urllib3'), m.version('urllib3-future'))"; ls .venv/Lib/site-packages/*.pth; git status --short uv.lock` | `exit=0`. Then `True` and the version of `urllib3-future`. The only `.pth` file is `miles.pth`. Nothing is printed for `uv.lock` | cli |
 
 ## 3. Manual Frontend Scaffold Testing (dev/test-only)
@@ -1200,7 +1207,7 @@ Run the rows in order.
 | All automated checks pass on Windows | `. "$TEMP/miles-issue27/env.sh"; npm run check; echo "exit $?"` | Ruff prints `All checks passed!`, pytest and vitest each report passed tests and no failures, then `exit 0`. Skipped tests and deprecation warnings are fine. | cli |
 | No real data or repo file was touched | `. "$TEMP/miles-issue27/env.sh"; ls -d private .env webview; git status --short; echo done` | `ls` says `No such file or directory` for all three. `git status` lists nothing, except a PR summary file that Verify has edited. Then `done` | cli |
 | The window appears without a white flash | Open PowerShell in the worktree folder and paste this line: `$env:MILES_DB_PATH="$env:TEMP\miles-issue27-human\miles.db"; $env:MILES_PRIVATE_DIR="$env:TEMP\miles-issue27-human\private"; $env:MILES_PORT="8792"; uv run miles`. Check that the `MILES database:` line ends in `miles-issue27-human\miles.db`, and watch the window as it appears | Below the title bar, the window is dark from the first moment, then shows Home. No white or light flash. Leave it open for the next row | human |
-| The window looks right and resizes well | In the window that the row "The window appears without a white flash" left open, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is a generic one. Note whether you want either changed. Leave it open for the next row | human |
+| The window looks right and resizes well | In the window that the row "The window appears without a white flash" left open, look at its size, the title bar, the icon and the page. Resize it, maximise it and restore it | The title is `MILES` and the size suits your screen. The page looks the same as in a browser and follows the new size smoothly. The title bar is light if Windows apps are set to light, and the icon is the MILES green bar on a dark tile. Note whether you want the title bar changed. Leave it open for the next row | human |
 | Closing by hand and Ctrl+C both end MILES | Close the window that the row above left open with the X, then run `$LASTEXITCODE`. In the same PowerShell window, where the temporary settings from the row "The window appears without a white flash" still apply, run `uv run miles` again. Click the terminal, press Ctrl+C, then run `$LASTEXITCODE`. Close the terminal afterwards, so the settings are gone | Both times the window disappears at once or within a second, and the prompt comes back within about five seconds with no `Traceback`. `$LASTEXITCODE` shows `0` both times | human |
 
 ## 16. Manual Import Command Testing (dev/test-only)
@@ -1392,7 +1399,7 @@ Covers the API foundations (PR #149, issue #109). Start the backend as in [Local
 
 Covers the error details on `ApiError` and section sub-pages (PR #153, issue #115), and JSON writes (PR #241, issue #102). Start the app as in [Local verification setup](#local-verification-setup), with no backend running. `cli` rows run in Git Bash from the worktree root.
 
-The rows that call `window.__try` need a helper, because no screen shows these error details yet. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
+The rows that call `window.__try` need a helper, because no screen shows all of these error details. Open `/` and run this in the page (DevTools console or the browser tool's JavaScript runner). Run it again after any reload:
 
 ```js
 window.__client = await import('/src/api/client.ts');
@@ -1409,7 +1416,7 @@ window.__try = async (fakeFetch, init) => {
 'ready'
 ```
 
-The rows that call `window.__write` need the write helper, because no screen uses `apiWrite` yet. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
+The rows that call `window.__write` need the write helper, because no screen shows exactly what `apiWrite` sends. Run it in the page in the same way, and again after any reload. Nothing reaches a backend: it replaces the browser's request function during each call. Each result lists what was sent (address, method, body, `Content-Type`, `X-Sample` header), then what came back.
 
 ```js
 window.__client = await import('/src/api/client.ts');
@@ -3065,9 +3072,9 @@ def show():
     print(q.status, q.answer_value, q.answer_text, q.answered_by)
 
 
-def attempt(text):
+def attempt(text, **more):
     try:
-        ask.answer_question(engine, 1, text)
+        ask.answer_question(engine, 1, text, **more)
         print("stored")
     except Exception as error:
         print(type(error).__name__, error)
@@ -3083,7 +3090,7 @@ elif mode == "read":
     show()
 elif mode == "wrong":
     raise_break()
-    attempt("4")
+    attempt("5")
     show()
     attempt(" NONE ")
     show()
@@ -3095,7 +3102,31 @@ elif mode == "timeout":
     attempt("2")
 elif mode == "overlap":
     try:
-        raise_break(("2", "4", "6"))
+        raise_break(("Yes", "yes", "none"))
+    except ask.InvalidQuestion as error:
+        print(error)
+    print("stored questions:", len(ask.pending_questions(engine)))
+elif mode == "digits":
+    raise_break(("2", "4", "6"))
+    attempt("2")
+    show()
+elif mode == "other":
+    raise_break()
+    attempt("4")
+    attempt("Other")
+    show()
+    attempt("  Twenty minutes ", other=True)
+    show()
+    print("own words:", ask.own_words(ask.read_question(engine, 1)))
+elif mode == "listed":
+    raise_break(("2", "4", "6"))
+    attempt("4")
+    attempt("2", other=True)
+    show()
+    print("own words:", ask.own_words(ask.read_question(engine, 1)))
+elif mode == "reserved":
+    try:
+        raise_break(("Yes", "other", "none"))
     except ask.InvalidQuestion as error:
         print(error)
     print("stored questions:", len(ask.pending_questions(engine)))
@@ -3167,7 +3198,11 @@ A shown question is its status, answer value, typed text and who answered. When 
 | The answer is still there after a restart | Right after the first row: `uv run --frozen python "$TEMP/miles-issue100/probe.py" read` | `answered 1h 2 owner` | cli |
 | Text that names no choice leaves the question open | `uv run --frozen python "$TEMP/miles-issue100/probe.py" wrong` | `AnswerRefused question 1: no_matching_choice`, `pending None None None`, `stored`, `answered none  NONE  owner` (the typed text keeps its spaces) | cli |
 | After its timeout a question has its default, and a late answer is refused | `uv run --frozen python "$TEMP/miles-issue100/probe.py" timeout` | `pending None None None`, then about a second later `timed_out none None default` and `AnswerRefused question 1: already_resolved` | cli |
-| Choices that overlap are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
+| Two equal labels are refused, and nothing is stored | `uv run --frozen python "$TEMP/miles-issue100/probe.py" overlap` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
+| Choices may be numbers, and a typed number means the position | `uv run --frozen python "$TEMP/miles-issue100/probe.py" digits` | `stored`, then `answered 4 2 owner`: `2` picked the second choice, "4" | cli |
+| Picking "Other" stores nothing; the words sent next are the answer | `uv run --frozen python "$TEMP/miles-issue100/probe.py" other` | `AnswerRefused question 1: other_needs_text` twice, `pending None None None`, `stored`, `answered Twenty minutes   Twenty minutes  owner` (the typed text keeps its spaces), `own words: Twenty minutes` | cli |
+| With "2 / 4 / 6", `4` is "Other", and `2` written for it means the choice "2" | `uv run --frozen python "$TEMP/miles-issue100/probe.py" listed` | `AnswerRefused question 1: other_needs_text`, `stored`, `answered 2 2 owner`, `own words: None` | cli |
+| A choice can't be called "Other" | `uv run --frozen python "$TEMP/miles-issue100/probe.py" reserved` | `the question is not valid: ambiguous_choices`, `stored questions: 0` | cli |
 | A choice can be named by number, label or value in any case, but not loosely | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" names` | Five lines: `[1] -> [2h]`, `[ONE HOUR] -> [1h]`, `[ 2H ] -> [2h]`, `[02] -> AnswerRefused question 4: no_matching_choice`, `[one] -> AnswerRefused question 5: no_matching_choice` | cli |
 | A free-text question refuses a blank answer, stays open, and trims the next one | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" free` | Two lines: `[   ] -> InvalidAnswer the answer is not valid: empty`, `[  Invented answer  ] -> [Invented answer]` | cli |
 | Open questions, and all recent questions, are listed oldest first | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" lists` | Three lines: `[done] -> [done]`, `pending: [2, 3]`, `all: [(1, 'answered'), (2, 'pending'), (3, 'pending')]` | cli |
@@ -3659,7 +3694,7 @@ EOF
 |---|---|---|---|---|
 | 1 | Waiting questions are listed oldest first, without the one that timed out | `. "$TEMP/miles-issue101/env.sh"; start list; get "?status=pending"; stop` | `200 truncated: False`, then `#1 pending, value None, typed [None], by None, matched None` and the same for `#2` | cli |
 | 2 | A choice is answered by its number, and the answer shows which choice was matched | `. "$TEMP/miles-issue101/env.sh"; start number; answer 1 2; get /1; get "?status=pending"; stop` | `200 #1 answered, value short, typed [2], by owner, matched One hour` twice, then `200 truncated: False` and only `#2 pending, ...` | cli |
-| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
+| 3 | Text that names no choice gets the choices back, and the question stays open | `. "$TEMP/miles-issue101/env.sh"; start wrong; answer 1 later; answer 1 "two HOURS"; stop` | `409 no_matching_choice That isn't one of the choices.`, `choices: 1=Two hours 2=One hour 3=No break 4=Other`, then `200 #1 answered, value long, typed [two HOURS], by owner, matched Two hours` | cli |
 | 4 | A second answer is refused and the first one stays | `. "$TEMP/miles-issue101/env.sh"; start twice; answer 2 "  Invented answer"; answer 2 other; get /2; stop` | `200 #2 answered, value Invented answer, typed [  Invented answer], by owner, matched None`, `409 already_resolved This question already has an outcome.`, then the first line again | cli |
 | 5 | After its timeout a question has its default, and a late answer is refused | `. "$TEMP/miles-issue101/env.sh"; start timeout; get "?since=2020-01-01T00:00:00Z"; answer 3 1; stop` | `200 truncated: False`, `#1 pending, ...`, `#2 pending, ...`, `#3 timed_out, value none, typed [None], by default, matched No break`, then `409 already_resolved This question already has an outcome.` | cli |
 | 6 | An unknown id is not found, and an impossible one is refused | `. "$TEMP/miles-issue101/env.sh"; start ids; get /99; answer 99 1; get /0; get /invented; stop` | `404 not_found No question has this id.` twice, then `422 validation_failed The request isn't valid.` twice, each with `['path', 'question_id']`: first `greater_than_equal`, then `int_parsing` | cli |
@@ -3668,6 +3703,7 @@ EOF
 | 9 | A locked database gives 503 on every route after about 5 seconds, stores nothing, and works again afterwards | `. "$TEMP/miles-issue101/env.sh"; start locked; py "$W/lock.py" "$URL"; grep -c "OperationalError" "$LOG"; grep -c "sqlite3.OperationalError" "$LOG"; stop` | `locked: ['503 True', '503 True', '503 True', '503 True'] pending`, `free: [200, 200, 200, 200] answered`, `4`, `0` | cli |
 | 10 | The log shows the requests but no question or answer text | `. "$TEMP/miles-issue101/env.sh"; start log; answer 2 "Invented answer"; answer 2 "Invented again"; stop; grep -c "POST /api/questions/2/answer" "$LOG"; grep -ci "invented" "$LOG"` | `200 #2 answered, value Invented answer, ...`, `409 already_resolved ...`, `2`, `0` | cli |
 | 11 | The automated cases pass, including the import rules | `. "$TEMP/miles-issue101/env.sh"; uv run pytest -q tests/test_api_questions.py tests/test_ai_ask.py tests/test_api_imports.py` | The last line contains `passed` and no `failed` or `error` | cli |
+| 12 | "Other" is refused until the words are sent, which match no choice | `. "$TEMP/miles-issue101/env.sh"; start other; answer 1 4; answer 1 Other; send 1 '{"text": "2", "other": true}'; stop` | `409 other_needs_text Write your own answer for Other.` twice, then `200 #1 answered, value 2, typed [2], by owner, matched None` | cli |
 
 ## 39. Manual Recording Contract Testing (dev/test-only)
 
@@ -4991,19 +5027,19 @@ Each row starts its own app, so the rows can run in any order. When finished: `r
 
 ### The Chat screen
 
-Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text. The UI dev server at `http://localhost:5173` works too, with the script started as `npm run fake-claude -- --port 8775`; use that port in S13's command too.
+Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each row and open `http://127.0.0.1:8765` (issue #104). Stop it with Ctrl+C. Use only invented text. The UI dev server at `http://localhost:5173` works too, with the script started as `npm run fake-claude -- --port 8775`; use that port in S13's command too. In the Chat box, Ctrl+Enter sends and Enter starts a new line, so where a row says to send something, type it and press Ctrl+Enter.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
-| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
-| S2 | Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
-| S3 | Shift+Enter adds a line; an empty Enter does nothing | Press Enter on the empty box. Then type `one`, Shift+Enter, `two`, Enter | Nothing happens on the first Enter: no message row appears. Then one `you` row appears, with `one` and `two` on separate lines | browser |
+| S1 | Chat is second and takes the focus | Open `/`, then Tab twice and press Enter | The navigation reads `home`, `chat`, `calendar`, `hours`, `systems`. Chat opens as one card filling the window, with the heading `Chat`, no messages, and the text box outlined in green with the focus | browser |
+| S2 | Ctrl+Enter sends; the reply is marked advisory | Type `what gear am I in?` and press Ctrl+Enter | The box empties. A `you` row with the time appears, then a `miles` row with `advisory` beside the name, the canned reply and a `from:` line naming `Gears`. The focus stays in the box. The advisory label's description reads `Reasoned from your rules text, not checked by the rules engine.` | browser |
+| S3 | Enter starts a new line; only new lines send nothing | On the empty box press Enter twice, then Ctrl+Enter. Delete the two lines. Type `one`, press Enter, type `two`, press Shift+Enter, type `three`, then press Ctrl+Enter | The first two Enters only add lines, and Ctrl+Enter then adds no message row. Each later Enter starts a new line. Then one `you` row appears, with `one`, `two` and `three` on separate lines | browser |
 | S4 | HTML and Markdown show as typed | Send `<b>bold</b> **stars**` | The row shows exactly those characters, with nothing bold | browser |
 | S5 | Only the conversation scrolls | Set the window to 800 x 600, send eight messages, then press Page Up and Page Down in the text box | The card fills the window below the navigation. The page has no scroll bar (`document.documentElement.scrollHeight` equals `clientHeight`) and the text box never moves. The newest message is in view after each send. Page Up and Page Down move the conversation | browser |
 | S6 | Reopening opens at the newest message | Set the window to 800 x 600 and send eight messages. Click `home`, then `chat` | The conversation is still there, scrolled to the newest message, with the focus in the box | browser |
-| S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
+| S7 | A send that gets no answer keeps the text | Open `/chat`. Stop the script with Ctrl+C, then type `hello` in the open page and press Ctrl+Enter | `Couldn't send the message.` shows in orange above the box, and `hello` is back in the box | browser |
 | S8 | A failed reply is marked | Send `please fail` | Under your message: `MILES couldn't reply. Claude couldn't be reached. Check your internet connection.` in orange, then a `try again` button | browser |
-| S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Enter twice, then type `more` and press Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
+| S9 | The waiting line and the double press | With the browser's network throttled to a slow setting, type `slow`, press Ctrl+Enter twice, then type `more` and press Ctrl+Enter | `MILES is thinking…` shows until the reply arrives. Only one `slow` message is sent, and `more` stays in the box | human |
 | S10 | Try again by keyboard | Send `please fail`, then press Shift+Tab until `try again` has the green outline, and press Enter | The failure and the button go, `MILES is thinking…` may show briefly, then the canned reply appears. Your message wasn't retyped and shows once. The focus is in the text box | browser |
 | S11 | Delete asks first | Send `hello`. Tab or Shift+Tab to `delete conversation` and press Enter. Press Enter again. Open the dialog again and press Esc | The dialog opens with the outline on `cancel`. Enter and Esc each close it, the messages stay and the outline is back on `delete conversation` | browser |
 | S12 | Delete empties the view | Send `hello`, open the dialog, press Shift+Tab to reach `delete`, then Enter. Send `again` | `delete` has the green outline before you press Enter. Then the conversation empties, the button goes and the focus is in the text box. `again` and its reply are the only messages, also after reloading the page | browser |
@@ -5026,8 +5062,8 @@ Build the UI (`npm run build`), then start the script with the options in each r
 | N1 | The spend line when little is spent | `npm run fake-claude -- --spend 14` | To the right of `Chat`: `NZ$4.20 of NZ$30 this month (estimated)` in muted text, over a thin bar with a short green part. No notice above the text box | browser |
 | N2 | The warning from 80% | `npm run fake-claude -- --spend 80` | The line reads `NZ$24.00 of NZ$30 this month (estimated). Close to the cap: 80% used.` in orange. The meter is named `Claude spend this month` with the value 80 | browser |
 | N3 | The cap, then the hard stop | `npm run fake-claude -- --spend 100`, then again with `--hard-stop` added | Orange, with a full bar: first ending `Cap reached: replies are shorter.`, then `Cap reached: MILES is paused until next month.` | browser |
-| N4 | No key | `npm run fake-claude -- --no-key`. Type `hello` and press Enter | A notice above the box says MILES has no Claude key, names `MILES_ANTHROPIC_API_KEY`, says to restart and points to `docs/setup/claude-api-key.md`. `send` is greyed out, nothing is sent and `hello` stays in the box | browser |
-| N5 | A key that looks wrong | `npm run fake-claude -- --bad-key`. Type `hello` and press Enter | As N4, but the notice starts `The Claude key looks wrong`. No part of any key shows | browser |
+| N4 | No key | `npm run fake-claude -- --no-key`. Type `hello` and press Ctrl+Enter | A notice above the box says MILES has no Claude key, names `MILES_ANTHROPIC_API_KEY`, says to restart and points to `docs/setup/claude-api-key.md`. `send` is greyed out, nothing is sent and `hello` stays in the box | browser |
+| N5 | A key that looks wrong | `npm run fake-claude -- --bad-key`. Type `hello` and press Ctrl+Enter | As N4, but the notice starts `The Claude key looks wrong`. No part of any key shows | browser |
 | N6 | No document, or an empty one | `npm run fake-claude -- --folder "$TEMP/miles-doc"` (the folder must not exist yet). In a second window delete `$TEMP/miles-doc/private/systems/active-system.md` and reload. Then `touch` it and reload | First `MILES has no system document`, then `Your system document is empty`. Both name `active-system.md` and the `systems` folder, with no path. A message still gets the canned reply | browser |
 | N7 | A document that is too large, or can't be read | With N6's script running: `head -c 1048577 /dev/zero > "$TEMP/miles-doc/private/systems/active-system.md"` and reload. Then `rm` it, `mkdir` a folder with that name and reload | First `Your system document is too large`, then `MILES can't read your system document` | browser |
 | N8 | The automated cases pass | `npm --prefix frontend test -- Chat` and `uv run pytest -q tests/test_api_chat.py tests/test_fake_claude_server.py` | Both end with everything passed and nothing failed | cli |
@@ -5037,6 +5073,85 @@ Build the UI (`npm run build`), then start the script with the options in each r
 The script's canned replies cost less than a cent, so the spend line doesn't visibly move after a send or a retry. The automated cases cover that too.
 
 The `unsafe_location` notice needs a private folder inside the checkout, which the script refuses. The automated cases cover it.
+
+### Questions in Chat
+
+Build the UI (`npm run build`), then start `npm run fake-claude -- --port 8775 --questions` afresh for each row and open `http://127.0.0.1:8775/chat`, or `/chat` on the UI dev server (issue #107). Keep `--port 8775` in the rows that name other options: the default port is the one your own MILES uses. The third question takes its default 60 seconds after the start, so do each row's first steps within 50 seconds. Use only invented text.
+
+The three questions, in order, are `How long a break before polishing the lamp?` (choices `Two hours`, `One hour`, `No break`), `What should the tide log say today?` (free text) and `Water the ferns now? This one times out.` (choices `Yes`, `No`). "The panel" is the block directly above the text box that shows one question.
+
+"An empty start" means: delete the `miles-q7` folder in the temporary folder, start with `--folder "$TEMP/miles-q7"` and without `--questions`, and open `/chat`. The commands that then raise a question are below the table.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| Q1 | One waiting question, with its choices | Open `/chat` | Above the box, the panel reads `waiting for your answer` in green and `question 1 of 3`, then the first question and `[1] Two hours`, `[2] One hour`, `[3] No break`, `[4] Other`. `[1]` has a `›` and a green outline. The other two questions show nowhere. The box is one dashed line that can't be typed in, `send` is greyed out, and the label reads `Choose an answer above` | browser |
+| Q2 | A number chooses, and nothing is sent yet | Press `2` | The panel reads `question 2 of 3` with `What should the tide log say today?`. The box is two lines, has the focus and is labelled `Answering: What should the tide log say today?`. No row appears in the conversation | browser |
+| Q4 | Esc leaves the question and returns | Press Esc, then Esc again | First the label reads `Message to MILES`, the box can be typed in, no choice has a `›`, and the panel ends `Writing to MILES. Esc on an empty box returns to the question.` Then the label reads `Choose an answer above` and `[1]` has the `›` again | browser |
+| Q5 | A message after Esc goes to MILES | Press Esc, type `hello`, press Ctrl+Enter | A `you` row and the canned reply appear. The label then reads `Choose an answer above` again | browser |
+| Q6 | A timeout shows the default | Wait 75 seconds with the page open and visible | The conversation shows the fern question with `Timed out, so the default was used: [2] No`. The panel reads `question 1 of 2` | browser |
+| Q7 | A new question appears without a reload | An empty start, then run command A. Wait 15 seconds | The panel appears with `Is the lamp lit?`, with no reload and no `question 1 of` count. The box has the focus and is labelled `Answering: Is the lamp lit?` | browser |
+| Q8 | Answering needs no key | Start with `--no-key --questions`. Press `1`, type `Invented answer`, press Ctrl+Enter, press `1`, wait a second, then press Enter | A notice says MILES has no Claude key. The last Enter shows `3 answers saved.` to a screen reader, and three resolved questions appear in the conversation | browser |
+| Q9 | A new question is announced | With a screen reader on, repeat Q7 | It reads `MILES is waiting for your answer:` and the question | human |
+| Q10 | A single free-text question is sent by Ctrl+Enter | An empty start, run command A, wait 15 seconds, type `1`, press Ctrl+Enter | The conversation shows `Is the lamp lit?` with `Your answer: 1`. The panel goes and the label reads `Message to MILES` | browser |
+| Q11 | A held key doesn't answer the next question | Hold Enter down for two seconds | The panel reads `question 2 of 3`, the box is empty, and no row appears in the conversation. Press Left: `[1] Two hours` reads `picked, not sent` | browser |
+| Q12 | Words for a question that times out are sent nowhere | Press Right twice, press `3`, type `later`. Wait until 75 seconds after the start, press Ctrl+Enter, then delete `later` | The label changes to `No longer waiting, so nothing is sent: Water the ferns now? This one times out.`, `later` stays in the box, and a line above reads `Timed out, so the default was used and nothing of yours was sent: Water the ferns now? This one times out.`. Ctrl+Enter adds `That question already has an outcome.` in orange and no `you` row. With the box empty the label reads `Answering: What should the tide log say today?` | browser |
+| Q13 | A question arriving doesn't redirect a message being typed | An empty start. Type `hello` without sending it, run command A, wait 15 seconds, then press Ctrl+Enter | The panel appears ending `Writing to MILES. Send or empty the box to answer.`, and the label stays `Message to MILES`. Ctrl+Enter sends `hello` as a `you` row with the canned reply. The label then reads `Answering: Is the lamp lit?` | browser |
+| Q14 | Esc takes words already typed to MILES | Press Right, type `hello`, press Esc, then press Ctrl+Enter | After Esc the label reads `Message to MILES` and `hello` is still in the box. Ctrl+Enter sends it as a `you` row. The box then answers the tide log question, empty | browser |
+| Q15 | Leaving Chat loses unsent picks | Press `2`, click `home`, then `chat` | The panel reads `question 1 of 3`, no choice reads `picked, not sent`, and no question is resolved | browser |
+| Q16 | A failed first read is shown | With no fake-Claude running, start only the UI dev server ("Local verification setup") and open `http://localhost:5173/chat` | `Couldn't load the questions.` shows in orange above the box, along with the lines saying the conversation and MILES's status couldn't be read | browser |
+| Q17 | Esc while the questions load aims at MILES | In DevTools, under Network, add a custom throttling profile with 10000 ms latency and select it. Reload `/chat` and, as soon as the text box shows, press Esc. Once the questions show, type `hello` and press Ctrl+Enter | The label reads `Message to MILES` while loading and still does when the panel shows. Ctrl+Enter adds a `you` row `hello`. No question is resolved | human |
+| Q18 | Text typed while the questions load stays a message | Throttle the network as in Q17. Reload `/chat` and, as soon as the text box shows, type `2` and press Ctrl+Enter. Wait for the panel, then delete the `2` | The label reads `Message to MILES` while loading, and Ctrl+Enter does nothing. When the panel shows, the label still reads `Message to MILES` and `2` is still in the box. Once it is deleted the label reads `Choose an answer above` | human |
+| Q19 | With no key, only messages are blocked | Start with `--no-key --questions`. Press Right. Press Esc, type `hello` and press Ctrl+Enter. Delete `hello` and press Esc | On the tide log question the `next` button is not greyed out. After the first Esc `send` is greyed out, and Ctrl+Enter leaves `hello` in the box with no `you` row. After the second Esc the label reads `Answering: ...` and `next` is not greyed out | browser |
+| Q20 | "Other" takes the owner's own words | Press `4`. Then type `2`, press Ctrl+Enter, press Left | After `4` the box is empty, has the focus and is labelled `Your own answer to: How long a break before polishing the lamp?`, with `[4] Other` marked. After Ctrl+Enter the panel reads `question 2 of 3`. After Left the box holds `2` and the panel reads `words taken, not sent` | browser |
+| Q21 | Up leaves "Other" and keeps the words | Press `4`, type `Seven`, press Home, press Up, then press Down | After Up, `[3] No break` is marked and the box is dashed and empty. After Down, `[4] Other` is marked and the box holds `Seven` and has the focus | browser |
+| Q24 | A failed send keeps the answers, and Enter tries again | Within 50 seconds of the start: press `1`, type `Invented words`, press Ctrl+Enter, press Right. In DevTools, under Network, select Offline and press Enter. Select No throttling and press Enter again | Offline, `Couldn't send the answer.` shows and the list still has both answers. The second Enter resolves both questions in the conversation, and the panel then shows the fern question | browser |
+| Q25 | A timed-out question's choices go | Press Right twice and wait 75 seconds after the start | `[1] Yes` and `[2] No` are gone from above the box. The panel shows `What should the tide log say today?` as `question 2 of 2`, and a line reads `Timed out, so the default was used and nothing of yours was sent: Water the ferns now? This one times out.` | browser |
+| Q26 | Arrows and Enter choose, and Left goes back | Press Down twice, press Enter, press Left | The `›` moves down with each press and Enter goes to `question 2 of 3`. Left (the box is empty) shows question 1 with `[3] No break` marked and reading `picked, not sent` | browser |
+| Q27 | Several answers are checked, then sent | Press `2`, type `Calm seas`, press Ctrl+Enter, press `1`. Read the list, then press Enter | The panel lists the three questions with `Your answer: [2] One hour`, `Your answer: Calm seas` and `Your answer: [1] Yes`, a `send 3 answers` button and `back`. Nothing is in the conversation until the last Enter, which adds all three with those answers | browser |
+| Q28 | Unanswered questions can be passed and stay waiting | Press Right three times, press Enter, then press Left | The list reads `No answer, so it stays waiting.` three times and `Nothing to send. Go back to answer.` Enter does nothing. Left shows question 3 | browser |
+| Q29 | In the box, Left and Right move the caret first | Press Right, type `abc`, press Left, press Right, press Right again | The first Left and Right only move the caret. The last Right, with the caret at the end, shows `question 3 of 3` | browser |
+| Q30 | A single choice question is sent at once | An empty start, run command B, wait 15 seconds, press `2` | With no other key, the conversation shows `Is the lamp lit?` with `Your answer: [2] No` and the panel goes | browser |
+| Q31 | A question arriving at the check isn't sent | Start with `--folder "$TEMP/miles-q7" --questions` (delete the folder first). Press `2`, Right, Right, run command A, wait 15 seconds, then press Enter | The list keeps three questions and adds `Another question has arrived. It isn't part of this send and comes up afterwards.` Enter resolves only the first question. The panel then shows `What should the tide log say today?` | browser |
+| Q32 | A double click chooses once | Double-click `[2] One hour` | The panel reads `question 2 of 3`, not 3 of 3 | browser |
+| Q33 | A failed message waits outside the question | Press Esc. In DevTools, under Network, select Offline. Type `hello`, press Ctrl+Enter. Then press Esc | After Ctrl+Enter the box is the question's again and a line reads `Couldn't send the message. It comes back when the box is free for a message: press Esc.` After Esc `hello` is in the box, labelled `Message to MILES` | browser |
+| Q34 | It fits the smallest window | Set the window to 800 x 600, then do Q27 up to the last Enter. Then start afresh, press `4`, look, and type `Seven`. Then an empty start, run command C, wait 15 seconds, press Down six times, then type `Seven` | The page has no scroll bar. Every time, `waiting for your answer` (or `check your answers before they're sent`), the question, the buttons if there are any, the whole keys line and the box can be seen, and the highlighted choice is whole, also with `Other` empty and typed. Only the list of choices or answers scrolls | browser |
+| Q35 | Focus isn't taken from a dialog | An empty start. Click `log a lapse`, run command B, wait 15 seconds, then press Esc | While the dialog is open the focus stays in it. The panel is there behind it | browser |
+| Q36 | A click after Esc returns the box to the question | Press Esc, click `[4] Other`, type `my own words`, press Ctrl+Enter | After the click the label reads `Your own answer to: How long a break before polishing the lamp?`. Ctrl+Enter adds no `you` row and the panel reads `question 2 of 3` | browser |
+| Q37 | A click leaves a typed message alone | Press Esc, type `private`, click `[2] One hour`, then type `!` | The panel stays on `question 1 of 3`, nothing reads `picked, not sent` and no row appears. The box reads `private!` | browser |
+| Q38 | A double press doesn't skip the check | Press `2`, type `Calm seas`, press Ctrl+Enter, press `1`, then at once press Enter. Wait a second and press Enter again | The first Enter does nothing: the list of answers stays and nothing is added to the conversation. The second adds all three | browser |
+| Q39 | A held number types nothing | Hold `2` down for two seconds, let go, then press `2` | While held, the panel reads `question 2 of 3` and the box stays empty. The new press types `2` | browser |
+| Q40 | The keys line with words typed | Press `4`, then type `Seven` | At first the line has `↑ back to the choices · ← → other questions`. With the word typed it has `at the start: ↑ choices, ← previous · at the end: → next` | browser |
+| Q41 | Closing the palette over a new question | An empty start. With the focus in the box, press Ctrl+K, run command B, wait 15 seconds, press Esc, then press `2` | After Esc `[1] Yes` has the thicker outline of the focused list. `2` adds `Your answer: [2] No` to the conversation | browser |
+| Q42 | Closing the lapse dialog over a new question | As Q41, but after Ctrl+K type `lapse` and press Enter before running the command | As Q41 | browser |
+| Q43 | A long question can all be read | Window at 800 x 600, an empty start, run command D, wait 15 seconds. Press Shift+Tab, then Down until the text ends at `END?`, then press Tab | At first the question shows from its start, with the choices and the keys line, which includes `Shift+Tab to read the whole question`. With the question focused the line starts `↑ ↓ scroll the question` and `[1]` stays highlighted. After Tab the choices have the focus again | browser |
+| Q44 | "Try again" under a waiting question | Press Esc, type `please fail`, press Ctrl+Enter. When the question has the box again, press Shift+Tab once, then press Enter twice quickly | Shift+Tab gives the conversation some room, with `try again` outlined. The first Enter retries and puts the focus back on the choices. The second does nothing: no question is answered or picked | browser |
+| Q45 | Delete keeps the waiting questions and picks | Press Esc, type `hello`, press Ctrl+Enter. Press `2`. Click `delete conversation`, press Shift+Tab, then Enter. Then press Left | The conversation empties. The panel stays on `question 2 of 3` with the box in the focus, and Left shows question 1 with `[2] One hour` still `picked, not sent` | browser |
+| Q46 | The delete dialog's keys are its own | Press Esc, type `hello`, press Ctrl+Enter. Click `delete conversation`, press `2`, Down, then Esc | The dialog closes and nothing else changes: `question 1 of 3`, `[1]` marked, nothing `picked, not sent`, and the label still `Choose an answer above` | browser |
+| Q47 | A question doesn't take the focus from "delete conversation" | An empty start. Type `hello`, press Ctrl+Enter, press Shift+Tab until `delete conversation` is outlined, run command B, wait 15 seconds, then press Enter | The outline stays on the button while the panel appears. Enter opens the dialog and answers nothing | browser |
+| Q48 | A paused long question says how to read it | Window at 800 x 600, an empty start, run command D, wait 15 seconds, press Esc | The panel ends `Writing to MILES. Esc on an empty box returns to the question. Shift+Tab reads the question.` and all of that line shows | browser |
+| Q49 | An older resolved question arrives with its page | An empty start. Type `one`, press Ctrl+Enter, run command B, wait 15 seconds, press `1`. Then run command E and reload. Scroll to the top | `one`, its reply and `Is the lamp lit?` are not there at first. At the top they are added above, with the question after `one`'s reply, and the message that was at the top stays where it was | browser |
+| Q50 | Reading back isn't interrupted | An empty start. Run command E, reload, scroll up to the middle, run command B and wait 15 seconds | The panel appears and the lines at the top of the conversation stay where they were | browser |
+| Q51 | Several lines in an answer are kept | Press `4`, type `one`, press Enter, type `two`, press Ctrl+Enter. Type `calm`, press Enter, type `seas`, press Ctrl+Enter. Press `1`, wait a second, then press Enter | Each Enter starts a new line and sends nothing. The list of answers, and then the conversation, show `one` above `two` and `calm` above `seas` | browser |
+| Q52 | A held or doubled Enter adds no line to the next box | Hold Enter down for two seconds, let go, and wait a second. Press Left, then press Enter twice quickly | Each time the panel reads `question 2 of 3` and the box stays empty, with the caret at its start | browser |
+| Q53 | Ctrl+Enter held on the last words doesn't send them | An empty start, run command A twice, wait 15 seconds. Type `aa`, press Ctrl+Enter, type `bb`, then hold Ctrl+Enter for two seconds, let go of Ctrl first and then of Enter | The list of both answers shows and nothing is added to the conversation | browser |
+| Q54 | The caret's line stays in view in a small window | Window at 800 x 600. Press `4`, type `one`, press Enter, `two`, Enter, `three`, then press Up twice and Down | The line with the caret can always be seen whole, and the keys line stays in sight | browser |
+
+The commands, from the worktree root in Git Bash. A raises a free-text question, B a choice question, C one with six choices, D one with a long question and E sends 30 messages:
+
+```bash
+export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-q7/miles.db"
+# A
+uv run python -c "from miles.ai.ask import raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?')"
+# B
+uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Is the lamp lit?', choices=[Choice('y', 'Yes'), Choice('n', 'No')])"
+# C
+uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='Which lamp first?', choices=[Choice(str(n), 'Lamp ' + 'i' * n) for n in range(1, 7)])"
+# D
+uv run python -c "from miles.ai.ask import Choice, raise_question; from miles.config import Settings; from miles.db import create_db_engine; raise_question(create_db_engine(Settings()), source='made_up', prompt='The lamp is being polished. ' * 40 + 'END?', choices=[Choice('y', 'Yes'), Choice('n', 'No')])"
+# E
+for i in $(seq 30); do curl -s -o /dev/null --json "{\"text\": \"invented $i\", \"client_token\": \"q$i\"}" http://127.0.0.1:8775/api/chat/messages; done
+unset MILES_DB_PATH
+```
 
 ### Owner-run rows: they need the real key
 
@@ -5947,3 +6062,37 @@ EOF
 | Deleting a checklist occurrence finds its links through an index, not by reading the whole table | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/index/miles.db"; migrate; try "EXPLAIN QUERY PLAN SELECT id FROM checklist_occurrence_task WHERE occurrence_id = 1"` | `migrated`, then one line containing `SEARCH checklist_occurrence_task USING COVERING INDEX ix_checklist_occurrence_task_occurrence_id (occurrence_id=?)`. It doesn't contain `SCAN` | cli |
 | Known limit: the database accepts an empty name and a series that ends before it starts | `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/loose/miles.db"; migrate; try "INSERT INTO checklist_template (created_at, updated_at, name) VALUES (NOW, '')" "$S VALUES (NOW, 1, 'x', '2026-03-30', '2026-01-05', 'day', 7)"` | `migrated`, `ok`, `ok` | cli |
 | MILES starts on a new database and reports the new revision | Port 8791 must be free. `. "$TEMP/miles-pr217/env.sh"; export MILES_DB_PATH="$W/serve/miles.db" MILES_PORT=8791; uv run miles serve > "$W/serve.log" 2>&1 & P=$!; for i in $(seq 60); do curl -sf http://127.0.0.1:8791/api/health && break; sleep 0.5; done; echo; kill $P` | `{"status":"ok","name":"MILES","version":"0.1.0","db_revision":"eefb818b2246"}` | cli |
+
+## 64. Manual Systems Pages Testing (dev/test-only)
+
+Covers the Systems section's list page and system page (PR #360, issue #117). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/`.
+
+Run the rows in order: later rows use what earlier ones made. Use only invented names. Button names are written as they look, in lower case. What happens to text typed while a save is still on its way is covered only by `Systems.test.tsx`, because a local save is too quick to do it by hand.
+
+| # | Functionality | How to simulate/test | Expected output | Mode |
+|---|---|---|---|---|
+| 1 | The section opens by keyboard, with focus on its heading | From Home, press Ctrl+K, type `systems` and press Enter. Then press Tab once | `/systems` opens, `systems` is current in the navigation, and `No systems to show.` shows. Before Tab, `document.activeElement.textContent` is `Systems`. After Tab the cursor is in **New system name** | browser |
+| 2 | A system is made with a name and Enter | Type `Sample household`, press Enter, type `Sample garden`, press Enter | Each is listed, `Created Sample garden.` shows, and the field is empty and still has the cursor | browser |
+| 3 | A refused name is shown beside the field | With the field empty, press Enter | `Enter a name.` in orange under the field, which has an orange border and the cursor. Nothing is added | browser |
+| 4 | A system page opens filled in | Tab to the `Sample household` link and press Enter | The heading is `Sample household` and has focus. **Name** holds `Sample household` | browser |
+| 5 | Name and description are saved | Type `An invented system.` in **Description**, then focus `save` and press Enter. Reload the page | `Saved.` shows. After the reload the description is still there | browser |
+| 6 | A long name is refused beside the field | Fill **Name** with 121 letters and press Enter | `Use 120 characters or fewer.` under **Name**, which has focus and keeps the text. Reloading shows `Sample household` | browser |
+| 7 | The active time system is set | Press `set as active time system`, then `all systems` | `This is now the active time system.` and the button reads `clear active time system`. The help text says it is separate from the system document MILES answers from. In the list, `active time system` follows `Sample household` only | browser |
+| 8 | A sub-system is added and indented | Open `Sample household`, type `Sample shed` in **New sub-system name** and press Enter. Press `all systems` | `Created Sample shed.` and it is listed on the page. In the list it is indented under `Sample household` | browser |
+| 9 | A sub-system has no active or sub-system parts | Open `Sample shed` | `Part of Sample household` with a link, a form and `archive`. No `set as active time system` and no `add sub-system` | browser |
+| 10 | The active system can't be archived, and the message is in view | Set the window to 800 x 600. On `Sample household`, Tab to `archive`, press Enter twice, then Enter on `archive` again and Shift+Tab to `confirm archive`, and press Enter | The first Enter shows `confirm archive` and `cancel` with focus on `cancel`. The second puts `archive` back. After `confirm archive`, `The active time system can't be archived.` shows in orange at the top of the window, and focus is on `archive` | browser |
+| 11 | Archive and show archived | Open `Sample garden`, press `archive`, then `confirm archive`. Press `all systems`, then tick **Show archived** with Space | `Archived.`, the fields can't be typed in, there is no `save`, and focus is on `unarchive`. The list leaves `Sample garden` out until the box is ticked, then marks it `archived` | browser |
+| 12 | Unarchive | Open `Sample garden` and press `unarchive` | `Unarchived.`, the fields can be typed in again and focus is on `archive` | browser |
+| 13 | A change made elsewhere isn't overwritten unnoticed | Open `Sample garden` in two tabs. In the first, change **Description** and save. In the second, change **Name** and press Enter | The second says it wasn't saved and the edits are kept. Its **Name** is what was typed and its **Description** is the first tab's. Pressing `save` then says `Saved.` | browser |
+| 14 | A save on a system archived elsewhere is explained | Open `Sample garden` in two tabs. In the first, press `archive`, then `confirm archive`. In the second, add ` unsaved` to **Name** and press Enter. Afterwards press `unarchive` in the second tab | The second says `This was archived elsewhere, so your edit wasn't saved. Any text you changed is still shown here, unsaved.` The typed name is still there, the fields can't be typed in and there is no `save`. After `unarchive`, `Unarchived.` shows and `save` is back | browser |
+| 15 | The active time system is cleared | Open `Sample household` and press `clear active time system` | `The active time system is cleared.` The button reads `set as active time system`, and the green `active time system` line above the form is gone | browser |
+| 16 | A sub-system of an archived system can't be changed | On `Sample household`, press `archive`, then `confirm archive`. Press `all systems`, tick **Show archived** and open `Sample shed`. Afterwards open `Sample household` through the `Part of` link and press `unarchive` | In the list, both `Sample household` and `Sample shed` are marked `archived`. The `Sample shed` page says `The system this is part of is archived. Unarchive that one to change this.`, its fields can't be typed in, and there is no `save`, `archive` or `unarchive`. After `unarchive`, `Sample shed` is listed on the `Sample household` page again | browser |
+| 17 | An unknown address is handled | Open `/systems/999`, then `/systems/abc` | Both show `System not found` and an `all systems` link | browser |
+| 18 | Data that can't be shown gives a message, not a blank app | Open `/`. Run in the page: `const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/systems') ? Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })) : f(u, o)`. Click `systems` in the navigation. Then click `Reload the page` | `Something went wrong` and `This page couldn't be shown.` show, with the navigation still above them. After the reload the list shows | browser |
+| 19 | A stopped backend is reported | On the `Sample garden` page, add ` two` to **Name**, stop `miles serve` and press `save` | `The change may not have been saved (status 502).` in orange. What was typed stays | browser |
+| 20 | A load error goes away after a later load works | With the backend still stopped, press `all systems`. Start `miles serve` again with the same database and wait until it's ready. Tick **Show archived** | First `Couldn't load this (status 502).` in orange. After the tick, the systems are listed and the orange line is gone | browser |
+| 21 | A building block that can't be read stops its system's page, not the list | With the backend running, in Git Bash from the worktree root: `curl -s -o /dev/null -w '%{http_code}\n' --json '{"name": "Sample rotation", "definition": {"kind": "rotation", "schema_version": 1, "items": []}}' http://localhost:5173/api/systems/1/primitives`. Open `/systems/1`. Then run `MILES_DB_PATH="$TEMP/miles-verify/miles.db" uv run python -c "import os, sqlite3; c = sqlite3.connect(os.environ['MILES_DB_PATH']); c.execute('update system_primitive set schema_version = 99'); c.commit()"` (use the backend's own `MILES_DB_PATH` if you chose another) and reload. Press `all systems`, then open `Sample shed` | `201`. The page first opens as usual, with no sign of `Sample rotation`. After the reload it shows `Stored data can't be read.` in orange and no form. The list still shows every system. The `Sample shed` page shows the same message, because it loads its parent too | browser |
+
+## 65. Manual Backup Container Testing (dev/test-only)
+
+Covers the encrypted container of a backup file (PR #381, issue #363). The rows are in [`manual-tests/backup-container.md`](manual-tests/backup-container.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.

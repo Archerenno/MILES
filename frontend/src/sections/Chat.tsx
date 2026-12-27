@@ -24,6 +24,14 @@ import { ApiError } from "../api/client";
 import { DeleteDialog } from "../chat/DeleteDialog";
 import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
+import { formatTime } from "./formatTime";
+import { current, isBlank } from "./questionSet";
+import QuestionPanel from "./QuestionPanel";
+import QuestionRow from "./QuestionRow";
+import { useFocusAfterDialog } from "./useFocusAfterDialog";
+import { useQuestionBox } from "./useQuestionBox";
+import { useQuestions } from "./useQuestions";
+import { useStrayEnter } from "./useStrayEnter";
 
 const ADVISORY_DESCRIPTION = "Reasoned from your rules text, not checked by the rules engine.";
 
@@ -113,14 +121,6 @@ async function readNewest(id?: number, signal?: AbortSignal): Promise<Conversati
   return { ...newest, messages: [...found, ...newest.messages] };
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-}
-
 /** Text is only ever rendered as text: model output is never read as HTML or Markdown. */
 function MessageRow({
   role,
@@ -188,6 +188,8 @@ export default function Chat() {
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  /** A message that failed while the box was a question's: back when it is free. */
+  const [unsent, setUnsent] = useState<string | null>(null);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [budget, setBudget] = useState<BudgetStatus | null>(null);
@@ -195,7 +197,11 @@ export default function Chat() {
   const [announcement, setAnnouncement] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const choices = useRef<HTMLUListElement>(null);
+  const review = useRef<HTMLOListElement>(null);
   const inputId = useId();
+  const stray = useStrayEnter(input);
   /** Goes up on delete, so that a read begun before it is thrown away. */
   const epoch = useRef(0);
   const loadingOlder = useRef(false);
@@ -203,6 +209,11 @@ export default function Chat() {
   const shown = useRef<number | undefined>(undefined);
   /** The distance from the bottom to hold while an older page is added above. */
   const fromBottom = useRef<number | null>(null);
+  /** Whether the conversation is at its end, where it then stays as its room changes. */
+  const atEnd = useRef(true);
+  const lastTop = useRef(0);
+  /** The first row in view before the resolved questions change, and where it was. */
+  const inView = useRef<{ row: Element; top: number } | null>(null);
   const keyNoticeId = useId();
 
   const busy = outgoing !== null || retrying !== null;
@@ -213,6 +224,74 @@ export default function Chat() {
   const keyNotice = status && status.ai !== "ready" ? KEY_NOTICES[status.ai] : undefined;
   const documentNotice =
     status && status.document !== "loaded" ? DOCUMENT_NOTICES[status.document] : undefined;
+
+  const since = messages[0]?.created_at ?? null;
+  const {
+    state: questionsState,
+    questions,
+    answer,
+    outcomeOf,
+  } = useQuestions(
+    since,
+    messages[0]?.conversation_id ?? null,
+    (question) => setAnnouncement(`MILES is waiting for your answer: ${question.prompt}`),
+    holdPlace,
+  );
+  const box = useQuestionBox({
+    questions,
+    answer,
+    outcomeOf,
+    messaging: !isBlank(draft),
+    announce: setAnnouncement,
+  });
+  const { set, view, dispatch } = box;
+  const entry = current(set);
+
+  /** What the text box holds: the message, or the words for one question. */
+  const value = view === "words" ? entry!.words : view === "gone" ? set.gone!.words : draft;
+  /** Off while the choice or the check is made above it. */
+  const boxOff = view === "choices" || view === "confirm";
+  const label = {
+    message: "Message to MILES",
+    choices: "Choose an answer above",
+    confirm: "Check your answers above",
+    words: `${entry?.choices ? "Your own answer to" : "Answering"}: ${entry?.prompt}`,
+    gone: `No longer waiting, so nothing is sent: ${set.gone?.prompt}`,
+  }[view];
+  const error = set.error && (set.gone || set.error.at === set.at) ? set.error.text : null;
+  /** The key notice stops messages only: a question is still answered. */
+  const blocked = keyNotice !== undefined && view === "message";
+
+  // Oldest first. A message still being sent is the newest thing there is.
+  const resolved = questions.filter((question) => question.status !== "pending");
+  const items = [
+    ...messages.map((message) => ({ at: message.created_at, message, question: undefined })),
+    ...resolved.map((question) => ({ at: question.created_at, question, message: undefined })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const shownQuestions = resolved.map((question) => question.id).join();
+  const last = items.at(-1);
+  const lastRow = last && (last.message ? `m${last.message.id}` : `q${last.question.id}`);
+
+  function toEnd() {
+    if (log.current) {
+      log.current.scrollTop = log.current.scrollHeight;
+      lastTop.current = log.current.scrollTop;
+      atEnd.current = true;
+    }
+  }
+
+  /** Called before a question's row comes or goes, so that what's in view can stay there. */
+  function holdPlace() {
+    const view = log.current;
+    if (!view) {
+      return;
+    }
+    const edge = view.getBoundingClientRect().top;
+    const row = [...view.querySelectorAll(".message")].find(
+      (item) => item.getBoundingClientRect().bottom > edge,
+    );
+    inView.current = row ? { row, top: row.getBoundingClientRect().top - edge } : null;
+  }
 
   useEffect(() => {
     input.current?.focus();
@@ -255,12 +334,8 @@ export default function Chat() {
     return () => controller.abort();
   }, []);
 
-  // Stays at the newest message: on opening, and whenever it changes or one is being sent.
-  useLayoutEffect(() => {
-    if (log.current) {
-      log.current.scrollTop = log.current.scrollHeight;
-    }
-  }, [newest?.id, newest?.reply_status, outgoing, retryingNewest]);
+  // Goes to the end: on opening, when the last row changes and when a message is being sent.
+  useLayoutEffect(toEnd, [lastRow, newest?.reply_status, outgoing, retryingNewest]);
 
   // An older page goes in above, so what was in view stays where it was.
   useLayoutEffect(() => {
@@ -270,6 +345,33 @@ export default function Chat() {
       fromBottom.current = null;
     }
   }, [messages]);
+
+  // Resolved questions come in among the messages, also above what's in view, and the panel
+  // takes its height from the conversation. Neither moves what is being read.
+  useLayoutEffect(() => {
+    const held = inView.current;
+    inView.current = null;
+    if (atEnd.current) {
+      toEnd();
+    } else if (held?.row.isConnected && log.current) {
+      const top = held.row.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+      log.current.scrollTop += top - held.top;
+    }
+  }, [shownQuestions, set.at]);
+
+  // The room also changes with the panel's lines, the status lines and the window.
+  useEffect(() => {
+    if (!log.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) {
+        toEnd();
+      }
+    });
+    observer.observe(log.current);
+    return () => observer.disconnect();
+  }, []);
 
   // A reply can finish while this view has no request of its own waiting for it.
   useEffect(() => {
@@ -363,20 +465,84 @@ export default function Chat() {
     }
   }
 
+  /** Puts the focus on what the keys act on now. */
+  function focusView() {
+    if (view === "choices") {
+      // Focusing alone would scroll the panel to the list, and the question out of sight.
+      choices.current?.focus({ preventScroll: true });
+    } else if (view === "confirm") {
+      review.current?.focus({ preventScroll: true });
+    } else if (document.activeElement !== input.current) {
+      input.current?.focus();
+      input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
+    }
+  }
+
+  // The focus follows what the keys act on. It is never taken from outside Chat, from "Try
+  // again" or "Delete conversation", where Enter means something else, or from an open dialog.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const elsewhere =
+      active &&
+      active !== document.body &&
+      (!card.current?.contains(active) ||
+        active.matches(".chat-heading button, .chat-log button"));
+    if (elsewhere || document.querySelector("dialog[open]")) {
+      return;
+    }
+    focusView();
+  }, [view, set.at]);
+
+  useFocusAfterDialog(focusView);
+
+  useEffect(() => {
+    if (unsent !== null && view === "message") {
+      setUnsent(null);
+      setDraft((typed) => (isBlank(typed) ? unsent : `${unsent}\n${typed}`));
+    }
+  }, [unsent, view]);
+
+  function change(text: string) {
+    stray.acted();
+    if (view === "words") {
+      dispatch({ type: "words", text });
+    } else if (view === "gone") {
+      dispatch({ type: "goneWords", words: text });
+    } else {
+      setDraft(text);
+    }
+  }
+
+  /** Ctrl+Enter, or the button. Which of these it does is what the text box's label says. */
   async function send() {
+    if (view === "words") {
+      if (!box.held()) {
+        box.take();
+      }
+      return;
+    }
+    if (view === "gone") {
+      dispatch({ type: "error", text: "That question already has an outcome." });
+      return;
+    }
     const text = draft;
-    if (load === "loading" || pending || keyNotice || text.trim() === "") {
+    if (load === "loading" || questionsState === "loading" || isBlank(text)) {
+      return;
+    }
+    // Only messages need Claude: an answer is sent with no key.
+    if (pending || keyNotice) {
       return;
     }
     setDraft("");
+    dispatch({ type: "messageSent" });
     setSendFailed(false);
     setAnnouncement("");
     setOutgoing({ text, sentAt: new Date().toISOString() });
     try {
       addResult(await sendMessage(text, crypto.randomUUID()));
     } catch (error) {
-      // Nothing typed is lost: it goes back in the box, ahead of anything typed since.
-      setDraft((current) => (current === "" ? text : `${text}\n${current}`));
+      // Nothing typed is lost: it goes back in the box once that is free for a message.
+      setUnsent((waiting) => (waiting === null ? text : `${waiting}\n${text}`));
       setSendFailed(true);
       // The message being answered may be one this view doesn't have.
       if (error instanceof ApiError && error.code === "reply_in_progress") {
@@ -395,11 +561,14 @@ export default function Chat() {
     if (pending) {
       return;
     }
-    // The button goes while the reply is awaited, so the focus moves to the box.
-    input.current?.focus();
+    // The button goes while the reply is awaited, so the focus moves to what the keys act on.
+    // A second press of Enter must not reach a question that way, nor add a line to the box.
+    box.hold();
+    focusView();
     setRetrying(id);
     setRetryProblem(null);
-    setSendFailed(false);
+    // A message that still waits for the box keeps its line.
+    setSendFailed(unsent !== null);
     setAnnouncement("");
     try {
       addResult(await retryMessage(id));
@@ -441,7 +610,18 @@ export default function Chat() {
   }
 
   function onScroll() {
-    if (log.current && log.current.scrollTop <= 0) {
+    const view = log.current;
+    if (!view) {
+      return;
+    }
+    // Only a move upwards leaves the end: less room for the conversation doesn't.
+    if (view.scrollHeight - view.scrollTop - view.clientHeight <= 1) {
+      atEnd.current = true;
+    } else if (view.scrollTop < lastTop.current) {
+      atEnd.current = false;
+    }
+    lastTop.current = view.scrollTop;
+    if (view.scrollTop <= 0) {
       void loadOlder();
     }
   }
@@ -458,25 +638,50 @@ export default function Chat() {
     setOlder(NO_OLDER);
     setOlderFailed(false);
     setRetryProblem(null);
-    setSendFailed(false);
+    setSendFailed(unsent !== null);
     setConfirming(false);
     setAnnouncement("Conversation deleted.");
-    input.current?.focus();
+    box.hold();
+    focusView();
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     input.current?.focus();
-    void send();
+    if (!box.sending || view === "message") {
+      void send();
+    }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
-      return;
+  /** Esc: leave the question for a message to MILES, or come back to it. */
+  function escape(): boolean {
+    if (box.sending && view !== "message") {
+      return false;
     }
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void send();
+    if (questionsState === "loading") {
+      // No question is known yet, so what Esc would switch away from isn't either.
+      dispatch({ type: isBlank(draft) && set.left ? "return" : "leave" });
+    } else if (view === "message") {
+      if (!set.left || !isBlank(draft) || set.at === null) {
+        return false;
+      }
+      dispatch({ type: "return" });
+    } else {
+      // Words in the box go along, to MILES.
+      if (view === "words" || view === "gone") {
+        setDraft(value);
+      }
+      dispatch({ type: "leave" });
+    }
+    return true;
+  }
+
+  /** The keys that work the same in the text box and in the panel above it. */
+  function onSharedKey(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+      if (escape()) {
+        event.preventDefault();
+      }
     } else if ((event.key === "PageUp" || event.key === "PageDown") && log.current) {
       event.preventDefault();
       const step = log.current.clientHeight * PAGE_FRACTION;
@@ -488,8 +693,56 @@ export default function Chat() {
     }
   }
 
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // A number held since it chose a choice isn't typing. A new press is.
+    if (!event.repeat) {
+      box.chosenBy.current = null;
+    } else if (event.key === box.chosenBy.current) {
+      event.preventDefault();
+      return;
+    }
+    if (stray.isStray(event)) {
+      event.preventDefault();
+      return;
+    }
+    const { ctrlKey, altKey, metaKey, shiftKey } = event;
+    // Enter alone, or with Shift, is left to the box: it starts a new line. Ctrl alone sends,
+    // as AltGr arrives with Alt too.
+    if (event.key === "Enter" && ctrlKey && !altKey && !metaKey && !shiftKey) {
+      if (!event.nativeEvent.isComposing) {
+        event.preventDefault();
+        // A held key would go on to send whatever the box turns into next.
+        if (!event.repeat && (!box.sending || view === "message")) {
+          void send();
+        }
+      }
+      return;
+    }
+    if (ctrlKey || altKey || metaKey || shiftKey) {
+      return;
+    }
+    onSharedKey(event);
+    if (view !== "words" || event.repeat || box.sending) {
+      return;
+    }
+    // Arrows leave the box only when the caret can't move that way.
+    const { selectionStart, selectionEnd, value: text } = event.currentTarget;
+    const atStart = selectionStart === 0 && selectionEnd === 0;
+    const atEnd = selectionStart === text.length && selectionEnd === text.length;
+    if (event.key === "ArrowUp" && atStart && entry!.choices) {
+      event.preventDefault();
+      dispatch({ type: "highlight", index: entry!.highlight - 1 });
+    } else if (set.several && event.key === "ArrowLeft" && atStart) {
+      event.preventDefault();
+      dispatch({ type: "step", by: -1 });
+    } else if (set.several && event.key === "ArrowRight" && atEnd) {
+      event.preventDefault();
+      dispatch({ type: "step", by: 1 });
+    }
+  }
+
   return (
-    <div className="card chat">
+    <div ref={card} className="card chat">
       <div className="chat-heading">
         <h1>Chat</h1>
         {budget && <ChatSpend budget={budget} />}
@@ -508,18 +761,22 @@ export default function Chat() {
         onScroll={onScroll}
       >
         <ol className="messages">
-          {messages.map((message) => (
-            <MessageRow
-              key={message.id}
-              role={message.role}
-              text={message.text}
-              sentAt={message.created_at}
-              message={message}
-              retrying={retrying === message.id}
-              retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
-              onRetry={(id) => void retry(id)}
-            />
-          ))}
+          {items.map(({ message, question }) =>
+            message ? (
+              <MessageRow
+                key={message.id}
+                role={message.role}
+                text={message.text}
+                sentAt={message.created_at}
+                message={message}
+                retrying={retrying === message.id}
+                retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
+                onRetry={(id) => void retry(id)}
+              />
+            ) : (
+              <QuestionRow key={`question-${question.id}`} question={question} />
+            ),
+          )}
           {outgoing && <MessageRow role="owner" text={outgoing.text} sentAt={outgoing.sentAt} />}
         </ol>
       </div>
@@ -535,30 +792,56 @@ export default function Chat() {
         )}
         {documentNotice && <p className="chat-notice">{documentNotice}</p>}
         {pending && <p>MILES is thinking…</p>}
-        {sendFailed && <p className="chat-error">Couldn't send the message.</p>}
+        {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
+        {set.notes.map((note, index) => (
+          <p key={index} className="chat-notice">
+            {note}
+          </p>
+        ))}
+        {error && <p className="chat-error">{error}</p>}
+        {sendFailed && (
+          <p className="chat-error">
+            Couldn't send the message.
+            {unsent !== null && " It comes back when the box is free for a message: press Esc."}
+          </p>
+        )}
         {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>
+      <QuestionPanel
+        box={box}
+        choicesRef={choices}
+        reviewRef={review}
+        onSharedKey={onSharedKey}
+      />
       <form className="composer" onSubmit={submit}>
-        <label htmlFor={inputId}>Message to MILES</label>
+        <label htmlFor={inputId} className={view !== "message" ? "composer-answering" : undefined}>
+          {label}
+        </label>
         <div className="composer-row">
           <textarea
             ref={input}
             id={inputId}
             className="text-field"
-            rows={2}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            // One line while it is off, to leave the panel room.
+            rows={boxOff ? 1 : 2}
+            value={value}
+            disabled={boxOff}
+            // An answer on its way is for these words, so they stay as they are.
+            readOnly={box.sending && view !== "message"}
+            onChange={(event) => change(event.target.value)}
             onKeyDown={onKeyDown}
-            aria-describedby={keyNotice ? keyNoticeId : undefined}
+            onPointerDown={stray.acted}
+            onBlur={stray.left}
+            aria-describedby={blocked ? keyNoticeId : undefined}
           />
           <button
             type="submit"
             className="button button-main"
-            disabled={keyNotice !== undefined}
-            aria-describedby={keyNotice ? keyNoticeId : undefined}
+            disabled={blocked || boxOff}
+            aria-describedby={blocked ? keyNoticeId : undefined}
           >
-            Send
+            {view === "words" && set.several ? "Next" : "Send"}
           </button>
         </div>
       </form>
