@@ -15,6 +15,8 @@ NOT_TOP_LEVEL = "not_top_level"
 VALIDATION_FAILED = "validation_failed"
 WRONG_KIND = "wrong_kind"
 STORED_DATA_INVALID = "stored_data_invalid"
+ROTATION_EMPTY = "rotation_empty"
+NO_AVAILABLE_ITEM = "no_available_item"
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,18 @@ def primitive_archived() -> SystemsError:
 
 def wrong_kind() -> SystemsError:
     return SystemsError(409, WRONG_KIND, "A primitive's kind can't change.")
+
+
+def wrong_kind_for_action() -> SystemsError:
+    return SystemsError(409, WRONG_KIND, "This primitive's kind has no such action.")
+
+
+def rotation_empty() -> SystemsError:
+    return SystemsError(409, ROTATION_EMPTY, "This rotation has no items.")
+
+
+def no_available_item() -> SystemsError:
+    return SystemsError(409, NO_AVAILABLE_ITEM, "No item is available.")
 
 
 def stored_data_invalid() -> SystemsError:

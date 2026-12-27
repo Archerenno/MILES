@@ -26,6 +26,9 @@ from miles.db.migrate import DatabaseSetupError, migrate_to_head
 from miles.privatefiles import check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
+ICON = Path("frontend", "assets", "miles.ico")
+"""The app icon, from the repo root. It is checked in, so it needs no UI build."""
+
 SERVER_FAILED = "the server failed during startup. The error is above."
 SERVER_FAILED_UNSEEN = (
     'the server failed during startup. Run "uv run miles serve" to see the error.'
@@ -92,7 +95,10 @@ def _shortcuts(action: str) -> int:
         if sys.platform != "win32" or not appdata:
             raise shortcuts.ShortcutError("shortcuts need Windows.")
         if action == "add":
-            paths = shortcuts.add(Path(appdata), Path(sys.executable), find_repo_root())
+            root = find_repo_root()
+            paths = shortcuts.add(
+                Path(appdata), Path(sys.executable), root, root / ICON
+            )
         else:
             paths = shortcuts.remove(Path(appdata))
     except shortcuts.ShortcutError as error:
@@ -128,7 +134,14 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
             )
             storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
             try:
-                desktop.run(server, sock, storage_dir, minimised=minimised, claim=claim)
+                desktop.run(
+                    server,
+                    sock,
+                    storage_dir,
+                    minimised=minimised,
+                    claim=claim,
+                    icon=find_repo_root() / ICON,
+                )
             except desktop.ServerNotReadyError as error:
                 if not error.timed_out:
                     failed = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED

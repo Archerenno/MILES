@@ -18,7 +18,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlmodel import Session, select
 
 from conftest import SRC, head_revision, imported_names
@@ -357,6 +357,22 @@ def test_the_budget_is_reported_and_never_costs_anything(
         "state": state,
         "hard_stop": hard_stop,
     }
+
+
+def test_a_database_error_is_a_plain_500(
+    engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    app = create_app(Settings(anthropic_api_key=KEY), claude_client=NeverSends())
+    with TestClient(
+        app, base_url="http://127.0.0.1", raise_server_exceptions=False
+    ) as client:
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE ai_call"))
+        response = client.get(BUDGET)
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    assert KEY not in caplog.text
 
 
 def test_a_cap_is_never_sent_with_an_exponent() -> None:
