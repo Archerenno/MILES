@@ -77,7 +77,9 @@ def _back_up(source_path: Path, target_path: Path) -> None:
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             busy_steps += 1
             if busy_steps >= MAX_BUSY_STEPS:
-                raise sqlite3.OperationalError("database is locked")
+                error = sqlite3.OperationalError("database is locked")
+                error.sqlite_errorcode = status
+                raise error
 
     with (
         contextlib.closing(sqlite3.connect(source_path)) as source,

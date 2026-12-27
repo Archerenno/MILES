@@ -51,7 +51,7 @@ The delete route still exists, but only the API reaches it. The owner can't yet 
 ## 5. Check before deciding to merge
 
 - That you're content with no button to delete messages for good (§3.2).
-- The browser rows in §7 haven't been run on this branch, including the look of the button and dialog. They are due in `/autoship-land`. While writing this summary, the commands of rows 14 to 16 gave the expected output on Linux with the fake Claude, and row 17's tests passed.
+- All 14 rows in §7 were run on this branch on 2026-12-27 and passed. Row S19's two window sizes were checked in iframes of those sizes, not by resizing the window.
 
 ## 6. Docs updated
 
@@ -89,7 +89,7 @@ The setup is in `docs/TESTING_AND_EVALUATION.md` §51. Rows 14 to 16 need its Gi
 
 ## 8. Ready to merge? Suggested further changes?
 
-Ready to merge, once the testing table has been run on the laptop. No further changes are needed on this branch.
+Ready to merge once the conflict with main in `docs/TODO.md` is resolved and CI passes. The testing table has been run and passed.
 
 ## Cloud handoff
 Issue: #325
