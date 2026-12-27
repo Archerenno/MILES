@@ -77,6 +77,10 @@ beforeEach(() => {
   nextRead = null;
   vi.stubGlobal("fetch", ((input, init) => {
     const url = String(input);
+    // An empty checklist, so that a start goes straight ahead. ChecklistDialog.test.tsx has items.
+    if (url === "/api/presession-items") {
+      return Promise.resolve(json({ items: [] }));
+    }
     if (!url.startsWith("/api/timer")) {
       return new Promise<Response>(() => {});
     }

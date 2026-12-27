@@ -53,6 +53,7 @@ NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 CAP_MICROS = 30_000_000
 WAIT = 10.0
 MESSAGES = "/api/chat/messages"
+CONVERSATIONS = "/api/chat/conversations"
 CURRENT = "/api/chat/conversations/current"
 STATUS = "/api/chat/status"
 HALF = chr(0xD83D)
@@ -103,6 +104,10 @@ def _send(
 
 def _retry(client: TestClient, message_id: int) -> httpx.Response:
     return client.post(f"{MESSAGES}/{message_id}/retry", json={})
+
+
+def _clear(client: TestClient) -> httpx.Response:
+    return client.post(CONVERSATIONS, json={})
 
 
 def _delete(client: TestClient, conversation_id: int) -> httpx.Response:
@@ -449,9 +454,19 @@ def test_each_raised_failure_has_one_answer(
     code: str,
     detail: str,
 ) -> None:
-    for name in ("send_message", "retry_message", "delete_conversation"):
+    for name in (
+        "send_message",
+        "retry_message",
+        "clear_conversation",
+        "delete_conversation",
+    ):
         monkeypatch.setattr(conversation, name, _raising(error))
-    for response in (_send(ai_client), _retry(ai_client, 7), _delete(ai_client, 7)):
+    for response in (
+        _send(ai_client),
+        _retry(ai_client, 7),
+        _clear(ai_client),
+        _delete(ai_client, 7),
+    ):
         assert response.status_code == status
         assert response.json() == {"detail": detail, "code": code}
 
@@ -591,6 +606,12 @@ ROUTES: list[tuple[str, str, str, Any]] = [
         "miles.ai.conversation.retry_message",
     ),
     (
+        "post_conversation",
+        "POST",
+        CONVERSATIONS,
+        "miles.ai.conversation.clear_conversation",
+    ),
+    (
         "delete_conversation",
         "DELETE",
         "/api/chat/conversations/1",
@@ -629,7 +650,7 @@ def test_no_exception_leaves_a_route(
 
 def test_every_route_is_checked_above() -> None:
     routes = [route for route in chat.router.routes if isinstance(route, APIRoute)]
-    assert len(routes) == len(chat.router.routes) == 6
+    assert len(routes) == len(chat.router.routes) == 7
     assert {route.endpoint.__name__ for route in routes} == {r[0] for r in ROUTES}
 
 
@@ -753,6 +774,7 @@ def test_everything_else_is_refused_while_a_reply_is_pending(
         (message,) = current["messages"]
         assert message["reply_status"] == "pending"
         for response in (
+            _clear(client),
             _delete(client, current["conversation_id"]),
             _send(client, token="same"),
             _send(client, token="another"),
@@ -1032,6 +1054,44 @@ def test_a_body_that_is_not_utf8_is_refused(
     assert _stored(ai_app.state.engine) == []
 
 
+# Clearing
+
+
+def test_a_cleared_chat_reads_as_empty_after_a_restart(
+    settings: Settings, fake_claude: FakeClaudeClient
+) -> None:
+    with _started(create_app(settings, claude_client=fake_claude)) as client:
+        sent = _send(client).json()["owner_message"]
+        cleared = _clear(client)
+        assert cleared.status_code == 200
+        assert cleared.json() == {"cleared": True}
+
+    app = create_app(settings, claude_client=fake_claude)
+    with _started(app) as client:
+        current = client.get(CURRENT).json()
+        assert current["conversation_id"] > sent["conversation_id"]
+        assert current["messages"] == []
+        assert current["older_before"] is None
+        assert len(_stored(app.state.engine)) == 2
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"data": {"a": "b"}},
+        {"content": "{}", "headers": {"content-type": "text/plain"}},
+        _json({"conversation_id": 1}),
+    ],
+    ids=["none", "form", "plain text", "extra"],
+)
+def test_only_an_empty_json_object_clears(
+    ai_client: TestClient, monkeypatch: pytest.MonkeyPatch, options: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(conversation, "clear_conversation", _never)
+    assert ai_client.post(CONVERSATIONS, **options).status_code == 422
+
+
 # Ids and paging
 
 
@@ -1141,7 +1201,7 @@ def test_text_travels_only_in_json_bodies(ai_client: TestClient) -> None:
         if path.startswith("/api/chat")
         for method, operation in methods.items()
     }
-    assert len(operations) == 6
+    assert len(operations) == 7
     for (method, _), operation in operations.items():
         assert ("requestBody" in operation) == (method == "post")
         for parameter in operation.get("parameters", []):
@@ -1169,7 +1229,7 @@ def test_models_never_show_their_input() -> None:
         for value in vars(chat).values()
         if inspect.isclass(value) and issubclass(value, chat._Model)
     ]
-    assert len(models) == 9
+    assert len(models) == 11
     assert all(model.model_config["hide_input_in_errors"] for model in models)
 
 

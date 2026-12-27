@@ -30,6 +30,7 @@ from miles.ai.conversation import (
     MessagePage,
     SendRefused,
     SendResult,
+    clear_conversation,
     current_conversation_id,
     delete_conversation,
     read_messages,
@@ -782,6 +783,74 @@ def test_history_is_whole_exchanges_of_this_conversation(chat: Chat) -> None:
         Turn("assistant", "first reply"),
     )
     assert sweep_pending_messages(chat.engine) == 1
+
+
+# Clearing the chat
+
+
+def _stored_ids(engine: Engine) -> tuple[list[int | None], list[int | None]]:
+    with Session(engine) as session:
+        return (
+            list(session.exec(select(Conversation.id).order_by(col(Conversation.id)))),
+            list(session.exec(select(Message.id).order_by(col(Message.id)))),
+        )
+
+
+def test_clearing_starts_an_empty_conversation_and_keeps_the_old(chat: Chat) -> None:
+    sent = chat.send(FakeClaudeClient()).owner_message
+    conversations, messages = _stored_ids(chat.engine)
+
+    clear_conversation(chat.engine)
+
+    current = current_conversation_id(chat.engine)
+    assert current is not None
+    assert current > sent.conversation_id
+    assert read_messages(chat.engine, current) == MessagePage([], None)
+    assert _stored_ids(chat.engine) == ([*conversations, current], messages)
+
+
+def test_clearing_an_empty_chat_changes_nothing(chat: Chat) -> None:
+    clear_conversation(chat.engine)
+    assert _stored_ids(chat.engine) == ([], [])
+
+    chat.send(FakeClaudeClient())
+    clear_conversation(chat.engine)
+    cleared = _stored_ids(chat.engine)
+    clear_conversation(chat.engine)
+    assert _stored_ids(chat.engine) == cleared
+
+
+def test_the_next_message_sends_no_turns_from_a_cleared_chat(chat: Chat) -> None:
+    chat.write_document(DOCUMENT + FILLER)
+    first = FakeClaudeClient()
+    chat.send(first, "zebra")
+    clear_conversation(chat.engine)
+    chat.send(FakeClaudeClient([make_reply("old reply")]), "gear")
+    clear_conversation(chat.engine)
+
+    client = FakeClaudeClient()
+    result = chat.send(client, "zebra")
+
+    (request,) = client.requests
+    assert len(request.messages) == 1
+    assert "old reply" not in request.messages[0].text
+    # Nor does the cleared question help to choose parts of the document.
+    assert _section(request, "system_document") == _section(
+        first.requests[0], "system_document"
+    )
+    assert result.owner_message.conversation_id == current_conversation_id(chat.engine)
+
+
+def test_a_pending_conversation_is_not_cleared(chat: Chat) -> None:
+    seen: list[str] = []
+
+    def clear() -> None:
+        seen.append(_code(lambda: clear_conversation(chat.engine)))
+
+    sent = chat.send(HookClient(clear))
+
+    assert seen == ["reply_in_progress"]
+    assert current_conversation_id(chat.engine) == sent.owner_message.conversation_id
 
 
 # Too long to fit beside the other parts, so a document holding it is selected from.

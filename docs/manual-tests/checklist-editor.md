@@ -1,6 +1,6 @@
 # Manual Checklist Editor Testing (dev/test-only)
 
-Covers the checklist card at the bottom of `/hours` (PR #340, issue #298): adding, editing, moving and removing the items shown before a work block, and what it says when something fails. The routes behind it are checked in [`presession-checklist-routes.md`](presession-checklist-routes.md), and the rest of the page in [`hours-section.md`](hours-section.md).
+Covers the checklist card at the bottom of `/hours` (PR #340, issue #298): adding, editing, moving and removing the items shown before a work block, and what it says when something fails. The routes behind it are checked in [`presession-checklist-routes.md`](presession-checklist-routes.md), the rest of the page in [`hours-section.md`](hours-section.md), and the dialog that shows the items in [`checklist-dialog.md`](checklist-dialog.md).
 
 Start the UI dev server from "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` (`$BASE_URL` is `http://localhost:5173`). Port 8775 must be free. All items are invented and live in `$TEMP/miles-pr340`, never in a real database. Then run this block once in Git Bash, from the worktree root. It must end with `ready`.
 

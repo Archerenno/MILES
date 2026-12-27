@@ -1,4 +1,4 @@
-// The focus timer's line in the command dock, on every screen, and the fix dialog. The line holds
+// The focus timer's line in the command dock, on every screen, and its dialogs. The line holds
 // nothing that can take focus.
 
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { actions } from "../actions/registry";
 import { formatShortcut } from "../actions/shortcuts";
 import type { TimerState } from "../api/timer";
 import ErrorBoundary from "../shell/ErrorBoundary";
+import { ChecklistDialog } from "./ChecklistDialog";
 import { FixDialog } from "./FixDialog";
 import { minutesAndSeconds } from "./format";
 import { useFlagWarning } from "./useFlagWarning";
@@ -51,7 +52,17 @@ const unavailable = <p className="timer-readout">timer unavailable</p>;
 function Readout() {
   const { load, seconds, takeTurn, visible, refresh } = useTimer();
   const warning = useFlagWarning(load, visible, refresh);
-  const { fixing, failed, written, reload, closeFix, fixFailed } = useTimerCommands(takeTurn);
+  const {
+    fixing,
+    failed,
+    written,
+    reload,
+    closeFix,
+    fixFailed,
+    checking,
+    startChecked,
+    closeChecklist,
+  } = useTimerCommands(takeTurn);
   const state = load.kind === "loaded" ? load.answer.state : null;
   const open = state?.state === "running" || state?.state === "paused";
   const marked = open && seconds >= MARK_SECONDS;
@@ -143,6 +154,9 @@ function Readout() {
           fixChord={startChord()}
           onClose={warning.close}
         />
+      )}
+      {checking && (
+        <ChecklistDialog items={checking} onConfirm={startChecked} onClose={closeChecklist} />
       )}
       {fixing && (
         <FixDialog
