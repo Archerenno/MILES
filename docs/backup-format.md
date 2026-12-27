@@ -2,6 +2,8 @@
 
 How a `.milesbackup` file is encrypted, so that it can be opened years later, or when MILES itself doesn't run. All you need is the passphrase, Python and the [`cryptography`](https://pypi.org/project/cryptography/) package. The code is `src/miles/backup/encryption.py`.
 
+A backup is called `miles-<set id>-<UTC time, YYYYMMDDTHHMMSSZ>.milesbackup`. The set id is eight hex characters that say which MILES installation made it. The name isn't needed to open the file.
+
 This page covers the encrypted container only. What the decrypted bytes hold (an archive of the database and the private folder) is a separate layer.
 
 **Without the passphrase a backup can't be opened.** There is no recovery and no second key.
