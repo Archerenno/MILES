@@ -111,6 +111,11 @@ The decrypted content is a gzip-compressed tar in the POSIX.1-2001 (pax) format,
 
 Left out: the live database and its `-journal`, `-wal` and `-shm` files, upgrade copies and their `.partial.db` files, the `webview/` and `backup-work/` folders, files ending `.tmp`, and links, junctions and anything else that isn't a regular file or a folder (these last are counted in `skipped`).
 
+- `webview/` and `backup-work/` are left out only at the top of the private folder. A deeper folder with one of those names is ordinary data.
+- Upgrade copies are matched by the database's current file name, anywhere in the private folder. Copies made under an earlier `MILES_DB_PATH` name are included as ordinary files.
+- `.tmp` files are left out anywhere and are not counted, so don't keep anything that matters under that ending.
+- A private file whose size changes while it is read fails the backup. One rewritten in that moment at the same size is not noticed, so its copy could mix old and new content.
+
 `manifest.json` is one JSON object:
 
 | Field | Value |
