@@ -44,7 +44,7 @@ const isGone = (error: unknown) => error instanceof ApiError && error.status ===
  * The questions Chat shows: every pending one, and those raised since `since`. They are
  * read on opening and then every 15 seconds while the window is visible. A read that
  * fails leaves what is shown, and the next one tries again. Resolved ones go when the
- * conversation they were shown in is deleted or replaced. `beforeChange` is called while
+ * conversation they were shown in is cleared, deleted or replaced. `beforeChange` is called while
  * what's on screen is still as it was.
  */
 export function useQuestions(

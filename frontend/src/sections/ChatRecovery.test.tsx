@@ -134,8 +134,8 @@ const log = () => screen.getByRole("region", { name: "Conversation" });
 const rows = () => within(log()).queryAllByRole("listitem");
 const texts = () => rows().map((row) => row.querySelector(".message-text")?.textContent);
 const tryAgain = () => screen.getByRole("button", { name: "Try again" });
-const deleteButton = () => screen.queryByRole("button", { name: "Delete conversation" });
-const dialog = () => screen.queryByRole("dialog", { name: "Delete conversation" });
+const clearButton = () => screen.queryByRole("button", { name: "Clear chat" });
+const dialog = () => screen.queryByRole("dialog", { name: "Clear chat" });
 
 async function openChat() {
   const view = render(
@@ -285,23 +285,23 @@ describe("Chat: a failed message", () => {
     expect(rows()[0]).not.toHaveTextContent("another message");
   });
 
-  it("isn't retried, and nothing is deleted, while a send is in flight", async () => {
+  it("isn't retried, and nothing is cleared, while a send is in flight", async () => {
     stored = page([failed(1, "q")]);
     const { user } = await openChat();
     await user.keyboard(`next${SEND}`);
     await user.click(tryAgain());
-    await user.click(deleteButton()!);
+    await user.click(clearButton()!);
     expect(requests).toHaveLength(1);
     expect(dialog()).not.toBeInTheDocument();
   });
 });
 
-describe("Chat: deleting the conversation", () => {
+describe("Chat: clearing the chat", () => {
   const two = () => page([owner(1, "q"), miles(2, "a")]);
 
-  it("has no button while there is nothing to delete", async () => {
+  it("has no button while there is nothing to clear", async () => {
     await openChat();
-    expect(deleteButton()).not.toBeInTheDocument();
+    expect(clearButton()).not.toBeInTheDocument();
   });
 
   it("asks first, with the focus on Cancel", async () => {
@@ -309,46 +309,53 @@ describe("Chat: deleting the conversation", () => {
     const { user } = await openChat();
     await user.tab({ shift: true });
     await user.tab({ shift: true });
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     await user.keyboard("{Enter}");
 
     expect(dialog()).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(dialog()).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     expect(requests).toHaveLength(0);
     expect(rows()).toHaveLength(2);
   });
 
-  it("closes on Esc and deletes nothing", async () => {
+  it("closes on Esc and clears nothing", async () => {
     stored = two();
     const { user } = await openChat();
-    await user.click(deleteButton()!);
+    await user.click(clearButton()!);
     await user.keyboard("{Escape}");
     expect(dialog()).not.toBeInTheDocument();
-    expect(deleteButton()).toHaveFocus();
+    expect(clearButton()).toHaveFocus();
     expect(requests).toHaveLength(0);
     expect(rows()).toHaveLength(2);
   });
 
-  it("deletes once on confirm, empties the view and starts afresh", async () => {
+  it("clears once on confirm by keyboard, empties the view and starts afresh", async () => {
     stored = page(two().messages, 1);
     const { user } = await openChat();
-    await user.click(deleteButton()!);
+    expect(dialog()).not.toBeInTheDocument();
     await user.tab({ shift: true });
-    expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    expect(dialog()).toHaveTextContent("The messages leave the screen and stay saved.");
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Clear" })).toHaveFocus();
     await user.keyboard("{Enter}{Enter}");
 
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ method: "DELETE", url: "/api/chat/conversations/7" });
-    await answer(json({ deleted: true }));
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "/api/chat/conversations",
+      body: {},
+    });
+    await answer(json({ cleared: true }));
 
     expect(dialog()).not.toBeInTheDocument();
     expect(rows()).toHaveLength(0);
-    expect(deleteButton()).not.toBeInTheDocument();
+    expect(clearButton()).not.toBeInTheDocument();
     expect(box()).toHaveFocus();
-    expect(status()).toHaveTextContent("Conversation deleted.");
     fireEvent.scroll(log());
     expect(requests).toHaveLength(1);
 
@@ -356,33 +363,30 @@ describe("Chat: deleting the conversation", () => {
     const fresh = { conversation_id: 8 };
     await answer(json(answered(owner(3, "new", fresh), { ...miles(4, "Hi"), ...fresh })));
     expect(texts()).toEqual(["new", "Hi"]);
-    // The deleted conversation's older page isn't asked for in the new one.
+    // The cleared conversation's older page isn't asked for in the new one.
     fireEvent.scroll(log());
     expect(requests).toHaveLength(2);
   });
 
-  it("counts a conversation that is already gone as deleted", async () => {
-    stored = two();
-    const { user } = await openChat();
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
-    await answer(refusal("not_found", 404));
-    expect(dialog()).not.toBeInTheDocument();
+  it("opens empty on a cleared chat", async () => {
+    stored = { conversation_id: 8, messages: [], older_before: null };
+    await openChat();
     expect(rows()).toHaveLength(0);
+    expect(clearButton()).not.toBeInTheDocument();
   });
 
   it.each([
     ["reply_in_progress", "MILES is still answering."],
-    ["internal_error", "Couldn't delete the conversation."],
+    ["internal_error", "Couldn't clear the chat."],
   ])("stays open and keeps the messages on %s", async (code, words) => {
     stored = two();
     const { user } = await openChat();
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
     await answer(refusal(code));
     expect(screen.getByRole("alert")).toHaveTextContent(words);
     expect(rows()).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(requests).toHaveLength(2);
   });
 });
@@ -433,13 +437,13 @@ describe("Chat: older messages", () => {
     expect(rows()).toHaveLength(4);
   });
 
-  it("drops a page that arrives after the conversation was deleted", async () => {
+  it("drops a page that arrives after the chat was cleared", async () => {
     stored = newest();
     const { user } = await openChat();
     scrollTo(0);
-    await user.click(deleteButton()!);
-    await user.click(screen.getByRole("button", { name: "Delete" }));
-    await answer(json({ deleted: true }));
+    await user.click(clearButton()!);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await answer(json({ cleared: true }));
     await act(async () => requests[0]?.resolve(older()));
     expect(rows()).toHaveLength(0);
   });

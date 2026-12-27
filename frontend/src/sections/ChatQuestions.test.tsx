@@ -98,6 +98,10 @@ function backend(url: string, init?: RequestInit): Response | Promise<Response> 
   if (url === "/api/chat/conversations/current") {
     return json({ conversation_id: messages.length ? 1 : null, messages, older_before: null });
   }
+  if (url === "/api/chat/conversations") {
+    messages = [];
+    return json({ cleared: true });
+  }
   if (url === "/api/chat/messages") {
     return json({ detail: "No Claude API key is set.", code: "no_api_key" }, 409);
   }
@@ -2146,7 +2150,7 @@ describe("the send key in the text box", () => {
     expect(await enterKey()).toBe(false);
   });
 
-  it.each(["Try again", "Delete conversation"])(
+  it.each(["Try again", "Clear chat"])(
     "adds no line for a second Enter after %s",
     async (what) => {
       messages = [{ ...message(1, "2031-04-07T09:00:00Z", "hello"), reply_status: "failed" }];
@@ -2154,7 +2158,7 @@ describe("the send key in the text box", () => {
       await openChat();
       await enterOn(what);
       if (what !== "Try again") {
-        await enterOn("Delete");
+        await enterOn("Clear");
       }
       expect(box()).toHaveFocus();
       expect(await enterKey({ repeat: true })).toBe(false);

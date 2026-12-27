@@ -1,17 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { deleteConversation } from "../api/chat";
+import { clearChat } from "../api/chat";
 import { ApiError } from "../api/client";
 
-interface DeleteDialogProps {
-  conversationId: number;
-  /** The conversation is gone. */
-  onDeleted: () => void;
+interface ClearDialogProps {
+  /** The chat is empty now. */
+  onCleared: () => void;
   onClose: () => void;
 }
 
-/** Asks before a conversation is deleted. Mounted only while open. */
-export function DeleteDialog({ conversationId, onDeleted, onClose }: DeleteDialogProps) {
+/** Asks before the chat is cleared. Mounted only while open. */
+export function ClearDialog({ onCleared, onClose }: ClearDialogProps) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -23,14 +22,9 @@ export function DeleteDialog({ conversationId, onDeleted, onClose }: DeleteDialo
     if (!dialog.current?.open) {
       dialog.current?.showModal();
     }
-    // The safe choice takes the focus, so a stray Enter deletes nothing.
+    // The safe choice takes the focus, so a stray Enter clears nothing.
     cancel.current?.focus();
   }, []);
-
-  function deleted() {
-    dialog.current?.close();
-    onDeleted();
-  }
 
   function confirm() {
     if (sending.current) {
@@ -38,19 +32,20 @@ export function DeleteDialog({ conversationId, onDeleted, onClose }: DeleteDialo
     }
     sending.current = true;
     setProblem(null);
-    deleteConversation(conversationId).then(deleted, (error: unknown) => {
-      // Already gone is what was asked for.
-      if (error instanceof ApiError && error.code === "not_found") {
-        deleted();
-        return;
-      }
-      sending.current = false;
-      setProblem(
-        error instanceof ApiError && error.code === "reply_in_progress"
-          ? "MILES is still answering. Try again once it has."
-          : "Couldn't delete the conversation.",
-      );
-    });
+    clearChat().then(
+      () => {
+        dialog.current?.close();
+        onCleared();
+      },
+      (error: unknown) => {
+        sending.current = false;
+        setProblem(
+          error instanceof ApiError && error.code === "reply_in_progress"
+            ? "MILES is still answering. Try again once it has."
+            : "Couldn't clear the chat.",
+        );
+      },
+    );
   }
 
   return (
@@ -67,8 +62,8 @@ export function DeleteDialog({ conversationId, onDeleted, onClose }: DeleteDialo
       }}
     >
       <div className="dialog-body">
-        <h2 id={titleId}>Delete conversation</h2>
-        <p>Every message in it is removed for good.</p>
+        <h2 id={titleId}>Clear chat</h2>
+        <p>The messages leave the screen and stay saved.</p>
         {problem && (
           <p className="dialog-error" role="alert">
             {problem}
@@ -76,7 +71,7 @@ export function DeleteDialog({ conversationId, onDeleted, onClose }: DeleteDialo
         )}
         <div className="dialog-actions">
           <button type="button" className="button" onClick={confirm}>
-            Delete
+            Clear
           </button>
           <button
             ref={cancel}
