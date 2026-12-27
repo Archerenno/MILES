@@ -14,6 +14,9 @@ from typing import Literal
 IGNORED_FOLDER = "private"
 """The folder name ``.gitignore`` keeps out of the repo."""
 
+STORAGE_DIR_NAME = "webview"
+"""Folder for WebView2's data, inside the private folder."""
+
 WriteResult = Literal["written", "unchanged"]
 """What :func:`write_bytes_atomic` did."""
 

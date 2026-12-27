@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from miles import instance, shortcuts
 from miles.config import Settings, find_repo_root, load_settings
 from miles.db.migrate import DatabaseSetupError, migrate_to_head
-from miles.privatefiles import check_private_dir
+from miles.privatefiles import STORAGE_DIR_NAME, check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 ICON = Path("frontend", "assets", "miles.ico")
@@ -132,7 +132,7 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
                 "(close the window to stop)",
                 flush=True,
             )
-            storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
+            storage_dir = settings.private_dir / STORAGE_DIR_NAME
             try:
                 desktop.run(
                     server,

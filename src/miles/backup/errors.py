@@ -14,6 +14,12 @@ class Failure(StrEnum):
     UNSUPPORTED_VERSION = "unsupported_version"
     WRONG_PASSPHRASE = "wrong_passphrase"
     DAMAGED = "damaged"
+    PRIVATE_DIR_UNSAFE = "private_dir_unsafe"
+    DATABASE_MISSING = "database_missing"
+    DATABASE_BUSY = "database_busy"
+    SOURCE_UNREADABLE = "source_unreadable"
+    SOURCE_CHANGED = "source_changed"
+    WRITE_FAILED = "write_failed"
 
 
 class BackupError(Exception):

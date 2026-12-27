@@ -2,7 +2,7 @@
 
 How a `.milesbackup` file is encrypted, so that it can be opened years later, or when MILES itself doesn't run. All you need is the passphrase, Python and the [`cryptography`](https://pypi.org/project/cryptography/) package. The code is `src/miles/backup/encryption.py`.
 
-This page covers the encrypted container only. What the decrypted bytes hold (an archive of the database and the private folder) is a separate layer.
+This page covers the encrypted container first, then [the archive](#archive) that the decrypted bytes hold.
 
 **Without the passphrase a backup can't be opened.** There is no recovery and no second key.
 
@@ -98,3 +98,29 @@ with open(sys.argv[1], "rb") as source, open(sys.argv[2], "xb") as target:
             break
         counter, chunk = counter + 1, following
 ```
+
+## Archive
+
+The decrypted content is a gzip-compressed tar in the POSIX.1-2001 (pax) format, so `tar -xzf content.bin` unpacks it. The code is `src/miles/backup/archive.py`.
+
+| Entry, in this order | What it is |
+|---|---|
+| `database/miles.db` | a snapshot of the database, always under this name |
+| `private/<relative path>` | each file and folder of the private folder, empty folders included, a folder before what it holds |
+| `manifest.json` | always last |
+
+Left out: the live database and its `-journal`, `-wal` and `-shm` files, upgrade copies and their `.partial.db` files, the `webview/` and `backup-work/` folders, files ending `.tmp`, and links, junctions and anything else that isn't a regular file or a folder (these last are counted in `skipped`).
+
+`manifest.json` is one JSON object:
+
+| Field | Value |
+|---|---|
+| `format_version` | 1, the version of the archive (the container has its own) |
+| `created_at` | when the archive was written, UTC, ISO 8601 |
+| `set_id` | the backup set it belongs to |
+| `database_revision` | the database's Alembic revision, or `null` if unstamped |
+| `database_size`, `database_sha256` | of the snapshot |
+| `skipped` | how many entries were passed over |
+| `files` | for each private file: `path` (relative to the private folder, with `/`), `size` and `sha256` |
+
+Folders are not listed in `files`. Hashes are lowercase hex, of the bytes that went into the archive.

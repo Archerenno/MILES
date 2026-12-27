@@ -138,7 +138,7 @@ def test_a_failed_copy_stops_the_upgrade_and_says_why(
 ) -> None:
     before = settings.db_path.read_bytes()
     upgrades.add()
-    monkeypatch.setattr(upgrade_copy, "_back_up", failure)
+    monkeypatch.setattr(upgrade_copy, "back_up", failure)
     with pytest.raises(DatabaseSetupError) as error:
         migrate_to_head(settings)
     assert "before upgrading it, so it was not upgraded: made-up reason" in str(
