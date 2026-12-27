@@ -78,3 +78,12 @@ Run the setup script at the top of [`docs/manual-tests/backup-files.md`](../manu
 
 ## 8. Ready to merge?
 Yes. No further changes are suggested on this branch. The future-date question (§5) can be settled before the app first makes backups.
+
+## Cloud handoff
+Issue: #367
+PR: #399
+Branch: feat/issue-367-backup-names-retention
+Base: main
+Plan: plan/issue-367-backup-names-retention.md
+Reviewed: e36b2652756f0ac81876d75856cd9e793c228371
+Needs Verify: none
