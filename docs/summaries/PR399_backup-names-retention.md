@@ -65,16 +65,18 @@ Run the setup script at the top of [`docs/manual-tests/backup-files.md`](../manu
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A name round-trips, and near misses are not a match | `uv run python "$W/check.py" names` | `miles-0a1b2c3d-20300102T030405Z.milesbackup`, `2030-01-02T03:04:05+00:00`, then `None` three times | cli | pending |
-| 2 | The set id is made only when asked for, reused, and a malformed file is refused and left alone | `uv run python "$W/check.py" setid` | `None False`, `8 True`, `set_id_invalid not an id` | cli | pending |
-| 3 | Listing gives this set's finished backups, newest first, and tells an empty folder from one it can't list | `uv run python "$W/check.py" listing` | `[] destination_unreadable`, then `['20300503', '20300502', '20300501']` | cli | pending |
-| 4 | Pruning 120 daily backups with counts 7, 4 and 6 keeps the right ones and spares every other file | `uv run python "$W/check.py" prune` | `20300430 20300429 20300428 20300427 20300426 20300425 20300424 20300421 20300414 20300331 20300228 20300131`, then `True` | cli | pending |
-| 5 | The backup just made is kept when the clock went back | `uv run python "$W/check.py" clock` | `True [False, True, True]` | cli | pending |
-| 6 | A second backup in the same second never overwrites the first | `uv run python "$W/check.py" same` | `name_taken b'invented' True` | cli | pending |
-| 7 | The automated cases pass, including links, a file that can't be deleted, week and year edges and opening no file | `uv run pytest -q tests/test_backup_files.py tests/test_backup_retention.py` | Every test passes | cli | pending |
+| 1 | A name round-trips, and near misses are not a match | `uv run python "$W/check.py" names` | `miles-0a1b2c3d-20300102T030405Z.milesbackup`, `2030-01-02T03:04:05+00:00`, then `None` three times | cli | ✅ auto: printed the name, `2030-01-02T03:04:05+00:00`, then `None` three times |
+| 2 | The set id is made only when asked for, reused, and a malformed file is refused and left alone | `uv run python "$W/check.py" setid` | `None False`, `8 True`, `set_id_invalid not an id` | cli | ✅ auto: `None False`, `8 True`, `set_id_invalid not an id` |
+| 3 | Listing gives this set's finished backups, newest first, and tells an empty folder from one it can't list | `uv run python "$W/check.py" listing` | `[] destination_unreadable`, then `['20300503', '20300502', '20300501']` | cli | ✅ auto: `[] destination_unreadable`, then `['20300503', '20300502', '20300501']` |
+| 4 | Pruning 120 daily backups with counts 7, 4 and 6 keeps the right ones and spares every other file | `uv run python "$W/check.py" prune` | `20300430 20300429 20300428 20300427 20300426 20300425 20300424 20300421 20300414 20300331 20300228 20300131`, then `True` | cli | ✅ auto: the expected 12 dates from `20300430` to `20300131`, then `True` |
+| 5 | The backup just made is kept when the clock went back | `uv run python "$W/check.py" clock` | `True [False, True, True]` | cli | ✅ auto: `True [False, True, True]` |
+| 6 | A second backup in the same second never overwrites the first | `uv run python "$W/check.py" same` | `name_taken b'invented' True` | cli | ✅ auto: `name_taken b'invented' True` |
+| 7 | The automated cases pass, including links, a file that can't be deleted, week and year edges and opening no file | `uv run pytest -q tests/test_backup_files.py tests/test_backup_retention.py` | Every test passes | cli | ✅ auto: 70 passed, 0 failed (1 dependency deprecation warning) |
 
 ### Verification run
-- Skipped (cloud session)
+- Commit: 427b4e6 · Date: 2026-12-27 · Result: PASS
+- ✅ 7 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+- Run on Windows with Git Bash, on invented files in a temporary folder. A real OneDrive folder was not tried.
 
 ## 8. Ready to merge?
 Yes. No further changes are suggested on this branch. The future-date question (§5) can be settled before the app first makes backups.
