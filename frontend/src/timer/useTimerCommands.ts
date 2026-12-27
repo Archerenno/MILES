@@ -1,8 +1,9 @@
-// What the timer's commands do, and the fix they can ask for.
+// What the timer's commands do, and the fix or the checklist they can ask for.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
+import { getPresessionItems, type PresessionItem } from "../api/presession";
 import {
   getTimer,
   pauseTimer,
@@ -30,6 +31,29 @@ function writeFor(command: TimerCommand, { state }: TimerState): (() => Promise<
   }
 }
 
+/** The longest a start waits for the checklist. */
+export const ITEMS_WAIT_MS = 2000;
+
+/** The checklist to show before a start. Empty if it can't be had, so that the start goes ahead. */
+function itemsToCheck(): Promise<PresessionItem[]> {
+  return new Promise((resolve) => {
+    const controller = new AbortController();
+    const settle = (items: PresessionItem[]) => {
+      clearTimeout(timeout);
+      resolve(items);
+    };
+    const timeout = setTimeout(() => {
+      controller.abort();
+      settle([]);
+    }, ITEMS_WAIT_MS);
+    // Nothing is logged to the console: the items are private.
+    getPresessionItems(controller.signal).then(
+      (answer) => settle(Array.isArray(answer?.items) ? answer.items : []),
+      () => settle([]),
+    );
+  });
+}
+
 type TakeTurn = () => (state: TimerState | null) => void;
 
 /**
@@ -40,6 +64,8 @@ export function useTimerCommands(takeTurn: TakeTurn) {
   /** The flagged state being fixed, while the dialog is open. */
   const [fixing, setFixing] = useState<TimerState | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The checklist to confirm before a start, while its dialog is open. */
+  const [checking, setChecking] = useState<PresessionItem[] | null>(null);
   const busy = useRef(false);
 
   /** Loads and shows the state. */
@@ -53,29 +79,15 @@ export function useTimerCommands(takeTurn: TakeTurn) {
   /** Shows a write's answer. Its turn is taken now, so no load asked before it can undo it. */
   const written = useCallback((state: TimerState) => takeTurn()(state), [takeTurn]);
 
-  useEffect(() => {
-    async function run(command: TimerCommand) {
-      const state = await reload();
-      if (state.state === "flagged") {
-        // Not on top of a dialog opened since the chord.
-        if (!document.querySelector("dialog[open]")) {
-          setFixing(state);
-        }
-        return;
-      }
-      const write = writeFor(command, state);
-      if (write) {
-        written(await write());
-      }
-    }
-
-    function onCommand(event: Event) {
+  /** Runs one command's requests. Another asked for before they end is dropped. */
+  const perform = useCallback(
+    (task: () => Promise<void>) => {
       if (busy.current) {
         return;
       }
       busy.current = true;
       setFailed(false);
-      run((event as CustomEvent<TimerCommand>).detail)
+      task()
         .catch(async (error: unknown) => {
           // 409: something else changed the timer in between. The reload shows what it is now.
           if (!(error instanceof ApiError && error.status === 409)) {
@@ -87,11 +99,45 @@ export function useTimerCommands(takeTurn: TakeTurn) {
         .finally(() => {
           busy.current = false;
         });
+    },
+    [reload],
+  );
+
+  useEffect(() => {
+    async function run(command: TimerCommand) {
+      // Asked for beside the state, so that a start waits for the slower of the two, not both.
+      const asked = command === "start" ? itemsToCheck() : null;
+      const state = await reload();
+      // Not on top of a dialog opened since the chord.
+      const covered = () => document.querySelector("dialog[open]") !== null;
+      if (state.state === "flagged") {
+        if (!covered()) {
+          setFixing(state);
+        }
+        return;
+      }
+      if (asked && state.state === "idle") {
+        const items = await asked;
+        if (items.length > 0) {
+          if (!covered()) {
+            setChecking(items);
+          }
+          return;
+        }
+      }
+      const write = writeFor(command, state);
+      if (write) {
+        written(await write());
+      }
+    }
+
+    function onCommand(event: Event) {
+      perform(() => run((event as CustomEvent<TimerCommand>).detail));
     }
 
     window.addEventListener(TIMER_COMMAND, onCommand);
     return () => window.removeEventListener(TIMER_COMMAND, onCommand);
-  }, [reload, written]);
+  }, [perform, reload, written]);
 
   return {
     fixing,
@@ -99,6 +145,12 @@ export function useTimerCommands(takeTurn: TakeTurn) {
     failed,
     written,
     reload,
+    checking,
+    startChecked: useCallback(
+      () => perform(async () => written(await startTimer())),
+      [perform, written],
+    ),
+    closeChecklist: useCallback(() => setChecking(null), []),
     closeFix: useCallback(() => setFixing(null), []),
     fixFailed: useCallback(() => setFailed(true), []),
   };
