@@ -88,3 +88,12 @@ The setup is in `docs/TESTING_AND_EVALUATION.md` §51. Rows 14 to 16 need its Gi
 ## 8. Ready to merge? Suggested further changes?
 
 Ready to merge, once the testing table has been run on the laptop. No further changes are needed on this branch.
+
+## Cloud handoff
+Issue: #325
+PR: #397
+Branch: feat/issue-325-clear-chat-keeps-messages
+Base: main
+Plan: plan/issue-325-clear-chat-keeps-messages.md
+Reviewed: 94b6f01ce697d150385ed7ef56d300af3b03cb94
+Needs Verify: none
