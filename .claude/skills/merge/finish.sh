@@ -8,11 +8,11 @@
 set -euo pipefail
 die() { echo "STOP: $*" >&2; exit 1; }
 # The marker is in the folder the session started in, which may not be this one.
-main_dir=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+# It can be any worktree of this repo. The session id in the name keeps other sessions' markers out.
 staged=no
-for d in "${CLAUDE_PROJECT_DIR:-.}" . "$main_dir"; do
+while IFS= read -r d; do
   if [ "$(cat "$d/.claude/state/current-stage-${CLAUDE_CODE_SESSION_ID:-shared}" 2>/dev/null)" = "finish-cleanup" ]; then staged=yes; fi
-done
+done < <(echo "${CLAUDE_PROJECT_DIR:-.}"; echo .; git worktree list --porcelain | sed -n 's/^worktree //p')
 [ "$staged" = yes ] || die "stage marker is not finish-cleanup: do Step 0 first"
 
 case "${1:-}" in
