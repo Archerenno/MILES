@@ -187,7 +187,11 @@ describe("App", () => {
     ]);
     expect(
       defaultSections.flatMap(({ id, routes = [] }) => routes.map(({ path }) => `${id}/${path}`)),
-    ).toEqual(["systems/:systemId"]);
+    ).toEqual([
+      "systems/:systemId",
+      "systems/:systemId/primitives/new/:kind",
+      "systems/:systemId/primitives/:primitiveId",
+    ]);
   });
 
   it("opens the Calendar section from the navigation", async () => {

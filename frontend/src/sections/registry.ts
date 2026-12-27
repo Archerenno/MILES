@@ -5,6 +5,7 @@ import Hours from "../timer/Hours";
 import Calendar from "./Calendar";
 import Chat from "./Chat";
 import Home from "./Home";
+import PrimitivePage from "./systems/PrimitivePage";
 import SystemPage from "./systems/SystemPage";
 import SystemsList from "./systems/SystemsList";
 
@@ -46,6 +47,10 @@ export const sections: readonly Section[] = [
     label: "Systems",
     path: "/systems",
     component: SystemsList,
-    routes: [{ path: ":systemId", component: SystemPage }],
+    routes: [
+      { path: ":systemId", component: SystemPage },
+      { path: ":systemId/primitives/new/:kind", component: PrimitivePage },
+      { path: ":systemId/primitives/:primitiveId", component: PrimitivePage },
+    ],
   },
 ];
