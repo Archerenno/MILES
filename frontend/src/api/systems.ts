@@ -1,5 +1,5 @@
-// Hand-written from `miles.systems.models` and `miles.api.systems`. `systems.test.ts` checks
-// `System` against `systems.examples.json`, which a backend test checks against the real schema.
+// Hand-written from `miles.systems` and `miles.api.systems`. `systems.test.ts` checks the
+// types against `systems.examples.json`, which a backend test checks against the real schema.
 
 import { apiFetch, apiWrite } from "./client";
 
@@ -27,8 +27,59 @@ export interface SystemsAnswer {
 export interface SystemAnswer {
   system: System;
   sub_systems: System[];
-  /** Oldest first. Not typed here, because no page shows them yet. */
-  primitives: unknown[];
+  /** Oldest first. */
+  primitives: Primitive[];
+}
+
+export interface RotationItem {
+  id: string;
+  label: string;
+  available: boolean;
+}
+
+export interface RotationDefinition {
+  kind: "rotation";
+  schema_version: 1;
+  items: RotationItem[];
+}
+
+export interface RotationState {
+  cursor_item_id: string | null;
+}
+
+/** Every kind's definition, told apart by `kind`. A new kind is a new member. */
+export type Definition = RotationDefinition;
+
+export type Kind = Definition["kind"];
+
+export interface Primitive {
+  id: number;
+  uid: string;
+  system_id: number;
+  kind: Kind;
+  name: string;
+  notes: string;
+  definition: Definition;
+  /** By kind, e.g. `RotationState`. `{}` for a kind without state. */
+  state: Record<string, unknown>;
+  derived: Record<string, unknown>;
+  /** Sent back as `expected_definition_version` with a change. */
+  definition_version: number;
+  state_version: number;
+  /** The primitive's own archive time. A system's isn't copied to it. */
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NewPrimitive {
+  name: string;
+  notes: string;
+  definition: Definition;
+}
+
+export interface PrimitiveChange extends NewPrimitive {
+  expected_definition_version: number;
 }
 
 export interface ActiveSystemAnswer {
@@ -87,4 +138,28 @@ export function getActiveSystem(signal?: AbortSignal): Promise<ActiveSystemAnswe
 /** `null` clears the active time system. */
 export function setActiveSystem(systemId: number | null): Promise<ActiveSystemAnswer> {
   return apiWrite("PUT", "/active-system", { system_id: systemId });
+}
+
+export function createPrimitive(systemId: number, primitive: NewPrimitive): Promise<Primitive> {
+  return apiWrite("POST", `/systems/${systemId}/primitives`, primitive);
+}
+
+export function getPrimitive(id: number, signal?: AbortSignal): Promise<Primitive> {
+  return apiFetch(`/primitives/${id}`, { signal });
+}
+
+export function updatePrimitive(id: number, change: PrimitiveChange): Promise<Primitive> {
+  return apiWrite("PUT", `/primitives/${id}`, change);
+}
+
+export function archivePrimitive(id: number, expectedVersion: number): Promise<Primitive> {
+  return apiWrite("POST", `/primitives/${id}/archive`, {
+    expected_definition_version: expectedVersion,
+  });
+}
+
+export function unarchivePrimitive(id: number, expectedVersion: number): Promise<Primitive> {
+  return apiWrite("POST", `/primitives/${id}/unarchive`, {
+    expected_definition_version: expectedVersion,
+  });
 }

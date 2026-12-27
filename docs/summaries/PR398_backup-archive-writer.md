@@ -68,7 +68,7 @@ A file rewritten at exactly the same size while it is being read is not noticed.
 
 - `docs/backup-format.md`: the exact limits of what is left out (the archive section itself came with the code).
 - `docs/architecture.md`: where the snapshot and archive code lives, and what its caller must do.
-- `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/backup-archive.md`: new section 66 and its rows.
+- `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/backup-archive.md`: new section 67 and its rows.
 - `docs/TODO.md`: the Windows run, and the owner's confirmation of §3.1.
 - The plan and the epic's scope: one sentence each, corrected as the reviewer asked.
 

@@ -107,18 +107,29 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 
 ## Pages
 
-The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. Both are in `frontend/src/sections/systems/`, with their shared heading and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
+The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. A new primitive is at `/systems/:systemId/primitives/new/:kind` and an existing one at `/systems/:systemId/primitives/:primitiveId`. All are in `frontend/src/sections/systems/`, with their shared heading, archive buttons and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
 
-- **Primitives aren't shown yet** (T10). `GET /systems/{id}` returns them and the page ignores them. If one can't be read, that request answers 500, so the system's page and its sub-systems' pages show only the error.
+- **A system's page lists its primitives**, each with its kind and a one-line summary. If one can't be read, `GET /systems/{id}` answers 500, so the system's page, its sub-systems' pages and its primitives' pages show only the error.
 - **The server is the only validator.** A 422 message goes beside the field it names, and one that matches no field goes above the form.
 - **One write at a time per page.** Another press while one is on its way is ignored, or it would send a version that has just been used.
-- **A 409 loads the page again and never repeats the change.** Only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
+- **A 409 loads the page again and never repeats the change.** On a system's page, only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
 - **A sub-system's page also loads its parent**, because an archived parent refuses every write and the sub-system's own `archived_at` doesn't show it. Such a page offers no change at all, not even unarchive, which would change nothing visible.
-- **Unsaved name and description edits are dropped** when the page is left, and when the system is archived from that page.
+- **A system's unsaved name and description edits are dropped** when the page is left, and when the system is archived from that page. A primitive's unsaved edits are kept in memory until they are saved or dropped, or the window is reloaded or closed.
 - **Archive asks in place**, with focus on "cancel". The buttons there ignore a held Enter, which could otherwise work the button that focus has just moved to.
 - **"Go to Systems" has no shortcut**, because these are setup screens, not frequent actions.
 - The active time system's help text says it's separate from the system document, because Chat still answers from that document.
 
+### Primitive editors
+
+`PrimitivePage.tsx` serves new and existing primitives of every kind. It owns the name, notes, saving, errors, drafts and archiving, and shows the kind's editor from `editors/registry.ts`. **To add a kind to the UI**, add its definition type to the `Definition` union in `frontend/src/api/systems.ts`, one file in `editors/` holding a `KindEditor` (label, empty definition, one-line summary, editor) and an entry in the registry. `editors/rotation.tsx` is the example.
+
+- **A save sends the whole definition**, with the `definition_version` the edits began from.
+- **Error placement:** an editor spreads `field("items", item.id, "label")` onto the form part for that path. An item is named by its id, never its position, so a message stays with its row when rows move. The first field with a message takes focus, and a message without a field is listed at the top.
+- **Drafts** are in `drafts.ts`, keyed by primitive, or by system and kind for a new one. They are never put in browser storage, because definitions are private. While any draft exists, reloading or closing the page asks first (`beforeunload`). Edits that match what is stored are no draft.
+- **Stale edits:** when the stored version is newer than the one a draft began from, the page keeps the draft and swaps "save" for "save again", which replaces the newer version, and "load latest", which drops the draft. Enter still sends the old version, so it can't overwrite by accident.
+- **Archiving keeps unsaved edits**, shown read-only until the primitive is unarchived.
+- **Editing a primitive isn't in the action registry**, because it's occasional and Enter already saves.
+
 ## Examples file
 
-`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, such as `system`, `rotation_definition` and `primitive`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`. `frontend/src/api/systems.test.ts` checks the `System` type against it for missing and extra keys.
+`frontend/src/api/systems.examples.json` holds invented examples of the API's objects. A backend test validates each with the real schema and checks that it dumps the same JSON. The file is an object keyed by part, such as `system`, `rotation_definition` and `primitive`. A new part also needs a line in `SCHEMAS` in `tests/test_systems_examples.py`. `frontend/src/api/systems.test.ts` checks the `System`, `Primitive`, `RotationDefinition` and `RotationState` types against it for missing and extra keys.

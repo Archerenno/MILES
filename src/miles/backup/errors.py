@@ -20,6 +20,9 @@ class Failure(StrEnum):
     SOURCE_UNREADABLE = "source_unreadable"
     SOURCE_CHANGED = "source_changed"
     WRITE_FAILED = "write_failed"
+    SET_ID_INVALID = "set_id_invalid"
+    DESTINATION_UNREADABLE = "destination_unreadable"
+    NAME_TAKEN = "name_taken"
 
 
 class BackupError(Exception):

@@ -62,6 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("App", () => {
@@ -149,6 +150,33 @@ describe("App", () => {
     expect(link("Parent")).toHaveAttribute("aria-current", "page");
   });
 
+  it("shows a message for a section that can't render, and the section links still work", async () => {
+    // React reports what the boundary caught.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const broken: Section = {
+      id: "broken",
+      label: "Broken",
+      path: "/broken",
+      component: () => {
+        throw new Error("synthetic render failure");
+      },
+    };
+    renderApp("/broken", [...withSynthetic, broken]);
+
+    expect(main().getByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(main().getByRole("link", { name: "Reload the page" })).toBeInTheDocument();
+    expect(link("Broken")).toHaveAttribute("aria-current", "page");
+
+    link("Synthetic").focus();
+    await user.keyboard("{Enter}");
+    expect(main().getByRole("heading", { name: "Synthetic section" })).toBeInTheDocument();
+    expect(main().queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(link("Broken"));
+    expect(main().getByRole("alert")).toHaveTextContent("Something went wrong");
+  });
+
   it("registers Home, Chat, Calendar, Hours, then Systems, the one with sub-pages", () => {
     expect(defaultSections.map(({ id, label, path }) => ({ id, label, path }))).toEqual([
       { id: "home", label: "Home", path: "/" },
@@ -159,7 +187,11 @@ describe("App", () => {
     ]);
     expect(
       defaultSections.flatMap(({ id, routes = [] }) => routes.map(({ path }) => `${id}/${path}`)),
-    ).toEqual(["systems/:systemId"]);
+    ).toEqual([
+      "systems/:systemId",
+      "systems/:systemId/primitives/new/:kind",
+      "systems/:systemId/primitives/:primitiveId",
+    ]);
   });
 
   it("opens the Calendar section from the navigation", async () => {

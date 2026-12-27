@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError } from "../../api/client";
 import {
   archiveSystem,
   createSystem,
-  getSystem,
   setActiveSystem,
   unarchiveSystem,
   updateSystem,
@@ -16,45 +15,26 @@ import { TextArea, TextField } from "../../forms/fields";
 import { FormError } from "../../forms/FormError";
 import ErrorBoundary from "../../shell/ErrorBoundary";
 import StatusMessage, { useStatusMessage } from "../../ui/StatusMessage";
+import PrimitiveList from "./PrimitiveList";
 import {
   ACTIVE_HELP,
+  ArchiveControls,
   formErrors,
+  isReadOnly,
+  loadDetail,
   loadFailure,
+  Missing,
   NO_ERRORS,
   PageHeading,
+  readId,
   writeFailure,
+  type Detail,
 } from "./shared";
-
-interface Detail {
-  system: System;
-  subSystems: System[];
-  /** Null for a top-level system. */
-  parent: System | null;
-}
-
-async function loadDetail(id: number, signal?: AbortSignal): Promise<Detail> {
-  const { system, sub_systems } = await getSystem(id, false, signal);
-  const parent =
-    system.parent_id === null ? null : (await getSystem(system.parent_id, false, signal)).system;
-  return { system, subSystems: sub_systems, parent };
-}
-
-/** An archived system, or one under an archived parent, can't be changed. */
-function isReadOnly({ system, parent }: Detail): boolean {
-  return system.archived_at !== null || (parent !== null && parent.archived_at !== null);
-}
 
 /** Only what the owner has changed. An untouched field follows the server. */
 interface Edits {
   name?: string;
   description?: string;
-}
-
-/** A held Enter must not work the button that focus has just moved to. */
-function ignoreRepeat(event: KeyboardEvent) {
-  if (event.repeat && event.key === "Enter") {
-    event.preventDefault();
-  }
 }
 
 function DetailPage({ id }: { id: number }) {
@@ -64,16 +44,11 @@ function DetailPage({ id }: { id: number }) {
   const [errors, setErrors] = useState(NO_ERRORS);
   const [subName, setSubName] = useState("");
   const [subErrors, setSubErrors] = useState(NO_ERRORS);
-  const [confirming, setConfirming] = useState(false);
-  /** Set to move focus once the buttons have changed. */
-  const [focusOn, setFocusOn] = useState<{ button: "cancel" | "archive" } | null>(null);
   const sending = useRef(false);
   const saving = useRef(false);
   const nameField = useRef<HTMLInputElement>(null);
   const descriptionField = useRef<HTMLTextAreaElement>(null);
   const subNameField = useRef<HTMLInputElement>(null);
-  const archiveButton = useRef<HTMLButtonElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
   const { message, show, clear } = useStatusMessage();
 
   /** Loads the page again. Null, with a message, when it can't. */
@@ -119,14 +94,8 @@ function DetailPage({ id }: { id: number }) {
     }
   }, [subErrors]);
 
-  useEffect(() => {
-    if (focusOn !== null) {
-      (focusOn.button === "cancel" ? cancelButton : archiveButton).current?.focus();
-    }
-  }, [focusOn]);
-
   if (missing) {
-    return <Missing />;
+    return <Missing what="system" />;
   }
 
   /**
@@ -176,11 +145,11 @@ function DetailPage({ id }: { id: number }) {
 
   const replace = (system: System) => setDetail((now) => now && { ...now, system });
 
-  function content({ system, subSystems, parent }: Detail) {
+  function content({ system, subSystems, parent, primitives }: Detail) {
     const topLevel = system.parent_id === null;
     const ownArchived = system.archived_at !== null;
     const parentArchived = parent !== null && parent.archived_at !== null;
-    const readOnly = isReadOnly({ system, subSystems, parent });
+    const readOnly = isReadOnly({ system, parent });
     const name = edits.name ?? system.name;
     const description = edits.description ?? system.description;
 
@@ -275,14 +244,9 @@ function DetailPage({ id }: { id: number }) {
     }
 
     function setArchived(archive: boolean) {
-      void write(async () => {
+      return write(async () => {
         const send = archive ? archiveSystem : unarchiveSystem;
-        try {
-          replace(await send(id, system.version));
-        } finally {
-          setConfirming(false);
-          setFocusOn({ button: "archive" });
-        }
+        replace(await send(id, system.version));
         if (archive) {
           setEdits({});
         }
@@ -291,11 +255,6 @@ function DetailPage({ id }: { id: number }) {
           show(archive ? "Archived." : "Unarchived.");
         }
       });
-    }
-
-    function confirmArchive(asking: boolean) {
-      setConfirming(asking);
-      setFocusOn({ button: asking ? "cancel" : "archive" });
     }
 
     return (
@@ -379,29 +338,9 @@ function DetailPage({ id }: { id: number }) {
           </section>
         )}
 
-        {!parentArchived && (
-          <div className="system-part system-actions" onKeyDown={ignoreRepeat}>
-            {/* Keyed, so that one button's node, with focus, never turns into another. */}
-            {ownArchived ? (
-              <Button key="unarchive" ref={archiveButton} onClick={() => setArchived(false)}>
-                Unarchive
-              </Button>
-            ) : confirming ? (
-              <>
-                <Button key="confirm" onClick={() => setArchived(true)}>
-                  Confirm archive
-                </Button>
-                <Button key="cancel" ref={cancelButton} onClick={() => confirmArchive(false)}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <Button key="archive" ref={archiveButton} onClick={() => confirmArchive(true)}>
-                Archive
-              </Button>
-            )}
-          </div>
-        )}
+        <PrimitiveList systemId={id} primitives={primitives} readOnly={readOnly} />
+
+        {!parentArchived && <ArchiveControls archived={ownArchived} onChange={setArchived} />}
       </>
     );
   }
@@ -418,24 +357,13 @@ function DetailPage({ id }: { id: number }) {
   );
 }
 
-function Missing() {
-  return (
-    <div className="card systems">
-      <PageHeading>System not found</PageHeading>
-      <p>There is no system at this address.</p>
-      <Link className="system-link" to="/systems">
-        All systems
-      </Link>
-    </div>
-  );
-}
-
 export default function SystemPage() {
   const { systemId = "" } = useParams();
+  const id = readId(systemId);
   // Keyed: another system starts with its own focus, edits and confirmation.
   return (
     <ErrorBoundary key={systemId}>
-      {/^[1-9]\d{0,14}$/.test(systemId) ? <DetailPage id={Number(systemId)} /> : <Missing />}
+      {id === null ? <Missing what="system" /> : <DetailPage id={id} />}
     </ErrorBoundary>
   );
 }

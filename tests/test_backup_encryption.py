@@ -520,6 +520,9 @@ def test_the_failure_codes() -> None:
         "source_unreadable",
         "source_changed",
         "write_failed",
+        "set_id_invalid",
+        "destination_unreadable",
+        "name_taken",
     ]
 
 

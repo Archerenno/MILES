@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
 
 import { Button } from "../Button";
-import { Checkbox, NumberField, SelectField, TextArea, TextField } from "../fields";
+import { Checkbox, DateField, NumberField, SelectField, TextArea, TextField } from "../fields";
 import { FormError } from "../FormError";
 import { ListEditor } from "../ListEditor";
 
@@ -56,6 +56,9 @@ function FieldStates() {
   const [number, setNumber] = useState<number | null>(null);
   const [filledNumber, setFilledNumber] = useState<number | null>(25);
   const [wrongNumber, setWrongNumber] = useState<number | null>(-5);
+  const [date, setDate] = useState("");
+  const [filledDate, setFilledDate] = useState("2030-04-01");
+  const [wrongDate, setWrongDate] = useState("2030-01-15");
   const [noRoom, setNoRoom] = useState("");
   const [room, setRoom] = useState("kitchen");
   const [wrongRoom, setWrongRoom] = useState("hallway");
@@ -109,6 +112,24 @@ function FieldStates() {
             onChange={setWrongNumber}
           />
           <NumberField label="Disabled" disabled value={25} onChange={ignore} />
+        </div>
+      </Section>
+
+      <Section title="Date field">
+        <div style={columns}>
+          <DateField label="Empty" value={date} onChange={setDate} />
+          <div id="date-field">
+            <DateField label="Filled" value={filledDate} onChange={setFilledDate} />
+          </div>
+          <div id="date-field-error">
+            <DateField
+              label="With an error"
+              error="Pick a date after 1 April."
+              value={wrongDate}
+              onChange={setWrongDate}
+            />
+          </div>
+          <DateField label="Disabled" disabled value="2030-04-01" onChange={ignore} />
         </div>
       </Section>
 

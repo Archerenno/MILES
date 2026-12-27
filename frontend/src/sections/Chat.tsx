@@ -21,7 +21,7 @@ import {
   type SendResult,
 } from "../api/chat";
 import { ApiError } from "../api/client";
-import { DeleteDialog } from "../chat/DeleteDialog";
+import { ClearDialog } from "../chat/ClearDialog";
 import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
@@ -202,7 +202,7 @@ export default function Chat() {
   const review = useRef<HTMLOListElement>(null);
   const inputId = useId();
   const stray = useStrayEnter(input);
-  /** Goes up on delete, so that a read begun before it is thrown away. */
+  /** Goes up on clear, so that a read begun before it is thrown away. */
   const epoch = useRef(0);
   const loadingOlder = useRef(false);
   /** The conversation on screen, so that an older page of a replaced one is thrown away. */
@@ -479,7 +479,7 @@ export default function Chat() {
   }
 
   // The focus follows what the keys act on. It is never taken from outside Chat, from "Try
-  // again" or "Delete conversation", where Enter means something else, or from an open dialog.
+  // again" or "Clear chat", where Enter means something else, or from an open dialog.
   useLayoutEffect(() => {
     const active = document.activeElement;
     const elsewhere =
@@ -626,13 +626,13 @@ export default function Chat() {
     }
   }
 
-  function askToDelete() {
+  function askToClear() {
     if (!busy) {
       setConfirming(true);
     }
   }
 
-  function onDeleted() {
+  function onCleared() {
     epoch.current += 1;
     setMessages([]);
     setOlder(NO_OLDER);
@@ -640,7 +640,7 @@ export default function Chat() {
     setRetryProblem(null);
     setSendFailed(unsent !== null);
     setConfirming(false);
-    setAnnouncement("Conversation deleted.");
+    setAnnouncement("");
     box.hold();
     focusView();
   }
@@ -747,8 +747,8 @@ export default function Chat() {
         <h1>Chat</h1>
         {budget && <ChatSpend budget={budget} />}
         {newest && (
-          <button type="button" className="button" onClick={askToDelete}>
-            Delete conversation
+          <button type="button" className="button" onClick={askToClear}>
+            Clear chat
           </button>
         )}
       </div>
@@ -846,9 +846,8 @@ export default function Chat() {
         </div>
       </form>
       {confirming && newest && (
-        <DeleteDialog
-          conversationId={newest.conversation_id}
-          onDeleted={onDeleted}
+        <ClearDialog
+          onCleared={onCleared}
           onClose={() => setConfirming(false)}
         />
       )}

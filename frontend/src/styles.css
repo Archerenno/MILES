@@ -890,6 +890,15 @@ p {
   margin-top: var(--space-1);
 }
 
+/* The checklist before a work block. It scrolls, so the heading and buttons stay in view. The
+   padding leaves room for the focus ring. */
+.presession-list {
+  max-height: calc(100vh - 15rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-1);
+}
+
 /* A labelled native field. */
 .field {
   display: flex;
@@ -1406,7 +1415,8 @@ p {
   font: inherit;
 }
 
-.field-control[type="number"] {
+.field-control[type="number"],
+.field-control[type="date"] {
   max-width: 12rem;
 }
 
@@ -1695,4 +1705,40 @@ textarea.field-control {
 .card .system-mark-active,
 .system-mark-active {
   color: var(--color-highlight);
+}
+
+.system-summary,
+.system-unsaved {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* Only there to disable a read-only editor's controls together. */
+.system-definition {
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.system-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-attention);
+}
+
+.system-notice p {
+  margin: 0;
+}
+
+.card .system-notice p {
+  color: var(--color-attention);
+}
+
+.system-notice .system-actions {
+  display: flex;
+  gap: var(--space-2);
 }
