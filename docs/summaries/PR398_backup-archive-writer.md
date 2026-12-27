@@ -94,3 +94,12 @@ First run the setup block in [`docs/manual-tests/backup-archive.md`](../manual-t
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge once Verify has passed on the laptop. No further changes are suggested for this PR.
+
+## Cloud handoff
+Issue: #365
+PR: #398
+Branch: feat/issue-365-backup-archive-writer
+Base: main
+Plan: plan/issue-365-backup-archive-writer.md
+Reviewed: 300e1717839921c2b700854b26da4a0f16cf4638
+Needs Verify: none
