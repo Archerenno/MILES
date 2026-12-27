@@ -40,7 +40,7 @@ def copy_database(db_path: Path) -> Path:
     copy = db_path.with_name(f"{db_path.name}.before-upgrade-{stamp}.db")
     partial = copy.with_suffix(".partial.db")
     try:
-        back_up(db_path, partial)
+        _back_up(db_path, partial)
         os.replace(partial, copy)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -83,6 +83,10 @@ def back_up(source_path: Path, target_path: Path) -> None:
     ``source_path`` must exist: SQLite would create it. Raises
     :class:`DatabaseLockedError` if it stays locked, and ``sqlite3.Error``.
     """
+    _back_up(source_path, target_path)
+
+
+def _back_up(source_path: Path, target_path: Path) -> None:
     busy_steps = 0
 
     def give_up_if_locked(status: int, _remaining: int, _total: int) -> None:

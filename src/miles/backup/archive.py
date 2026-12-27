@@ -72,10 +72,10 @@ def write_archive(
     the error leave its ``with`` block.
     """
     root = _checked_root(private_dir, repo_root)
-    walk = _Walk(root, db_path)
     files = []
     # Every OSError left to catch here comes from reading: _Sink handles writes.
     try:
+        walk = _Walk(root, db_path)
         with tarfile.open(fileobj=_Sink(target), mode="w|gz") as tar:
             database = _add_file(tar, DATABASE_ENTRY, snapshot.path)
             for path, is_folder in walk:

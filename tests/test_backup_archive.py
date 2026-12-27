@@ -384,6 +384,22 @@ def test_a_missing_private_folder_fails(install: Install) -> None:
     assert failure(lambda: install.write(io.BytesIO())) == Failure.SOURCE_UNREADABLE
 
 
+def test_a_database_path_that_cannot_be_looked_at_fails(
+    install: Install, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = install.snapshot()
+    real = os.stat
+
+    def refuse(path, *args, **kwargs):
+        if path == install.db:
+            raise NotADirectoryError("made up")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", refuse)
+    code = failure(lambda: install.write(io.BytesIO(), snapshot))
+    assert code == Failure.SOURCE_UNREADABLE
+
+
 def test_a_file_that_cannot_be_opened_fails(
     install: Install, monkeypatch: pytest.MonkeyPatch
 ) -> None:

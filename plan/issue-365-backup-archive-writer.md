@@ -15,7 +15,7 @@ Issue #365. [Scope](epics/issue-40-encrypted-backups-restore/scope.md) §2.2, §
 
 ## Approach
 
-- `miles.db.upgrade_copy`: `_back_up` becomes `back_up`, and raises a subclass of `sqlite3.OperationalError` when it gives up, so a locked database can be told apart. The copy name pattern becomes a function both sides use. One test's patched name changes with the rename.
+- `miles.db.upgrade_copy`: a public `back_up` calls `_back_up`, which raises a subclass of `sqlite3.OperationalError` when it gives up, so a locked database can be told apart. The copy name pattern becomes a function both sides use.
 - `miles.backup.snapshot`: check the source is a file before SQLite sees it, copy, read the revision, then hash. A failure removes the target.
 - `miles.backup.archive`: walk and write a `w|gz` tar to any binary stream. Tar headers are built by hand, so no user or group names and no hard-link entries get in.
 - The live database is matched by path and by file identity, without opening it: closing a second handle on it would drop this process's SQLite locks on POSIX.
