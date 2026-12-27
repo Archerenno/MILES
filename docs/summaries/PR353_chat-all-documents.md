@@ -147,5 +147,5 @@ PR: #353
 Branch: feat/issue-326-chat-all-documents
 Base: main
 Plan: plan/issue-326-chat-all-documents.md
-Reviewed: 8b417bb43b40269c4cdf985b9299e38f33c960db
+Reviewed: 477db3065193da1f10f5773564926c990abad99e
 Needs Verify: none
