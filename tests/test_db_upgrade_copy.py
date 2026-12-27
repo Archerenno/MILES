@@ -156,7 +156,7 @@ def test_a_locked_database_fails_instead_of_hanging(
     monkeypatch.setattr(upgrade_copy, "MAX_BUSY_STEPS", 2)
     with closing(sqlite3.connect(settings.db_path, isolation_level=None)) as other:
         other.execute("BEGIN EXCLUSIVE")
-        with pytest.raises(DatabaseSetupError, match="locked"):
+        with pytest.raises(DatabaseSetupError, match="close the other program"):
             migrate_to_head(settings)
     assert rows(settings.db_path) == [("alpha",), ("beta",)]
     assert copies(settings) == []

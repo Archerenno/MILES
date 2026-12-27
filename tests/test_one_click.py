@@ -5,17 +5,21 @@ Windows itself is faked: its events, its window calls and PowerShell.
 
 import queue
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
 import types
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
+from conftest import SlowServer
 from miles import cli, desktop, instance, shortcuts, win32, windowed
 from miles.cli import main
 from miles.config import Settings
+from miles.db.migrate import migrate_to_head
 from miles.server import HOST
 
 
@@ -247,10 +251,34 @@ def test_a_database_that_cannot_be_opened_is_shown_in_a_message_box(
 def test_a_server_failure_does_not_point_at_output_nobody_saw(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, port: int, window, messages
 ) -> None:
-    monkeypatch.setattr(cli, "migrate_to_head", lambda settings: None)
-    monkeypatch.setenv("MILES_DB_PATH", str(tmp_path))
+    class Server(SlowServer):
+        # Ends at once, and the app kept no error to describe.
+        state = types.SimpleNamespace(startup_error=None)
+        config = types.SimpleNamespace(app=types.SimpleNamespace(state=state))
+
+        def run(self, sockets: list) -> None:
+            pass
+
+    monkeypatch.setattr(cli, "build_server", lambda settings: Server())
     assert windowed.main([]) == 1
     assert messages == [f"MILES could not start: {cli.SERVER_FAILED_UNSEEN}"]
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_a_locked_database_inside_the_server_is_shown_in_a_message_box(
+    settings: Settings, port: int, window, messages
+) -> None:
+    # A write lock lets the upgrade check read, so the app's own start hits it.
+    migrate_to_head(settings)
+    with closing(sqlite3.connect(settings.db_path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        assert windowed.main([]) == 1
+    assert messages == [
+        f"MILES could not start: The MILES database at {settings.db_path} is locked, "
+        "so close the other program that is using it, or the other copy of MILES, "
+        "and start MILES again."
+    ]
+    assert window == []
 
 
 def test_an_unexpected_error_shows_only_its_type(
