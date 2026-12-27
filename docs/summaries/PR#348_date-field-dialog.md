@@ -4,6 +4,7 @@ Issue #196, part of epic #6. Plan: `plan/issue-196-date-field-dialog.md`.
 
 ## 1. Criticality
 Criticality: med
+Rated: 2b8359519f3c1eef2ae88282cbf56cad43b6add8
 
 - Technical risk: med. The shell, which every screen sits in, now has an error boundary around the section, and two shared parts are added that later Tasks screens will build on. If the boundary were wrong, a section could stay on "Something went wrong" after moving away from it. If the dialog were wrong, a confirmation could lose the keyboard focus. If its guard against held keys were wrong, one long press of Enter could press a button such as "Delete" (§4.6). The 44px and 15px criterion has no automated test. More than one review round was needed: 3 in the last session, where the second declined the PR because the dialog lacked that guard and `main` had moved. An earlier session's count isn't recorded. No stored data, backend code, dependency or outside service is touched, so reverting the PR would put everything right.
 - Design decisions: low. The only change users can meet today is the message in place of a blank window when a section fails (§3.1). The dialog and the date field aren't on any screen yet (§3.2, §3.3).
