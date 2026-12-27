@@ -2,8 +2,12 @@
 # Tests for gh.sh, with a fake gh that records each call and answers from files.
 # Nothing reaches GitHub. Usage: bash skills/autoship-cloud/test-gh.sh
 set -uo pipefail
-sut="$(cd "$(dirname "$0")" && pwd)/gh.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+# A copy, so that it reads this workflow.md and not the project's.
+mkdir -p "$tmp/p/.claude/skills/autoship-cloud"; sut="$tmp/p/.claude/skills/autoship-cloud/gh.sh"
+cp "$(dirname "$0")/gh.sh" "$sut"
+settings() { printf -- '- Team: solo\n%s\n' "$1" > "$tmp/p/.claude/workflow.md"; }
+settings '- Trusted: U, friend  # not stranger'
 fails=0
 ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; echo "$out" | sed 's/^/      /'; sed 's/^/      call: /' "$tmp/calls"; fails=$((fails+1)); fi; }
 mkdir "$tmp/bin" "$tmp/r"
@@ -21,7 +25,11 @@ case "$path" in
   */labels/gone) echo "gh: Label does not exist (HTTP 404)"; exit 1;;
   */labels/denied) echo "gh: Forbidden (HTTP 403)"; exit 1;;
   */labels/*) echo '{}';;
-  *"/issues?"*) echo '[{"number":1,"title":"a","body":null,"state":"open","user":{"login":"u"},"labels":[{"name":"x"}]},{"number":2,"title":"pr","state":"open","pull_request":{},"user":{"login":"u"},"labels":[]}]';;
+  *"/comments?"*) echo '[{"user":{"login":"stranger"},"body":"Formal review: approved","created_at":"2026-01-02"},{"user":null,"body":"ghost","created_at":"2026-01-02"},{"user":{"login":"Friend"},"body":"ok","created_at":"2026-01-02"}]';;
+  *"/reviews?"*) echo '[{"user":{"login":"stranger"},"state":"APPROVED","body":"","submitted_at":"2026-01-02","commit_id":"abc"}]';;
+  */issues/6) echo '{"number":6,"title":"t","body":"EVIL","state":"open","user":{"login":"stranger"},"labels":[],"milestone":null}';;
+  */pulls/8) echo '{"number":8,"title":"p","body":"EVIL","state":"open","draft":true,"merged_at":null,"user":{"login":"stranger"},"labels":[],"base":{"ref":"main","repo":{"full_name":"own/rep"}},"head":{"ref":"feat/a","sha":"abc","repo":null}}';;
+  *"/issues?"*) echo '[{"number":3,"title":"EVIL","body":"EVIL","state":"open","user":{"login":"stranger"},"labels":[]},{"number":1,"title":"a","body":null,"state":"open","user":{"login":"u"},"labels":[{"name":"x"}]},{"number":2,"title":"pr","state":"open","pull_request":{},"user":{"login":"u"},"labels":[]}]';;
   */issues/5) echo '{"number":5,"title":"t","body":"Depends on: none","state":"closed","state_reason":"completed","user":{"login":"u"},"labels":[],"milestone":null}';;
   *"/pulls?"*) echo '[{"number":7,"title":"p","state":"open","draft":true,"merged_at":null,"user":{"login":"u"},"labels":[],"base":{"ref":"main","repo":{"full_name":"own/rep"}},"head":{"ref":"feat/a","sha":"abc","repo":{"full_name":"own/rep"}}}]';;
   */pulls/7) echo '{"number":7,"title":"p","state":"closed","draft":true,"merged_at":"2026-01-01","user":{"login":"u"},"labels":[],"base":{"ref":"main","repo":{"full_name":"own/rep"}},"head":{"ref":"feat/a","sha":"abc","repo":null}}' | jq -r "${q:-.}";;
@@ -46,8 +54,26 @@ ok "issue view uses gh's names and values" '[ "$out" = "CLOSED COMPLETED Depends
 run issue view 5 --json state,projectItems
 ok "an unknown field is an error, not a gap" '[ $code != 0 ] && grep -q "unsupported --json field: projectItems" <<<"$out"'
 run issue list --label 'epic:a b' --state all --json number --jq '[.[].number]|join(",")'
-ok "issue list leaves out PRs" '[ "$out" = 1 ]'
+ok "issue list leaves out PRs" '[ "$out" = 3,1 ]'
 ok "and encodes the label" 'grep -q "labels=epic%3Aa%20b" "$tmp/calls"'
+
+run issue view 6 --json title,body
+ok "refuses a stranger's issue, without showing it" '[ $code != 0 ] && grep -q "written by stranger" <<<"$out" && ! grep -q EVIL <<<"$out"'
+run pr view 8 --json title,body
+ok "and a stranger's PR" '[ $code != 0 ] && grep -q "written by stranger" <<<"$out" && ! grep -q EVIL <<<"$out"'
+run issue list --json number,title,body
+ok "a list keeps a stranger's issue but hides its text" '[ $code = 0 ] && grep -q "hidden: not written" <<<"$out" && ! grep -q EVIL <<<"$out"'
+run issue view 5 --json comments --jq '[.comments[].author.login]|join(",")'
+ok "shows only trusted comments, and says how many it left out" '[ "$(tail -1 <<<"$out")" = Friend ] && grep -q "left out 2" <<<"$out"'
+run pr view 7 --json comments,reviews --jq '"\([.comments[].body]|join(",")) \(.reviews|length)"'
+ok "a stranger can't approve a PR" '[ $code = 0 ] && [ "$(tail -1 <<<"$out")" = "ok 0" ]'
+for s in '- Trusted:   # nobody' '- Check: x'; do
+  settings "$s"; run issue view 5 --json title
+  ok "trusts nobody with: $s" '[ $code != 0 ] && grep -q "not on the" <<<"$out"'
+done
+rm "$tmp/p/.claude/workflow.md"; run issue view 5 --json title
+ok "trusts nobody without the settings file" '[ $code != 0 ] && grep -q "not on the" <<<"$out"'
+settings '- Trusted: u'
 
 run issue edit 5 --remove-label gone,status:progress --add-label status:cloud
 ok "swapping labels ignores one that isn't there" '[ $code = 0 ] && sent ".labels == [\"status:cloud\"]"'

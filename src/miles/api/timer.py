@@ -54,6 +54,12 @@ class TimerResponse(BaseModel):
     stretch_started_at: datetime | None
     on_task_seconds: int | None
     interval_seconds: int | None
+    warn_in_seconds: float | None
+    """Seconds from ``as_of`` until the warning is due, 0 or less once it is."""
+    flag_in_seconds: float | None
+    """Seconds from ``as_of`` until the run is flagged, which is below 0."""
+    fix_max_minutes: int = rules.FIX_MAX_MINUTES
+    """The most minutes a fix accepts, so that the UI holds no copy of it."""
 
 
 class _Body(BaseModel):

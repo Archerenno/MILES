@@ -373,7 +373,7 @@ def test_a_failed_migration_commit_leaves_nothing(
     monkeypatch.setattr(migrate, "create_migration_engine", brief)
     reader = _start_reading(settings.db_path)
     try:
-        with pytest.raises(migrate.DatabaseSetupError, match="database is locked"):
+        with pytest.raises(migrate.DatabaseSetupError, match="is locked, so close"):
             migrate.migrate_to_head(settings)
     finally:
         reader.close()

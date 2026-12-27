@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // One command: build issues in cloud sessions, then finish each one with a local agent.
-//   node .claude/skills/autoship-cloud/run.js 12 14 [--verify] [--max 3] [--hours 4] [--no-wait]
+//   node .claude/skills/autoship-cloud/run.js 12 14 [--skip-verify] [--max 3] [--hours 4] [--no-wait]
 //   node .claude/skills/autoship-cloud/run.js --backlog [--max <n>|steady|speed]
 // --backlog takes no issues: it keeps picking up ready ones by itself until stopped.
+// Every PR is tested on this computer (Verify) before it merges or goes to the human. --skip-verify
+// turns that off for the run.
 // Only works where the committed .claude/workflow.md says "- Backlog: on".
 // Usually started from a Claude chat with /autoship-run or /work-backlog, which also use these:
 //   run.js --next         wait until something needs the human, then print the news
@@ -24,8 +26,8 @@ const { parseUsage, createPace, START } = require('./pace.js');
 
 const args = process.argv.slice(2);
 const issues = [];
-let verify = false, max = START, mode = null, hours = 4, wait = true, backlog = false;
-const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] | --backlog [--verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
+let verify = true, max = START, mode = null, hours = 4, wait = true, backlog = false;
+const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] | --backlog [--skip-verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
 const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,7 +82,8 @@ async function next() { // lines starting "* " are the ones worth interrupting t
 
 function main() {
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--verify') verify = true;
+  if (args[i] === '--skip-verify') verify = false;
+  else if (args[i] === '--verify') verify = true; // the default. Kept for old habits
   else if (args[i] === '--backlog') backlog = true;
   else if (args[i] === '--no-wait') wait = false;
   else if (args[i] === '--max') { if (/^(steady|speed)$/.test(args[i + 1])) mode = args[++i]; else max = Number(args[++i]); }
@@ -124,6 +127,11 @@ if (backlog && !/^- Backlog:[ \t]*on\b/m.test(settings)) {
   die('Backlog mode is off for this project. It merges work nobody asked for by number, so it has to be switched on: add "- Backlog: on" to .claude/workflow.md, commit and push it to ' + branch + '.');
 }
 if (backlog && !mode && !args.includes('--max')) mode = 'steady';
+// On a public repo anyone can open an issue, and agents act on what it says. So no agent is
+// started on an issue unless its author is on this line, however the issue got into the run.
+const trusted = ((/^- Trusted:[ \t]*([^#\r\n]*)/m.exec(settings) || [])[1] || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+if (!trusted.length) die('No trusted authors are set, so no issue can be started. Add "- Trusted: <GitHub account>" to .claude/workflow.md, commit and push it to ' + branch + '.');
+const isTrusted = (i) => !!i.author && trusted.includes(String(i.author.login).toLowerCase());
 const base = git('rev-parse', '-q', '--verify', 'origin/dev').status === 0 ? 'dev' : gh('repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name').trim();
 for (const l of ['status:brief', 'status:cloud', 'status:built', 'status:progress', 'status:review', 'status:blocked']) gh('label', 'create', l, '--force');
 // An earlier run may have been stopped while its local agent worked. Let that finish first.
@@ -141,10 +149,10 @@ saveLock(orphan, old.localSince); // last: --next reads the log as soon as it se
 
 // --- the tracker
 // One list per round holds every open issue, so following many costs no more than following one.
-const FIELDS = 'number,title,body,state,stateReason,labels';
+const FIELDS = 'number,title,body,state,stateReason,labels,author';
 let open = new Map();
 const closed = new Map(); // finished issues, which stay finished
-const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS + ',author')).map((i) => [i.number, i])); };
+const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS)).map((i) => [i.number, i])); };
 function view(n) {
   if (open.has(n)) return open.get(n);
   if (closed.has(n)) return closed.get(n);
@@ -244,6 +252,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
   if (it.state === 'final') return false;
   const i = view(n), labels = labelsOf(i), has = (s) => labels.includes('status:' + s);
   if (i.state === 'CLOSED') return note(n, isDone(i) ? 'done' : 'closed as not planned', 'final');
+  if (!isTrusted(i)) return note(n, 'not started: it was written by ' + ((i.author && i.author.login) || 'a deleted account') + ', who is not on the "- Trusted:" line of .claude/workflow.md', 'you');
 
   // The label can also be changed by the human, or by a chat acting for them.
   const status = (labels.find((l) => l.startsWith('status:')) || 'status:brief').slice(7), was = it.status;
@@ -278,7 +287,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
     return note(n, 'building in the cloud: ' + i.title);
   }
   if (has('built')) {
-    return handOff(n, 'land', '/autoship-land ' + n + (verify ? ' --verify' : ''), 'checking and merging') || note(n, 'built but not merged: see the local agent\'s report', 'you');
+    return handOff(n, 'land', '/autoship-land ' + n + (verify ? '' : ' --skip-verify'), 'testing it, then merging it if it is low or med') || note(n, 'built but not merged: see the local agent\'s report', 'you');
   }
   if (has('review')) return note(n, 'ready for your review (rated high or critical)', 'you');
   if (has('progress')) return note(n, it.tried.size ? 'the local agent stopped part-way: see its report' : 'is being worked on by another session', 'you');
@@ -302,7 +311,6 @@ function step(n) { // looks at one issue; returns true while it is still moving
 const buildingNow = () => [...items.values()].filter((x) => x.launched && x.note.startsWith('building')).length;
 
 // --- backlog mode: choose what to start next
-const me = backlog ? gh('api', 'user', '--jq', '.login').trim() : null;
 let ciChecked = 0, ciBad = false, quiet = null, unlisted = false;
 function ciFailing() { // the latest finished run of each workflow on the base branch
   if (Date.now() - ciChecked < (testing ? 0 : 5 * 60e3)) return ciBad;
@@ -319,8 +327,7 @@ function ciFailing() { // the latest finished run of each workflow on the base b
   return (ciBad = !!bad.length);
 }
 function pick() { // adds ready issues to fill the free slots; returns true if it added any
-  // Only this account's own issues: on a public repo anyone can open one, and agents act on what it says.
-  const mine = [...open.values()].filter((i) => i.author && i.author.login === me && !items.has(i.number));
+  const mine = [...open.values()].filter((i) => isTrusted(i) && !items.has(i.number));
   const has = (i, l) => labelsOf(i).includes(l);
   let added = 0;
   const take = (i) => { add(i.number); added++; };

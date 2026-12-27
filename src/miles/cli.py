@@ -22,9 +22,16 @@ from pydantic import ValidationError
 
 from miles import instance, shortcuts
 from miles.config import Settings, find_repo_root, load_settings
-from miles.db.migrate import DatabaseSetupError, migrate_to_head
+from miles.db.migrate import (
+    DatabaseSetupError,
+    describe_database_error,
+    migrate_to_head,
+)
 from miles.privatefiles import check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
+
+ICON = Path("frontend", "assets", "miles.ico")
+"""The app icon, from the repo root. It is checked in, so it needs no UI build."""
 
 SERVER_FAILED = "the server failed during startup. The error is above."
 SERVER_FAILED_UNSEEN = (
@@ -92,7 +99,10 @@ def _shortcuts(action: str) -> int:
         if sys.platform != "win32" or not appdata:
             raise shortcuts.ShortcutError("shortcuts need Windows.")
         if action == "add":
-            paths = shortcuts.add(Path(appdata), Path(sys.executable), find_repo_root())
+            root = find_repo_root()
+            paths = shortcuts.add(
+                Path(appdata), Path(sys.executable), root, root / ICON
+            )
         else:
             paths = shortcuts.remove(Path(appdata))
     except shortcuts.ShortcutError as error:
@@ -128,10 +138,18 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
             )
             storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
             try:
-                desktop.run(server, sock, storage_dir, minimised=minimised, claim=claim)
+                desktop.run(
+                    server,
+                    sock,
+                    storage_dir,
+                    minimised=minimised,
+                    claim=claim,
+                    icon=find_repo_root() / ICON,
+                )
             except desktop.ServerNotReadyError as error:
                 if not error.timed_out:
-                    failed = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED
+                    unexplained = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED
+                    failed = _server_failure(server, settings, unexplained)
                     raise StartupError(failed) from error
                 raise StartupError(
                     "the server was not ready after "
@@ -166,7 +184,8 @@ def _check_private_folder(settings: Settings) -> None:
 
 
 def _serve() -> None:
-    with _prepared_server(_load_settings()) as (server, sock):
+    settings = _load_settings()
+    with _prepared_server(settings) as (server, sock):
         print(
             f"MILES is starting at http://{HOST}:{server.config.port} "
             "(press Ctrl+C to stop)",
@@ -178,7 +197,21 @@ def _serve() -> None:
             except SystemExit:
                 pass  # uvicorn exits when the app fails to start
         if not server.started:
-            raise StartupError(SERVER_FAILED)
+            raise StartupError(_server_failure(server, settings, SERVER_FAILED))
+
+
+def _server_failure(
+    server: uvicorn.Server, settings: Settings, unexplained: str
+) -> str:
+    """Say why the server didn't start, or ``unexplained`` if no error was kept."""
+    error = server.config.app.state.startup_error
+    if error is None:
+        return unexplained
+    if isinstance(error, DatabaseSetupError):
+        return str(error)
+    return describe_database_error(settings, error) or (
+        f"the server failed during startup ({type(error).__name__})."
+    )
 
 
 @contextmanager
