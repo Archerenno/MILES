@@ -890,6 +890,15 @@ p {
   margin-top: var(--space-1);
 }
 
+/* The checklist before a work block. It scrolls, so the heading and buttons stay in view. The
+   padding leaves room for the focus ring. */
+.presession-list {
+  max-height: calc(100vh - 15rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-1);
+}
+
 /* A labelled native field. */
 .field {
   display: flex;
