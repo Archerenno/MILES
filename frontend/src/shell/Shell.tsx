@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { Commands } from "../actions/Commands";
 import type { Action } from "../actions/registry";
@@ -7,6 +7,7 @@ import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
 import TimerReadout from "../timer/TimerReadout";
+import ErrorBoundary from "./ErrorBoundary";
 
 interface ShellProps {
   sections: readonly Section[];
@@ -15,6 +16,7 @@ interface ShellProps {
 
 export default function Shell({ sections, actions }: ShellProps) {
   useRecordSectionOpens(sections);
+  const { pathname } = useLocation();
 
   return (
     <div className="shell">
@@ -36,7 +38,10 @@ export default function Shell({ sections, actions }: ShellProps) {
       </header>
       <ReasonPromptProvider>
         <main className="shell-main">
-          <Outlet />
+          {/* Around the section only, so that the navigation keeps working. */}
+          <ErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </ReasonPromptProvider>
       <Commands sections={sections} actions={actions} beside={<TimerReadout />} />

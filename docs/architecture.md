@@ -108,9 +108,9 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The app icon | `frontend/assets/`: `miles.svg` (the source) and `miles.ico`. Not part of the UI build. `ICON` in `src/miles/cli.py` holds the path; see [`docs/design.md`](design.md#desktop-window) |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/` or its feature's folder (such as `frontend/src/timer/Hours.tsx`), plus an entry in `frontend/src/sections/registry.ts` |
-| The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. Wrap a section's page in `ErrorBoundary` so that data it can't render shows a message and a reload link instead of blanking the app. Pass `resetKey` if it should try again when that value changes, such as after new data loads |
+| The shell (navigation, not-found page, error boundary) | `frontend/src/shell/`. The shell wraps every section in `ErrorBoundary`, so that data it can't render shows a message and a reload link instead of blanking the app. Add another inside a page only when a smaller part should fail alone, or with `resetKey` when it should try again as that value changes, such as after new data loads |
 | A UI action or keyboard shortcut (#49) | one entry in `actions` in `frontend/src/actions/registry.ts`; see [Actions and shortcuts](#actions-and-shortcuts) |
-| Parts that more than one section uses (row grid, status message, dates, write queue, error messages) | `frontend/src/ui/` |
+| Parts that more than one section uses (row grid, status message, dialog, dates, write queue, error messages) | `frontend/src/ui/` |
 | API calls and response types | `frontend/src/api/` |
 | The Systems pages (ML-02) | `frontend/src/sections/systems/`; see [Pages](systems-framework.md#pages) |
 | Form fields, buttons and ordered lists (ML-02) | `frontend/src/forms/`: shared by Systems pages and new forms. The rules are in the [frontend conventions](conventions/frontend.md) |
