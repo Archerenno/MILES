@@ -11,7 +11,7 @@ Raised from low by the pipeline's floors: testing-table rows 2 to 18 are the onl
 - Technical risk: low. The PR adds one test and changes documents. No source code, stored data or setting changes, so the app behaves the same with or without it. The worst case is a wrong step in the test page or a gap in the new test, which could hide a later timer fault. Reverting the PR removes all of it.
 - Design decisions: low. There are none (§3).
 - Considered higher: med, because no automated test checks that the page's own steps work (criteria 1 to 3 of the plan). It doesn't apply, because the rubric rates docs and test-only changes low, and the timer code the steps exercise is unchanged and has its own tests.
-- Criteria resting only on testing-table rows: 2 to 18 (that the page works as written, including reaching the 15-minute mark and the 4-hour flag without waiting). The implementer carried them out once (§2.1). The first reviewer repeated them in Chromium with the same results. Verify has not run them.
+- Criteria resting only on testing-table rows: 2 to 18 (that the page works as written, including reaching the 15-minute mark and the 4-hour flag without waiting). The implementer carried them out once (§2.1). Both reviewers repeated them in Chromium with the same results. Verify has not run them.
 
 ## 2. What was built
 
@@ -70,7 +70,7 @@ The rows are those of `docs/manual-tests/focus-timer.md`. Run that page's setup 
 | 15 | The fix | Press Alt+X, type `30`, Enter. Run `history` | A dialog `Fix the timer`, with `Minutes to keep` at `0` and selected. After Enter: `timer idle`, and 3 entries, the new one with 1800 seconds | browser | pending |
 | 16 | The hours of a day with three runs and two pauses | Run `synthetic`, then press Alt+H (reload if already there). Run `curl -s $URL/api/hours` | The four tiles show the times that `synthetic` printed, and `curl` gives the same, with `today_seconds` 9600 and `off_task_today_seconds` 1500 | browser | pending |
 | 17 | A day off for today, and removing it | Tab to **Start day** and press Enter. Then Tab to `remove` and press Enter | `Marked <today>.` and one row in the list. The average doesn't change, as today is never in it. After removing: `No days off from today.` | browser | pending |
-| 18 | A day off leaves the average | Reload (F5), so that the date field takes typing from its first part. Tab to **Start day**, type yesterday's date as `synthetic` printed it, and press Enter. Then Tab to `unmark` and press Enter | `Average per working day` changes to the second figure that `synthetic` printed (`–` on a Tuesday; on a Monday both are `–`), while `This week` stays. After `unmark` it is as before | browser | pending |
+| 18 | A day off leaves the average | Reload (F5), so that the date field takes typing from its first part. Tab to **Start day**, type the date of yesterday that `synthetic` printed, as digits in the order the field shows (`12302026` for 30 December 2026 in a month-first field), and press Enter. Then Tab to `unmark` and press Enter | `Average per working day` changes to the second figure that `synthetic` printed (`–` on a Tuesday; on a Monday both are `–`), while `This week` stays. After `unmark` it is as before | browser | pending |
 
 ### Verification run
 - Skipped (--skip-verify)
@@ -85,3 +85,12 @@ The rows are those of `docs/manual-tests/focus-timer.md`. Run that page's setup 
 ## 8. Ready to merge?
 
 Yes. No further changes are suggested for this PR.
+
+## Cloud handoff
+Issue: #299
+PR: #402
+Branch: feat/issue-299-focus-timer-manual-tests
+Base: main
+Plan: plan/issue-299-focus-timer-manual-tests.md
+Reviewed: 9ce44e99762b3ca78dc127a28cdaf0b5c775a779
+Needs Verify: none
