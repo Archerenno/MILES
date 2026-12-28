@@ -16,6 +16,10 @@ _HWND_TOPMOST = -1
 _HWND_NOTOPMOST = -2
 _SWP_NOSIZE_NOMOVE_SHOW = 0x0001 | 0x0002 | 0x0040
 _MB_ERROR_IN_FRONT = 0x10 | 0x10000  # MB_ICONERROR | MB_SETFOREGROUND
+_MB_QUESTION = 0x4 | 0x20  # MB_YESNO | MB_ICONQUESTION
+_MB_DEFAULT_NO = 0x100  # MB_DEFBUTTON2
+_MB_SETFOREGROUND = 0x10000
+_IDYES = 6
 
 
 def show_message(text: str) -> None:
@@ -24,6 +28,16 @@ def show_message(text: str) -> None:
         print(text, file=sys.stderr)
         return
     ctypes.WinDLL("user32").MessageBoxW(None, text, "MILES", _MB_ERROR_IN_FRONT)
+
+
+def ask(text: str, *, in_front: bool) -> bool:
+    """Ask a yes or no question in a message box. True for yes.
+
+    ``in_front`` takes the foreground and makes Yes the Enter key. Without it,
+    the box doesn't ask for the foreground, and Enter means No.
+    """
+    style = _MB_QUESTION | (_MB_SETFOREGROUND if in_front else _MB_DEFAULT_NO)
+    return ctypes.WinDLL("user32").MessageBoxW(None, text, "MILES", style) == _IDYES
 
 
 def _kernel32():

@@ -1,6 +1,7 @@
 """MILES started from a shortcut: ``pythonw -m miles.windowed``.
 
-There is no terminal, so a start that fails is shown in a message box.
+There is no terminal, so a start that fails is shown in a message box. This is also
+the only start that offers an update.
 """
 
 import os
@@ -17,9 +18,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     try:
-        from miles import cli  # inside, so that a failing import is shown too
+        from miles import cli, update  # inside, so that a failing import is shown too
 
-        return cli.main(argv, show_error=win32.show_message)
+        return cli.main(argv, show_error=win32.show_message, offer_update=update.offer)
     except Exception as error:
         # Only the type: an unexpected error's text could be personal.
         win32.show_message(
