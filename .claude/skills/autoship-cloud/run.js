@@ -32,6 +32,7 @@ const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const POLL = testing ? 5 : 60000;
+const QUIET = testing ? Number(process.env.AUTOSHIP_QUIET) || Infinity : 45 * 60e3; // a build this quiet may be stuck
 
 // --- files shared by the run and the commands that talk to it (not committed)
 const DIR = path.join(testing ? path.dirname(process.env.AUTOSHIP_DB) : '.claude', 'state');
@@ -149,7 +150,7 @@ saveLock(orphan, old.localSince); // last: --next reads the log as soon as it se
 
 // --- the tracker
 // One list per round holds every open issue, so following many costs no more than following one.
-const FIELDS = 'number,title,body,state,stateReason,labels,author';
+const FIELDS = 'number,title,body,state,stateReason,labels,author,updatedAt';
 let open = new Map();
 const closed = new Map(); // finished issues, which stay finished
 const refresh = () => { open = new Map(JSON.parse(gh('issue', 'list', '--state', 'open', '--limit', '1000', '--json', FIELDS)).map((i) => [i.number, i])); };
@@ -179,6 +180,29 @@ function unmet(i) { // null: no "Depends on:" line. Otherwise the open dependenc
     }
     return !isDone(d);
   });
+}
+
+// This account's own comments, oldest first. Anyone can comment on a public repo, and what these say reaches the chat.
+const comments = (n) => JSON.parse(gh('issue', 'view', String(n), '--json', 'comments')).comments.filter((c) => c.viewerDidAuthor);
+function question(n) { // what a blocked cloud session asked, if that is why it stopped
+  const last = comments(n).pop(), m = last && /^Question:\s*([^]+)/.exec(last.body.replace(/\r/g, '').split('\n\n---\n')[0]);
+  return m && m[1].replace(/\s+/g, ' ').trim().slice(0, 1000);
+}
+function checkQuiet(n, it) { // labels can't show that a session is waiting for an answer or has died, so look for signs of life
+  const now = Date.now();
+  if (now < (it.look || it.launched + QUIET)) return;
+  const own = comments(n), ref = 'feat/issue-' + n + '-*';
+  git('fetch', '-q', 'origin', '+refs/heads/' + ref + ':refs/remotes/origin/' + ref);
+  const [when, ...message] = git('log', '-1', '--format=%ct%n%B', '--glob=refs/remotes/origin/' + ref).stdout.split('\n');
+  const signs = own.map((c) => ({ at: Date.parse(c.createdAt), text: c.body })).concat({ at: Number(when) * 1000, text: message.join('\n') });
+  const active = Math.max(it.launched, ...signs.map((x) => x.at));
+  if (now - active < QUIET) { it.look = active + QUIET; return; }
+  it.look = now + QUIET;
+  if (it.warned === active) return; // once for each quiet spell
+  it.warned = active;
+  // A retry runs in a new session, so a link from before it started is the wrong one.
+  const link = signs.filter((x) => x.at >= (it.sent || 0)).sort((a, b) => b.at - a.at).map((x) => (/https:\/\/claude\.ai\/code\/session_\w+/.exec(x.text) || [])[0]).find(Boolean);
+  say('#' + n + ' MAY NEED YOU: no commits or comments for ' + Math.round((now - active) / 60e3) + ' min. It may be waiting for an answer, or just busy. Its session: ' + (link || 'not posted, so look for it at https://claude.ai/code'), true);
 }
 
 // --- work
@@ -215,7 +239,8 @@ function launch(i) {
     return note(n, 'could not start a cloud session. Run this in a terminal to see why: claude --cloud "' + prompt + '"', 'you');
   }
   it.status = 'cloud';
-  it.launched = Date.now();
+  it.launched = it.sent = Date.now();
+  it.look = 0;
   return note(n, 'building in the cloud: ' + i.title);
 }
 
@@ -259,7 +284,9 @@ function step(n) { // looks at one issue; returns true while it is still moving
   if (status !== was) {
     it.status = status;
     if (status === 'built') it.tried.delete('land');          // built again after changes
-    if (status === 'cloud') it.launched = Date.now();
+    it.asked = undefined;
+    // Already building when this run started: count from its last activity, not from now.
+    if (status === 'cloud') { it.launched = (was === null && Date.parse(i.updatedAt)) || Date.now(); it.look = 0; }
     if (status === 'brief' && was !== 'cloud') it.launched = 0; // sent back to the start
   }
 
@@ -284,6 +311,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
   if (has('cloud')) {
     it.launched = it.launched || Date.now(); // started by an earlier run: watch it
     if (Date.now() - it.launched > hours * 3600e3) return note(n, 'still building after ' + hours + 'h: check its cloud session', 'you');
+    checkQuiet(n, it);
     return note(n, 'building in the cloud: ' + i.title);
   }
   if (has('built')) {
@@ -291,7 +319,10 @@ function step(n) { // looks at one issue; returns true while it is still moving
   }
   if (has('review')) return note(n, 'ready for your review (rated high or critical)', 'you');
   if (has('progress')) return note(n, it.tried.size ? 'the local agent stopped part-way: see its report' : 'is being worked on by another session', 'you');
-  if (has('blocked') && (it.launched || it.tried.size || it.epic)) return note(n, 'blocked: the reason is in a comment on the issue', 'you');
+  if (has('blocked') && (it.launched || it.tried.size || it.epic)) {
+    if (it.asked === undefined) it.asked = question(n);
+    return note(n, it.asked ? 'the cloud session asks: ' + it.asked : 'blocked: the reason is in a comment on the issue', 'you');
+  }
   if (it.launched && status === 'brief') { // the cloud found it too large for one PR
     return handOff(n, 'split', '/autoship ' + n + ' --split-only', 'splitting it into tasks') || note(n, 'too large, and splitting it did not finish: see the local agent\'s report', 'you');
   }
