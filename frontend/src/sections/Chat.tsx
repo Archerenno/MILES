@@ -22,6 +22,8 @@ import {
 } from "../api/chat";
 import { ApiError } from "../api/client";
 import { ClearDialog } from "../chat/ClearDialog";
+import { DESIGN_SYSTEM, openDesign, updateDesign, useDesign } from "../chat/design";
+import DesignSystem from "../chat/DesignSystem";
 import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
@@ -495,6 +497,35 @@ export default function Chat() {
 
   useFocusAfterDialog(focusView);
 
+  // A design takes the chat's place. The chat stays mounted, so nothing typed in it is lost.
+  const design = useDesign();
+  const wasDesigning = useRef(design.open);
+
+  useEffect(() => {
+    const open = () => {
+      if (!document.querySelector("dialog[open]")) {
+        openDesign(draft);
+      }
+    };
+    window.addEventListener(DESIGN_SYSTEM, open);
+    return () => window.removeEventListener(DESIGN_SYSTEM, open);
+  }, [draft]);
+
+  // Leaving Chat closes the view; the design itself is kept.
+  useEffect(() => () => updateDesign({ open: false }), []);
+
+  useLayoutEffect(() => {
+    if (wasDesigning.current && !design.open) {
+      focusView();
+      // Designing spends from the same budget.
+      getChatStatus().then(
+        (read) => setBudget(read.budget),
+        () => {},
+      );
+    }
+    wasDesigning.current = design.open;
+  }, [design.open]);
+
   useEffect(() => {
     if (unsent !== null && view === "message") {
       setUnsent(null);
@@ -742,115 +773,121 @@ export default function Chat() {
   }
 
   return (
-    <div ref={card} className="card chat">
-      <div className="chat-heading">
-        <h1>Chat</h1>
-        {budget && <ChatSpend budget={budget} />}
-        {newest && (
-          <button type="button" className="button" onClick={askToClear}>
-            Clear chat
+    <>
+      {design.open && <DesignSystem design={design} />}
+      <div ref={card} className="card chat" hidden={design.open}>
+        <div className="chat-heading">
+          <h1>Chat</h1>
+          {budget && <ChatSpend budget={budget} />}
+          <button type="button" className="button" onClick={() => openDesign(draft)}>
+            Design a system <span className="button-key">Alt D</span>
           </button>
-        )}
-      </div>
-      <div
-        ref={log}
-        className="chat-log"
-        role="region"
-        aria-label="Conversation"
-        tabIndex={0}
-        onScroll={onScroll}
-      >
-        <ol className="messages">
-          {items.map(({ message, question }) =>
-            message ? (
-              <MessageRow
-                key={message.id}
-                role={message.role}
-                text={message.text}
-                sentAt={message.created_at}
-                message={message}
-                retrying={retrying === message.id}
-                retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
-                onRetry={(id) => void retry(id)}
-              />
-            ) : (
-              <QuestionRow key={`question-${question.id}`} question={question} />
-            ),
+          {newest && (
+            <button type="button" className="button" onClick={askToClear}>
+              Clear chat
+            </button>
           )}
-          {outgoing && <MessageRow role="owner" text={outgoing.text} sentAt={outgoing.sentAt} />}
-        </ol>
-      </div>
-      {/* Stays mounted, so that a screen reader hears each change. */}
-      <div role="status" className="chat-status">
-        {load === "loading" && <p>Loading the conversation…</p>}
-        {load === "error" && <p className="chat-error">Couldn't load the conversation.</p>}
-        {statusFailed && <p className="chat-error">Couldn't check MILES's status.</p>}
-        {keyNotice && (
-          <p id={keyNoticeId} className="chat-notice">
-            {keyNotice}
-          </p>
-        )}
-        {documentNotice && <p className="chat-notice">{documentNotice}</p>}
-        {pending && <p>MILES is thinking…</p>}
-        {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
-        {set.notes.map((note, index) => (
-          <p key={index} className="chat-notice">
-            {note}
-          </p>
-        ))}
-        {error && <p className="chat-error">{error}</p>}
-        {sendFailed && (
-          <p className="chat-error">
-            Couldn't send the message.
-            {unsent !== null && " It comes back when the box is free for a message: press Esc."}
-          </p>
-        )}
-        {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
-        {announcement && <p className="visually-hidden">{announcement}</p>}
-      </div>
-      <QuestionPanel
-        box={box}
-        choicesRef={choices}
-        reviewRef={review}
-        onSharedKey={onSharedKey}
-      />
-      <form className="composer" onSubmit={submit}>
-        <label htmlFor={inputId} className={view !== "message" ? "composer-answering" : undefined}>
-          {label}
-        </label>
-        <div className="composer-row">
-          <textarea
-            ref={input}
-            id={inputId}
-            className="text-field"
-            // One line while it is off, to leave the panel room.
-            rows={boxOff ? 1 : 2}
-            value={value}
-            disabled={boxOff}
-            // An answer on its way is for these words, so they stay as they are.
-            readOnly={box.sending && view !== "message"}
-            onChange={(event) => change(event.target.value)}
-            onKeyDown={onKeyDown}
-            onPointerDown={stray.acted}
-            onBlur={stray.left}
-            aria-describedby={blocked ? keyNoticeId : undefined}
-          />
-          <button
-            type="submit"
-            className="button button-main"
-            disabled={blocked || boxOff}
-            aria-describedby={blocked ? keyNoticeId : undefined}
-          >
-            {view === "words" && set.several ? "Next" : "Send"}
-          </button>
         </div>
-      </form>
-      {confirming && newest && (
-        <ClearDialog
-          onCleared={onCleared}
-          onClose={() => setConfirming(false)}
+        <div
+          ref={log}
+          className="chat-log"
+          role="region"
+          aria-label="Conversation"
+          tabIndex={0}
+          onScroll={onScroll}
+        >
+          <ol className="messages">
+            {items.map(({ message, question }) =>
+              message ? (
+                <MessageRow
+                  key={message.id}
+                  role={message.role}
+                  text={message.text}
+                  sentAt={message.created_at}
+                  message={message}
+                  retrying={retrying === message.id}
+                  retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
+                  onRetry={(id) => void retry(id)}
+                />
+              ) : (
+                <QuestionRow key={`question-${question.id}`} question={question} />
+              ),
+            )}
+            {outgoing && <MessageRow role="owner" text={outgoing.text} sentAt={outgoing.sentAt} />}
+          </ol>
+        </div>
+        {/* Stays mounted, so that a screen reader hears each change. */}
+        <div role="status" className="chat-status">
+          {load === "loading" && <p>Loading the conversation…</p>}
+          {load === "error" && <p className="chat-error">Couldn't load the conversation.</p>}
+          {statusFailed && <p className="chat-error">Couldn't check MILES's status.</p>}
+          {keyNotice && (
+            <p id={keyNoticeId} className="chat-notice">
+              {keyNotice}
+            </p>
+          )}
+          {documentNotice && <p className="chat-notice">{documentNotice}</p>}
+          {pending && <p>MILES is thinking…</p>}
+          {questionsState === "error" && <p className="chat-error">Couldn't load the questions.</p>}
+          {set.notes.map((note, index) => (
+            <p key={index} className="chat-notice">
+              {note}
+            </p>
+          ))}
+          {error && <p className="chat-error">{error}</p>}
+          {sendFailed && (
+            <p className="chat-error">
+              Couldn't send the message.
+              {unsent !== null && " It comes back when the box is free for a message: press Esc."}
+            </p>
+          )}
+          {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
+          {announcement && <p className="visually-hidden">{announcement}</p>}
+        </div>
+        <QuestionPanel
+          box={box}
+          choicesRef={choices}
+          reviewRef={review}
+          onSharedKey={onSharedKey}
         />
-      )}
-    </div>
+        <form className="composer" onSubmit={submit}>
+          <label htmlFor={inputId} className={view !== "message" ? "composer-answering" : undefined}>
+            {label}
+          </label>
+          <div className="composer-row">
+            <textarea
+              ref={input}
+              id={inputId}
+              className="text-field"
+              // One line while it is off, to leave the panel room.
+              rows={boxOff ? 1 : 2}
+              value={value}
+              disabled={boxOff}
+              // An answer on its way is for these words, so they stay as they are.
+              readOnly={box.sending && view !== "message"}
+              onChange={(event) => change(event.target.value)}
+              onKeyDown={onKeyDown}
+              onPointerDown={stray.acted}
+              onBlur={stray.left}
+              aria-describedby={blocked ? keyNoticeId : undefined}
+            />
+            <button
+              type="submit"
+              className="button button-main"
+              disabled={blocked || boxOff}
+              aria-describedby={blocked ? keyNoticeId : undefined}
+            >
+              {view === "words" && set.several ? "Next" : "Send"}
+            </button>
+          </div>
+        </form>
+        {confirming && newest && (
+          <ClearDialog
+            onCleared={onCleared}
+            onClose={() => setConfirming(false)}
+          />
+        )}
+      </div>
+    </>
   );
 }

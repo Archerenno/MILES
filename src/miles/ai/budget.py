@@ -49,6 +49,12 @@ class Limits:
 
     max_output_tokens: int
 
+    design_output_tokens: int
+    """For a system draft, which is far longer than a chat reply (ML-42)."""
+
+    design_example_chars: int
+    """For the parts of the other system documents sent to a design."""
+
 
 # Starting values, to be tuned once real chats exist.
 NORMAL_LIMITS = Limits(
@@ -59,6 +65,8 @@ NORMAL_LIMITS = Limits(
     outline_chars=6_000,
     file_chars=12_000,
     max_output_tokens=2_000,
+    design_output_tokens=8_000,
+    design_example_chars=24_000,
 )
 DEGRADED_LIMITS = Limits(
     history_messages=4,
@@ -68,6 +76,8 @@ DEGRADED_LIMITS = Limits(
     outline_chars=2_000,
     file_chars=3_000,
     max_output_tokens=1_000,
+    design_output_tokens=6_000,
+    design_example_chars=6_000,
 )
 
 

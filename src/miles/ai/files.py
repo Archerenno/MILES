@@ -2,8 +2,9 @@
 
 :func:`load_owner_files` reads these places under the private folder, fresh on
 every call, and nothing else: the documents directly in ``systems/`` (but not the
-active system document), the text files directly in ``notes/`` and
-``reminders/``, ``onenote/lists.md``, ``goals.txt`` and ``orbit/tickets.md``.
+active system document) and in ``systems/designed/``, the text files directly in
+``notes/`` and ``reminders/``, ``onenote/lists.md``, ``goals.txt`` and
+``orbit/tickets.md``.
 
 A link anywhere inside the private folder is skipped, so no name can lead to a
 file outside those places. Every resolved path also passes
@@ -26,7 +27,11 @@ from miles.ai.documents import MAX_DOCUMENT_BYTES
 from miles.config import Settings, find_repo_root
 from miles.privatefiles import check_private_dir
 
+DESIGNED_FOLDER = "systems/designed"
+"""Where approved designs are saved (ML-42), under the private folder."""
+
 _ACTIVE_SYSTEM = "active-system.md"
+_WORK_WORD = "arro"
 _COPY_DATE_LINES = 10
 
 _NOTE_HEADER = re.compile(r"([A-Za-z]+):(?: (.*))?")
@@ -61,6 +66,9 @@ class OwnerFile:
     copied: datetime | None = None
     """When the tickets were copied, in local time."""
 
+    work: bool = False
+    """Whether this is the ARRO work system document, which a design never sends."""
+
 
 def load_owner_files(settings: Settings) -> list[OwnerFile]:
     """Every readable document in the listed places, always in the same order."""
@@ -78,6 +86,10 @@ def load_owner_files(settings: Settings) -> list[OwnerFile]:
         if name.casefold() == _ACTIVE_SYSTEM:
             continue
         if text := reader.read("systems", name):
+            stem_words = _stem_title(name).casefold().split()
+            files.append(_system_file(name, text, work=_WORK_WORD in stem_words))
+    for name in reader.names(DESIGNED_FOLDER, (".md",)):
+        if text := reader.read(DESIGNED_FOLDER, name):
             files.append(_system_file(name, text))
     if text := reader.read("goals.txt"):
         files.append(OwnerFile(Source.GOALS, "Goals", _lines(text)))
@@ -156,13 +168,13 @@ def _stem_title(name: str) -> str:
     return Path(name).stem.replace("-", " ").replace("_", " ").strip() or "Untitled"
 
 
-def _system_file(name: str, text: str) -> OwnerFile:
+def _system_file(name: str, text: str, *, work: bool = False) -> OwnerFile:
     lines = _lines(text)
     title = next(
         (match[1].strip(" \t#") for line in lines if (match := _HEADING.match(line))),
         "",
     )
-    return OwnerFile(Source.SYSTEM, title or _stem_title(name), lines)
+    return OwnerFile(Source.SYSTEM, title or _stem_title(name), lines, work=work)
 
 
 def _note(name: str, text: str) -> OwnerFile:

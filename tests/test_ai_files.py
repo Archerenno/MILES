@@ -786,3 +786,22 @@ def test_a_matched_heading_doesnt_outscore_the_named_item(
     (match,) = find(owner, "is velvet on my TV shows list?", limit)
     assert "## TV shows\n- filler" in match.section.text
     assert "- Velvet anchor\n" in match.section.text
+
+
+def test_designed_systems_are_read_and_no_other_subfolder(owner: Owner) -> None:
+    folder = owner.settings.private_dir / "systems"
+    (folder / "designed").mkdir(parents=True)
+    (folder / "old").mkdir()
+    (folder / "designed" / "arro-lamps.md").write_text("# Lamps", encoding="utf-8")
+    (folder / "old" / "ferns.md").write_text("# Ferns", encoding="utf-8")
+    (folder / "arro-work-system.md").write_text("# Work", encoding="utf-8")
+    (folder / "narrow-boats.md").write_text("# Boats", encoding="utf-8")
+
+    files = load_owner_files(owner.settings)
+
+    # Only the work document itself is marked: not a design about it.
+    assert {file.title: file.work for file in files} == {
+        "Work": True,
+        "Boats": False,
+        "Lamps": False,
+    }

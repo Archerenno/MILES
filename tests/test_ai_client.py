@@ -265,6 +265,13 @@ def test_timeout_is_sixty_seconds_in_every_phase(client_factory) -> None:
     assert timeout == {"connect": 60.0, "read": 60.0, "write": 60.0, "pool": 60.0}
 
 
+@pytest.mark.parametrize(("max_tokens", "seconds"), [(2_000, 60.0), (2_001, 240.0)])
+def test_only_a_long_reply_waits_longer(client_factory, max_tokens, seconds) -> None:
+    recorder = reply_with(200, message_body())
+    send(client_factory(recorder), max_tokens=max_tokens)
+    assert recorder.requests[0].extensions["timeout"]["read"] == seconds
+
+
 # Ambient credential and address sources
 
 

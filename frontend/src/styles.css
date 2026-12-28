@@ -415,6 +415,80 @@ p {
   color: var(--color-attention);
 }
 
+/* A design takes the chat's place; the chat stays mounted behind it. */
+.card.chat[hidden] {
+  display: none;
+}
+
+.design-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+/* Model output as written: Markdown is shown as text, never rendered. */
+.design-draft {
+  flex: 1 0 8rem;
+  height: 8rem;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.design-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.design-question legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.design-question .text-field {
+  flex: none;
+}
+
+.design-choices {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+
+.design-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+}
+
+.design-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--color-highlight);
+}
+
+.design-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.design-actions .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
 .composer {
   display: flex;
   flex-direction: column;
