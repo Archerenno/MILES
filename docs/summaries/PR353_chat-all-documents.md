@@ -1,9 +1,10 @@
 # PR #353: Chat answers from all of the owner's systems, lists and notes
 
-Issue #326. Plan: `plan/issue-326-chat-all-documents.md`. First version approved at `8b417bb` in round 3. The owner's changes of 2026-12-27 were approved at `477db30` in one round.
+Issue #326. Plan: `plan/issue-326-chat-all-documents.md`. First version approved at `8b417bb` in round 3. The owner's changes of 2026-12-27 were approved at `477db30` in one round. Main (`7a160c7`) was then merged in on 2026-12-28, approved at `2de0846` in one round.
 
 ## 1. Criticality
 Criticality: high
+Rated: 2de08461beeb869c17218d6e50d1bdeea1e7ba90
 
 - Technical risk: med. It spans several modules in the core chat path, reads personal files, needed more than one review round, and one acceptance criterion (the docs match) has no automated test. The worst likely fault is a wrong or missing excerpt, so a wrong or "couldn't find it" answer, and reverting the PR puts that right. It only reads files and stores nothing new except titles beside a reply.
 - Design decisions: high. Chat goes from knowing one document to searching everything listed in §3.1, which also changes what personal text leaves the computer. Without reading about it, the owner's picture of what MILES knows and sends would miss a major piece.
@@ -55,6 +56,7 @@ All of the issue's changes are built, with no material divergence. Three things 
 - **Review of the first version.** Round 1 fixed a search that a long run of letters could hang, "next" cutting files in the wrong place, and titles such as "TV shows" being missed. Round 2 led to the rule that the start of a named list, or of the tickets' Next part, is always sent. The plan's last two assumptions record that rule.
 - **Your feedback after using it.** Answers from a list added that the export might be outdated. The dates and that instruction are gone (§3.4), and the issue and plan were updated to match.
 - **The speed check.** It failed on the laptop, so it now reads the new files once before timing (§4).
+- **The merge of main.** It changed none of this feature's code or tests. The only conflict was in `docs/TODO.md`: main's wording of the entry on the data rule was kept, with all of this branch's entries.
 
 ## 3. Design decisions
 
@@ -90,6 +92,7 @@ Component: Chat. In a list too long to send whole, MILES sends the top; for tick
    - A question sharing no word with a list's title or heading, such as "what should I read next?" for "Reading list", falls back to matching lines.
    - In a note written by hand, lines like `Monday: rest` straight after a `# Title` line are taken as headers and not searched. A blank line after the title avoids it. Exported notes aren't affected.
 3. Row 19 again, in a new conversation, and rows 10 and 15 on Windows (§6).
+4. Nothing to do for this PR, but good to know: `npm run check` shows 2 failing calendar tests in a cloud session, on plain main too. The tests' guard against real network calls allows local addresses, and the cloud machine's proxy is one, so requests meant for iCloud reach the proxy, which refuses them. CI is green on `2de0846`.
 
 ## 6. Manual testing for this branch
 
@@ -120,22 +123,23 @@ The setup and the `probe` command are in `docs/manual-tests/chat-other-files.md`
 
 ### Verification run
 - Skipped (--skip-verify)
-- This version, `477db30`, hasn't been through Verify.
+- This version, `2de0846`, hasn't been through Verify, and neither had `477db30`. The merge of main changed no code of this feature, so the results below stand as they were. The pending rows run on the laptop.
 - Pending: rows 1, 3, 4, 5, 6, 8, 9, 10, 13, 14, 15, 16, 17 and 18. Row 19 needs the owner's retest.
 - Earlier run on the laptop at `4f99b10f`, 2026-12-27: 14 `cli` rows passed, rows 10 and 15 failed, and rows 17 and 18 weren't run because port 8775 was in use by another session.
 - What failed: only the 1,000-file timing. Row 10 showed `under 5 s: False` on the first run and on two of three reruns. In row 15, `test_a_thousand_files_are_searched_quickly` took about 13.9 s, then 9 s, against a limit of 5 s; the rest passed, apart from 6 link tests skipped for lack of privilege.
 - The fix: the test and the `probe` script read the new files once before timing (§4). The limit and the expected outputs are the same. Windows hasn't confirmed it.
-- Rows 2, 7, 11 and 12 keep their ✅ from `4f99b10f`: they use a system document, the tickets or no match, whose output this revision didn't change.
+- Rows 2, 7, 11 and 12 keep their ✅ from `4f99b10f`: they use a system document, the tickets or no match, whose output the owner's changes of 2026-12-27 didn't change.
 - Rows 9 and 16 are pending too: row 9's limits count the labels that changed, and row 16 reads the README and guide text that changed.
 - The owner reported rows 19 and 20 passing at `85222d5`. Row 20 keeps that. Row 19's expected result is now stricter, so it doesn't.
 
 ## 7. Docs updated
 
 - `docs/manual-tests/chat-other-files.md`: the table above with its setup. Row 19 now asks for a new conversation.
-- `docs/architecture.md`: "Other files" describes the search and, since this revision, that notes and lists are current and only tickets have an age. The README's sentence matches.
+- `docs/architecture.md`: "Other files" describes the search and, since the owner's changes of 2026-12-27, that notes and lists are current and only tickets have an age. The README's sentence matches.
 - `docs/TESTING_AND_EVALUATION.md`: the system prompt row in §25 expects the new wording.
 - `docs/manual-tests/chat-short-answers.md`: the "What's next?" row allows an answer from tickets, reminders or lists.
 - `docs/TODO.md`: the owner's confirmation of the low bar, the accepted gaps and the new one, the possible slow first read on Windows, and the new limits.
+- The merge of main needed no further doc changes.
 
 ## 8. Ready to merge? Suggested further changes?
 
