@@ -452,7 +452,7 @@ Start the app as described in `Local verification setup`. `browser` rows use pat
 
 Covers the migration runner, the Alembic environment and command line, and the empty baseline revision (PR #77, issue #23). The automated tests cover most of this too. CI runs on Linux only, so the rows also confirm it on Windows.
 
-The expected ids, tables and file lists are those of the latest revision, `688671996607`, which adds ML-05's eleven task and checklist tables (issue #179); update them when a revision is added.
+The expected ids, tables and file lists are those of the latest revision, `688671996607`, which adds the `message.skipped_files` column (issue #377); update them when a revision is added.
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. No row needs the app already running; the health check row starts its own copy on port 8765, which must be free. All databases are made up and live in `$TEMP/miles-pr77`.
 
@@ -5998,7 +5998,7 @@ The exports keep every row away from a real database. A `warning:` line from uv 
 
 ## 63. Manual Task Storage Testing (dev/test-only)
 
-Covers ML-05's eleven task and checklist tables and their revision `688671996607` (PR #217, issue #179). It extends §10. The automated tests in `tests/test_db_tasks.py` and `tests/test_db_checklists.py` cover most of this too, but not that the upgrade adds no rows (first row) or that no column uses an enum type (second row). The expected revision ids and table lists are those of the latest revision; update them when a revision is added.
+Covers ML-05's eleven task and checklist tables and their revision `eefb818b2246` (PR #217, issue #179). It extends §10. The automated tests in `tests/test_db_tasks.py` and `tests/test_db_checklists.py` cover most of this too, but not that the upgrade adds no rows (first row) or that no column uses an enum type (second row). The expected revision ids and table lists are those of the latest revision; update them when a revision is added.
 
 Run everything in Git Bash on Windows from the worktree root, after `npm run setup`. All data is made up and lives in `$TEMP/miles-pr217`, so no real database is touched. Run this block once; it must end with `ready`. Each row uses its own database and can run alone. To repeat a row, run the block again first.
 

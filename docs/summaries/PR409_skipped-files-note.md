@@ -91,3 +91,12 @@ Run in Git Bash from the worktree root, after `npm run setup`. The numbers are t
 ## 8. Ready to merge?
 
 Yes, once Verify passes on the laptop and the migration order is checked (§4.3). No further changes are suggested. If the note turns out to be tiresome under every reply, showing it only when the list of names changes would be a small follow-up.
+
+## Cloud handoff
+Issue: #377
+PR: #409
+Branch: feat/issue-377-skipped-files-note
+Base: main
+Plan: plan/issue-377-skipped-files-note.md
+Reviewed: 4d78a199186be9af5d8d03afdd52f0e86c42a731
+Needs Verify: none
