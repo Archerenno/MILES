@@ -37,6 +37,7 @@ COLUMNS = {
         "advisory": True,
         "outcome": True,
         "context_headings": True,
+        "recalled_dates": True,
     },
 }
 

@@ -45,6 +45,8 @@ class Limits:
     """For the outline alone; ``document_chars`` doesn't count it."""
 
     max_output_tokens: int
+    recall_chars: int
+    """For older messages found by search; ``history_chars`` doesn't count them."""
 
 
 # Starting values, to be tuned once real chats exist.
@@ -55,6 +57,7 @@ NORMAL_LIMITS = Limits(
     whole_document=True,
     outline_chars=6_000,
     max_output_tokens=2_000,
+    recall_chars=6_000,
 )
 DEGRADED_LIMITS = Limits(
     history_messages=4,
@@ -63,6 +66,7 @@ DEGRADED_LIMITS = Limits(
     whole_document=False,
     outline_chars=2_000,
     max_output_tokens=1_000,
+    recall_chars=2_000,
 )
 
 

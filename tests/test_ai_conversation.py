@@ -4,7 +4,7 @@ import logging
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, get_args
 
@@ -1400,3 +1400,198 @@ def test_a_retry_that_starts_as_the_failed_send_ends_keeps_its_claim(
     assert not thread.is_alive()
     assert retried[0].reply is not None
     assert (len(client.requests), len(retry_client.requests)) == (1, 1)
+
+
+# Older messages
+
+OLD = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
+ZEBRA = "My zebra is called Stripes."
+
+
+def _stored_on(
+    engine: Engine, conversation_id: int, *texts: str, when: datetime = OLD
+) -> list[int]:
+    """Store owner messages that were answered long ago."""
+    rows = [_owner(conversation_id, text=said, created_at=when) for said in texts]
+    with Session(engine) as session:
+        session.add_all(rows)
+        session.flush()
+        ids = [row.id for row in rows]
+        session.commit()
+    return [row_id for row_id in ids if row_id is not None]
+
+
+def _older(chat: Chat, message: str) -> tuple[list[str], SendResult, SentRequest]:
+    client = FakeClaudeClient()
+    result = chat.send(client, message)
+    (request,) = client.requests
+    return _section(request, "older_message"), result, request
+
+
+def test_an_early_message_is_found_among_thousands(chat: Chat) -> None:
+    first = _new_conversation(chat.engine)
+    _stored_on(chat.engine, first, ZEBRA)
+    # Newer, and each shares an everyday word with the question.
+    later = datetime(2026, 12, 1, tzinfo=UTC)
+    _stored_on(
+        chat.engine,
+        first,
+        *(f"Filler {n} for the day." for n in range(3_000)),
+        when=later,
+    )
+    _new_conversation(chat.engine)  # The chat was cleared.
+    client = FakeClaudeClient([make_reply("You called it Stripes.")])
+
+    result = chat.send(client, "What did I say about my zebra that day?")
+
+    (request,) = client.requests
+    found = _section(request, "older_message")
+    assert found[0] == ZEBRA
+    assert 'label="The owner wrote on 3 November 2026"' in request.messages[-1].text
+    assert 'kind "older_message"' in request.system
+    assert sum(len(said) + 150 for said in found) <= 6_000
+    assert result.reply is not None
+    assert result.reply.text == "You called it Stripes."
+    assert result.reply.recalled_dates == ["2026-11-03", "2026-12-01"]
+
+
+@pytest.mark.parametrize(("spent", "limit"), [(0, 6_000), (CAP_MICROS, 2_000)])
+def test_older_messages_stay_within_their_limit(
+    chat: Chat, spent: int, limit: int
+) -> None:
+    old = _new_conversation(chat.engine)
+    # Each costs 250, with its tags.
+    texts = [f"zebra {n:04d} ".ljust(100, "x") for n in range(2_000)]
+    _stored_on(chat.engine, old, *texts)
+    _new_conversation(chat.engine)
+    chat.spend(spent)
+
+    found, _, _ = _older(chat, "zebra")
+
+    # Equal matches, so the newest, sent oldest first.
+    assert found == texts[-(limit // 250) :]
+
+
+@pytest.mark.parametrize(("extra", "sent"), [(0, 1), (1, 0)])
+def test_an_older_message_is_sent_whole_or_not_at_all(
+    chat: Chat, extra: int, sent: int
+) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, "zebra ".ljust(6_000 - 150 + extra, "x"))
+    _stored_on(chat.engine, old, "yak " * 2_000)
+    _new_conversation(chat.engine)
+
+    found, _, _ = _older(chat, "zebra")
+
+    assert len(found) == sent
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["quokka", "what did I say about it?", "please tell me, do you remember?"],
+)
+def test_a_question_with_no_match_sends_no_older_messages(
+    chat: Chat, message: str
+) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, ZEBRA, "Remember to tell me what you said about it.")
+    _new_conversation(chat.engine)
+
+    found, result, request = _older(chat, message)
+
+    assert found == []
+    assert "older_message" not in request.system
+    assert result.reply is not None
+    assert result.reply.recalled_dates == []
+
+
+def test_the_same_question_always_picks_the_same_messages(chat: Chat) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(
+        chat.engine,
+        old,
+        *(f"zebra yak {n} {'x' * (n * 37 % 900)}" for n in range(200)),
+    )
+    _new_conversation(chat.engine)
+    message_id = chat.failed("zebra yak")
+    # Said after the question, so not earlier than it.
+    _stored_on(chat.engine, old, "zebra yak, said later")
+
+    picks = []
+    for _ in range(2):
+        client = FakeClaudeClient([UNREACHABLE])
+        chat.retry(client, message_id)
+        picks.append(_section(client.requests[0], "older_message"))
+
+    assert picks[0] == picks[1]
+    assert picks[0]
+    assert "zebra yak" not in picks[0]
+    assert "zebra yak, said later" not in picks[0]
+
+
+def test_replies_and_failed_messages_are_searched(chat: Chat) -> None:
+    chat.send(FakeClaudeClient([make_reply("The yak is shy.")]), "Anything on animals?")
+    chat.failed("The yak bites.")
+    clear_conversation(chat.engine)
+
+    found, _, request = _older(chat, "yak")
+
+    assert found == ["The yak is shy.", "The yak bites."]
+    assert 'label="MILES wrote on 15 December 2026"' in request.messages[-1].text
+
+
+def test_recent_turns_are_not_sent_twice(chat: Chat) -> None:
+    chat.send(FakeClaudeClient([make_reply("The yak is shy.")]), "My yak.")
+
+    found, _, request = _older(chat, "yak")
+
+    assert found == []
+    assert len(request.messages) == 3
+
+
+def test_a_message_the_history_limit_drops_is_searched(chat: Chat) -> None:
+    chat.send(FakeClaudeClient([make_reply("r" * 6_000)]), "My yak.")
+
+    found, _, request = _older(chat, "yak")
+
+    assert len(request.messages) == 1
+    assert found == ["My yak."]
+
+
+def test_a_deleted_message_is_never_found(chat: Chat) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, ZEBRA)
+    _new_conversation(chat.engine)
+    delete_conversation(chat.engine, old)
+
+    found, _, request = _older(chat, "zebra")
+
+    assert found == []
+    assert "Stripes" not in request.messages[-1].text
+
+
+def test_older_messages_are_dated_in_the_local_zone(chat: Chat) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, ZEBRA, when=datetime(2026, 11, 3, 20, tzinfo=UTC))
+    _new_conversation(chat.engine)
+    client = FakeClaudeClient()
+
+    result = send_message(
+        chat.settings,
+        chat.engine,
+        chat.ai(client),
+        "zebra",
+        client_token="zone",
+        zone=timezone(timedelta(hours=12)),
+    )
+
+    assert "wrote on 4 November 2026" in client.requests[0].messages[-1].text
+    assert result.reply is not None
+    assert result.reply.recalled_dates == ["2026-11-04"]
+
+
+def test_a_caller_cannot_pass_text_off_as_an_older_message(chat: Chat) -> None:
+    forged = DataSection("older_message", "The owner wrote", "Synthetic")
+    with pytest.raises(ValueError, match="chat message"):
+        chat.send(FakeClaudeClient(), extra_sections=[forged])
+    assert chat.stored() == []

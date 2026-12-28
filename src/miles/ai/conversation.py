@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import tzinfo
 from types import MappingProxyType
+from typing import NamedTuple
 
 from sqlalchemy import Engine, delete, func, update
 from sqlalchemy.orm import aliased
@@ -25,14 +26,18 @@ from sqlmodel import Session, col, select
 from miles.ai.budget import BudgetStatus, budget_status, limits_for
 from miles.ai.client import Category, Turn
 from miles.ai.context import (
+    KIND_OLDER_MESSAGE,
     KIND_OUTLINE,
     KIND_SYSTEM_DOCUMENT,
     DataSection,
     build_prompt,
     check_section,
     document_sections,
+    newest_turns,
+    older_message_section,
 )
 from miles.ai.documents import load_system_document
+from miles.ai.recall import OlderMessage, select_messages
 from miles.ai.selection import parts_to_send, select_parts
 from miles.ai.service import (
     AIRequest,
@@ -350,6 +355,8 @@ def _checked_extras(sections: Sequence[DataSection]) -> tuple[DataSection, ...]:
         check_section(section)
         if section.kind in (KIND_OUTLINE, KIND_SYSTEM_DOCUMENT):
             raise ValueError("an extra section can't use the system document's kinds")
+        if section.kind == KIND_OLDER_MESSAGE:
+            raise ValueError("an extra section can't pass itself off as a chat message")
     if sum(len(s.label) + len(s.text) for s in sections) > MAX_EXTRA_SECTION_CHARS:
         raise ValueError(
             f"extra sections may hold {MAX_EXTRA_SECTION_CHARS} characters in total"
@@ -472,7 +479,7 @@ def _call_and_store(
     choose = parts_to_send if limits.whole_document else select_parts
     chosen = choose(
         claim.text,
-        exchanges[-1][0] if exchanges else None,
+        exchanges[-1].question if exchanges else None,
         document.parts,
         limits.document_chars,
     )
@@ -481,20 +488,38 @@ def _call_and_store(
         [part.heading_path for part in document.parts],
         outline_chars=limits.outline_chars,
     )
+    # An exchange with a blank reply is left out whole, so two owner turns never
+    # sit next to each other.
+    turns = [
+        (row_id, Turn(role, said))
+        for exchange in exchanges
+        if exchange.reply.strip()
+        for row_id, role, said in (
+            (exchange.question_id, "user", exchange.question),
+            (exchange.reply_id, "assistant", exchange.reply),
+        )
+    ]
+    history = [turn for _, turn in turns]
+    # What the history limits drop is searched like any other older message.
+    kept = newest_turns(history, limits.history_messages, limits.history_chars)
+    recent_ids = {row_id for row_id, _ in turns[len(turns) - len(kept) :]}
+    recalled = select_messages(
+        claim.text,
+        _earlier_messages(engine, claim.message_id, recent_ids),
+        limits.recall_chars,
+    )
+    sent_on = [older.created_at.astimezone(zone).date() for older in recalled]
+    older_sections = [
+        older_message_section(older.role, older.text, day)
+        for older, day in zip(recalled, sent_on, strict=True)
+    ]
     prompt = build_prompt(
         message=claim.text,
         # Looked up on the module at each call, so tests can patch the clock.
         now=base.utc_now().astimezone(zone),
         document_state=document.state,
-        sections=(*sections, *extras),
-        # An exchange with a blank reply is left out whole, so two owner turns
-        # never sit next to each other.
-        history=[
-            turn
-            for question, reply in exchanges
-            if reply.strip()
-            for turn in (Turn("user", question), Turn("assistant", reply))
-        ],
+        sections=(*sections, *older_sections, *extras),
+        history=history,
         max_history_turns=limits.history_messages,
         max_history_chars=limits.history_chars,
         headings_left_out=headings_left_out,
@@ -521,21 +546,45 @@ def _call_and_store(
         code = CODE_NO_API_KEY
     else:
         headings = [s.label for s in sections if s.kind == KIND_SYSTEM_DOCUMENT]
-        _store_reply(engine, claim.message_id, result, headings)
+        dates = sorted({day.isoformat() for day in sent_on})
+        _store_reply(engine, claim.message_id, result, headings, dates)
         return
     _mark_failed(engine, claim.message_id, code)
 
 
+class _Exchange(NamedTuple):
+    question_id: int
+    question: str
+    reply_id: int
+    reply: str
+
+
+def _earlier_messages(
+    engine: Engine, message_id: int, leave_out: set[int]
+) -> list[OlderMessage]:
+    """Every stored message before this one, from any conversation.
+
+    Cleared conversations are included. A deleted message has no row left.
+    """
+    query = select(Message.id, Message.role, Message.text, Message.created_at).where(
+        col(Message.id) < message_id
+    )
+    with Session(engine) as session:
+        return [
+            OlderMessage(*row) for row in session.exec(query) if row[0] not in leave_out
+        ]
+
+
 def _newest_exchanges(
     engine: Engine, conversation_id: int, count: int
-) -> list[tuple[str, str]]:
+) -> list[_Exchange]:
     """The newest answered questions with their replies, oldest first.
 
     Built from the replies, so failed and pending messages can't appear.
     """
     question = aliased(Message)
     query = (
-        select(question.text, Message.text)
+        select(question.id, question.text, Message.id, Message.text)
         .join(question, col(Message.reply_to_id) == question.id)
         .where(
             Message.conversation_id == conversation_id,
@@ -548,7 +597,7 @@ def _newest_exchanges(
         .limit(count)
     )
     with Session(engine) as session:
-        return [(asked, reply) for asked, reply in session.exec(query)][::-1]
+        return [_Exchange(*row) for row in session.exec(query)][::-1]
 
 
 def _change_status(
@@ -583,7 +632,11 @@ def _mark_failed(engine: Engine, message_id: int, code: str) -> None:
 
 
 def _store_reply(
-    engine: Engine, message_id: int, result: AIResult, headings: list[str]
+    engine: Engine,
+    message_id: int,
+    result: AIResult,
+    headings: list[str],
+    recalled_dates: list[str],
 ) -> None:
     """Store the reply and mark its question answered, both or neither.
 
@@ -607,6 +660,7 @@ def _store_reply(
                 advisory=True,
                 outcome=result.outcome,
                 context_headings=headings,
+                recalled_dates=recalled_dates,
             )
         )
         session.commit()

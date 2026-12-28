@@ -22,6 +22,7 @@ import {
 } from "../api/chat";
 import { ApiError } from "../api/client";
 import { ClearDialog } from "../chat/ClearDialog";
+import { olderDates } from "../chat/olderDates";
 import { reasonFor } from "../chat/failures";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
@@ -142,6 +143,7 @@ function MessageRow({
 }) {
   const descriptionId = useId();
   const headings = message?.context_headings ?? [];
+  const recalled = message?.recalled_dates ?? [];
 
   return (
     <li className="message">
@@ -161,6 +163,9 @@ function MessageRow({
       </p>
       <p className="message-text">{text}</p>
       {headings.length > 0 && <p className="message-note">from: {headings.join(", ")}</p>}
+      {recalled.length > 0 && (
+        <p className="message-note">used older messages from: {olderDates(recalled)}</p>
+      )}
       {message?.reply_status === "failed" && !retrying && (
         <div className="message-failed">
           <p className="message-note message-failure">

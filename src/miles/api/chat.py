@@ -145,6 +145,7 @@ class ChatMessage(_Model):
     advisory: bool | None
     outcome: Literal["ok", "truncated", "refused"] | None
     context_headings: list[str] | None
+    recalled_dates: list[str] | None
 
 
 class MessagesResponse(_Model):

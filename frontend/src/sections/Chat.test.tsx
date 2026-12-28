@@ -34,6 +34,7 @@ function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): Chat
     advisory: null,
     outcome: null,
     context_headings: null,
+    recalled_dates: null,
     ...extra,
   };
 }
@@ -178,6 +179,16 @@ describe("Chat", () => {
       "Reasoned from your rules text, not checked by the rules engine.",
     );
     expect(within(reply!).getByText("from: Gears, Rotation")).toBeInTheDocument();
+  });
+
+  it("shows the dates of the older messages a reply used", async () => {
+    const used = { ...miles(2, "A made-up reply."), recalled_dates: ["2030-11-03", "2031-01-20"] };
+    const unused = { ...miles(4, "Another one."), recalled_dates: [] };
+    serve([owner(1, "A question"), used, owner(3, "Next"), unused]);
+    await openChat();
+
+    expect(screen.getByText("used older messages from: 3 Nov 2030, 20 Jan 2031")).toBeInTheDocument();
+    expect(screen.getAllByText(/used older messages/)).toHaveLength(1);
   });
 
   it("leaves out the headings line when a reply used none", async () => {

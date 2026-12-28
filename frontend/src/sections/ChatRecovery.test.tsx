@@ -34,6 +34,7 @@ function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): Chat
     advisory: null,
     outcome: null,
     context_headings: null,
+    recalled_dates: null,
     ...extra,
   };
 }
