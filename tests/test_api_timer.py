@@ -414,3 +414,48 @@ def test_an_open_run_survives_a_restart(
     with TestClient(create_app(settings), base_url=BASE_URL) as second:
         assert get(second) == before
     assert before["state"] == ("paused" if paused else "running")
+
+
+def test_three_runs_reach_the_hours_and_the_history(
+    client: TestClient, app: FastAPI, clock: Clock
+) -> None:
+    # 09:00 on Wednesday 2 January 2030 in the route's zone.
+    wednesday = {"days": -1}
+    ids = []
+    steps: list[tuple[int, str, dict[str, Any]]] = [
+        (0, "start", {}),
+        (60, "pause", {"kind": "needs"}),
+        (70, "resume", {}),
+        (100, "stop", {}),  # 90 minutes on task.
+        (120, "start", {}),
+        (150, "pause", {"kind": "off_task"}),
+        (175, "resume", {}),
+        (200, "stop", {}),  # 55 minutes.
+        (240, "start", {}),
+        (275, "stop", {}),  # 35 minutes.
+    ]
+    for minute, action, body in steps:
+        clock.at(**wednesday, minutes=minute)
+        state = post(client, action, **body)
+        if action == "start":
+            ids.append(state["run_id"])
+
+    today = client.get("/api/hours").json()
+    assert (today["today_seconds"], today["off_task_today_seconds"]) == (
+        180 * 60,
+        25 * 60,
+    )
+
+    # On Thursday the finished days are Monday to Wednesday. Tuesday is off.
+    clock.at()
+    before = client.get("/api/hours").json()
+    day = {"start": "2030-01-01", "end": "2030-01-01"}
+    assert client.post("/api/days-off", json=day).status_code == 200
+    after = client.get("/api/hours").json()
+
+    assert (before["working_days"], before["average_seconds"]) == (3, 60 * 60)
+    assert (after["working_days"], after["average_seconds"]) == (2, 90 * 60)
+    assert after["week_seconds"] == 180 * 60
+    assert sorted(
+        (entry["item"]["id"], entry["duration_seconds"]) for entry in entries(client)
+    ) == sorted(zip(map(str, ids), [90 * 60, 55 * 60, 35 * 60], strict=True))
