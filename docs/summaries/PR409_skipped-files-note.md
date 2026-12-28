@@ -86,7 +86,9 @@ Run in Git Bash from the worktree root, after `npm run setup`. The numbers are t
 | 27 | A reply stored before the update has no note, and the update keeps every message | `uv run --frozen pytest -q tests/test_db_conversation.py -k skipped_files; echo "exit $?"` | `1 passed` and `exit 0` | cli | pending |
 
 ### Verification run
-- Skipped (cloud session, so Verify has not run; the laptop runs it from /autoship-land)
+- Commit: f27a3e9 · Date: 2026-12-28 · Result: PARTIAL
+- ✅ 2 · ❌ 0 · 👤 5 (of which 5 were automatable rows that could not run)
+- Rows 21 to 25: Chrome unavailable. The only connected browser is on another computer (macOS), so it can't reach the app on `localhost` (connection refused). The dev server and the fake-Claude backend both answered on this computer.
 
 ## 8. Ready to merge?
 
