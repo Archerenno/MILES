@@ -28,7 +28,7 @@ From the issue's constraints:
 - gzip is read by `gzip.GzipFile`, not by tarfile's own `r|gz`, because tarfile never checks the gzip CRC. The stream is read to its end so that the last encrypted chunk is checked.
 - tarfile treats a broken header after the first one as the end of the archive. A `TarInfo` subclass turns that into `damaged`, so it isn't reported as a missing manifest.
 - Files are created exclusively, so two names that collide on this file system can't overwrite each other.
-- The database is opened read-only with SQLite's `immutable=1`, which creates no journal and takes no lock.
+- The database is opened for writing with `PRAGMA query_only=ON`: on a read-only connection SQLite's `integrity_check` passes over broken `CHECK` constraints. Closing leaves no journal and unchanged bytes. It is opened only after the files match the manifest, so no stray journal can be beside it.
 - Order of checks: entries while unpacking, then the manifest, then SQLite's checks, then the revision.
 - `docs/backup-format.md`: the unpack rules, the manifest check and the steps to put data back by hand.
 - Tests in `tests/test_backup_restore.py`, with synthetic data.
