@@ -4,7 +4,7 @@ Issue #329. Plan: `plan/issue-329-feedback-notes.md`.
 
 ## 1. Criticality
 Criticality: high
-Rated: acd9a9e1e0597984deda54f14620c7554c0fa3d2
+Rated: 5dea54ce00ec18e30628e3ffcdd10ef38309566b
 
 - Technical risk: high. This is the first feature that publishes the owner's words. It creates issues in a public repository through the owner's own GitHub sign-in. If it sent the wrong text, sent a note the owner meant to cancel, or made duplicates, reverting the PR wouldn't put things right: the text may already have been read, copied or emailed to watchers, and each issue would need removing by hand on GitHub.
 - Design decisions: med. It adds a new way to act (a dialog, with a page of past notes behind it) beside the core parts of MILES and changes none of them (§3.1, §3.2).
@@ -20,7 +20,7 @@ Irreversible risks to check:
 3. **One note, one issue.** Read `send_note` in `notes.py`: one send at a time, the attempt recorded before the create call, and the lookup before any second create call (§4.1).
 4. **Cancelling works until the send starts.** Read `send` in `frontend/src/feedback/FeedbackDialog.tsx`: after the save it checks that the dialog is still open, and only then asks for the send.
 5. **Nothing private in logs.** Read `_api` in `github.py` and `_guarded` in `src/miles/api/feedback.py`: what `gh` prints is dropped, and only an error's class name is logged.
-6. **A held key publishes nothing by accident.** Read `guardSend` in `frontend/src/feedback/Feedback.tsx` and `onKeyDown` in `FeedbackDialog.tsx` (§4.8).
+6. **A held key publishes nothing by accident.** Read `guardList` in `frontend/src/feedback/Feedback.tsx`, which is on the whole list of notes, and `onKeyDown` in `FeedbackDialog.tsx` (§4.8).
 
 Decisions to confirm:
 
@@ -49,9 +49,9 @@ A note that couldn't be sent needs somewhere to be sent from later. A page at `/
 A test that ran the real `gh` could publish something. The tests run a stand-in program (`tests/fake_gh.py`) instead, the test setup points the default command at a program that doesn't exist, and `npm run fake-claude`, `npm run fake-calendar` and `npm run real-claude` use the stand-in too. `real-claude` came from `main` later and at first ran the real `gh`, so a note sent there would have become a real issue. That is fixed and has a test. `miles` and `miles serve` do run the real `gh`, also on a temporary database.
 
 ### 2.6 Compared with the plan
-Built as the revised plan says, with no divergence. The issue asked for a Feedback section; the owner's later request to take feedback out of the navigation overrides that part, and the plan records it as criteria 12 and 13. The owner then asked for two bugs to be fixed before merging: a late `Esc` (§3.4) and focus after sending from past notes (§2.4). Since then `main` has been merged in several more times, keeping both sides, and its new rule for held keys is followed here (§4.8).
+Built as the revised plan says, with no divergence. The issue asked for a Feedback section; the owner's later request to take feedback out of the navigation overrides that part, and the plan records it as criteria 12 and 13. The owner then asked for two bugs to be fixed before merging: a late `Esc` (§3.4) and focus after sending from past notes (§2.4). Since then `main` has been merged in several more times, keeping both sides, and its new rule for held keys is followed here (§4.8). Last, at your request, the held-key guard moved from each "send" button to the whole list of notes, and the older manual testing rows were brought up to date with this PR's migration (§6).
 
-There were nine review rounds:
+There were ten review rounds:
 
 | Commit | Result | Why |
 |---|---|---|
@@ -64,6 +64,7 @@ There were nine review rounds:
 | `fc4b24e` | Approved | The two bug fixes, and two merges of `main` that kept both sides |
 | `54210e6` | Declined | After a large merge of `main`: `npm run real-claude` reached the real `gh`, and a held key could publish another note or close the dialog before the link was seen |
 | `acd9a9e` | Approved | All of that fixed, and `main` merged again |
+| `5dea54c` | Approved | The guard on the list, the testing rows, and `main` merged again |
 
 ## 3. Design decisions
 
@@ -84,7 +85,7 @@ There were nine review rounds:
 - 4.5 **GitHub's own formatting applies.** An `@name` in a note notifies that person, and `#12` links to that issue, as with any issue. MILES doesn't change the text.
 - 4.6 **Storage.** One new table, `feedback_note`, with its own migration. It changes no existing table. Undoing the migration deletes the local notes, but not the issues.
 - 4.7 **No new dependency or setting.** `gh` must be installed and signed in on the computer that runs MILES, which will matter for the always-on box (ML-15).
-- 4.8 **Held keys.** A key held down repeats, and closing a dialog moves focus to whatever had it before. So `Enter` held on "Cancel" could press "send" on an old note in the page underneath and publish it. Now that button ignores a key that was already down when it got focus, using `main`'s shared `useHeldKeyGuard`. A held `Ctrl Enter` sends once and leaves the dialog open, so the issue's link is seen. `Enter` held on "send feedback" in the palette types no blank lines.
+- 4.8 **Held keys.** A key held down repeats, and closing a dialog moves focus to whatever had it before. So `Enter` held on "Cancel" could press "send" on an old note in the page underneath and publish it. Now the whole list of past notes ignores an `Enter` that is still held, using `main`'s shared `useHeldKeyGuard`. That also covers the issue link, which gets focus after a send: `Enter` held on "send" can't go on to open the issue. For the link this is only a safeguard, because Chromium 159 doesn't repeat clicks on a link for a held key, and no extra tabs opened there before the change either. So row 21 passes in Chromium even without the guard, and the automated test is what protects it. A held `Ctrl Enter` sends once and leaves the dialog open, so the issue's link is seen. `Enter` held on "send feedback" in the palette types no blank lines.
 - 4.9 **The dialog has its own code.** `main` now has a shared dialog (`frontend/src/ui/Dialog.tsx`), which this one doesn't use. A later fix to the shared one won't reach it.
 
 ## 5. Check before merging
@@ -97,7 +98,9 @@ There were nine review rounds:
 6. **The real `gh` create call is unproven** until row O1 is run, by Verify or by you.
 7. **You haven't judged the look** of the dialog and the past notes page (row 11).
 8. **The dialog doesn't use the shared one** (§4.9).
-9. **This version hasn't been through Verify.** It was skipped here and is due next on the laptop. The last run was on `6161a19`, before the held-key and `real-claude` fixes and the latest merges of `main`, so its results don't count for this version and every row in §7 is reset. While writing this summary, a script in Chromium with the fake `gh` saw the main results of rows 18, 19 and 20, the return of focus in row 2, and the lists in P2 and P8. That is not a Verify run.
+9. **This version hasn't been through Verify.** It was skipped here and is due next on the laptop. The last run was on `6161a19`, before the held-key and `real-claude` fixes, the guard on the list and the latest merges of `main`, so its results don't count for this version and every row in §7 is reset. Scripts in Chromium with the fake `gh` have seen the main results of some rows: 18 and 20, the return of focus in row 2 and the lists in P2 and P8 on the previous version (`acd9a9e`), and 19 and 21 with the guard on the list. That is not a Verify run.
+
+10. **Some updated testing rows haven't been run as written.** In `docs/TESTING_AND_EVALUATION.md` these are section 37 row 5, which needs Windows (the builder ran it with a Linux command in place of `icacls`), the desktop window row, and the browser rows that show the database revision on Home. Only the revision ids, table names and counts changed in them, so a mistake there would mislead a tester and not affect MILES.
 
 Items 1 to 8 are in `docs/TODO.md`.
 
@@ -106,10 +109,11 @@ Items 1 to 8 are in `docs/TODO.md`.
 - `README.md`: says that a sent feedback note is public.
 - `docs/architecture.md`: the new package, table and routes, `unlisted` pages, the connection to GitHub, why a note makes at most one issue, and that cancelling during the save sends nothing.
 - `docs/conventions/backend.md`: how to handle a note's text and `gh`, and the fourth test-only argument of `create_app`.
-- `docs/TESTING_AND_EVALUATION.md`: use a fake backend to send a note, except for the one real issue row O1 may make, and the `--gh` option of `fake-claude`.
-- `docs/TODO.md`: a "Feedback notes (#329)" section with the open follow-ups. The existing items on held keys and on dialogs that don't use the shared one now name feedback.
+- `docs/TESTING_AND_EVALUATION.md`: use a fake backend to send a note, except for the one real issue row O1 may make, and the `--gh` option of `fake-claude`. The older rows that name the newest database revision or list the tables now expect `e5f86ff8fbdb` and `feedback_note`.
+- `docs/manual-tests/focus-timer-tables.md`: the row that names the newest revision expects `e5f86ff8fbdb`.
+- `docs/TODO.md`: a "Feedback notes (#329)" section with the open follow-ups. The existing items on held keys and on dialogs that don't use the shared one now name the list of past notes and the feedback dialog.
 - `docs/manual-tests/command-palette.md`: rows 2 and 8 list "send feedback".
-- `docs/manual-tests/feedback-notes.md`: new, with rows 1 to 20 and row O1, which Verify may run once a run. Row 18 now delays the replies with a line in the console, because Verify couldn't use the browser's throttling.
+- `docs/manual-tests/feedback-notes.md`: new, with rows 1 to 21 and row O1, which Verify may run once a run. Row 18 delays the replies with a line in the console, because Verify couldn't use the browser's throttling.
 
 ## 7. Manual testing for this branch
 
@@ -137,6 +141,7 @@ Follow the setup in `docs/manual-tests/feedback-notes.md` first. **Except for ro
 | 18 | `Esc` during the save sends nothing | Set the mode to `ok` and count the issues. Open `/`. To make every reply 5 seconds late, run `const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); await new Promise((d) => setTimeout(d, 5000)); return r; };` in the browser's console, then click an empty part of the page. Press `Alt+F`, type `Never mind this`, press `Ctrl+Enter`, then `Esc` at once. Wait 10 seconds, load `/feedback` from the address bar, which ends the delay, and count again | The button reads `cancel` until the dialog closes. `Never mind this` is listed `not sent`, with `send`, and the count is unchanged | browser | pending |
 | 19 | A held Enter on `Cancel` publishes nothing | Set the mode to `signed-out`, send a note `Old note`, close the dialog, then set the mode to `ok` and count the issues. On `/feedback`, Tab to that note's `send`, press `Alt+F`, type `x`, Tab to `cancel`, then hold Enter for about two seconds. Count again | The dialog closes and focus is back on `send`. `Old note` is still `not sent` and the count is unchanged. A new press of Enter then sends it | browser | pending |
 | 20 | A held `Ctrl+Enter` leaves the link in view | Set the mode to `ok`. Press `Alt+F`, type `Held key`, then hold `Ctrl+Enter` for about two seconds | The dialog stays open with `Sent as issue #` and the number as a link. A new press of Enter then closes it | browser | pending |
+| 21 | A held Enter on `send` opens no link | Set the mode to `signed-out`, send a note `Unsent note`, close the dialog, then set the mode to `ok`. On `/feedback`, Tab to that note's `send` and hold Enter for about two seconds. Then press Enter once, and close the tab it opens | The note shows `sent`, with focus on its `issue #` link, and holding opens no tab. The new press opens one | browser | pending |
 | O1 | One real note becomes one issue | Stop any fake backend and run `npm run build`. Start `miles serve` on a temporary database with the command in "Local verification setup" (the owner can use their own MILES instead) and open `http://127.0.0.1:8775`. Press `Alt+F`, type `Test note from MILES` and press `Ctrl+Enter`. Read the issue with `gh api repos/Archerenno/MILES/issues/NUMBER`, using the number shown. Then close it with `gh api --method PATCH repos/Archerenno/MILES/issues/NUMBER -f state=closed` | The dialog shows `Sent as issue #` and the number as a link. The issue has the title `Test note from MILES`, the label `feedback`, no `status:` label, and a body with only the section and the date. Exactly one new issue was made, and it is closed at the end | browser | pending |
 | P2 | The palette lists everything, with shortcuts | Open `/` and press Ctrl+K | Thirteen rows in this order: `go to home`, `go to chat`, `go to calendar`, `go to hours` with `Alt H`, `go to systems`, `log a lapse` with `L`, `start or resume the timer` with `Alt S`, `pause the timer for a need` with `Alt N`, `pause the timer off task` with `Alt O`, `stop the timer` with `Alt X`, `close the timer warning` with `Alt W`, `send feedback` with `Alt F`, `show keyboard shortcuts` with `?`. There is no `go to feedback`. The first is outlined | browser | pending |
 | P8 | Shortcut help | Open `/` and press `?`. Press Esc. Press `?` again and activate `close` | A dialog headed `Keyboard shortcuts` lists `go to hours` `Alt H`, `log a lapse` `L`, `start or resume the timer` `Alt S`, `pause the timer for a need` `Alt N`, `pause the timer off task` `Alt O`, `stop the timer` `Alt X`, `close the timer warning` `Alt W`, `send feedback` `Alt F`, `open the command palette` `Ctrl K` and `show keyboard shortcuts` `?`. Esc and `close` both close it | browser | pending |
@@ -148,7 +153,7 @@ Rows P2 and P8 are rows 2 and 8 of `docs/manual-tests/command-palette.md`, which
 
 ## 8. Ready to merge?
 
-Not yet: Verify on the laptop comes first, then your formal review, which a high rating needs. No code change is required or suggested before merging. The gaps in §5 items 1 to 5 and 8 can wait as follow-ups: none of them publishes a note you cancelled, and only item 5 can make a second issue.
+Not yet: Verify on the laptop comes first, then your formal review, which a high rating needs. No code change is required or suggested before merging. The gaps in §5 items 1 to 5, 8 and 10 can wait as follow-ups: none of them publishes a note you cancelled, and only item 5 can make a second issue.
 
 ## Cloud handoff
 Issue: #329
