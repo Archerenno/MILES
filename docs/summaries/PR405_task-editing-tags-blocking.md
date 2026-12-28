@@ -1,7 +1,8 @@
 # PR #405: edit, tag, complete and block a task (issue #183)
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
+Raised from low by /autoship: some `ASSUMED:` choices (§3.3, §3.4) decide what is stored for a task, such as a cleared deadline type being saved as soft.
 Rated: be1b5dbb7c726a509293232e03a7ab1a5098f5c9
 
 - Technical risk: low. All the code is in one module, no route, screen or other part of MILES calls it yet, and there is no migration or dependency. A mistake would first show when the task screens arrive: a wrong due date, a lost tag or a task that stays blocked. No real tasks exist yet, so reverting the PR puts everything right.
