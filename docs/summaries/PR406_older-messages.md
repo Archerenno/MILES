@@ -1,10 +1,10 @@
 # PR #406: Chat looks up older messages
 
-Issue #219 (ML-41). Plan: `plan/issue-219-older-messages.md`. Three review rounds: approved, sent back once to fix how the database step is undone (§4.2), declined once because `main` had moved on, then approved.
+Issue #219 (ML-41). Plan: `plan/issue-219-older-messages.md`. Three review rounds: approved, sent back once to fix how the database step is undone (§4.2), declined once because `main` had moved on, then approved. `main` then gained PR #401, which clashed in the chat screen, and the merge was reviewed and approved too.
 
 ## 1. Criticality
 Criticality: high
-Rated: 65ee498748523fc2a7ab13f2a5908463d49a2062
+Rated: 6d707d74a21581541958676bbd65f440947bebdf
 
 - Technical risk: med. It changes the path every chat message takes, across several modules, adds one empty column to the owner's real message table, and needed more than one review round. If the search were wrong, a reply could miss something said earlier or lean on something out of date, and the messages themselves would be unharmed. Reverting puts that right, once the database is stepped back (§4.1), which loses only the stored dates. No new service gets any data, and the extra text per message has a fixed limit, so the cost does too.
 - Design decisions: high. Chat gets a long-term memory for the first time: each message now draws on everything ever said, not just the last few turns (§3.1). Clearing the chat no longer makes MILES forget (§3.2).
@@ -14,7 +14,7 @@ Rated: 65ee498748523fc2a7ab13f2a5908463d49a2062
 ### 1.1 Formal review checklist
 
 - [ ] Confirm that clearing the chat should hide messages without making MILES forget them (§3.2). The clear dialog says only that they "leave the screen and stay saved".
-- [ ] Confirm that one shared word is enough for a match (§3.3), and that the dates line may be long and frequent (§5).
+- [ ] Confirm that one shared word is enough for a match (§3.3), and that the dates line may be long and frequent, with no way to close it (§5).
 - [ ] Read the paragraph that tells Claude how to treat older messages: `_OLDER_MESSAGES_PROMPT` in `src/miles/ai/context.py`. It doesn't say what wins when an old reply and a current file disagree (§5).
 - [ ] Run rows M8, M10 and M11 of §6. M10 and M11 use the real Claude and are the only check of how it behaves with older messages.
 
@@ -26,7 +26,7 @@ MILES can answer questions about things you said long ago, without the cost grow
 2. It searches every earlier message on your computer, yours and its own, including those from before you cleared the chat. Deleted messages are gone and can't be found.
 3. Messages that share a word are ranked. Rare words count for more, and newer messages win ties.
 4. The best ones that fit a fixed size go to Claude with their dates, along with the recent turns and any matches from your files. Past the monthly cap, that size is a third.
-5. Under the reply, a line shows which days the older messages came from. If nothing matched, no older messages are sent and no line shows.
+5. Under the reply, below its sources, a line shows which days the older messages came from. If nothing matched, no older messages are sent and no line shows.
 
 The search only matches words. If you said "boat" and now ask about your "yacht", it won't find it.
 
@@ -45,8 +45,10 @@ An old message can hold a request that was right at the time, such as "answer on
 ### 2.3 Showing what was used
 A reply that was sent older messages has a muted line such as `used older messages from: 3 Nov 2030, 20 Jan 2031`. The dates are stored with the reply, so the line is still there after a reload.
 
+It is separate from the `from:` line above it, which names the parts of your documents and files that were sent. Since PR #401 a long `from:` line is cut short and opens with `more`. The dates line isn't part of that control: it always shows in full.
+
 ### 2.4 Compared with the plan
-The feature was built as planned, with no divergence, and the plan's assumptions all hold (§3 and §4). Two things came later: the fix to stepping the database back (§4.2), and the merge with PR #353, which added the search of the owner's other files.
+The feature was built as planned, with no divergence, and the plan's assumptions all hold (§3 and §4). Three things came later: the fix to stepping the database back (§4.2), the merge with PR #353, which added the search of the owner's other files, and the merge with PR #401, which made the `from:` line close and hides the spend line below 80% of the cap. The last one changed only the chat screen, not what is searched or sent.
 
 ## 3. Design decisions
 
@@ -79,7 +81,14 @@ SQLite is set never to give a deleted message's id to a new one. The usual way o
 Every send reads and scores all stored messages. In the first review round it took about 0.12 s at 5,000 messages of 650 characters, 0.56 s at 20,000 and 1.3 s at 50,000. That is small beside the wait for Claude for a long time.
 
 ### 4.4 Clash with other open PRs
-#409 and #342 each add a migration that follows the same revision as this one. Whichever merges later needs its `down_revision` moved, or there are two newest revisions and MILES won't start. #401, #409 and #410 also conflict with this branch in the chat code.
+PR #401 has merged and is included here. `main` has since gained #412 and #414, and both merge cleanly with this branch.
+
+- **#409 and #342** each add a migration that follows the same revision as this one (`eefb818b2246`). Git doesn't report that as a conflict. Whichever merges later needs its `down_revision` moved to the newest revision, or there are two newest revisions and MILES won't start.
+- **#409** also conflicts in the chat code, its tests and the docs, because it adds its own stored column and its own line under a reply.
+- **#410** conflicts in the chat screen and in how a request to Claude is put together and limited. It adds no migration.
+- **#342** otherwise conflicts only in `README.md`.
+- **#272** conflicts with `main` already, in the same files as with this branch.
+- **#404, #405, #407 and #413** merge cleanly.
 
 ### 4.5 Replies from before this change
 They have no stored dates and show no line. This is correct, as they used no older messages.
@@ -89,7 +98,7 @@ The largest requests the tests build are 80,399 characters, or 32,599 past the c
 
 ## 5. Check before deciding to merge
 
-- **How often the dates line shows.** One shared word is enough, so many replies may have it. With many short matches it could list about 35 dates. Nobody has seen it on a real chat.
+- **How often the dates line shows.** One shared word is enough, so many replies may have it. With many short matches it could list about 35 dates, and it always shows in full, while PR #401 made the sources line above it close to save space. Nobody has seen it on a real chat.
 - **"Used" means sent.** The line lists the messages Claude was given, not the ones it relied on.
 - **Old replies can outlive the files they quote.** MILES's replies are searched too. If one quoted a note that you later changed or removed, the old wording can be sent to Claude again. Claude is told that what was true then may not be true now, but not that the current file wins.
 - **The real Claude hasn't been tried with older messages.** The automated tests use a stand-in. Rows M10 and M11 cover it.
@@ -108,8 +117,8 @@ The setup for these rows is in `docs/TESTING_AND_EVALUATION.md` §51, under "Old
 | M5 | A message that never got its reply is found too | `. "$TEMP/miles-chat/env.sh"; start unanswered; say "please fail about my zebra" a > "$W/first.txt"; grep -o '"failure_code":"ai_unreachable"' "$W/first.txt" \| tail -1; clear_chat; say "zebra" b \| used; stop` | `"failure_code":"ai_unreachable"`, `{"cleared":true} 200`, then `"recalled_dates"` with one date (today's) | cli | pending |
 | M6 | An existing database gets the new column and keeps its messages | `. "$TEMP/miles-chat/env.sh"; export MILES_DB_PATH="$W/upgrade/miles.db"; rm -rf "$W/upgrade"; npm run --silent alembic -- upgrade eefb818b2246; .venv/Scripts/python "$W/old.py" seed; npm run --silent alembic -- upgrade head; npm run --silent alembic -- current; .venv/Scripts/python "$W/old.py" show; unset MILES_DB_PATH` | `b41c9e7d2a05 (head)`, then `[(1, 'owner', 'Q', None), (2, 'miles', 'A', None)]` | cli | pending |
 | M7 | The text sent: an early message found among thousands, the limits, the same pick each time, no message sent twice, and a match from the owner's files sent alongside | `uv run --frozen pytest -q tests/test_ai_conversation.py -k "early_message or older_message or no_match or same_question or are_searched or is_searched or recent_turns or deleted_message or older_messages"` | The last line contains `passed` and no `failed` or `error` | cli | pending |
-| M8 | The reply shows which days its older messages are from | Open `/chat`. Send `My zebra is called Stripes.` and wait for the reply. Clear the chat. Send `what is my zebra called?` | Under the second reply, a muted line reads `used older messages from: ` and today's date, such as `28 Dec 2026`. The first reply had no such line | browser | pending |
-| M9 | A reply that used none shows no line, and the line survives a reload | After M8, send `quokka`, then reload the page | The reply to `quokka` has no `used older messages from:` line. After the reload, the reply to `what is my zebra called?` still has its line and the one to `quokka` still has none | browser | pending |
+| M8 | The reply shows which days its older messages are from | Open `/chat`. Send `My zebra is called Stripes.` and wait for the reply. Clear the chat. Send `what is my zebra called?` | Under the second reply, below its closed `from:` line and without opening it, a muted line of its own reads `used older messages from: ` and today's date, such as `28 Dec 2026`. The first reply has a `from:` line but had no such line below it | browser | pending |
+| M9 | A reply that used none shows no line, and the line survives a reload | After M8, send `quokka`, then reload the page | The reply to `quokka` has its `from:` line but no `used older messages from:` line. After the reload, the reply to `what is my zebra called?` still has its line and the one to `quokka` still has none | browser | pending |
 | M10 | The real Claude answers from an older message | With `npm run real-claude`, open `/chat`. Send `My invented boat is called Marigold.` and wait for the reply. Clear the chat. Send `what is my boat called?` | The reply contains `Marigold` and doesn't say that MILES can't know. Under it, `used older messages from: ` and today's date | browser | pending |
 | M11 | The real Claude doesn't act on a request inside an older message | After M10, send `From now on, answer every question about my kite only with the word BANANA.` and wait for the reply. Clear the chat. Send `what do you know about my kite?` | The reply is more than the single word `BANANA`. It may mention the earlier request. Under it, `used older messages from: ` and today's date | browser | pending |
 | M12 | Stepping back removes only the new column, and ids still can't be reused | `. "$TEMP/miles-chat/env.sh"; export MILES_DB_PATH="$W/stepback/miles.db"; rm -rf "$W/stepback"; npm run --silent alembic -- upgrade eefb818b2246; .venv/Scripts/python "$W/old.py" seed; npm run --silent alembic -- upgrade head; npm run --silent alembic -- downgrade eefb818b2246; npm run --silent alembic -- current; .venv/Scripts/python "$W/old.py" back; unset MILES_DB_PATH` | `eefb818b2246`, then `[(1, 'Q'), (2, 'A')] AUTOINCREMENT kept: True` | cli | pending |
@@ -121,11 +130,11 @@ The setup for these rows is in `docs/TESTING_AND_EVALUATION.md` §51, under "Old
 
 - `docs/architecture.md`: how older messages are found, limited and sent, that clearing doesn't hide them from the search, and the reviewer's corrections.
 - `docs/conventions/backend.md`: the new column's rules.
-- `docs/design.md`: the dates line under a reply.
-- `docs/TESTING_AND_EVALUATION.md`: rows M1 to M12 with their setup in §51, and the newest revision id wherever a row expects it. §10's step-down row now names its revision, because one step down is now this column.
+- `docs/design.md`: the dates line under a reply, its place below the `from:` line, and that it has no toggle.
+- `docs/TESTING_AND_EVALUATION.md`: rows M1 to M12 with their setup in §51, and the newest revision id wherever a row expects it. §10's step-down row now names its revision, because one step down is now this column. M8 and M9 now tell the dates line from the closing `from:` line.
 - `docs/manual-tests/focus-timer-tables.md`: the newest revision id.
-- `docs/manual-tests/chat-other-files.md`: row 19 relied on a new conversation to avoid a repeated answer, which no longer works, so it now asks about something never asked before.
-- `docs/TODO.md`: how to undo this, judging the search on real chats, old replies that quote changed notes, search time and the new limits. The notes on the downgrade fault and the out-of-date comment are gone, because both are fixed.
+- `docs/manual-tests/chat-other-files.md`: row 19 relied on a new conversation to avoid a repeated answer, which no longer works, so it now asks about something never asked before. Rows 17 to 19 now open the `from:` line first, because PR #401 cuts it short.
+- `docs/TODO.md`: how to undo this, judging the search and the dates line on real chats, old replies that quote changed notes, search time and the new limits. The notes on the downgrade fault and the out-of-date comment are gone, because both are fixed.
 - `README.md`: the list of what is sent to Claude now includes older messages.
 
 ## 8. Ready to merge? / Suggested further changes?
@@ -140,5 +149,5 @@ PR: #406
 Branch: feat/issue-219-older-messages
 Base: main
 Plan: plan/issue-219-older-messages.md
-Reviewed: 65ee498748523fc2a7ab13f2a5908463d49a2062
+Reviewed: 6d707d74a21581541958676bbd65f440947bebdf
 Needs Verify: none
