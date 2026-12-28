@@ -132,7 +132,7 @@ class _StrictTarInfo(tarfile.TarInfo):
 class _Unpacking:
     def __init__(self, staging: Path) -> None:
         self._staging = staging
-        # Upper case -> (name, is it a folder) of every file and folder so far.
+        # Case key -> (name, is it a folder) of every file and folder so far.
         self._names: dict[str, tuple[str, bool]] = {}
         self._files: dict[str, FileRecord] = {}  # by entry name
         self._manifest: bytes | None = None
@@ -261,10 +261,19 @@ def _safe_parts(name: str) -> list[str]:
 def _case_key(name: str) -> str:
     """The name with its case removed, one character at a time, as Windows does.
 
-    ``lower`` depends on where a Greek sigma is in a word, and ``upper`` and
-    ``casefold`` of the whole name turn ``ß`` into ``ss``.
+    Each character is lowered and then upper-cased, either step only if it gives
+    one character: ``upper`` alone leaves ``ß`` apart from ``ẞ``. Mapping the
+    whole name would not do: ``lower`` depends on where a Greek sigma is in a
+    word, and ``upper`` and ``casefold`` turn ``ß`` into ``ss``.
     """
-    return "".join(u if len(u := char.upper()) == 1 else char for char in name)
+    key = []
+    for char in name:
+        if len(lower := char.lower()) == 1:
+            char = lower
+        if len(upper := char.upper()) == 1:
+            char = upper
+        key.append(char)
+    return "".join(key)
 
 
 def _parse_manifest(data: bytes) -> Manifest:

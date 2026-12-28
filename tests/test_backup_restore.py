@@ -24,7 +24,7 @@ from pydantic import SecretStr
 from miles.backup.archive import write_archive
 from miles.backup.encryption import EncryptingWriter, ScryptParams
 from miles.backup.errors import BackupError, Failure
-from miles.backup.restore import Unpacked, unpack_backup
+from miles.backup.restore import Unpacked, _case_key, unpack_backup
 from miles.backup.snapshot import take_snapshot
 from miles.config import Settings
 from miles.db.migrate import alembic_config, migrate_to_head
@@ -426,6 +426,11 @@ def test_a_manifest_that_is_a_link_is_refused(
         (("private/ς", tarfile.REGTYPE), ("private/Σ", tarfile.REGTYPE)),
         (("private/ΑΣ/x", tarfile.REGTYPE), ("private/ασ/y", tarfile.REGTYPE)),
         (("private/ς", tarfile.DIRTYPE), ("private/Σ", tarfile.DIRTYPE)),
+        # Pairs whose upper() is two characters on one side.
+        (("private/ᾳ", tarfile.REGTYPE), ("private/ᾼ", tarfile.REGTYPE)),
+        (("private/ᾳ", tarfile.DIRTYPE), ("private/ᾼ", tarfile.DIRTYPE)),
+        (("private/ẞ", tarfile.REGTYPE), ("private/ß", tarfile.REGTYPE)),
+        (("private/ẞ", tarfile.DIRTYPE), ("private/ß", tarfile.DIRTYPE)),
     ],
 )
 def test_names_that_would_collide_are_refused(
@@ -436,6 +441,18 @@ def test_names_that_would_collide_are_refused(
         entries.insert(-1, entry(name, b"made up", type))
     staged.seal(archive(entries))
     assert staged.failure() == Failure.ARCHIVE_UNSAFE
+
+
+def test_every_character_shares_a_key_with_its_other_cases() -> None:
+    missed = [
+        (char, other)
+        for code in range(sys.maxunicode + 1)
+        if not 0xD800 <= code <= 0xDFFF
+        for char in [chr(code)]
+        for other in (char.lower(), char.upper(), char.title())
+        if len(other) == 1 and _case_key(other) != _case_key(char)
+    ]
+    assert missed == []
 
 
 def test_names_that_only_full_case_mapping_joins_are_both_kept(
