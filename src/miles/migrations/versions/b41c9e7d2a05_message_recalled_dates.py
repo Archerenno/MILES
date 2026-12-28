@@ -28,5 +28,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    with op.batch_alter_table("message", schema=None) as batch_op:
-        batch_op.drop_column("recalled_dates")
+    # Not batch mode: rebuilding the table loses AUTOINCREMENT and the highest id
+    # given out. SQLite can drop this column in place.
+    op.drop_column("message", "recalled_dates")

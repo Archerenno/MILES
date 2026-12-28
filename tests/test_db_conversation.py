@@ -423,3 +423,38 @@ def test_revision_downgrades_and_upgrades(settings: Settings, db: Engine) -> Non
 
     command.upgrade(config, "head")
     assert set(TABLES) <= set(inspect(db).get_table_names())
+
+
+def test_recalled_dates_downgrade_keeps_the_table(
+    settings: Settings, engine: Engine
+) -> None:
+    def table_sql() -> str:
+        with engine.connect() as connection:
+            return connection.scalar(
+                text("SELECT sql FROM sqlite_master WHERE name = 'message'")
+            )
+
+    config = alembic_config(settings)
+    scripts = ScriptDirectory.from_config(config)
+    (revision,) = [
+        script for script in scripts.walk_revisions() if "recalled dates" in script.doc
+    ]
+    assert isinstance(revision.down_revision, str)
+    command.upgrade(config, revision.down_revision)
+    before = table_sql()
+
+    migrate_to_head(settings)
+    conversation_id = _add(engine, Conversation())
+    owner_id = _add(engine, _owner(conversation_id))
+    reply_id = _add(engine, _reply(conversation_id, owner_id))
+    deleted = _add(engine, _owner(conversation_id))
+    _delete(engine, "message", deleted)
+
+    command.downgrade(config, revision.down_revision)
+    assert table_sql() == before
+    assert "AUTOINCREMENT" in table_sql()
+
+    command.upgrade(config, "head")
+    assert "AUTOINCREMENT" in table_sql()
+    assert _message_ids(engine) == {owner_id, reply_id}
+    assert _add(engine, _owner(conversation_id)) > deleted

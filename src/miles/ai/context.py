@@ -9,8 +9,9 @@ Section text is never changed: it can't close its own section, because a marker
 that appears anywhere in the inputs is never used.
 
 The system prompt is written only here. The marker is the only part of it that
-changes between requests, apart from one fixed sentence per document state and a
-fixed note, holding two counts, when the outline was cut.
+changes between requests, apart from one fixed sentence per document state, a
+fixed note, holding two counts, when the outline was cut, and a fixed paragraph
+when a section holds an older message.
 
 Pure code over plain inputs: no database, no settings, no file access, no clock
 and no Claude call. It logs nothing, and no error message quotes the input.
