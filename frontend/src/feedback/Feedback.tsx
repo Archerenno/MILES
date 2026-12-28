@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { getNotes, sendNote, type FeedbackNote } from "../api/feedback";
 import { Button } from "../forms/Button";
 import StatusMessage, { useStatusMessage } from "../ui/StatusMessage";
+import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { FEEDBACK_CHANGED } from "./events";
 import { reasonFor } from "./reasons";
 
@@ -22,6 +23,9 @@ export default function Feedback() {
   const [sending, setSending] = useState<ReadonlySet<number>>(new Set());
   const { message, show, clear } = useStatusMessage();
   const underWay = useRef(new Set<number>());
+  // Closing the dialog can give focus to a "send" button while Enter is still held. One guard
+  // serves every row, as it forgets the key when focus leaves a button.
+  const guardSend = useHeldKeyGuard();
   // The last load asked for is the one shown, so a slow old answer can't undo a newer one.
   const asked = useRef(0);
 
@@ -114,6 +118,7 @@ export default function Feedback() {
                   size="small"
                   aria-disabled={sending.has(note.id)}
                   onClick={(event) => void send(note.id, event.currentTarget)}
+                  {...guardSend}
                 >
                   Send
                 </Button>

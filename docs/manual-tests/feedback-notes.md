@@ -2,7 +2,7 @@
 
 Covers the "Send feedback" dialog, the past notes page and the sending of notes as GitHub issues (#329).
 
-**Never send a test note through `miles` or `miles serve`.** They run the real `gh`, so the note becomes a real, public issue, even on a temporary database. Every row except the owner-run one uses a fake `gh` and invented text.
+**Never send a test note through `miles` or `miles serve`.** They run the real `gh`, so the note becomes a real, public issue, even on a temporary database. `npm run fake-claude`, `fake-calendar` and `real-claude` use a fake `gh` (`real-claude` still bills Claude). Every row except the owner-run one uses a fake `gh` and invented text.
 
 **Setup.** In Git Bash from the worktree root, after `npm run setup` and `npm run build`:
 
@@ -36,6 +36,8 @@ python -c "import json,sys; print(len(json.load(open(sys.argv[1]))['issues']))" 
 | 16 | Past notes keeps the typed text | Set the mode to `ok`. On `/`, press `Alt+F`, type `Half a thought`, Tab to `Past notes`, press Enter, then press `Alt+F`. Delete all the text, press `Esc`, then `Alt+F`. Type `Whole thought`, Tab to `Past notes`, press Enter, press `Alt+F`, `Ctrl+Enter`, Enter, then `Alt+F` | The past notes page shows, and `Half a thought` isn't listed. The dialog opens again with `Half a thought` still in the box. After deleting it and `Esc`, the box is empty. `Whole thought` comes back, is sent, and the box is empty at the next opening | browser |
 | 17 | `Esc` drops edits to text that came back | Press `Alt+F`, type `First version`, Tab to `Past notes`, press Enter, then press `Alt+F`. Type ` edited`, press `Esc`, then `Alt+F` | The box holds `First version`, without ` edited` | browser |
 | 18 | `Esc` during the save sends nothing | Set the mode to `ok` and count the issues. Open `/`, then in the browser's developer tools (F12, Network) add and choose a throttling profile with 5000 ms latency. Press `Alt+F`, type `Never mind this`, press `Ctrl+Enter`, then `Esc` at once. Wait 10 seconds, choose `No throttling`, open `/feedback` and count again | The button reads `cancel` until the dialog closes. `Never mind this` is listed `not sent`, with `send`, and the count is unchanged | browser |
+| 19 | A held Enter on `Cancel` publishes nothing | Set the mode to `signed-out`, send a note `Old note`, close the dialog, then set the mode to `ok` and count the issues. On `/feedback`, Tab to that note's `send`, press `Alt+F`, type `x`, Tab to `cancel`, then hold Enter for about two seconds. Count again | The dialog closes and focus is back on `send`. `Old note` is still `not sent` and the count is unchanged. A new press of Enter then sends it | browser |
+| 20 | A held `Ctrl+Enter` leaves the link in view | Set the mode to `ok`. Press `Alt+F`, type `Held key`, then hold `Ctrl+Enter` for about two seconds | The dialog stays open with `Sent as issue #` and the number as a link. A new press of Enter then closes it | browser |
 
 ## Owner-run row: one real note
 

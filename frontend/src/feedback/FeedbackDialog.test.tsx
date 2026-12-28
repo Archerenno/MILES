@@ -316,6 +316,64 @@ describe("the feedback dialog", () => {
   });
 });
 
+describe("held keys", () => {
+  const enter = { key: "Enter", code: "Enter", repeat: true };
+
+  it("doesn't send an old note with the Enter held on Cancel", async () => {
+    onList = () => json({ notes: [note()] });
+    const user = renderApp("/feedback");
+    const send = await screen.findByRole("button", { name: "Send" });
+    send.focus();
+    await user.keyboard("{Alt>}f{/Alt}half a thought");
+    button(/Cancel/).focus();
+    await user.keyboard("{Enter>}");
+    expect(dialog()).not.toBeInTheDocument();
+    expect(send).toHaveFocus();
+    // jsdom sends no repeats. As a browser does: each presses the button unless prevented.
+    if (fireEvent.keyDown(send, enter)) {
+      fireEvent.click(send);
+    }
+    expect(sends()).toEqual([]);
+  });
+
+  it("keeps the issue's link in view while Ctrl Enter is still held", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}held{Control>}{Enter>}");
+    await waitFor(() => expect(button(/Close/)).toHaveFocus());
+    expect(fireEvent.keyDown(button(/Close/), { ...enter, ctrlKey: true })).toBe(false);
+    expect(dialog()).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "issue #101" })).toBeInTheDocument();
+    // A new press still closes it.
+    await user.keyboard("{/Enter}{Enter}{/Control}");
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("doesn't press Close with a held Enter once Ctrl is let go", async () => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}held{Control>}{Enter>}{/Control}");
+    await waitFor(() => expect(button(/Close/)).toHaveFocus());
+    expect(fireEvent.keyDown(button(/Close/), enter)).toBe(false);
+  });
+
+  it("types no lines with the Enter held on send feedback in the palette", async () => {
+    const user = renderApp();
+    await user.keyboard("{Control>}k{/Control}send feedback{Enter>}");
+    expect(box()).toHaveFocus();
+    expect(fireEvent.keyDown(box(), enter)).toBe(false);
+  });
+
+  it.each([
+    ["Enter", "Enter"],
+    ["a", "KeyA"],
+    ["Backspace", "Backspace"],
+  ])("still repeats %s first pressed in the text box", async (key, code) => {
+    const user = renderApp();
+    await user.keyboard("{Alt>}f{/Alt}");
+    expect(fireEvent.keyDown(box(), { key, code })).toBe(true);
+    expect(fireEvent.keyDown(box(), { key, code, repeat: true })).toBe(true);
+  });
+});
+
 const pastNotes = () => within(dialog()!).queryByRole("link", { name: "Past notes" });
 const pageHeading = () => screen.queryByRole("heading", { level: 1, name: "Feedback" });
 const token = (call: Call) => (call.body as { client_token: string }).client_token;

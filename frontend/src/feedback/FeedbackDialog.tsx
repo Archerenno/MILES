@@ -6,6 +6,7 @@ import { Button } from "../forms/Button";
 import { TextArea } from "../forms/fields";
 import type { Section } from "../sections/registry";
 import { sectionFor } from "../sections/sectionFor";
+import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { announceFeedbackChange, OPEN_FEEDBACK } from "./events";
 import { reasonFor } from "./reasons";
 
@@ -80,6 +81,7 @@ function NoteDialog({ section, initial, onKeep, onReplace, onSaved, onClose }: N
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
+  const guardHeldKeys = useHeldKeyGuard();
   const draft = useRef(initial);
   const [text, setText] = useState(initial.text);
   const [working, setWorking] = useState(false);
@@ -177,9 +179,13 @@ function NoteDialog({ section, initial, onKeep, onReplace, onSaved, onClose }: N
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
+      // A held key must not close the dialog before the issue's link is seen.
+      if (event.repeat) {
+        return;
+      }
       if (saved?.issue_number != null) {
         dialog.current?.close();
-      } else if (!event.repeat) {
+      } else {
         void send();
       }
     }
@@ -198,6 +204,7 @@ function NoteDialog({ section, initial, onKeep, onReplace, onSaved, onClose }: N
       className="dialog feedback-dialog"
       aria-labelledby={`${id}-title`}
       onClose={closed}
+      {...guardHeldKeys}
       onKeyDown={onKeyDown}
     >
       <div className="dialog-body">
