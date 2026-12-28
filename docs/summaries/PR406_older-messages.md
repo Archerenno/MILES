@@ -133,3 +133,12 @@ The setup for these rows is in `docs/TESTING_AND_EVALUATION.md` §51, under "Old
 Ready to merge once the owner has gone through §1.1.
 
 Suggested, not required: add a sentence to the older-messages paragraph saying that the current files win over an older message (§5).
+
+## Cloud handoff
+Issue: #219
+PR: #406
+Branch: feat/issue-219-older-messages
+Base: main
+Plan: plan/issue-219-older-messages.md
+Reviewed: 65ee498748523fc2a7ab13f2a5908463d49a2062
+Needs Verify: none
