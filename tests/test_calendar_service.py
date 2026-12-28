@@ -281,20 +281,22 @@ def test_configured_google_without_a_token_needs_sign_in(settings: Settings) -> 
         assert _states(app)[0] == "needs_sign_in"
 
 
-def test_configured_icloud_has_no_provider_yet(settings: Settings) -> None:
+def test_configured_icloud_is_pulled_by_the_real_provider(settings: Settings) -> None:
     secret = settings.model_copy(
         update={
             "icloud_username": SecretStr("marker-user@example.invalid"),
             "icloud_app_password": SecretStr("marker-password"),
         }
     )
-    app = create_app(secret)
+    app = create_app(secret, calendar_auto_pull=False)
 
     with _started(app):
         assert _states(app) == ["not_configured", "never_pulled"]
-        assert app.state.calendar.refresh() is False
+        # The suite's guard stops the connection before it leaves this computer.
+        assert app.state.calendar.refresh() is True
+        assert app.state.calendar.wait(10)
+        assert _states(app)[1] == "rejected"
         assert "marker" not in repr(_status(app))
-    assert _pull_threads() == []
 
 
 def test_refresh_leaves_an_unconfigured_source_alone(
