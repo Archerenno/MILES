@@ -89,6 +89,7 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Secondary buttons:** "try again" and "clear chat" have the outline colour, 44px high, 15px.
 - **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
 - **Clear chat:** at the far right of the heading row, after the spend line, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
+- **Older messages used (#219):** under a reply that was sent any, a muted line like the `from:` one: "used older messages from: 3 Nov 2030, 20 Jan 2031". The year always shows.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
