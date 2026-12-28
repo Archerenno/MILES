@@ -3,13 +3,15 @@
 Issue #299, the last task (T14) of epic #121. Plan: `plan/issue-299-focus-timer-manual-tests.md`. One review round, approved with no declines.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 Rated: 3f766b31c1326d5f1df4a61c27b416d2c0e30626
+
+Raised from low by the pipeline's floors: testing-table rows 2 to 18 are the only check that the page works as written, and Verify hasn't run them. The items in §5 also need the owner. The two axes below are unchanged.
 
 - Technical risk: low. The PR adds one test and changes documents. No source code, stored data or setting changes, so the app behaves the same with or without it. The worst case is a wrong step in the test page or a gap in the new test, which could hide a later timer fault. Reverting the PR removes all of it.
 - Design decisions: low. There are none (§3).
 - Considered higher: med, because no automated test checks that the page's own steps work (criteria 1 to 3 of the plan). It doesn't apply, because the rubric rates docs and test-only changes low, and the timer code the steps exercise is unchanged and has its own tests.
-- Criteria resting only on testing-table rows: 2 to 18 (that the page works as written, including reaching the 15-minute mark and the 4-hour flag without waiting). The implementer carried them out once (§2.1). Nobody has repeated them.
+- Criteria resting only on testing-table rows: 2 to 18 (that the page works as written, including reaching the 15-minute mark and the 4-hour flag without waiting). The implementer carried them out once (§2.1). The first reviewer repeated them in Chromium with the same results. Verify has not run them.
 
 ## 2. What was built
 
