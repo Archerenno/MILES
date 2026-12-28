@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from conftest import SlowServer
-from miles import cli, desktop, instance, shortcuts, win32, windowed
+from miles import cli, desktop, instance, shortcuts, update, win32, windowed
 from miles.cli import main
 from miles.config import Settings
 from miles.db.migrate import migrate_to_head
@@ -67,6 +67,19 @@ def events(monkeypatch: pytest.MonkeyPatch) -> FakeEvents:
     return fake
 
 
+@pytest.fixture(autouse=True)
+def offers(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """Replaces the update check. Holds ``minimised`` for each time it was made."""
+    made: list[bool] = []
+
+    def offer(root: Path, minimised: bool) -> bool:
+        made.append(minimised)
+        return False
+
+    monkeypatch.setattr(update, "offer", offer)
+    return made
+
+
 @pytest.fixture
 def port(monkeypatch: pytest.MonkeyPatch, free_port: int) -> int:
     monkeypatch.setenv("MILES_PORT", str(free_port))
@@ -95,7 +108,14 @@ def window(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
 
 @pytest.mark.parametrize("argv, asked", [([], 1), (["--minimised"], 0)])
 def test_a_second_start_asks_the_first_to_show_and_starts_nothing(
-    argv, asked, events: FakeEvents, port: int, settings: Settings, window, messages
+    argv,
+    asked,
+    events: FakeEvents,
+    port: int,
+    settings: Settings,
+    window,
+    messages,
+    offers,
 ) -> None:
     with instance.claim(settings.private_dir) as first, socket.socket() as other:
         # The first copy holds the port; the second must not even try it.
@@ -108,6 +128,25 @@ def test_a_second_start_asks_the_first_to_show_and_starts_nothing(
         assert events.foreground == asked
         assert shown.wait(5 if asked else 0.2) is bool(asked)
     assert window == []
+    assert offers == []
+
+
+@pytest.mark.parametrize("argv, minimised", [([], False), (["--minimised"], True)])
+def test_a_first_start_offers_an_update_then_opens(
+    argv, minimised, port: int, window, offers, messages
+) -> None:
+    assert windowed.main(argv) == 0
+    assert offers == [minimised]
+    assert len(window) == 1
+
+
+def test_an_update_starts_instead_of_miles(
+    monkeypatch: pytest.MonkeyPatch, port: int, settings: Settings, window, messages
+) -> None:
+    monkeypatch.setattr(update, "offer", lambda root, minimised: True)
+    assert windowed.main([]) == 0
+    assert window == messages == []
+    assert not settings.db_path.exists()
     assert messages == []
     assert not settings.db_path.exists()
 

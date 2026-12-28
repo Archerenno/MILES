@@ -47,11 +47,14 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     show_error: Callable[[str], None] | None = None,
+    offer_update: Callable[[Path, bool], bool] | None = None,
 ) -> int:
     """Run the ``miles`` command and return its exit code.
 
     ``show_error`` is for a start with no terminal: it gets the message of a
-    failed start instead of the error output.
+    failed start instead of the error output. ``offer_update`` gets the repo root and
+    whether the window starts minimised, just before the first copy of MILES opens.
+    If it returns true, an update has started and MILES doesn't open.
     """
     args = _build_parser().parse_args(argv)
     if args.command == "shortcuts":
@@ -60,7 +63,11 @@ def main(
         if args.command == "serve":
             _serve()
         else:
-            _desktop(minimised=args.minimised, unseen=show_error is not None)
+            _desktop(
+                minimised=args.minimised,
+                unseen=show_error is not None,
+                offer_update=offer_update,
+            )
     except StartupError as error:
         message = f"MILES could not start: {error}"
         if show_error is None:
@@ -116,7 +123,12 @@ def _shortcuts(action: str) -> int:
     return 0
 
 
-def _desktop(*, minimised: bool, unseen: bool) -> None:
+def _desktop(
+    *,
+    minimised: bool,
+    unseen: bool,
+    offer_update: Callable[[Path, bool], bool] | None,
+) -> None:
     from miles import desktop  # only this command needs it
 
     settings = _load_settings()
@@ -129,6 +141,9 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
             if not minimised:
                 claim.ask_to_show()
             print("MILES is already open.")
+            return
+        # Before the database, which a newer version may upgrade.
+        if offer_update is not None and offer_update(find_repo_root(), minimised):
             return
         with _prepared_server(settings) as (server, sock):
             print(
