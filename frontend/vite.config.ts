@@ -1,11 +1,28 @@
+import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+
+// Records the commit in dist/, for the update check in src/miles/update.py.
+const buildCommit: Plugin = {
+  name: "miles-build-commit",
+  apply: "build",
+  generateBundle() {
+    let commit: string;
+    try {
+      commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
+    } catch {
+      this.warn("no Git commit found, so MILES can't tell how old this build is");
+      return;
+    }
+    this.emitFile({ type: "asset", fileName: "build-commit.txt", source: commit });
+  },
+};
 
 export default defineConfig(({ mode }) => {
   // Same rule as the backend: process environment first, then the repo-root .env.
@@ -20,7 +37,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), buildCommit],
     build: {
       outDir: "dist",
       emptyOutDir: true,
