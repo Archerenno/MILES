@@ -1,10 +1,10 @@
 # PR #409: Chat says which files it left out
 
-Issue #377. Plan: `plan/issue-377-skipped-files-note.md`. One review round, approved first time.
+Issue #377. Plan: `plan/issue-377-skipped-files-note.md`. Approved in review, then again after `main` was merged in at the owner's request to clear the conflicts.
 
 ## 1. Criticality
 Criticality: med
-Rated: 585b285dff943ae357e5da5bb5c4ec2ec71b15d7
+Rated: afe4aa932bb299e5e0f9b872a69efe14c7fb6f12
 
 - Technical risk: med. The change spans file reading, stored chat messages, the chat API and the Chat screen, and adds one column to the real message table when MILES next starts (§4.1). The column is additive: no existing message is changed, and MILES copies the database first. If the code is wrong, the owner sees a wrong or missing note, or a good file is no longer used in answers. Reverting the PR puts that right and loses no message. The older code won't start on the upgraded database until it is stepped back, though (§4.2). No new data goes to Claude, the log or any service.
 - Design decisions: med. Chat is a core part and the owner will notice the new line under replies (§3.1), but how answers are made stays the same.
@@ -14,7 +14,7 @@ Rated: 585b285dff943ae357e5da5bb5c4ec2ec71b15d7
 ## 2. What was built
 
 ### 2.1 Saying why an answer may be missing something
-When Chat answers, it searches the owner's notes, lists, reminders, goals, tickets and other system documents. A file it couldn't use was dropped in silence, so a missing answer looked as if the owner had never written it down. Each reply now ends with a line such as `2 files left out: broken.txt, huge.txt`, in the same muted style as the `from:` line and directly below it. It gives file names only, with no folder and no contents. With nothing left out, there is no line (`frontend/src/sections/Chat.tsx`).
+When Chat answers, it searches the owner's notes, lists, reminders, goals, tickets and other system documents. A file it couldn't use was dropped in silence, so a missing answer looked as if the owner had never written it down. Each reply now ends with a line such as `2 files left out: broken.txt, huge.txt`, in the same muted style as the `from:` line and directly below it. A long `from:` line now opens and closes with `more` and `less` (PR #401, already in `main`). The note sits outside that, so it shows in full whether the list is closed or open, and also on a reply with no sources. It gives file names only, with no folder and no contents. With nothing left out, there is no line (`frontend/src/sections/Chat.tsx`).
 
 ### 2.2 Which files are named
 A file is named when it is over 1 MiB, is damaged, or exists but can't be opened. The other files are still used for the answer. A file that doesn't exist is normal and isn't mentioned. The names are collected while the files are read (`src/miles/ai/files.py`).
@@ -23,7 +23,7 @@ A file is named when it is over 1 MiB, is damaged, or exists but can't be opened
 The names are saved with the reply, as the titles are, so an old reply still explains itself after a reload, even once the files are repaired. Replies saved before this change show no note, because nobody recorded what they left out.
 
 ### 2.4 Compared with the plan
-Built as planned, with no divergence.
+Built as planned, with no divergence. Merging `main` changed only how the note fits with PR #401's shorter `from:` line (§2.1).
 
 ## 3. Design decisions
 
@@ -48,8 +48,8 @@ The planner chose to store the names with the reply (`ASSUMED:`) instead of show
 
 1. **One database change.** Revision `688671996607` adds the nullable column `message.skipped_files`. SQLite adds it in place, so the table isn't rebuilt and message ids are still never reused. A test steps the change back and forward and checks that the messages stay.
 2. **Going back needs one more step than reverting.** Older code refuses to start on a database whose revision it doesn't know, as with every migration here. Before reverting, run `npm run alembic -- downgrade eefb818b2246`, which removes only the stored names. Restoring the copy made before the upgrade also works, but loses anything saved since ("Going back to a copy" in `docs/architecture.md`).
-3. **Another migration may merge first.** Then `main` would have two newest revisions and MILES wouldn't start. The `down_revision` here must be pointed at the other one before merging.
-4. **PR #401 changes the line next to this one** in `Chat.tsx`. Whichever merges second has a small conflict: keep both lines.
+3. **Another migration may merge first.** The open PRs #406 and #342 each add one that follows the same revision as this one, `eefb818b2246`, which is still the newest on `main`. If either merges first, `main` would have two newest revisions after this PR and MILES wouldn't start. The `down_revision` here must first be pointed at the other one, and the step-down command in §4.2 must then name that revision instead.
+4. **The conflicts with `main` are fixed.** PR #401 had changed the line next to this one in `Chat.tsx`. Both are kept, and a new test checks that the note stays outside the closed list.
 5. **Privacy.** File names can be personal. They stay in the local database and on the screen. A test checks that they reach neither the request to Claude nor the log.
 6. **Odd names are cleaned.** Characters that aren't valid text become `?`, because such a name could not be saved and the reply would fail.
 7. **The database doesn't check that only MILES's messages have names.** Only the reply code writes them, so this matters only to future code.
@@ -57,8 +57,8 @@ The planner chose to store the names with the reply (`ASSUMED:`) instead of show
 ## 5. Check before deciding to merge
 
 1. **Verify hasn't run.** The rows in §7 run on the laptop from `/autoship-land`. Nobody has looked at the new line in a browser yet. The API was tried here with invented files and gave the expected names for a damaged and an oversized file.
-2. **The migration order** (§4.3) and the **conflict with PR #401** (§4.4), at merge time.
-3. **Two backend tests failed in the builder's cloud run:** `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. The builder puts this down to the cloud machine's proxy, a problem already listed in `docs/TODO.md`. The reviewer reports CI green on commit `585b285d`.
+2. **The migration order** (§4.3), at merge time: has #406 or #342 merged first?
+3. **Two backend tests fail in the cloud container:** `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. This is put down to the container's proxy, a problem already listed in `docs/TODO.md`. CI is green on `afe4aa93`.
 4. **Is a note under every reply right** while a file stays broken (§3.1)? It can be changed after merging.
 5. **Is any file in use saved as UTF-16?** It will now be named and not searched (§3.2).
 
@@ -66,8 +66,8 @@ The planner chose to store the names with the reply (`ASSUMED:`) instead of show
 
 - `docs/architecture.md`: damaged files are skipped, and where the names go (reviewer's wording).
 - `docs/conventions/backend.md`: the new column (reviewer's wording).
-- `docs/design.md`: the second muted line (reviewer's wording).
-- `docs/manual-tests/chat-other-files.md`: rows 21 to 27, the same as §7.
+- `docs/design.md`: the second muted line, and that it shows with the list closed, open or absent.
+- `docs/manual-tests/chat-other-files.md`: rows 21 to 27, the same as §7. Rows 21, 22, 23 and 25 now open the sources with `more`.
 - `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/focus-timer-tables.md`: the newest revision's id in existing rows. Section 37 also moves its "one before" revision, and one step-down row now names its target.
 - `docs/TODO.md`: the choices in §3 for the owner to confirm.
 
@@ -77,11 +77,11 @@ Run in Git Bash from the worktree root, after `npm run setup`. The numbers are t
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 21 | A reply names no file when none was left out | In one window run `npm run fake-claude -- --port 8775 --folder "$TEMP/miles-issue326/left"` (the folder must not exist yet) and start the UI dev server. In another: `N="$TEMP/miles-issue326/left/private/notes"; mkdir -p "$N"; printf '# Good list\n\n- Copper walrus\n' > "$N/good.txt"`. Open `/chat` and send `copper walrus` | The reply's `from:` line ends with `Good list`. The words `left out` appear nowhere | browser | pending |
-| 22 | One damaged file is named, without a restart | After row 21, in the same second window: `printf 'copper walrus\0' > "$N/damaged.txt"`. Send `copper walrus` again | Directly under the new reply's `from:` line, in the same small muted text: `1 file left out: damaged.txt`. The `from:` line still ends with `Good list`. No folder shows. The first reply still has no such line | browser | pending |
-| 23 | A file over 1 MiB is named too, and the good file is still used | After row 22: `head -c 1100000 /dev/zero \| tr '\0' 'a' > "$N/huge.txt"`. Send `copper walrus` again | Under the new reply: `2 files left out: damaged.txt, huge.txt`. Its `from:` line still ends with `Good list` | browser | pending |
+| 21 | A reply names no file when none was left out | In one window run `npm run fake-claude -- --port 8775 --folder "$TEMP/miles-issue326/left"` (the folder must not exist yet) and start the UI dev server. In another: `N="$TEMP/miles-issue326/left/private/notes"; mkdir -p "$N"; printf '# Good list\n\n- Copper walrus\n' > "$N/good.txt"`. Open `/chat` and send `copper walrus` | The reply's `from:` line is cut and ends in `more`. Opened, it ends with `Good list`. The words `left out` appear nowhere | browser | pending |
+| 22 | One damaged file is named, without a restart | After row 21, in the same second window: `printf 'copper walrus\0' > "$N/damaged.txt"`. Send `copper walrus` again | Directly under the new reply's `from:` line, in the same small muted text: `1 file left out: damaged.txt`. The `from:` line, opened with `more`, still ends with `Good list`. No folder shows. The first reply still has no such line | browser | pending |
+| 23 | A file over 1 MiB is named too, and the good file is still used | After row 22: `head -c 1100000 /dev/zero \| tr '\0' 'a' > "$N/huge.txt"`. Send `copper walrus` again | Under the new reply: `2 files left out: damaged.txt, huge.txt`. Its `from:` line, opened with `more`, still ends with `Good list` | browser | pending |
 | 24 | The note stays with the reply it belongs to, and stops once the files are gone | After row 23: `rm "$N/damaged.txt" "$N/huge.txt"`. Send `copper walrus` again, then reload the page | The newest reply has no `left out` line. After the reload the second reply still says `1 file left out: damaged.txt`, the third `2 files left out: damaged.txt, huge.txt`, and the first and fourth nothing | browser | pending |
-| 25 | A file Windows refuses to open is named (Windows only) | After row 24: `printf 'copper walrus' > "$N/locked.txt"; MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /deny "*S-1-1-0:(RD)"`. Send `copper walrus`. Then undo it: `MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /remove:d "*S-1-1-0"` | Under the new reply: `1 file left out: locked.txt`, and its `from:` line still ends with `Good list` | browser | pending |
+| 25 | A file Windows refuses to open is named (Windows only) | After row 24: `printf 'copper walrus' > "$N/locked.txt"; MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /deny "*S-1-1-0:(RD)"`. Send `copper walrus`. Then undo it: `MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /remove:d "*S-1-1-0"` | Under the new reply: `1 file left out: locked.txt`, and its `from:` line, opened with `more`, still ends with `Good list` | browser | pending |
 | 26 | Damaged, over the limit and unreadable files are named in every place that is searched; blank ones and folders aren't; names reach neither Claude nor the log | `uv run --frozen pytest -q tests/test_ai_files.py -k "left_out or leaves_out or broken_is_not_named"; echo "exit $?"` | `3 passed` and `exit 0` | cli | pending |
 | 27 | A reply stored before the update has no note, and the update keeps every message | `uv run --frozen pytest -q tests/test_db_conversation.py -k skipped_files; echo "exit $?"` | `1 passed` and `exit 0` | cli | pending |
 
