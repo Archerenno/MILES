@@ -39,7 +39,7 @@ flowchart LR
     ai -. asks .-> rules
 ```
 
-My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline and the most relevant parts of my systems document, not the whole database.
+My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline of my systems document and the document itself (only the most relevant parts if it's too long, or the monthly AI cap is reached), not the whole database.
 
 **Built with** Python, FastAPI and SQLite, React and TypeScript, and the Claude API. The [architecture guide](docs/architecture.md) covers how the parts fit together, and the [design guide](docs/design.md) covers the look.
 
@@ -65,7 +65,7 @@ npm run build    # build the UI
 uv run miles     # open MILES
 ```
 
-It's early, so for now the window shows only a simple Home page and the calendar's week and day views. Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
+It's early, so for now the window shows only a simple Home page, Chat, the calendar's week and day views, my hours and the first Systems pages. To open MILES with one click and start it with Windows, see [this guide](docs/setup/start-with-windows.md). Settings, checks and running without the window are in the [local setup guide](docs/setup/local-setup.md).
 
 ## For contributors and agents
 

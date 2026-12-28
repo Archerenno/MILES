@@ -1,5 +1,7 @@
 import { openLapseLog } from "../activity/openLapseLog";
+import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
 import type { Section } from "../sections/registry";
+import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
 import type { Shortcut } from "./shortcuts";
 
 /** What an action's `run` can use. */
@@ -35,6 +37,41 @@ export const actions: readonly Action[] = [
     run: () => openLapseLog(),
   },
   {
+    id: "timer-start",
+    label: "Start or resume the timer",
+    keywords: ["focus", "work"],
+    shortcut: { key: "s", alt: true },
+    run: () => sendTimerCommand("start"),
+  },
+  {
+    id: "timer-need",
+    label: "Pause the timer for a need",
+    keywords: ["focus", "break"],
+    shortcut: { key: "n", alt: true },
+    run: () => sendTimerCommand("need"),
+  },
+  {
+    id: "timer-off-task",
+    label: "Pause the timer off task",
+    keywords: ["focus", "break"],
+    shortcut: { key: "o", alt: true },
+    run: () => sendTimerCommand("off_task"),
+  },
+  {
+    id: "timer-stop",
+    label: "Stop the timer",
+    keywords: ["focus", "end"],
+    shortcut: { key: "x", alt: true },
+    run: () => sendTimerCommand("stop"),
+  },
+  {
+    id: "timer-warning-close",
+    label: "Close the timer warning",
+    keywords: ["focus", "dismiss"],
+    shortcut: { key: "w", alt: true },
+    run: () => closeTimerWarning(),
+  },
+  {
     id: OPEN_PALETTE,
     label: "Open the command palette",
     shortcut: { key: "k", ctrl: true },
@@ -47,6 +84,15 @@ export const actions: readonly Action[] = [
     shortcut: { key: "?" },
     run: (context) => context.openHelp(),
   },
+  ...CALENDAR_CONTROLS.map(
+    ({ action, actionLabel, key }): Action => ({
+      id: `calendar-${action}`,
+      label: actionLabel,
+      shortcut: { key },
+      section: "calendar",
+      run: () => runCalendarAction(action),
+    }),
+  ),
 ];
 
 /** Every action: one "Go to" for each section, then `others`. */

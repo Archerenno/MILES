@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Commands } from "../actions/Commands";
+import { actions } from "../actions/registry";
 import type { CalendarStatus, SourceState, SourceStatus } from "../api/calendar";
 import { calendarStatus, icloudStatus, sourceStatus } from "../calendar/test-status";
 import Calendar from "./Calendar";
+import { sections } from "./registry";
 
 // The source lines, refresh, polling and freshness messages, with fake timers.
 
@@ -57,6 +60,8 @@ async function open(path = "/calendar?view=day&date=2031-04-01") {
   const view = render(
     <MemoryRouter initialEntries={[path]}>
       <Calendar />
+      {/* The keys are the registry's, so its listener is needed. */}
+      <Commands sections={sections} actions={actions} />
     </MemoryRouter>,
   );
   await pass();

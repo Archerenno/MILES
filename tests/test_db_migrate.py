@@ -1,10 +1,12 @@
 """Tests for the migration runner (temp directories and synthetic data only)."""
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, inspect, text
+from sqlalchemy.exc import OperationalError
 
 from conftest import head_revision, table_names, write_revision
 from miles.config import Settings, load_settings
@@ -54,6 +56,12 @@ def test_second_call_changes_nothing(
         "calendar",
         "calendar_event",
         "calendar_source",
+        "checklist_item",
+        "checklist_occurrence",
+        "checklist_occurrence_task",
+        "checklist_section",
+        "checklist_series",
+        "checklist_template",
         "conversation",
         "day_off",
         "ledger_entry",
@@ -63,6 +71,11 @@ def test_second_call_changes_nothing(
         "sqlite_sequence",
         "system",
         "system_primitive",
+        "tag",
+        "task",
+        "task_list",
+        "task_occurrence",
+        "task_tag",
         "work_pause",
         "work_run",
     ]
@@ -282,3 +295,17 @@ def test_errors_do_not_show_statement_parameters(
     assert "UNIQUE constraint failed" in str(error)
     assert "synthetic-secret" not in str(error)
     assert "synthetic-secret" not in str(error.__cause__)
+
+
+def test_another_database_error_shows_only_sqlite_own_message(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: object) -> None:
+        cause = sqlite3.OperationalError("made-up reason")
+        raise OperationalError("SELECT made_up", {}, cause)
+
+    monkeypatch.setattr(migrate.command, "upgrade", fail)
+    assert str(_assert_setup_error(settings)) == (
+        f"Could not set up the MILES database at {settings.db_path}: "
+        "made-up reason. Check MILES_DB_PATH."
+    )

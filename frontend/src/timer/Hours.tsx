@@ -1,5 +1,8 @@
+import { getHours } from "../api/hours";
 import ErrorBoundary from "../shell/ErrorBoundary";
-import { useHours } from "./useHours";
+import { ChecklistEditor } from "./ChecklistEditor";
+import { DaysOff } from "./DaysOff";
+import { useReloaded } from "./useReloaded";
 
 /** "3h 05m". Rounded down, so it never claims time that wasn't worked. */
 export function formatHours(seconds: number): string {
@@ -17,7 +20,7 @@ function Tile({ label, seconds }: { label: string; seconds: number | null }) {
 }
 
 function HoursPage() {
-  const { hours, failed } = useHours();
+  const { value: hours, failed, reload } = useReloaded(getHours);
 
   return (
     <div className="hours">
@@ -43,7 +46,9 @@ function HoursPage() {
           </div>
         </>
       )}
-      {/* Days off (T12) and the checklist editor (T13) go here. */}
+      {/* A change of days off changes the average. */}
+      <DaysOff onChange={reload} />
+      <ChecklistEditor />
     </div>
   );
 }

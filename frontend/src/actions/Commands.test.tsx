@@ -87,6 +87,11 @@ describe("command palette", () => {
       "Go to Start",
       "Go to Notes",
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -101,7 +106,13 @@ describe("command palette", () => {
       "Go to Chat",
       "Go to Calendar",
       "Go to HoursAlt H",
+      "Go to Systems",
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
     ]);
   });
@@ -145,6 +156,37 @@ describe("command palette", () => {
     await user.keyboard("{Control>}k{/Control}frob");
     fireEvent.keyDown(field(), { key: "Enter", repeat: true });
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("opens once while Ctrl+K is held, and keeps every repeat from the browser", () => {
+    renderApp();
+    const chord = { key: "k", code: "KeyK", ctrlKey: true };
+
+    expect(fireEvent.keyDown(document.body, chord)).toBe(false);
+    fireEvent.change(field(), { target: { value: "fro" } });
+    for (let repeat = 0; repeat < 3; repeat++) {
+      expect(fireEvent.keyDown(field(), { ...chord, repeat: true })).toBe(false);
+    }
+
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(field()).toHaveValue("fro");
+  });
+
+  it("keeps a held chord from the browser with no dialog open, and runs nothing", () => {
+    renderApp();
+
+    expect(fireEvent.keyDown(document.body, { key: "k", ctrlKey: true, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(document.body, { key: "p", altKey: true, repeat: true })).toBe(false);
+
+    expect(palette()).not.toBeInTheDocument();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("types nothing when Ctrl is let go before K", () => {
+    renderApp();
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+
+    expect(fireEvent.keyDown(field(), { key: "k", code: "KeyK", repeat: true })).toBe(false);
   });
 
   it("runs an action that is clicked", async () => {
@@ -209,6 +251,11 @@ describe("shortcuts", () => {
     const rows = within(help()!).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Log a lapseL",
+      "Start or resume the timerAlt S",
+      "Pause the timer for a needAlt N",
+      "Pause the timer off taskAlt O",
+      "Stop the timerAlt X",
+      "Close the timer warningAlt W",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",

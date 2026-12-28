@@ -309,7 +309,25 @@ p {
   gap: var(--space-2);
 }
 
+/* Secondary buttons in the card: the height of the other controls. */
+.chat-heading .button,
+.message-failed .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.message-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 .spend {
+  /* Takes the room between the heading and any button, wrapping its text rather than the row. */
+  flex: 1 1 12rem;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -352,6 +370,8 @@ p {
   margin-inline: calc(-1 * var(--space-1));
   padding: var(--space-1);
   overflow-y: auto;
+  /* Chat.tsx holds the position itself when an older page goes in. */
+  overflow-anchor: none;
 }
 
 .messages {
@@ -390,7 +410,8 @@ p {
 }
 
 .card p.message-failure,
-.card p.chat-error {
+.card p.chat-error,
+.card p.dialog-error {
   color: var(--color-attention);
 }
 
@@ -403,6 +424,240 @@ p {
 .composer label {
   color: var(--color-muted);
   font-size: var(--font-size-small);
+}
+
+/* One line, however long the question is: the panel above holds it in full. */
+.composer label.composer-answering {
+  overflow: hidden;
+  color: var(--color-highlight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A large question can leave the conversation no room. Tabbing into it, to read back or to
+   reach "Try again", gets some from the choices until the focus leaves. */
+.chat:has(.question-panel) .chat-log:focus-within {
+  min-height: 4rem;
+}
+
+.question-panel-meta .question-waiting {
+  color: var(--color-highlight);
+}
+
+/* The waiting question, directly above the text box. The conversation above gives up its
+   room first. Then the choices, or the answers to check, scroll, so that the question and
+   the footer stay in sight. The panel itself scrolls only if even that isn't enough. */
+.question-panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  border-top: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.question-panel > * {
+  flex-shrink: 0;
+}
+
+.question-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.card .question-panel p {
+  margin: 0;
+}
+
+.card .question-panel p.question-prompt {
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+/* A long question scrolls by itself, from its top, so it can't push the footer away. It
+   gives way further only once the choices can't. */
+.card .question-panel > p.question-prompt {
+  flex-shrink: 1;
+  min-height: 1lh;
+  max-height: 6lh;
+  overflow-y: auto;
+}
+
+.question-options {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Gives way before the question does, down to the highlighted choice (QuestionPanel.tsx
+   sets that height). */
+.question-panel > .question-options {
+  flex-shrink: 1000;
+  min-height: 2.25rem;
+  overflow-y: auto;
+}
+
+.question-option {
+  flex-shrink: 0;
+}
+
+/* The list's own outline would sit far from the choice the keys act on. */
+.question-options:focus-visible {
+  outline: none;
+}
+
+.question-options:focus-visible .question-option[aria-selected="true"] {
+  border-width: 2px;
+  padding-inline-start: calc(0.5rem - 1px);
+}
+
+/* The highlighted choice has a mark and an outline, so colour is never the only sign. */
+.question-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.question-option[aria-selected="true"] {
+  border-color: var(--color-highlight);
+}
+
+.question-marker {
+  color: var(--color-highlight);
+  font-family: var(--font-mono);
+  visibility: hidden;
+}
+
+.question-option[aria-selected="true"] .question-marker {
+  visibility: visible;
+}
+
+.question-options-paused .question-option {
+  color: var(--color-muted);
+}
+
+.question-options[aria-disabled="true"] .question-option {
+  cursor: default;
+}
+
+.card .question-panel .question-picked,
+.card .question-panel p.question-unanswered,
+.card .question-panel p.question-keys {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.question-option .question-picked {
+  margin-inline-start: auto;
+}
+
+.card .question-panel p.question-answer {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+}
+
+/* Only the answers scroll, so that the buttons under them stay in sight. */
+.question-panel > .question-review {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+/* The move or send buttons, then the keys that work now. */
+.question-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* Beside the buttons, on as many lines as it needs, so that it doesn't take a row of its own. */
+.question-buttons + .question-keys {
+  flex: 1 1 14rem;
+  text-align: right;
+}
+
+/* At the smallest window the space goes to the panel. */
+@media (max-height: 43.75rem) {
+  .card.chat {
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .chat h1 {
+    font-size: 1.25rem;
+  }
+
+  .question-panel {
+    gap: 0.25rem;
+    padding-top: var(--space-1);
+  }
+
+  .card .question-panel > p.question-prompt {
+    max-height: 3lh;
+  }
+
+  .card .question-panel p.question-keys {
+    line-height: 1.3;
+  }
+
+  /* One line while it takes an answer. */
+  .composer:has(.composer-answering) .text-field {
+    height: 2.875rem;
+  }
+}
+
+.question-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.question-buttons .button {
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-small);
+}
+
+.chat-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.card p.question-outcome {
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  /* Words of several lines keep them, as on the check. */
+  white-space: pre-wrap;
+}
+
+.composer .text-field:disabled {
+  border-style: dashed;
+  cursor: default;
 }
 
 .composer-row {
@@ -633,6 +888,15 @@ p {
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-1);
+}
+
+/* The checklist before a work block. It scrolls, so the heading and buttons stay in view. The
+   padding leaves room for the focus ring. */
+.presession-list {
+  max-height: calc(100vh - 15rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-1);
 }
 
 /* A labelled native field. */
@@ -930,6 +1194,49 @@ p {
   color: var(--color-attention);
 }
 
+.timer-key {
+  font-family: inherit;
+  text-transform: none;
+}
+
+.timer-failed {
+  color: var(--color-muted);
+}
+
+/* The warning before a run is flagged (frontend/src/timer/WarningPopup.tsx). Not a modal: it
+   takes no focus and dims nothing. A strip of page around it sets it apart without a border. */
+.timer-warning {
+  position: fixed;
+  z-index: 1;
+  top: var(--space-3);
+  left: 50%;
+  translate: -50% 0;
+  width: min(28rem, calc(100vw - 2 * var(--space-3)));
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  outline: var(--space-2) solid var(--color-bg);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+
+.timer-warning h2 {
+  margin: 0;
+  color: var(--color-attention);
+  font-family: var(--font-display);
+  font-size: var(--font-size-wordmark);
+  font-weight: 400;
+}
+
+.timer-warning p {
+  margin: 0;
+}
+
+.timer-warning-time {
+  color: var(--color-attention);
+  font-family: var(--font-display);
+  font-size: 2.625rem;
+}
+
 /* Near the top, so that the field stays put while the list changes. */
 .palette {
   margin-top: 12vh;
@@ -1052,6 +1359,35 @@ p {
   line-height: 1.25;
 }
 
+/* Days off, below the tiles (frontend/src/timer/DaysOff.tsx). */
+.days-off {
+  padding: var(--space-3);
+}
+
+.days-off .field-row {
+  align-items: flex-end;
+}
+
+.days-off form p {
+  margin-top: var(--space-1);
+}
+
+.card p.dialog-error {
+  color: var(--color-attention);
+}
+
+/* Read out while empty too, without leaving a gap. */
+.days-off-status:empty {
+  position: absolute;
+}
+
+.days-off .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* Form parts (src/forms). Style a control here, never on a page. */
 
 /* Not .field: that is a page's own labelled native field, above. */
@@ -1079,7 +1415,8 @@ p {
   font: inherit;
 }
 
-.field-control[type="number"] {
+.field-control[type="number"],
+.field-control[type="date"] {
   max-width: 12rem;
 }
 
@@ -1232,4 +1569,176 @@ textarea.field-control {
 
 .list-editor .list-editor {
   padding-inline-start: var(--space-3);
+}
+
+/* The checklist editor (frontend/src/timer/ChecklistEditor.tsx). Its rows are laid out as the
+   list editor's. */
+.checklist {
+  padding: var(--space-3);
+}
+
+/* Each row's field is named for a screen reader only: the text in it says what it is. */
+.checklist .list-editor-item .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.checklist-unsaved {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-small);
+}
+
+.checklist-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.card p.checklist-error {
+  color: var(--color-attention);
+}
+
+/* Out of the flow, so that the mounted but empty region adds no gap. */
+.checklist-error:empty {
+  position: absolute;
+}
+
+/* The Systems section (frontend/src/sections/systems). Layout, lists and links only: controls
+   are the form parts'. */
+.systems h1 {
+  overflow-wrap: anywhere;
+}
+
+/* Focused when a page opens, so a screen reader starts there. It can't be operated. */
+.systems h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Stays in view, so the answer to a button low on a long page is seen. */
+.systems > .status-message {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.systems > .status-message p {
+  background: var(--color-card);
+}
+
+.systems h2 {
+  margin: 0;
+  color: var(--color-muted);
+  font-family: var(--font-display);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+}
+
+.systems form,
+.system-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.system-part {
+  align-items: stretch;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.system-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.system-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.system-list .system-list {
+  padding-inline-start: var(--space-3);
+}
+
+.system-list li + li,
+.system-list .system-list {
+  border-top: 1px solid var(--color-line);
+}
+
+.system-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  padding-block: var(--space-1);
+}
+
+.system-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-width: 0;
+  min-height: 2.75rem;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.system-mark,
+.system-mark-active {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.system-mark {
+  color: var(--color-muted);
+}
+
+.card .system-mark-active,
+.system-mark-active {
+  color: var(--color-highlight);
+}
+
+.system-summary,
+.system-unsaved {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* Only there to disable a read-only editor's controls together. */
+.system-definition {
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.system-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-attention);
+}
+
+.system-notice p {
+  margin: 0;
+}
+
+.card .system-notice p {
+  color: var(--color-attention);
+}
+
+.system-notice .system-actions {
+  display: flex;
+  gap: var(--space-2);
 }

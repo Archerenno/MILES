@@ -50,6 +50,7 @@ BREAK_OUT = [
     {"number": 1, "value": "long", "label": "Two hours"},
     {"number": 2, "value": "short", "label": "One hour"},
     {"number": 3, "value": "none", "label": "No break"},
+    {"number": 4, "value": "Other", "label": "Other"},
 ]
 LONE_SURROGATE = chr(0xD83D)
 
@@ -430,7 +431,7 @@ def test_a_second_answer_is_refused(api: TestClient, engine: Engine) -> None:
     assert _rows(engine) == before
 
 
-@pytest.mark.parametrize("typed", ["later", "02", "7"])
+@pytest.mark.parametrize("typed", ["later", "02", "7", "Othr"])
 def test_text_that_names_no_choice_gets_the_choices(
     api: TestClient, engine: Engine, typed: str
 ) -> None:
@@ -447,8 +448,7 @@ def test_text_that_names_no_choice_gets_the_choices(
 def test_a_bare_number_is_the_position_and_the_answer_shows_the_match(
     api: TestClient, engine: Engine
 ) -> None:
-    # Today's behaviour, kept on purpose until the owner decides: see "how to stop
-    # a number in a label being confused with the choice's position" in docs/TODO.md.
+    # The owner's decision (2026-12-22): the position, shown as "[2]" in Chat.
     labels = ("2 blocks", "4 blocks", "6 blocks")
     question_id = _ask(engine, choices=[Choice(label, label) for label in labels])
     response = _answer(api, question_id, "2")
@@ -462,13 +462,100 @@ def test_a_bare_number_is_the_position_and_the_answer_shows_the_match(
     }
 
 
+@pytest.mark.parametrize("typed", ["4", "Other", " oTHER "])
+def test_picking_other_asks_for_the_owners_words(
+    api: TestClient, engine: Engine, typed: str
+) -> None:
+    question_id = _ask(engine)
+    before = _rows(engine)
+    body = _assert_error(_answer(api, question_id, typed), 409, "other_needs_text")
+    assert body["detail"] == "Write your own answer for Other."
+    assert _rows(engine) == before
+    assert api.get(f"{URL}/{question_id}").json()["status"] == "pending"
+
+
+def _own(client: TestClient, question_id: int, typed: object) -> httpx.Response:
+    body = {"text": typed, "other": True}
+    return client.post(f"{URL}/{question_id}/answer", json=body)
+
+
+@pytest.mark.parametrize("typed", [" Twenty minutes ", "2", "4", "Other"])
+def test_an_other_answer_is_stored_as_words_and_matches_no_choice(
+    free: TestClient, engine: Engine, typed: str
+) -> None:
+    question_id = _ask(engine)
+    response = _own(free, question_id, typed)
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["answer_value"], body["answer_text"]) == (typed.strip(), typed)
+    assert body["matched_choice"] is None
+    assert body["choices"] == BREAK_OUT
+    assert free.get(f"{URL}/{question_id}").json() == body
+
+
+def test_an_other_answer_that_is_a_listed_choice_is_that_choice(
+    api: TestClient, engine: Engine
+) -> None:
+    body = _own(api, _ask(engine), "one HOUR").json()
+    assert body["answer_value"] == "short"
+    assert body["matched_choice"] == BREAK_OUT[1]
+
+
+@pytest.mark.parametrize(
+    ("typed", "error_type"),
+    [
+        ("  ", "answer_empty"),
+        (LONE_SURROGATE, "lone_surrogate"),
+        ("a" * 4001, "string_too_long"),
+    ],
+)
+def test_an_other_answer_that_cannot_be_stored_is_refused(
+    api: TestClient, engine: Engine, typed: str, error_type: str
+) -> None:
+    question_id = _ask(engine)
+    before = _rows(engine)
+    content = json.dumps({"text": typed, "other": True})
+    response = api.post(
+        f"{URL}/{question_id}/answer",
+        content=content,
+        headers={"content-type": "application/json"},
+    )
+    assert _entry(response)["type"] == error_type
+    assert _rows(engine) == before
+
+
+@pytest.mark.parametrize("other", ["yes", 1, None])
+def test_other_must_be_true_or_false(
+    api: TestClient, engine: Engine, other: object
+) -> None:
+    question_id = _ask(engine)
+    response = api.post(
+        f"{URL}/{question_id}/answer", json={"text": "x", "other": other}
+    )
+    assert _entry(response)["loc"] == ["other"]
+    assert api.get(f"{URL}/{question_id}").json()["status"] == "pending"
+
+
+def test_an_other_answer_after_the_timeout_is_refused(
+    api: TestClient, engine: Engine, clock: Clock
+) -> None:
+    question_id = _ask_timed(engine)
+    _assert_error(_answer(api, question_id, "4"), 409, "other_needs_text")
+    clock.now = START + HOUR
+    _assert_error(_own(api, question_id, "Later"), 409, "already_resolved")
+    body = api.get(f"{URL}/{question_id}").json()
+    assert (body["answer_value"], body["answer_text"]) == ("none", None)
+
+
 def test_a_question_that_changes_after_a_refusal(
     api: TestClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     question_id = _ask(engine)
 
     def refuse_after(act: Callable[[], object]) -> None:
-        def refuse(engine: Engine, question_id: int, typed: str) -> None:
+        def refuse(
+            engine: Engine, question_id: int, typed: str, *, other: bool
+        ) -> None:
             act()
             raise AnswerRefused("no_matching_choice", question_id)
 
@@ -506,7 +593,7 @@ def test_text_the_service_refuses_is_a_422(
     error_type: str,
     msg: str,
 ) -> None:
-    def refuse(*args: object) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
         raise InvalidAnswer(reason)
 
     monkeypatch.setattr(questions, "answer_question", refuse)

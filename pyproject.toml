@@ -17,6 +17,7 @@ dependencies = [
     "icalendar>=7.3.3",
     "recurring-ical-events>=3.10.3",
     "tzdata>=2026.6",
+    "cryptography>=51.0.1",
 ]
 
 [project.scripts]

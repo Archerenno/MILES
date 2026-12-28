@@ -27,7 +27,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 
 import pytest
@@ -35,6 +35,7 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlmodel import Session
 
 from fake_calendar import FakeCalendarProvider
 from fake_claude import FakeClaudeClient
@@ -42,6 +43,8 @@ from miles import config
 from miles.api import create_app, ui
 from miles.config import Settings, load_settings
 from miles.db import create_db_engine, migrate
+from miles.db.tasks import Task, TaskList
+from miles.tasks import service
 from miles.tasks.clock import FixedClock
 
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -86,6 +89,14 @@ def _host_text(host: str | bytes | bytearray) -> str:
     return host if isinstance(host, str) else host.decode("ascii", "replace")
 
 
+def _check_name(host: str | bytes | bytearray | None, port: object = None) -> None:
+    """Raise if looking ``host`` up would leave this computer."""
+    if host:
+        name = _host_text(host)
+        if name.lower() != "localhost" and _ip_address(name) is None:
+            raise OutsideConnectionRefused(name, port)
+
+
 def _check_address(sock: socket.socket, address: object) -> None:
     """Raise unless ``sock`` may connect to ``address``."""
     if sock.family not in (socket.AF_INET, socket.AF_INET6):
@@ -102,6 +113,9 @@ def _refuse_outside_connections(patch: pytest.MonkeyPatch) -> None:
     connect = socket.socket.connect
     connect_ex = socket.socket.connect_ex
     getaddrinfo = socket.getaddrinfo
+    gethostbyname = socket.gethostbyname
+    gethostbyname_ex = socket.gethostbyname_ex
+    gethostbyaddr = socket.gethostbyaddr
 
     def guarded_connect(sock, address):
         _check_address(sock, address)
@@ -112,15 +126,31 @@ def _refuse_outside_connections(patch: pytest.MonkeyPatch) -> None:
         return connect_ex(sock, address)
 
     def guarded_getaddrinfo(host, port, *args, **kwargs):
-        if host:
-            name = _host_text(host)
-            if name.lower() != "localhost" and _ip_address(name) is None:
-                raise OutsideConnectionRefused(name, port)
+        _check_name(host, port)
         return getaddrinfo(host, port, *args, **kwargs)
+
+    def guarded_gethostbyname(host):
+        _check_name(host)
+        return gethostbyname(host)
+
+    def guarded_gethostbyname_ex(host):
+        _check_name(host)
+        return gethostbyname_ex(host)
+
+    def guarded_gethostbyaddr(host):
+        # Unlike a forward lookup, looking up an outside address leaves this computer.
+        name = _host_text(host)
+        ip = _ip_address(name)
+        if name.lower() != "localhost" and (ip is None or not ip.is_loopback):
+            raise OutsideConnectionRefused(name, None)
+        return gethostbyaddr(host)
 
     patch.setattr(socket.socket, "connect", guarded_connect)
     patch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     patch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+    patch.setattr(socket, "gethostbyname", guarded_gethostbyname)
+    patch.setattr(socket, "gethostbyname_ex", guarded_gethostbyname_ex)
+    patch.setattr(socket, "gethostbyaddr", guarded_gethostbyaddr)
 
     if sys.platform == "win32":
         # asyncio connects through ConnectEx here, which never calls connect().
@@ -257,6 +287,42 @@ def fixed_clock() -> FixedClock:
     return FixedClock(FIXED_TODAY)
 
 
+@pytest.fixture
+def task_session(settings: Settings, engine: Engine) -> Iterator[Session]:
+    """A session on a migrated database, for tests of the task service."""
+    migrate.migrate_to_head(settings)
+    with Session(engine) as session:
+        yield session
+
+
+class TaskFactory:
+    """Synthetic lists and tasks, made through the service. Commits nothing."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.made = 0
+
+    def _name(self, kind: str) -> str:
+        self.made += 1
+        return f"Synthetic {kind} {self.made}"
+
+    def list(self, name: str | None = None) -> TaskList:
+        return service.create_list(self.session, name or self._name("list"))
+
+    def task(self, task_list: TaskList | None = None, **fields: object) -> Task:
+        """A task in the inbox, or at the end of ``task_list``."""
+        title = fields.pop("title", None) or self._name("task")
+        task = service.create_inbox_task(self.session, title, **fields)
+        if task_list is not None:
+            service.move_task(self.session, task.id, place="list", list_id=task_list.id)
+        return task
+
+
+@pytest.fixture
+def make(task_session: Session) -> TaskFactory:
+    return TaskFactory(task_session)
+
+
 def head_revision(settings: Settings) -> str:
     """The latest revision in the migrations folder."""
     config = migrate.alembic_config(settings)
@@ -288,6 +354,34 @@ def upgrade():
 """
     path = migrations / "versions" / f"{revision}.py"
     path.write_text(source, encoding="utf-8")
+
+
+class WindowsLike(tzinfo):
+    """UTC+12, failing as the computer's zone does on Windows with Python 3.15.
+
+    Before 1601 that is an ``OverflowError``, and after 3000 an ``OSError``.
+    ``error`` replaces both, to try another type on each side.
+    """
+
+    first = datetime(1601, 1, 1)
+    last = datetime(3000, 12, 31)
+
+    def __init__(self, error: type[Exception] | None = None) -> None:
+        self.error = error
+
+    def utcoffset(self, when: datetime | None) -> timedelta:
+        return timedelta(hours=12)
+
+    def dst(self, when: datetime | None) -> timedelta:
+        return timedelta(0)
+
+    def fromutc(self, when: datetime) -> datetime:
+        utc = when.replace(tzinfo=None)
+        if utc < self.first:
+            raise (self.error or OverflowError)("out of range")
+        if utc > self.last:
+            raise (self.error or OSError)("out of range")
+        return when + timedelta(hours=12)
 
 
 def imported_names(path: Path, root: Path = SRC) -> list[str]:

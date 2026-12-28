@@ -8,7 +8,10 @@ A wall-clock time that daylight saving repeats means its first occurrence
 the change.
 """
 
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
+
+# A moment that every system and zone can convert.
+_SAFE = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 def to_local(instant: datetime, *, zone: tzinfo | None) -> datetime:
@@ -19,6 +22,29 @@ def to_local(instant: datetime, *, zone: tzinfo | None) -> datetime:
     if instant.utcoffset() is None:
         raise ValueError("instant must have a time zone")
     return instant.astimezone(zone)
+
+
+def to_local_held(instant: datetime, *, zone: tzinfo | None) -> datetime:
+    """``to_local``, holding a time that can't be converted to one that can.
+
+    Near year 1 or 9999 (and, on Windows, well inside them) there is no local
+    time to give. The answer is then that of the nearest instant that has one.
+    """
+    try:
+        return to_local(instant, zone=zone)
+    except OverflowError, OSError, ValueError:
+        if instant.utcoffset() is None:
+            raise
+    # The limits differ by system and zone, so search for this one by halving.
+    good, bad = _SAFE, instant.astimezone(UTC)
+    held = to_local(good, zone=zone)
+    while abs(bad - good) > timedelta.resolution:
+        middle = good + (bad - good) // 2
+        try:
+            held, good = to_local(middle, zone=zone), middle
+        except OverflowError, OSError, ValueError:
+            bad = middle
+    return held
 
 
 def to_instant(local: datetime, *, zone: tzinfo | None) -> datetime:

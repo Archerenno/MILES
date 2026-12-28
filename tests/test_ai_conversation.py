@@ -30,6 +30,7 @@ from miles.ai.conversation import (
     MessagePage,
     SendRefused,
     SendResult,
+    clear_conversation,
     current_conversation_id,
     delete_conversation,
     read_messages,
@@ -441,7 +442,10 @@ def test_a_question_is_answered_from_the_document_and_stored(chat: Chat) -> None
     (request,) = client.requests
     assert request.model == "claude-haiku-5-5"
     assert request.max_tokens == 2_000
-    assert _section(request, "system_document") == ["Gear 1 is slow. Gear 2 is quick."]
+    assert _section(request, "system_document") == [
+        "Gear 1 is slow. Gear 2 is quick.",
+        "Swap the blue box for the red box.",
+    ]
     assert _section(request, "outline") == ["Example area\n  Gears\n  Rotation"]
     assert request.messages[-1].text.endswith(
         "Current local date and time: Tuesday 15 December 2026, 12:00"
@@ -456,7 +460,10 @@ def test_a_question_is_answered_from_the_document_and_stored(chat: Chat) -> None
     assert (reply.advisory, reply.outcome) == (True, "ok")
     assert reply.reply_to_id == question.id
     assert reply.conversation_id == question.conversation_id
-    assert reply.context_headings == ["Example area > Gears"]
+    assert reply.context_headings == [
+        "Example area > Gears",
+        "Example area > Rotation",
+    ]
     assert result.owner_message == question
     assert result.reply == reply
     assert result.failure_code is None
@@ -504,7 +511,10 @@ def test_extra_sections_are_sent_only_as_data(chat: Chat) -> None:
     assert final.index("Gear 1 is slow") < final.index(order) < final.index("Current")
     assert "ZQ" not in request.system
     assert result.reply is not None
-    assert result.reply.context_headings == ["Example area > Gears"]
+    assert result.reply.context_headings == [
+        "Example area > Gears",
+        "Example area > Rotation",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -775,7 +785,112 @@ def test_history_is_whole_exchanges_of_this_conversation(chat: Chat) -> None:
     assert sweep_pending_messages(chat.engine) == 1
 
 
+# Clearing the chat
+
+
+def _stored_ids(engine: Engine) -> tuple[list[int | None], list[int | None]]:
+    with Session(engine) as session:
+        return (
+            list(session.exec(select(Conversation.id).order_by(col(Conversation.id)))),
+            list(session.exec(select(Message.id).order_by(col(Message.id)))),
+        )
+
+
+def test_clearing_starts_an_empty_conversation_and_keeps_the_old(chat: Chat) -> None:
+    sent = chat.send(FakeClaudeClient()).owner_message
+    conversations, messages = _stored_ids(chat.engine)
+
+    clear_conversation(chat.engine)
+
+    current = current_conversation_id(chat.engine)
+    assert current is not None
+    assert current > sent.conversation_id
+    assert read_messages(chat.engine, current) == MessagePage([], None)
+    assert _stored_ids(chat.engine) == ([*conversations, current], messages)
+
+
+def test_clearing_an_empty_chat_changes_nothing(chat: Chat) -> None:
+    clear_conversation(chat.engine)
+    assert _stored_ids(chat.engine) == ([], [])
+
+    chat.send(FakeClaudeClient())
+    clear_conversation(chat.engine)
+    cleared = _stored_ids(chat.engine)
+    clear_conversation(chat.engine)
+    assert _stored_ids(chat.engine) == cleared
+
+
+def test_the_next_message_sends_no_turns_from_a_cleared_chat(chat: Chat) -> None:
+    chat.write_document(DOCUMENT + FILLER)
+    first = FakeClaudeClient()
+    chat.send(first, "zebra")
+    clear_conversation(chat.engine)
+    chat.send(FakeClaudeClient([make_reply("old reply")]), "gear")
+    clear_conversation(chat.engine)
+
+    client = FakeClaudeClient()
+    result = chat.send(client, "zebra")
+
+    (request,) = client.requests
+    assert len(request.messages) == 1
+    assert "old reply" not in request.messages[0].text
+    # Nor does the cleared question help to choose parts of the document.
+    assert _section(request, "system_document") == _section(
+        first.requests[0], "system_document"
+    )
+    assert result.owner_message.conversation_id == current_conversation_id(chat.engine)
+
+
+def test_a_pending_conversation_is_not_cleared(chat: Chat) -> None:
+    seen: list[str] = []
+
+    def clear() -> None:
+        seen.append(_code(lambda: clear_conversation(chat.engine)))
+
+    sent = chat.send(HookClient(clear))
+
+    assert seen == ["reply_in_progress"]
+    assert current_conversation_id(chat.engine) == sent.owner_message.conversation_id
+
+
+# Too long to fit beside the other parts, so a document holding it is selected from.
+FILLER = "# Filler\n" + "y " * 20_000 + "\n"
+
+
+@pytest.mark.parametrize("message", ["what gear am I in?", "zebra"])
+def test_a_document_that_fits_is_sent_whole(chat: Chat, message: str) -> None:
+    chat.write_document("# Meals\nSoup.\n# Work\n## Gears\nGear 1.\n# Sleep\nBed.\n")
+    client = FakeClaudeClient()
+    result = chat.send(client, message)
+    (request,) = client.requests
+    assert _section(request, "system_document") == ["Soup.", "Gear 1.", "Bed."]
+    (listed,) = _section(request, "outline")
+    assert listed == "Meals\nWork\n  Gears\nSleep"
+    assert result.reply is not None
+    assert result.reply.context_headings == ["Meals", "Work > Gears", "Sleep"]
+
+
+def test_a_document_of_exactly_the_limit_is_sent_whole(chat: Chat) -> None:
+    # Each part costs its heading, its text and 150 characters.
+    rest = 40_000 - (len("A") + 100 + 150) - (len("B") + 150)
+    for extra, sent in ((0, 2), (1, 1)):
+        chat.write_document(f"# A\n{'a' * 100}\n# B\n{'b' * (rest + extra)}\n")
+        client = FakeClaudeClient()
+        chat.send(client, "zebra")
+        assert len(_section(client.requests[0], "system_document")) == sent
+
+
+def test_past_the_cap_a_document_that_fits_is_still_selected_from(chat: Chat) -> None:
+    chat.spend(CAP_MICROS)
+    client = FakeClaudeClient()
+    chat.send(client, "gear")
+    assert _section(client.requests[0], "system_document") == [
+        "Gear 1 is slow. Gear 2 is quick."
+    ]
+
+
 def test_the_previous_question_helps_to_choose_parts(chat: Chat) -> None:
+    chat.write_document(DOCUMENT + FILLER)
     client = FakeClaudeClient()
     chat.send(client, "gear")
     chat.failed("rotation")
@@ -805,8 +920,8 @@ def test_the_budget_state_sets_the_history_count_and_output(
     assert request.max_tokens == most_tokens
 
 
-# The most measured, 51,552 and 28,252, and a small margin.
-SIZE_NORMAL = 53_000
+# The most measured, 67,055 and 28,252, and a small margin.
+SIZE_NORMAL = 69_000
 SIZE_DEGRADED = 29_500
 
 HOSTILE = "# " + "p" * 300 + "\n" + "".join(f"## Gear {n}\nx\n" for n in range(5_000))
@@ -815,7 +930,7 @@ HOSTILE = "# " + "p" * 300 + "\n" + "".join(f"## Gear {n}\nx\n" for n in range(5
 @pytest.mark.parametrize(
     ("spent", "history", "parts", "outline", "most"),
     [
-        (0, 6_000, 24_000, 6_000, SIZE_NORMAL),
+        (0, 6_000, 40_000, 6_000, SIZE_NORMAL),
         (CAP_MICROS, 2_000, 8_000, 2_000, SIZE_DEGRADED),
     ],
     ids=["normal", "degraded"],
