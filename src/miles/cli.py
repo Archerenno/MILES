@@ -22,8 +22,12 @@ from pydantic import ValidationError
 
 from miles import instance, shortcuts
 from miles.config import Settings, find_repo_root, load_settings
-from miles.db.migrate import DatabaseSetupError, migrate_to_head
-from miles.privatefiles import check_private_dir
+from miles.db.migrate import (
+    DatabaseSetupError,
+    describe_database_error,
+    migrate_to_head,
+)
+from miles.privatefiles import STORAGE_DIR_NAME, check_private_dir
 from miles.server import HOST, PortUnavailableError, bind_socket, build_server
 
 ICON = Path("frontend", "assets", "miles.ico")
@@ -132,7 +136,7 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
                 "(close the window to stop)",
                 flush=True,
             )
-            storage_dir = settings.private_dir / desktop.STORAGE_DIR_NAME
+            storage_dir = settings.private_dir / STORAGE_DIR_NAME
             try:
                 desktop.run(
                     server,
@@ -144,7 +148,8 @@ def _desktop(*, minimised: bool, unseen: bool) -> None:
                 )
             except desktop.ServerNotReadyError as error:
                 if not error.timed_out:
-                    failed = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED
+                    unexplained = SERVER_FAILED_UNSEEN if unseen else SERVER_FAILED
+                    failed = _server_failure(server, settings, unexplained)
                     raise StartupError(failed) from error
                 raise StartupError(
                     "the server was not ready after "
@@ -179,7 +184,8 @@ def _check_private_folder(settings: Settings) -> None:
 
 
 def _serve() -> None:
-    with _prepared_server(_load_settings()) as (server, sock):
+    settings = _load_settings()
+    with _prepared_server(settings) as (server, sock):
         print(
             f"MILES is starting at http://{HOST}:{server.config.port} "
             "(press Ctrl+C to stop)",
@@ -191,7 +197,21 @@ def _serve() -> None:
             except SystemExit:
                 pass  # uvicorn exits when the app fails to start
         if not server.started:
-            raise StartupError(SERVER_FAILED)
+            raise StartupError(_server_failure(server, settings, SERVER_FAILED))
+
+
+def _server_failure(
+    server: uvicorn.Server, settings: Settings, unexplained: str
+) -> str:
+    """Say why the server didn't start, or ``unexplained`` if no error was kept."""
+    error = server.config.app.state.startup_error
+    if error is None:
+        return unexplained
+    if isinstance(error, DatabaseSetupError):
+        return str(error)
+    return describe_database_error(settings, error) or (
+        f"the server failed during startup ({type(error).__name__})."
+    )
 
 
 @contextmanager

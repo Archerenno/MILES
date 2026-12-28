@@ -71,7 +71,8 @@ if (db) { // --- standing in for a command
         me.labels = ['epic']; me.body += '\nEpic slug: big\nScope: plan/epics/big/scope.md';
         t.issues[31] = { body: 'Depends on: none', labels: ['epic:big'] };
         t.issues[32] = { body: 'Depends on: #31', labels: ['epic:big'] };
-      } else if (i.landBlocks) status(n, 'blocked', t);
+      } else if (i.landReviews) status(n, 'review', t);
+      else if (i.landBlocks) status(n, 'blocked', t);
       else { me.done = true; status(n, 'done', t); }
       fs.writeFileSync(db, JSON.stringify(t));
     }, 60);
@@ -94,7 +95,9 @@ function scenario(name, issues, args, check, { human, ...extra } = {}) {
 const seq = (s) => s.log.join(' | ');
 
 scenario('builds in the cloud, then lands locally', { 12: {} }, ['12'], (s, o) => seq(s) === 'cloud 12 | /autoship-land 12' && /#12 {2}done/.test(o));
-scenario('passes --verify on', { 12: {} }, ['12', '--verify'], (s) => seq(s) === 'cloud 12 | /autoship-land 12 --verify');
+scenario('passes --skip-verify on', { 12: {} }, ['12', '--skip-verify'], (s) => seq(s) === 'cloud 12 | /autoship-land 12 --skip-verify');
+scenario('still takes --verify, which is the default', { 12: {} }, ['12', '--verify'], (s) => seq(s) === 'cloud 12 | /autoship-land 12');
+scenario('has a high PR tested locally, then leaves it for the human', { 1: { landReviews: true } }, ['1'], (s, o) => seq(s) === 'cloud 1 | /autoship-land 1' && !s.issues[1].done && /NEEDS YOU: ready for your review/.test(o));
 scenario('respects --max and never overlaps local agents', { 1: {}, 2: {}, 3: {}, 4: {} }, ['1', '2', '3', '4', '--max', '2'], (s) => s.most === 2 && !s.log.includes('OVERLAP') && Object.values(s.issues).every((i) => i.done));
 scenario('waits for a dependency in the same run, in any order', { 1: { body: 'Depends on: #2' }, 2: {} }, ['1', '2'], (s) => seq(s) === 'cloud 2 | /autoship-land 2 | cloud 1 | /autoship-land 1');
 scenario("doesn't start on an unmet dependency outside the run", { 1: { body: 'Depends on: #2' }, 2: {} }, ['1'], (s, o) => !s.log.length && /depends on #2/.test(o));

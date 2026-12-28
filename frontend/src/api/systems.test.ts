@@ -2,22 +2,63 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import examples from "./systems.examples.json";
 import {
+  archivePrimitive,
   archiveSystem,
+  createPrimitive,
   createSystem,
   getActiveSystem,
+  getPrimitive,
   getSystem,
   listSystems,
   setActiveSystem,
+  unarchivePrimitive,
   unarchiveSystem,
+  updatePrimitive,
   updateSystem,
+  type Primitive,
+  type RotationDefinition,
+  type RotationState,
   type System,
 } from "./systems";
 
-// Both directions, checked by `tsc`: a field the type lacks, or one the example lacks.
-const example: System = examples.system;
-const noExtraKeys: Exclude<keyof typeof examples.system, keyof System> extends never
-  ? true
-  : false = true;
+// Checked by `tsc`. A JSON import widens literals such as "rotation" to `string`, so the values
+// of those are checked at run time below.
+type Widen<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends object
+        ? { [K in keyof T]: Widen<T[K]> }
+        : T;
+
+/** The keys an example has and its type lacks, at any depth. */
+type ExtraKeys<E, T> = E extends readonly (infer Item)[]
+  ? T extends readonly (infer Typed)[]
+    ? ExtraKeys<Item, Typed>
+    : never
+  : E extends object
+    ?
+        | Exclude<keyof E, keyof T>
+        | { [K in keyof E & keyof T]: ExtraKeys<E[K], NonNullable<T[K]>> }[keyof E & keyof T]
+    : never;
+
+type NoExtraKeys<E, T> = [ExtraKeys<E, T>] extends [never] ? true : false;
+
+// A field the type has and the example lacks, or one of another type, fails here.
+const system: System = examples.system;
+const primitive: Widen<Primitive> = examples.primitive;
+const definition: Widen<RotationDefinition> = examples.rotation_definition;
+const rotationState: Widen<RotationState> = examples.rotation_state;
+
+// And a field the example has and the type lacks fails here.
+const noExtraKeys: [
+  NoExtraKeys<typeof examples.system, System>,
+  NoExtraKeys<typeof examples.primitive, Primitive & { definition: RotationDefinition }>,
+  NoExtraKeys<typeof examples.rotation_definition, RotationDefinition>,
+  NoExtraKeys<typeof examples.rotation_state, RotationState>,
+] = [true, true, true, true];
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -31,10 +72,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const emptyRotation: RotationDefinition = { kind: "rotation", schema_version: 1, items: [] };
+
 describe("systems API", () => {
-  it("has a type that matches the shared example", () => {
-    expect(noExtraKeys).toBe(true);
-    expect(example.name).toBe("Sample household");
+  it("has types that match the shared examples", () => {
+    expect(noExtraKeys).not.toContain(false);
+    expect(system.name).toBe("Sample household");
+    expect(primitive.definition).toEqual(definition);
+    expect(rotationState.cursor_item_id).toBe("item-a");
+    expect([primitive.kind, definition.kind, definition.schema_version]).toEqual([
+      "rotation",
+      "rotation",
+      1,
+    ]);
   });
 
   it.each([
@@ -67,6 +117,41 @@ describe("systems API", () => {
     ["get active", () => getActiveSystem(), "GET", "/api/active-system", undefined],
     ["set active", () => setActiveSystem(4), "PUT", "/api/active-system", { system_id: 4 }],
     ["clear active", () => setActiveSystem(null), "PUT", "/api/active-system", { system_id: null }],
+    [
+      "create primitive",
+      () => createPrimitive(4, { name: "A", notes: "", definition: emptyRotation }),
+      "POST",
+      "/api/systems/4/primitives",
+      { name: "A", notes: "", definition: emptyRotation },
+    ],
+    ["get primitive", () => getPrimitive(7), "GET", "/api/primitives/7", undefined],
+    [
+      "update primitive",
+      () =>
+        updatePrimitive(7, {
+          expected_definition_version: 2,
+          name: "A",
+          notes: "B",
+          definition: emptyRotation,
+        }),
+      "PUT",
+      "/api/primitives/7",
+      { expected_definition_version: 2, name: "A", notes: "B", definition: emptyRotation },
+    ],
+    [
+      "archive primitive",
+      () => archivePrimitive(7, 2),
+      "POST",
+      "/api/primitives/7/archive",
+      { expected_definition_version: 2 },
+    ],
+    [
+      "unarchive primitive",
+      () => unarchivePrimitive(7, 3),
+      "POST",
+      "/api/primitives/7/unarchive",
+      { expected_definition_version: 3 },
+    ],
   ])("%s calls its route", async (_name, call, method, url, body) => {
     await call();
 

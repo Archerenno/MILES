@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // One command: build issues in cloud sessions, then finish each one with a local agent.
-//   node .claude/skills/autoship-cloud/run.js 12 14 [--verify] [--max 3] [--hours 4] [--no-wait]
+//   node .claude/skills/autoship-cloud/run.js 12 14 [--skip-verify] [--max 3] [--hours 4] [--no-wait]
 //   node .claude/skills/autoship-cloud/run.js --backlog [--max <n>|steady|speed]
 // --backlog takes no issues: it keeps picking up ready ones by itself until stopped.
+// Every PR is tested on this computer (Verify) before it merges or goes to the human. --skip-verify
+// turns that off for the run.
 // Only works where the committed .claude/workflow.md says "- Backlog: on".
 // Usually started from a Claude chat with /autoship-run or /work-backlog, which also use these:
 //   run.js --next         wait until something needs the human, then print the news
@@ -24,8 +26,8 @@ const { parseUsage, createPace, START } = require('./pace.js');
 
 const args = process.argv.slice(2);
 const issues = [];
-let verify = false, max = START, mode = null, hours = 4, wait = true, backlog = false;
-const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] | --backlog [--verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
+let verify = true, max = START, mode = null, hours = 4, wait = true, backlog = false;
+const usage = 'usage: node .claude/skills/autoship-cloud/run.js <issue> [issue ...] | --backlog [--skip-verify] [--max <n>|steady|speed] [--hours 4] [--no-wait]\n       run.js --next | --add <issue> | --approve <issue> | --max <n>|steady|speed';
 const die = (m) => { console.error(m); process.exit(1); };
 const testing = !!process.env.AUTOSHIP_TEST; // a script that stands in for gh, git and claude
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,7 +82,8 @@ async function next() { // lines starting "* " are the ones worth interrupting t
 
 function main() {
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--verify') verify = true;
+  if (args[i] === '--skip-verify') verify = false;
+  else if (args[i] === '--verify') verify = true; // the default. Kept for old habits
   else if (args[i] === '--backlog') backlog = true;
   else if (args[i] === '--no-wait') wait = false;
   else if (args[i] === '--max') { if (/^(steady|speed)$/.test(args[i + 1])) mode = args[++i]; else max = Number(args[++i]); }
@@ -284,7 +287,7 @@ function step(n) { // looks at one issue; returns true while it is still moving
     return note(n, 'building in the cloud: ' + i.title);
   }
   if (has('built')) {
-    return handOff(n, 'land', '/autoship-land ' + n + (verify ? ' --verify' : ''), 'checking and merging') || note(n, 'built but not merged: see the local agent\'s report', 'you');
+    return handOff(n, 'land', '/autoship-land ' + n + (verify ? '' : ' --skip-verify'), 'testing it, then merging it if it is low or med') || note(n, 'built but not merged: see the local agent\'s report', 'you');
   }
   if (has('review')) return note(n, 'ready for your review (rated high or critical)', 'you');
   if (has('progress')) return note(n, it.tried.size ? 'the local agent stopped part-way: see its report' : 'is being worked on by another session', 'you');

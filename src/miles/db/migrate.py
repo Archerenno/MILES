@@ -97,7 +97,13 @@ def migrate_to_head(settings: Settings) -> None:
     try:
         copy = _copy_before_upgrade(settings)
         command.upgrade(alembic_config(settings), "head")
-    except (DBAPIError, CommandError) as error:
+    except DBAPIError as error:
+        # error.orig is SQLite's own message, without SQLAlchemy's SQL and link.
+        message = describe_database_error(settings, error)
+        if message is None:
+            raise _setup_error(settings, str(error.orig)) from error
+        raise DatabaseSetupError(message) from error
+    except CommandError as error:
         raise _setup_error(settings, str(error)) from error
     if copy is not None:
         prune_copies(settings.db_path, copy)
@@ -116,6 +122,9 @@ def _copy_before_upgrade(settings: Settings) -> Path | None:
     try:
         return copy_database(path)
     except (OSError, sqlite3.Error) as error:
+        message = describe_database_error(settings, error)
+        if message is not None:
+            raise DatabaseSetupError(message) from error
         raise DatabaseSetupError(
             f"Could not copy the MILES database at {path} before upgrading it, "
             f"so it was not upgraded: {error}. Check that its folder is writable "
@@ -145,6 +154,31 @@ def current_revision(engine: Engine) -> str | None:
     """
     with engine.connect() as connection:
         return MigrationContext.configure(connection).get_current_revision()
+
+
+def describe_database_error(settings: Settings, error: Exception) -> str | None:
+    """Say what to do about a locked file or one that isn't a database.
+
+    Returns ``None`` for any other error. Shows none of the error's own text.
+    """
+    cause = error.orig if isinstance(error, DBAPIError) else error
+    code = getattr(cause, "sqlite_errorcode", None)
+    if code is None:
+        return None
+    # The low byte is the primary code; SQLite can add detail above it.
+    match code & 0xFF:
+        case sqlite3.SQLITE_BUSY | sqlite3.SQLITE_LOCKED:
+            return (
+                f"The MILES database at {settings.db_path} is locked, so close the "
+                "other program that is using it, or the other copy of MILES, and "
+                "start MILES again."
+            )
+        case sqlite3.SQLITE_NOTADB:
+            return (
+                f"The file at {settings.db_path} is not a database, so set "
+                "MILES_DB_PATH to your MILES database or move that file away."
+            )
+    return None
 
 
 def _setup_error(settings: Settings, reason: str) -> DatabaseSetupError:

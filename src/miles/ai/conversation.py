@@ -1,5 +1,5 @@
 """The stored conversation: say something to MILES, retry it, read the messages a
-page at a time, and delete them.
+page at a time, clear the chat, and delete a conversation.
 
 :func:`send_message` is the one operation every input uses. It stores the owner's
 message, makes at most one Claude call with no session open, and stores the reply
@@ -215,6 +215,25 @@ def read_messages(
     messages = newest_first[:limit][::-1]
     has_older = len(newest_first) > limit
     return MessagePage(messages, messages[0].id if has_older else None)
+
+
+def clear_conversation(engine: Engine) -> None:
+    """Start a new, empty conversation. The old one and its messages stay stored.
+
+    Does nothing when there is no conversation or the current one is empty. Raises
+    :class:`SendRefused` while one of its messages is being answered.
+    """
+    # Under the lock, no message can be claimed between the checks and the insert.
+    with _CLAIM_LOCK, Session(engine) as session:
+        current = session.exec(select(func.max(Conversation.id))).one()
+        if current is None:
+            return
+        _refuse_if_pending(session, current)
+        stored = select(Message.id).where(Message.conversation_id == current)
+        if session.exec(stored).first() is None:
+            return
+        session.add(Conversation())
+        session.commit()
 
 
 def delete_conversation(engine: Engine, conversation_id: int) -> None:

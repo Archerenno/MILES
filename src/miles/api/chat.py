@@ -1,4 +1,4 @@
-"""``/api/chat``: talk to MILES, read the conversation and delete it.
+"""``/api/chat``: talk to MILES, read the conversation, clear it and delete it.
 
 The send and retry routes are the only ones that can make a paid Claude call.
 Routes here only validate and map; the rest is in :mod:`miles.ai.conversation`.
@@ -123,6 +123,10 @@ class RetryBody(_Body):
     """An empty object. Requiring JSON keeps a plain cross-site form post out."""
 
 
+class ClearBody(_Body):
+    """An empty object, as for :class:`RetryBody`."""
+
+
 class ChatMessage(_Model):
     model_config = ConfigDict(from_attributes=True)
 
@@ -169,6 +173,10 @@ class StatusResponse(_Model):
         "loaded", "missing", "empty", "unreadable", "too_large", "unsafe_location"
     ]
     budget: BudgetResponse
+
+
+class ClearedResponse(_Model):
+    cleared: Literal[True]
 
 
 class DeletedResponse(_Model):
@@ -246,6 +254,14 @@ def get_status(
         document=load_system_document(settings).state.value,
         budget=budget_response(budget_status(settings, engine)),
     )
+
+
+@router.post("/conversations")
+@_answers_failures
+def post_conversation(body: ClearBody, engine: EngineDep) -> ClearedResponse:
+    """Clear the chat: the next message starts a new conversation."""
+    conversation.clear_conversation(engine)
+    return ClearedResponse(cleared=True)
 
 
 @router.get("/conversations/current")

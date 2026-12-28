@@ -30,4 +30,18 @@ describe("styles.css", () => {
       expect(declarations?.replace("background: none;", "")).not.toContain("background");
     }
   });
+
+  it.each([
+    ".card p.message-text",
+    ".card p.question-outcome",
+    ".card .question-panel p.question-answer",
+  ])(
+    "keeps the lines of %s",
+    (selector) => {
+      const blocks = [...rules.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selectors]) =>
+        selectors!.split(",").some((each) => each.trim() === selector),
+      );
+      expect(blocks.some(([, , body]) => body!.includes("white-space: pre-wrap"))).toBe(true);
+    },
+  );
 });

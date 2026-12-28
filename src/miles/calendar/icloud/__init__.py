@@ -1,1 +1,5 @@
-"""The iCloud provider: ``parse`` is its pure part (iCalendar text to events)."""
+"""The iCloud provider.
+
+``gateway`` is the only importer of ``caldav`` and only reads, ``parse`` is the
+pure part (iCalendar text to events), and ``provider`` joins them.
+"""

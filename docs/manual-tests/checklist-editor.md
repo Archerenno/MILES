@@ -1,6 +1,6 @@
 # Manual Checklist Editor Testing (dev/test-only)
 
-Covers the checklist card at the bottom of `/hours` (PR #340, issue #298): adding, editing, moving and removing the items shown before a work block, and what it says when something fails. The routes behind it are checked in [`presession-checklist-routes.md`](presession-checklist-routes.md), and the rest of the page in [`hours-section.md`](hours-section.md).
+Covers the checklist card at the bottom of `/hours` (PR #340, issue #298): adding, editing, moving and removing the items shown before a work block, and what it says when something fails. The routes behind it are checked in [`presession-checklist-routes.md`](presession-checklist-routes.md), the rest of the page in [`hours-section.md`](hours-section.md), and the dialog that shows the items in [`checklist-dialog.md`](checklist-dialog.md).
 
 Start the UI dev server from "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` (`$BASE_URL` is `http://localhost:5173`). Port 8775 must be free. All items are invented and live in `$TEMP/miles-pr340`, never in a real database. Then run this block once in Git Bash, from the worktree root. It must end with `ready`.
 
@@ -62,5 +62,4 @@ Each command below starts with `. "$TEMP/miles-pr340/env.sh"`, shortened to `ENV
 | 20 | Known limit: editing an item that was removed elsewhere | Reseed. Without reloading, run `ENV; remove_first`. Add ` full` to `Water` and press Enter, twice. Then click its `remove` button | `Couldn't save. Your text is still here. Press Enter to try again.` both times, though it can't succeed. `remove` takes the row away | browser |
 | 21 | Known limit: the message for a refused move can be off screen | Run `ENV; seed A B C D E F G H I J K L`, set the window to 800 x 600 and reload `/hours`. Without reloading again, run `ENV; add Lamp`. Click into `A` and press Alt+Down | `A` goes back to the top. `Couldn't save the new order. The stored order is shown.` is below the last item, `Lamp`, and shows only after scrolling down | browser |
 | 22 | The "Not saved" line stays in view | Reseed. Set the window to 1280 x 800, reload `/hours`, press Tab until `Phone` has focus and type `x`. Don't scroll. Repeat at 800 x 600 | The field reads `x`, and the whole of `Not saved. Enter saves, Esc cancels.` shows under it, above the command line | browser |
-| 23 | A real screen reader reads a move once | With a screen reader on, reseed, click into `Water` and press Alt+Down | `Moved "Water" to position 2 of 3.` is read once | human |
 | 24 | The look | Reseed, then open `/hours` at 1280 x 800 and at 800 x 600 | The owner is happy with the card, the spacing and the messages | human |

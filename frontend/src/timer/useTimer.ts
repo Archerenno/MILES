@@ -24,8 +24,8 @@ export type Load =
  * Whole seconds since the answer arrived. `Date.now()` also counts the time the computer slept, and
  * `performance.now()` still counts if the clock is set back, so the larger of the two is right.
  */
-function secondsSince({ performanceAt, dateAt }: Answer): number {
-  return Math.floor(Math.max(performance.now() - performanceAt, Date.now() - dateAt) / 1000);
+export function secondsSince({ performanceAt, dateAt }: Answer): number {
+  return Math.max(performance.now() - performanceAt, Date.now() - dateAt) / 1000;
 }
 
 const isVisible = () => document.visibilityState !== "hidden";
@@ -98,6 +98,9 @@ export function useTimer() {
     return () => clearInterval(timer);
   }, [visible]);
 
+  /** Loads again, as the interval does. */
+  const refresh = useCallback(() => setReloads((count) => count + 1), []);
+
   const answer = load.kind === "loaded" ? load.answer : null;
   const ticking = visible && answer?.state.state === "running";
   const [tick, setTick] = useState<{ answer: Answer | null; seconds: number }>({
@@ -110,7 +113,7 @@ export function useTimer() {
     }
     // Worked out from the arrival each time, never counted, so a late tick loses nothing.
     const update = () => {
-      const seconds = secondsSince(answer);
+      const seconds = Math.floor(secondsSince(answer));
       setTick((last) =>
         last.answer === answer && last.seconds === seconds ? last : { answer, seconds },
       );
@@ -126,5 +129,7 @@ export function useTimer() {
     /** On-task seconds since the last break, now. */
     seconds: (answer?.state.interval_seconds ?? 0) + elapsed,
     takeTurn,
+    visible,
+    refresh,
   };
 }
