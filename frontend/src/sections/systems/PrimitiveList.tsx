@@ -7,7 +7,9 @@ import { Checkbox, SelectField } from "../../forms/fields";
 import { FormError } from "../../forms/FormError";
 import { useHeldKeyGuard } from "../../ui/useHeldKeyGuard";
 import { editorFor, editors } from "./editors/registry";
+import type { StateOutcome } from "./editors/types";
 import { loadFailure } from "./shared";
+import { StatePanel } from "./stateActions";
 
 const KINDS = Object.entries(editors).map(([value, { label }]) => ({ value, label }));
 
@@ -16,9 +18,15 @@ interface PrimitiveListProps {
   /** Without the archived ones. */
   primitives: Primitive[];
   readOnly: boolean;
+  onStateAction: (id: number, send: () => Promise<StateOutcome>) => void;
 }
 
-export default function PrimitiveList({ systemId, primitives, readOnly }: PrimitiveListProps) {
+export default function PrimitiveList({
+  systemId,
+  primitives,
+  readOnly,
+  onStateAction,
+}: PrimitiveListProps) {
   const [showArchived, setShowArchived] = useState(false);
   /** Everything, archived too, once it's asked for. */
   const [all, setAll] = useState<Primitive[] | null>(null);
@@ -80,6 +88,12 @@ export default function PrimitiveList({ systemId, primitives, readOnly }: Primit
                   <span className="system-summary">{editor?.summary(primitive.definition)}</span>
                   {primitive.archived_at !== null && <span className="system-mark">archived</span>}
                 </div>
+                <StatePanel
+                  primitive={primitive}
+                  compact
+                  readOnly={readOnly || primitive.archived_at !== null}
+                  act={(send) => onStateAction(primitive.id, send)}
+                />
               </li>
             );
           })}

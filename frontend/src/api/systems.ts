@@ -47,6 +47,22 @@ export interface RotationState {
   cursor_item_id: string | null;
 }
 
+/** A rotation's `derived`. */
+export interface RotationDerived {
+  /** The first available item from the cursor on. Null when there is none. */
+  next_item_id: string | null;
+}
+
+export interface AdvanceAnswer {
+  primitive: Primitive;
+  result: { done_item_id: string; cursor_moved: boolean; wrapped: boolean };
+}
+
+export interface SkipAnswer {
+  primitive: Primitive;
+  result: { skipped_item_id: string; wrapped: boolean };
+}
+
 /** Every kind's definition, told apart by `kind`. A new kind is a new member. */
 export type Definition = RotationDefinition;
 
@@ -161,5 +177,19 @@ export function archivePrimitive(id: number, expectedVersion: number): Promise<P
 export function unarchivePrimitive(id: number, expectedVersion: number): Promise<Primitive> {
   return apiWrite("POST", `/primitives/${id}/unarchive`, {
     expected_definition_version: expectedVersion,
+  });
+}
+
+/** "The next item was done". */
+export function advanceRotation(id: number, expectedStateVersion: number): Promise<AdvanceAnswer> {
+  return apiWrite("POST", `/primitives/${id}/rotation/advance`, {
+    expected_state_version: expectedStateVersion,
+  });
+}
+
+/** The cursor's item loses its turn. */
+export function skipRotation(id: number, expectedStateVersion: number): Promise<SkipAnswer> {
+  return apiWrite("POST", `/primitives/${id}/rotation/skip`, {
+    expected_state_version: expectedStateVersion,
   });
 }

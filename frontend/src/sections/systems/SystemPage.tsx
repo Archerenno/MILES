@@ -30,6 +30,7 @@ import {
   writeFailure,
   type Detail,
 } from "./shared";
+import { newest, useStateActions } from "./stateActions";
 
 /** Only what the owner has changed. An untouched field follows the server. */
 interface Edits {
@@ -79,6 +80,22 @@ function DetailPage({ id }: { id: number }) {
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
+
+  const runStateAction = useStateActions({
+    reload: refresh,
+    replace: (primitive) =>
+      setDetail(
+        (now) =>
+          now && {
+            ...now,
+            primitives: now.primitives.map((one) =>
+              one.id === primitive.id ? newest(one, primitive) : one,
+            ),
+          },
+      ),
+    show,
+    clear,
+  });
 
   useEffect(() => {
     if (errors.name !== undefined) {
@@ -338,7 +355,12 @@ function DetailPage({ id }: { id: number }) {
           </section>
         )}
 
-        <PrimitiveList systemId={id} primitives={primitives} readOnly={readOnly} />
+        <PrimitiveList
+          systemId={id}
+          primitives={primitives}
+          readOnly={readOnly}
+          onStateAction={(primitiveId, send) => void runStateAction(primitiveId, send)}
+        />
 
         {!parentArchived && <ArchiveControls archived={ownArchived} onChange={setArchived} />}
       </>

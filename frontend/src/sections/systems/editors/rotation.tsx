@@ -1,6 +1,7 @@
 import type { RotationDefinition, RotationItem } from "../../../api/systems";
 import { Checkbox, TextField } from "../../../forms/fields";
 import { ListEditor } from "../../../forms/ListEditor";
+import { RotationPanel } from "./rotationPanel";
 import { newItemId, type EditorProps, type KindEditor } from "./types";
 
 function RotationEditor({ definition, onChange, field }: EditorProps<RotationDefinition>) {
@@ -46,4 +47,5 @@ export const rotationEditor: KindEditor<RotationDefinition> = {
   emptyDefinition: () => ({ kind: "rotation", schema_version: 1, items: [] }),
   summary,
   Editor: RotationEditor,
+  StatePanel: RotationPanel,
 };

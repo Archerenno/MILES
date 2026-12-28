@@ -1714,6 +1714,42 @@ textarea.field-control {
   overflow-wrap: anywhere;
 }
 
+/* A state panel: the current value and its actions. */
+.system-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+}
+
+.system-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.system-values div {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.system-values dt {
+  color: var(--color-muted);
+}
+
+.system-values dd {
+  margin: 0;
+}
+
+.system-state .system-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 /* Only there to disable a read-only editor's controls together. */
 .system-definition {
   align-self: stretch;

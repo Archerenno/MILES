@@ -48,6 +48,7 @@ import {
   writeFailure,
   type Detail,
 } from "./shared";
+import { newest, StatePanel, useStateActions } from "./stateActions";
 
 interface Loaded {
   detail: Detail;
@@ -114,6 +115,37 @@ function EditorPage({ systemId, primitiveId, kind }: EditorPageProps) {
     },
     [show],
   );
+
+  /** Loads both again, so the page shows what a refusal was about. */
+  const reload = useCallback(async () => {
+    const [detail, latest] = await Promise.all([
+      loadDetail(systemId),
+      primitiveId === null ? null : getPrimitive(primitiveId),
+    ]);
+    setLoaded({ detail, primitive: latest });
+    return latest;
+  }, [systemId, primitiveId]);
+
+  // It never touches the draft: a state action leaves the definition alone.
+  const runStateAction = useStateActions({
+    reload: async () => {
+      try {
+        return await reload();
+      } catch (error) {
+        fail(error);
+        return null;
+      }
+    },
+    replace: (incoming) =>
+      setLoaded(
+        (now) =>
+          now?.primitive
+            ? { ...now, primitive: newest(now.primitive, incoming) }
+            : now,
+      ),
+    show,
+    clear,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -218,16 +250,6 @@ function EditorPage({ systemId, primitiveId, kind }: EditorPageProps) {
         setSaving(key, undefined);
         answered();
       }
-    }
-
-    /** Loads both again, so the page shows what a refusal was about. */
-    async function reload() {
-      const [detail, latest] = await Promise.all([
-        loadDetail(systemId),
-        primitiveId === null ? null : getPrimitive(primitiveId),
-      ]);
-      setLoaded({ detail, primitive: latest });
-      return latest;
     }
 
     async function refused(error: unknown) {
@@ -368,6 +390,17 @@ function EditorPage({ systemId, primitiveId, kind }: EditorPageProps) {
         </p>
         {archived && <p>This primitive is archived. Unarchive it to change it.</p>}
         {systemArchived && <p>Its system is archived. Unarchive that one to change this.</p>}
+        {primitive !== null && editor.StatePanel && (
+          <section className="system-part">
+            <h2>State</h2>
+            <StatePanel
+              primitive={primitive}
+              compact={false}
+              readOnly={readOnly}
+              act={(send) => void runStateAction(primitive.id, send)}
+            />
+          </section>
+        )}
         {draft !== undefined && <p className="system-unsaved">unsaved changes</p>}
         {stale && (
           <div ref={notice} className="system-notice" tabIndex={-1}>

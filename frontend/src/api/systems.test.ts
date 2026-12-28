@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import examples from "./systems.examples.json";
 import {
+  advanceRotation,
   archivePrimitive,
   archiveSystem,
   createPrimitive,
@@ -11,13 +12,17 @@ import {
   getSystem,
   listSystems,
   setActiveSystem,
+  skipRotation,
   unarchivePrimitive,
   unarchiveSystem,
   updatePrimitive,
   updateSystem,
+  type AdvanceAnswer,
   type Primitive,
   type RotationDefinition,
+  type RotationDerived,
   type RotationState,
+  type SkipAnswer,
   type System,
 } from "./systems";
 
@@ -51,6 +56,9 @@ const system: System = examples.system;
 const primitive: Widen<Primitive> = examples.primitive;
 const definition: Widen<RotationDefinition> = examples.rotation_definition;
 const rotationState: Widen<RotationState> = examples.rotation_state;
+const rotationDerived: Widen<RotationDerived> = examples.primitive.derived;
+const advanceAnswer: Widen<AdvanceAnswer> = examples.rotation_advance;
+const skipAnswer: Widen<SkipAnswer> = examples.rotation_skip;
 
 // And a field the example has and the type lacks fails here.
 const noExtraKeys: [
@@ -58,7 +66,16 @@ const noExtraKeys: [
   NoExtraKeys<typeof examples.primitive, Primitive & { definition: RotationDefinition }>,
   NoExtraKeys<typeof examples.rotation_definition, RotationDefinition>,
   NoExtraKeys<typeof examples.rotation_state, RotationState>,
-] = [true, true, true, true];
+  NoExtraKeys<typeof examples.primitive.derived, RotationDerived>,
+  NoExtraKeys<
+    typeof examples.rotation_advance,
+    AdvanceAnswer & { primitive: { definition: RotationDefinition } }
+  >,
+  NoExtraKeys<
+    typeof examples.rotation_skip,
+    SkipAnswer & { primitive: { definition: RotationDefinition } }
+  >,
+] = [true, true, true, true, true, true, true];
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -80,6 +97,9 @@ describe("systems API", () => {
     expect(system.name).toBe("Sample household");
     expect(primitive.definition).toEqual(definition);
     expect(rotationState.cursor_item_id).toBe("item-a");
+    expect(rotationDerived.next_item_id).toBe("item-b");
+    expect(advanceAnswer.result.done_item_id).toBe("item-b");
+    expect(skipAnswer.result.skipped_item_id).toBe("item-a");
     expect([primitive.kind, definition.kind, definition.schema_version]).toEqual([
       "rotation",
       "rotation",
@@ -123,6 +143,20 @@ describe("systems API", () => {
       "POST",
       "/api/systems/4/primitives",
       { name: "A", notes: "", definition: emptyRotation },
+    ],
+    [
+      "advance",
+      () => advanceRotation(7, 2),
+      "POST",
+      "/api/primitives/7/rotation/advance",
+      { expected_state_version: 2 },
+    ],
+    [
+      "skip",
+      () => skipRotation(7, 3),
+      "POST",
+      "/api/primitives/7/rotation/skip",
+      { expected_state_version: 3 },
     ],
     ["get primitive", () => getPrimitive(7), "GET", "/api/primitives/7", undefined],
     [
