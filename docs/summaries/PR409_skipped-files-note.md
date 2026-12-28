@@ -84,6 +84,7 @@ Run in Git Bash from the worktree root, after `npm run setup`. The numbers are t
 | 25 | A file Windows refuses to open is named (Windows only) | After row 24: `printf 'copper walrus' > "$N/locked.txt"; MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /deny "*S-1-1-0:(RD)"`. Send `copper walrus`. Then undo it: `MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$N/locked.txt")" /remove:d "*S-1-1-0"` | Under the new reply: `1 file left out: locked.txt`, and its `from:` line still ends with `Good list` | browser | pending |
 | 26 | Damaged, over the limit and unreadable files are named in every place that is searched; blank ones and folders aren't; names reach neither Claude nor the log | `uv run --frozen pytest -q tests/test_ai_files.py -k "left_out or leaves_out or broken_is_not_named"; echo "exit $?"` | `3 passed` and `exit 0` | cli | pending |
 | 27 | A reply stored before the update has no note, and the update keeps every message | `uv run --frozen pytest -q tests/test_db_conversation.py -k skipped_files; echo "exit $?"` | `1 passed` and `exit 0` | cli | pending |
+
 ### Verification run
 - Skipped (cloud session, so Verify has not run; the laptop runs it from /autoship-land)
 
