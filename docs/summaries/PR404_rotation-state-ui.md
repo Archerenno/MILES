@@ -119,5 +119,5 @@ PR: #404
 Branch: feat/issue-119-rotation-state-ui
 Base: main
 Plan: plan/issue-119-rotation-state-ui.md
-Reviewed: df23f07fc76fc6a5a6d852393a11eb1b567862bb
+Reviewed: 62b59137644699a168d63717af46dbcc6de09b08
 Needs Verify: none
