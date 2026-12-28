@@ -1,8 +1,9 @@
 """A long random run of service calls, checked after every step.
 
 A plain model of the containers runs beside the database. After each step every
-container must hold the model's ids in the model's order, at 0..n-1. Later tasks
-add their own actions to ``ACTIONS``.
+container must hold the model's ids in the model's order, at 0..n-1, and every
+task must have the model's status, tags and block, with no tag left unused. Later
+tasks add their own actions to ``ACTIONS``.
 """
 
 import random
@@ -11,11 +12,14 @@ from collections.abc import Callable
 import pytest
 from sqlmodel import Session, select
 
-from conftest import TaskFactory
-from miles.db.tasks import Task, TaskList
+from conftest import FIXED_TODAY, TaskFactory
+from miles.db.tasks import Tag, Task, TaskList, TaskTag
 from miles.tasks import service
+from miles.tasks.clock import FixedClock
 
 STEPS = 400
+# Few names, so tags are often shared, dropped and made again.
+TAGS = ["desk", "laptop", "library", "phone"]
 
 
 class Model:
@@ -27,6 +31,10 @@ class Model:
         self.random = random.Random(seed)
         self.lists: list[int] = []
         self.tasks: dict[int | None, list[int]] = {None: []}
+        self.done: set[int] = set()
+        self.tags: dict[int, set[str]] = {}
+        # The reason and the named tag of each blocked task.
+        self.blocked: dict[int, tuple[str, str | None]] = {}
 
     def some_task(self) -> tuple[int | None, int] | None:
         every = [(key, task) for key, ids in self.tasks.items() for task in ids]
@@ -46,8 +54,59 @@ def create_list(model: Model) -> None:
     model.tasks[created] = []
 
 
+def some_tags(model: Model) -> set[str]:
+    return set(model.random.sample(TAGS, model.random.randint(0, 2)))
+
+
 def create_task(model: Model) -> None:
-    model.tasks[None].append(model.make.task().id)
+    tags = some_tags(model)
+    created = model.make.task(tags=sorted(tags)).id
+    model.tasks[None].append(created)
+    model.tags[created] = tags
+
+
+def change_tags(model: Model) -> None:
+    if (chosen := model.some_task()) is None:
+        return
+    task, tags = chosen[1], some_tags(model)
+    model.tags[task] = tags
+    if task in model.blocked and model.blocked[task][1] not in {None, *tags}:
+        del model.blocked[task]
+    service.update_task(model.session, task, tags=sorted(tags))
+
+
+def complete_task(model: Model) -> None:
+    if (chosen := model.some_task()) is None:
+        return
+    model.done.add(chosen[1])
+    model.blocked.pop(chosen[1], None)
+    service.complete_task(model.session, chosen[1], clock=FixedClock(FIXED_TODAY))
+
+
+def reopen_task(model: Model) -> None:
+    if not model.done:
+        return
+    task = model.random.choice(sorted(model.done))
+    model.done.remove(task)
+    service.reopen_task(model.session, task)
+
+
+def block_task(model: Model) -> None:
+    if (chosen := model.some_task()) is None or chosen[1] in model.done:
+        return
+    task = chosen[1]
+    tag = model.random.choice([None, *sorted(model.tags[task])])
+    reason = "unavailable" if tag else model.random.choice(["purchase", "waiting"])
+    model.blocked[task] = (reason, tag)
+    service.block_task(model.session, task, reason, tag=tag)
+
+
+def unblock_task(model: Model) -> None:
+    if not model.blocked:
+        return
+    task = model.random.choice(sorted(model.blocked))
+    del model.blocked[task]
+    service.unblock_task(model.session, task)
 
 
 def move_task(model: Model) -> None:
@@ -79,16 +138,24 @@ def delete_task(model: Model) -> None:
         return
     source, task = chosen
     model.tasks[source].remove(task)
+    forget(model, task)
     service.delete_task(model.session, task)
 
 
+def forget(model: Model, task: int) -> None:
+    model.done.discard(task)
+    model.blocked.pop(task, None)
+    del model.tags[task]
+
+
 def delete_list(model: Model) -> None:
-    empty = [key for key in model.lists if not model.tasks[key]]
-    if not empty:
+    finished = [key for key in model.lists if set(model.tasks[key]) <= model.done]
+    if not finished:
         return
-    gone = model.random.choice(empty)
+    gone = model.random.choice(finished)
     model.lists.remove(gone)
-    del model.tasks[gone]
+    for task in model.tasks.pop(gone):
+        forget(model, task)
     service.delete_list(model.session, gone)
 
 
@@ -100,6 +167,11 @@ ACTIONS: list[tuple[Callable[[Model], None], int]] = [
     (move_list, 3),
     (delete_task, 3),
     (delete_list, 2),
+    (change_tags, 5),
+    (complete_task, 5),
+    (reopen_task, 3),
+    (block_task, 4),
+    (unblock_task, 1),
 ]
 
 
@@ -114,6 +186,20 @@ def check(model: Model) -> None:
         stored[task.list_id].append((task.position, task.id))
     for key, ids in model.tasks.items():
         assert sorted(stored[key]) == list(enumerate(ids))
+    names = {tag.id: tag.name for tag in model.session.exec(select(Tag))}
+    tags: dict[int, set[str]] = {task: set() for task in model.tags}
+    for link in model.session.exec(select(TaskTag)):
+        tags[link.task_id].add(names[link.tag_id])
+    assert tags == model.tags
+    assert sorted(names.values()) == sorted(set().union(*tags.values()))
+    for task in model.session.exec(select(Task)):
+        done = task.id in model.done
+        assert (task.status, task.completed_at is not None) == (
+            "done" if done else "open",
+            done,
+        )
+        reason, tag = model.blocked.get(task.id, (None, None))
+        assert (task.blocked_reason, names.get(task.blocked_tag_id)) == (reason, tag)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
