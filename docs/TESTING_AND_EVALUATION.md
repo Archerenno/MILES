@@ -39,7 +39,7 @@ Where a row says to hold a key, keep it down for about two seconds. In Playwrigh
 
 For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
 
-**For anything that sends a feedback note, use a fake backend** (`npm run fake-claude -- --port 8775`, `fake-calendar` or `real-claude`, which all use a fake `gh`; `real-claude` still bills Claude). `miles` and `miles serve` run the real `gh` even on a temporary database, so sending a note there makes a real, public issue. The rows are in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md).
+**To send a feedback note, use a fake backend** (`npm run fake-claude -- --port 8775`, `fake-calendar` or `real-claude`, which all use a fake `gh`; `real-claude` still bills Claude). `miles` and `miles serve` run the real `gh` even on a temporary database, so every note sent there makes a real, public issue. The only exception is the one issue a run that `Real services` above allows: use it for row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md) and nothing else, with the `miles serve` command above. The other rows there use the fake.
 
 For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:
 

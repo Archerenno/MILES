@@ -313,7 +313,7 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Feedback notes (#329)
 
-- **Owner to send one real note** (row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md)). Every test uses a fake `gh`, so creating a label and an issue with the real one is unproven. (From PR #342.)
+- **Send one real note** (row O1 in [`manual-tests/feedback-notes.md`](manual-tests/feedback-notes.md)), by Verify or the owner. Every automated test uses a fake `gh`, so creating a label and an issue with the real one is unproven until then. (From PR #342.)
 - **Owner to confirm the look** of the dialog, with its "Past notes" link, and of the past notes page (row 11 in the same file). The builder used the keyboard path in Chromium, but the owner hasn't judged the look. (From PR #342.)
 - **A list reload can overlap a send from the past notes page.** Saving or sending in the dialog reloads the list. If the reload shows the note as sent before its send answers, focus is lost instead of moving to the issue link. If an older reload answer arrives after the send's, the row reads "not sent" until the next load; sending again returns the same issue, so there is no duplicate. Found by reading `frontend/src/feedback/Feedback.tsx`, not reproduced. (From PR #342's review.)
 - **The dialog can show an old reason.** If a send fails with a reason and sending again fails with a 500, the earlier reason stays on screen. (From PR #342's review.)
