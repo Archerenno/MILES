@@ -75,21 +75,22 @@ First run the setup block in `docs/manual-tests/backup-restore-check.md`, in Git
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A real backup unpacks to the same private files and the same database | `uv run python "$W/check.py" real` | `private files the same: True`, `database the same: True`, `hash the same: True`, then `in database/: miles.db` (no journal file beside it) | cli | pending |
-| 2 | Each fault of the encrypted file has its own code | `uv run python "$W/check.py" container` | `untouched: whole`, `wrong passphrase: wrong_passphrase`, `some other file: not_a_backup`, `newer container: unsupported_version`, `last byte changed: damaged`, `cut off: damaged`, `no file: destination_unreadable` | cli | pending |
-| 3 | Unsafe names, links and names differing only by case are refused | `uv run python "$W/check.py" unsafe` | Eight lines with a name and one for `a link`, each ending in `archive_unsafe`. Then twice `differs by case archive_unsafe` followed by `second one written: False` | cli | pending |
-| 4 | A name that climbs out writes nothing outside staging | `uv run python "$W/check.py" escape` | `archive_unsafe`, then `written anywhere: False` | cli | pending |
-| 5 | Files that don't match the manifest are noticed | `uv run python "$W/check.py" contents` | `missing:`, `extra:`, `resized:` and `altered:`, each with `contents_mismatch`, then `newer manifest: unsupported_version` | cli | pending |
-| 6 | A database that fails SQLite's checks is refused | `uv run python "$W/check.py" database` | `orphan row:`, `broken constraint:` and `not a database:`, each with `contents_mismatch` | cli | pending |
-| 7 | An older database passes, and one from newer code is refused | `uv run python "$W/check.py" stamp` | `oldest: whole`, then `unknown: newer_than_code` | cli | pending |
-| 8 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (100 MiB unpacked, with a peak under 16 MiB of Python memory) | cli | pending |
-| 9 | The two scripts in the format document open a backup without MILES | `uv run python "$W/check.py" by-hand` | `All 2 files match the manifest.`, then `made-up goals` | cli | pending |
-| 10 | The automated cases pass, including full disks, unreadable backups and errors that name no path | `uv run pytest -q tests/test_backup_restore.py tests/test_backup_encryption.py tests/test_backup_imports.py` | Every test passes | cli | pending |
+| 1 | A real backup unpacks to the same private files and the same database | `uv run python "$W/check.py" real` | `private files the same: True`, `database the same: True`, `hash the same: True`, then `in database/: miles.db` (no journal file beside it) | cli | ✅ auto: all three `True`, then `in database/: miles.db` and no other file, exit 0 |
+| 2 | Each fault of the encrypted file has its own code | `uv run python "$W/check.py" container` | `untouched: whole`, `wrong passphrase: wrong_passphrase`, `some other file: not_a_backup`, `newer container: unsupported_version`, `last byte changed: damaged`, `cut off: damaged`, `no file: destination_unreadable` | cli | ✅ auto: all seven lines with the expected codes, exit 0 |
+| 3 | Unsafe names, links and names differing only by case are refused | `uv run python "$W/check.py" unsafe` | Eight lines with a name and one for `a link`, each ending in `archive_unsafe`. Then twice `differs by case archive_unsafe` followed by `second one written: False` | cli | ✅ auto: eight names and `a link` each `archive_unsafe`; twice `differs by case archive_unsafe` then `second one written: False`, exit 0 |
+| 4 | A name that climbs out writes nothing outside staging | `uv run python "$W/check.py" escape` | `archive_unsafe`, then `written anywhere: False` | cli | ✅ auto: `archive_unsafe`, `written anywhere: False`, exit 0 |
+| 5 | Files that don't match the manifest are noticed | `uv run python "$W/check.py" contents` | `missing:`, `extra:`, `resized:` and `altered:`, each with `contents_mismatch`, then `newer manifest: unsupported_version` | cli | ✅ auto: four `contents_mismatch`, then `newer manifest: unsupported_version`, exit 0 |
+| 6 | A database that fails SQLite's checks is refused | `uv run python "$W/check.py" database` | `orphan row:`, `broken constraint:` and `not a database:`, each with `contents_mismatch` | cli | ✅ auto: all three `contents_mismatch`, exit 0 |
+| 7 | An older database passes, and one from newer code is refused | `uv run python "$W/check.py" stamp` | `oldest: whole`, then `unknown: newer_than_code` | cli | ✅ auto: `oldest: whole`, `unknown: newer_than_code`, exit 0 |
+| 8 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (100 MiB unpacked, with a peak under 16 MiB of Python memory) | cli | ✅ auto: `True True`, exit 0 |
+| 9 | The two scripts in the format document open a backup without MILES | `uv run python "$W/check.py" by-hand` | `All 2 files match the manifest.`, then `made-up goals` | cli | ✅ auto: `All 2 files match the manifest.`, `made-up goals`, exit 0 |
+| 10 | The automated cases pass, including full disks, unreadable backups and errors that name no path | `uv run pytest -q tests/test_backup_restore.py tests/test_backup_encryption.py tests/test_backup_imports.py` | Every test passes | cli | ❌ auto: expected every test to pass, saw `1 failed, 249 passed`: `test_a_real_backup_unpacks_to_the_same_files_and_database` raised `FileNotFoundError` writing its own long-named file |
 
 ### Verification run
-- Skipped (--skip-verify)
-
-The summarize step ran all ten rows on Linux while writing them, and each gave the expected output. That isn't an independent check, so the rows stay `pending`.
+- Commit: 5aeeba0 · Date: 2026-12-28 · Result: FAILED
+- ✅ 9 · ❌ 1 · 👤 0 (of which 0 were automatable rows that could not run)
+- Run on Windows 11 in Git Bash, with Python 3.15.1 and uv 0.13.5, after `npm run setup` in a fresh worktree. The app was not started, because no row needs it.
+- ❌ Row 10: `test_a_real_backup_unpacks_to_the_same_files_and_database` fails, both in the row's run and when run again by itself. It stops while writing one of its invented input files, whose full path is 264 characters, and Windows long path support is off on this PC (`LongPathsEnabled` is 0). The traceback is in the test's set-up, so the test never gets as far as unpacking: on Windows it has shown nothing either way about that case, including the non-ASCII and long names in it. The other 249 tests passed.
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge. No further changes are suggested on this branch. The follow-ups in §4.1 and §4.2 belong to later tasks of the epic.
