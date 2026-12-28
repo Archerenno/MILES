@@ -9,6 +9,13 @@ interface ClearDialogProps {
   onClose: () => void;
 }
 
+/** Why the chat wasn't cleared. */
+export function clearProblem(error: unknown): string {
+  return error instanceof ApiError && error.code === "reply_in_progress"
+    ? "MILES is still answering. Try again once it has."
+    : "Couldn't clear the chat.";
+}
+
 /** Asks before the chat is cleared. Mounted only while open. */
 export function ClearDialog({ onCleared, onClose }: ClearDialogProps) {
   const titleId = useId();
@@ -39,11 +46,7 @@ export function ClearDialog({ onCleared, onClose }: ClearDialogProps) {
       },
       (error: unknown) => {
         sending.current = false;
-        setProblem(
-          error instanceof ApiError && error.code === "reply_in_progress"
-            ? "MILES is still answering. Try again once it has."
-            : "Couldn't clear the chat.",
-        );
+        setProblem(clearProblem(error));
       },
     );
   }
