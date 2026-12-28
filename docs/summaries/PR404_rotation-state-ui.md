@@ -112,3 +112,12 @@ Setup and order are in section 68 of `docs/TESTING_AND_EVALUATION.md`. All names
 **Ready to merge?** Yes, after the formal review in §1.1. No blocking problem is known.
 
 **Suggested further changes?** None are needed before merging. The first follow-up should be §4.3, because the owner could meet it in normal use.
+
+## Cloud handoff
+Issue: #119
+PR: #404
+Branch: feat/issue-119-rotation-state-ui
+Base: main
+Plan: plan/issue-119-rotation-state-ui.md
+Reviewed: df23f07fc76fc6a5a6d852393a11eb1b567862bb
+Needs Verify: none
