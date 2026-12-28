@@ -23,9 +23,9 @@ export default function Feedback() {
   const [sending, setSending] = useState<ReadonlySet<number>>(new Set());
   const { message, show, clear } = useStatusMessage();
   const underWay = useRef(new Set<number>());
-  // Closing the dialog can give focus to a "send" button while Enter is still held. One guard
-  // serves every row, as it forgets the key when focus leaves a button.
-  const guardSend = useHeldKeyGuard();
+  // Enter can still be held when focus arrives in the list: on a "send" button as the dialog
+  // closes, or on the issue link after a send. So the guard is on the list, which holds both.
+  const guardList = useHeldKeyGuard();
   // The last load asked for is the one shown, so a slow old answer can't undo a newer one.
   const asked = useRef(0);
 
@@ -87,7 +87,7 @@ export default function Feedback() {
       <StatusMessage message={message} />
       {notes?.length === 0 && <p>No notes yet.</p>}
       {notes && notes.length > 0 && (
-        <ul className="rows" aria-label="Notes">
+        <ul className="rows" aria-label="Notes" {...guardList}>
           {notes.map((note) => (
             <li key={note.id} className="row feedback-note">
               <p className="feedback-text">{note.text}</p>
@@ -118,7 +118,6 @@ export default function Feedback() {
                   size="small"
                   aria-disabled={sending.has(note.id)}
                   onClick={(event) => void send(note.id, event.currentTarget)}
-                  {...guardSend}
                 >
                   Send
                 </Button>

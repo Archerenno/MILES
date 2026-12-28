@@ -336,6 +336,21 @@ describe("held keys", () => {
     expect(sends()).toEqual([]);
   });
 
+  it("doesn't open the new issue link with the Enter held on Send", async () => {
+    onList = () => json({ notes: [note()] });
+    const user = renderApp("/feedback");
+    (await screen.findByRole("button", { name: "Send" })).focus();
+    await user.keyboard("{Enter>}");
+    const link = await screen.findByRole("link", { name: "issue #101" });
+    await waitFor(() => expect(link).toHaveFocus());
+    // jsdom sends no repeats. Chromium ignores one on a link, but the guard doesn't count on that.
+    expect(fireEvent.keyDown(link, enter)).toBe(false);
+    expect(fireEvent.keyDown(link, enter)).toBe(false);
+    // A new press still follows it.
+    await user.keyboard("{/Enter}");
+    expect(fireEvent.keyDown(link, { key: "Enter", code: "Enter" })).toBe(true);
+  });
+
   it("keeps the issue's link in view while Ctrl Enter is still held", async () => {
     const user = renderApp();
     await user.keyboard("{Alt>}f{/Alt}held{Control>}{Enter>}");
