@@ -177,7 +177,8 @@ def _call(
         paths,
         outline_chars=limits.outline_chars,
     )
-    sections = [*sections, *_other_systems(settings, matching, limits)]
+    others, others_left_out, others_total = _other_systems(settings, matching, limits)
+    sections = [*sections, *others]
     if draft is not None:
         sections.append(DataSection(_CURRENT_DRAFT, "The current draft", draft))
     prompt = build_prompt(
@@ -191,6 +192,8 @@ def _call(
         max_history_chars=0,
         headings_left_out=left_out,
         headings_total=len(paths),
+        other_headings_left_out=others_left_out,
+        other_headings_total=others_total,
         instructions=instructions,
     )
     result = ai.call(
@@ -215,8 +218,9 @@ def _call(
 
 def _other_systems(
     settings: Settings, matching: str, limits: Limits
-) -> list[DataSection]:
-    """The headings of the other system documents, and the parts the goal needs.
+) -> tuple[list[DataSection], int, int]:
+    """The headings of the other system documents and the parts the goal needs; then
+    how many headings that list leaves out, and how many there are.
 
     The ARRO work document is left out, as are lists, notes, goals and tickets.
     """
@@ -232,15 +236,15 @@ def _other_systems(
                 path = (file.title, *path)
             parts.append(DocumentPart(path, part.text))
     if not parts:
-        return []
-    outline = outline_section(
+        return [], 0, 0
+    outline, left_out = outline_section(
         "other_outline",
         "Headings in the other system documents",
         [part.heading_path for part in parts],
         max_chars=limits.outline_chars,
     )
     chosen = parts_to_send(matching, None, parts, limits.design_example_chars)
-    return [
+    sections = [
         outline,
         *(
             DataSection(
@@ -249,6 +253,7 @@ def _other_systems(
             for part in chosen
         ),
     ]
+    return sections, left_out, len(parts)
 
 
 def _parse_questions(reply: str) -> list[Question]:

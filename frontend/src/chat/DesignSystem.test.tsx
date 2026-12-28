@@ -151,6 +151,24 @@ describe("Design a system", () => {
     expect(composer()).toHaveFocus();
   });
 
+  it("keeps every letter of a typed answer that begins with a suggestion", async () => {
+    const user = await openChat();
+    await user.keyboard("{Alt>}d{/Alt}Polish");
+    answers.push(asked());
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByText("How often?");
+
+    await user.keyboard("Daily at eight");
+
+    const own = screen.getByRole("textbox", { name: "Your own answer to: How often?" });
+    expect(own).toHaveValue("Daily at eight");
+    expect(screen.getByRole("radio", { name: "Daily" })).not.toBeChecked();
+    answers.push(draftOf("# Typed"));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByText("# Typed");
+    expect(sent[1].body.answers).toEqual([{ question: "How often?", answer: "Daily at eight" }]);
+  });
+
   it("drafts straight away when the questions are skipped", async () => {
     const user = await openChat();
     await user.click(screen.getByRole("button", { name: /Design a system/ }));
@@ -164,6 +182,14 @@ describe("Design a system", () => {
 
     await screen.findByText("# Skipped");
     expect(sent[1].body).toEqual({ goal: "Polish lanterns", answers: [] });
+
+    // The skipped answer stays out of the revisions too.
+    await user.tab();
+    await user.keyboard("shorter");
+    answers.push(draftOf("# Shorter"));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await screen.findByText("# Shorter");
+    expect(sent[2].body).toMatchObject({ change: "shorter", answers: [] });
   });
 
   it("can draft without asking, and drafts when there is nothing to ask", async () => {
@@ -191,6 +217,23 @@ describe("Design a system", () => {
     expect(sent.map(({ url }) => url)).toEqual(["questions", "draft"]);
     await user.keyboard("{Alt>}d{/Alt}");
     expect(goalBox()).toHaveValue("");
+  });
+
+  it("can't be discarded while it is being saved", async () => {
+    const user = await openDraft("# Saving");
+    let answer: (response: Response) => void = () => {};
+    answers.push(new Promise((resolve) => (answer = resolve)));
+    await user.keyboard("a");
+    screen.getByText("Saving…");
+
+    await user.keyboard("d");
+    const button = screen.getByRole("button", { name: /Discard/ });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await user.click(button);
+
+    expect(designHeading()).toBeInTheDocument();
+    await act(async () => answer(json({ file_name: "saving.md" })));
+    screen.getByText(/as saving\.md/);
   });
 
   it("starts from what was typed in the chat, and keeps it there", async () => {

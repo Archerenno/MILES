@@ -213,6 +213,41 @@ def test_only_the_parts_the_goal_needs_are_sent(
     assert "Ferns" in sent  # Its heading is still listed.
 
 
+@pytest.mark.parametrize(("spent", "limit"), [(0, 6_000), (CAP_MICROS, 2_000)])
+def test_a_cut_outline_of_the_other_systems_is_told(
+    client: TestClient,
+    claude: FakeClaudeClient,
+    settings: Settings,
+    spent: int,
+    limit: int,
+) -> None:
+    many = "".join(f"## ZQmanyZQ rule {number:04d}\nText.\n" for number in range(400))
+    _write(settings, "systems/domain-systems.md", DOMAIN + many)
+    _spend(client, spent)
+
+    client.post(DRAFT, json={"goal": GOAL})
+
+    (request,) = claude.requests
+    sent = request.messages[-1].text
+    listed = sent.split('label="Headings in the other system documents">\n')[1]
+    listed = listed.split("\n</miles-data-")[0]
+    assert len(listed) <= limit
+    # "Harbour chores", "Lanterns" and the 400 rules.
+    left_out = 402 - len(listed.splitlines())
+    assert left_out > 0
+    assert f"leaves out {left_out} of their 402 headings" in request.system
+    assert "say that the conflict check was incomplete" in request.system
+    assert "ZQ" not in request.system
+
+
+def test_a_whole_outline_of_the_other_systems_is_not_called_cut(
+    client: TestClient, claude: FakeClaudeClient
+) -> None:
+    client.post(DRAFT, json={"goal": GOAL})
+
+    assert "was cut" not in claude.requests[0].system
+
+
 def test_a_change_gives_a_revised_draft(
     client: TestClient, claude: FakeClaudeClient
 ) -> None:

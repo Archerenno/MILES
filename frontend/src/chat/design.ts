@@ -29,6 +29,8 @@ export interface Design {
   questions: DesignQuestion[];
   /** One for each question: empty when it is left unanswered. */
   answers: string[];
+  /** One for each question: whether its answer is a picked suggestion, not typed. */
+  picked: boolean[];
   draft: string;
   downgraded: boolean;
   change: string;
@@ -43,6 +45,7 @@ const EMPTY: Design = {
   goal: "",
   questions: [],
   answers: [],
+  picked: [],
   draft: "",
   downgraded: false,
   change: "",
@@ -85,8 +88,14 @@ export function openDesign(goal: string): void {
   updateDesign(fresh ? { open: true, goal } : { open: true });
 }
 
-/** Forgets the design. Nothing was written for it. */
+/**
+ * Forgets the design. Nothing was written for it. A save under way can't be taken back, so
+ * nothing is discarded until it answers.
+ */
 export function discardDesign(): void {
+  if (design.busy === "saving") {
+    return;
+  }
   generation += 1;
   design = EMPTY;
   updateDesign({});
@@ -133,7 +142,12 @@ export function askQuestions(): void {
         queueMicrotask(() => makeDraft());
         return {};
       }
-      return { stage: "questions", questions, answers: questions.map(() => "") };
+      return {
+        stage: "questions",
+        questions,
+        answers: questions.map(() => ""),
+        picked: questions.map(() => false),
+      };
     },
   );
 }
@@ -145,18 +159,23 @@ function request(): DraftRequest {
   return { goal: design.goal, answers };
 }
 
-function draft(body: DraftRequest): void {
+function draft(body: DraftRequest, after: Partial<Design> = {}): void {
   void run(
     "drafting",
     () => draftDesign(body),
-    ({ draft, downgraded }) => ({ stage: "draft", draft, downgraded, change: "" }),
+    ({ draft, downgraded }) => ({ ...after, stage: "draft", draft, downgraded, change: "" }),
   );
 }
 
-/** A first draft. With `skip`, the answers are left out. */
+/** A first draft. With `skip`, the answers are left out of it and of every revision. */
 export function makeDraft(skip = false): void {
   if (design.goal.trim()) {
-    draft(skip ? { ...request(), answers: [] } : request());
+    if (skip) {
+      // Forgotten only once the draft arrives, so that a failed request loses nothing typed.
+      draft({ ...request(), answers: [] }, { questions: [], answers: [], picked: [] });
+    } else {
+      draft(request());
+    }
   }
 }
 

@@ -28,7 +28,7 @@ const discard = () => discardDesign();
  * discard. Every part is plain text: model output is never read as HTML or Markdown.
  */
 export default function DesignSystem({ design }: { design: Design }) {
-  const { stage, goal, questions, answers, draft, change, busy, error } = design;
+  const { stage, goal, questions, answers, picked, draft, change, busy, error } = design;
   const main = useRef<HTMLTextAreaElement>(null);
   const firstAnswer = useRef<HTMLInputElement>(null);
   const draftText = useRef<HTMLDivElement>(null);
@@ -50,8 +50,11 @@ export default function DesignSystem({ design }: { design: Design }) {
     target.current?.focus();
   }, [stage, draft]);
 
-  function answer(index: number, value: string) {
-    updateDesign({ answers: answers.map((old, at) => (at === index ? value : old)) });
+  function answer(index: number, value: string, isPick: boolean) {
+    updateDesign({
+      answers: answers.map((old, at) => (at === index ? value : old)),
+      picked: picked.map((old, at) => (at === index ? isPick : old)),
+    });
   }
 
   /** What Ctrl+Enter does at this stage. */
@@ -126,8 +129,8 @@ export default function DesignSystem({ design }: { design: Design }) {
                     <input
                       type="radio"
                       name={`${goalId}-${index}`}
-                      checked={answers[index] === suggestion}
-                      onChange={() => answer(index, suggestion)}
+                      checked={picked[index] && answers[index] === suggestion}
+                      onChange={() => answer(index, suggestion, true)}
                     />
                     {suggestion}
                   </label>
@@ -140,9 +143,9 @@ export default function DesignSystem({ design }: { design: Design }) {
                 maxLength={1000}
                 placeholder="Your own answer"
                 aria-label={`Your own answer to: ${question}`}
-                value={suggestions.includes(answers[index]) ? "" : answers[index]}
+                value={picked[index] ? "" : answers[index]}
                 readOnly={busy !== null}
-                onChange={(event) => answer(index, event.target.value)}
+                onChange={(event) => answer(index, event.target.value, false)}
               />
             </fieldset>
           ))}
@@ -231,7 +234,12 @@ export default function DesignSystem({ design }: { design: Design }) {
             Done
           </button>
         ) : (
-          <button type="button" className="button" onClick={discard}>
+          <button
+            type="button"
+            className="button"
+            onClick={discard}
+            aria-disabled={busy === "saving"}
+          >
             Discard {stage === "draft" && <span className="button-key">D</span>}
           </button>
         )}

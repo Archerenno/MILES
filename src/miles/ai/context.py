@@ -10,7 +10,7 @@ that appears anywhere in the inputs is never used.
 
 The system prompt is written only here. The marker is the only part of it that
 changes between requests, apart from one fixed sentence per document state and a
-fixed note, holding two counts, when the outline was cut.
+fixed note, holding two counts, for each outline that was cut.
 
 Pure code over plain inputs: no database, no settings, no file access, no clock
 and no Claude call. It logs nothing, and no error message quotes the input.
@@ -252,9 +252,12 @@ def outline_section(
     heading_paths: Sequence[tuple[str, ...]],
     *,
     max_chars: int,
-) -> DataSection:
-    """An indented list of headings, cut as the system document's outline is."""
-    return DataSection(kind, label, _outline(heading_paths, max_chars)[0])
+) -> tuple[DataSection, int]:
+    """An indented list of headings, cut as the system document's outline is; and how
+    many headings it leaves out.
+    """
+    outline, left_out = _outline(heading_paths, max_chars)
+    return DataSection(kind, label, outline), left_out
 
 
 def _outline(
@@ -313,6 +316,8 @@ def build_prompt(
     max_history_chars: int,
     headings_left_out: int = 0,
     headings_total: int = 0,
+    other_headings_left_out: int = 0,
+    other_headings_total: int = 0,
     new_marker: Callable[[], str] = _random_marker,
     instructions: str = _SYSTEM_PROMPT,
 ) -> AssembledPrompt:
@@ -322,13 +327,16 @@ def build_prompt(
     pending messages. The messages are the newest turns that fit both limits,
     then one owner turn: the sections, the date and time, and ``message``
     unchanged. When ``headings_left_out`` is above 0, the system prompt says that
-    the outline is incomplete.
+    the outline is incomplete. ``other_headings_left_out`` says the same of a
+    design's outline of the other system documents.
     """
     if not message.strip():
         raise ValueError("the owner's message must not be empty")
     if max_history_turns < 0 or max_history_chars < 0:
         raise ValueError("a history limit must not be negative")
     if not 0 <= headings_left_out <= headings_total:
+        raise ValueError("the headings left out must be 0 to the number of headings")
+    if not 0 <= other_headings_left_out <= other_headings_total:
         raise ValueError("the headings left out must be 0 to the number of headings")
 
     labels = [check_section(section) for section in sections]
@@ -343,7 +351,13 @@ def build_prompt(
     kept = _newest_turns(history, max_history_turns, max_history_chars)
     return AssembledPrompt(
         system=_system_prompt(
-            instructions, marker, document_state, headings_left_out, headings_total
+            instructions,
+            marker,
+            document_state,
+            headings_left_out,
+            headings_total,
+            other_headings_left_out,
+            other_headings_total,
         ),
         messages=(*kept, final),
         marker=marker,
@@ -403,6 +417,8 @@ def _system_prompt(
     state: DocumentState,
     headings_left_out: int,
     headings_total: int,
+    other_headings_left_out: int,
+    other_headings_total: int,
 ) -> str:
     paragraphs = [
         instructions,
@@ -425,6 +441,14 @@ def _system_prompt(
             "deepest levels first. A topic missing from the outline may still be in "
             "the document, so say that the outline is incomplete instead of saying "
             "that the document doesn't cover it."
+        )
+    if other_headings_left_out:
+        # Whole numbers only, as above.
+        paragraphs.append(
+            "The outline of the other system documents was cut to fit a size limit. "
+            f"It leaves out {other_headings_left_out:d} of their "
+            f"{other_headings_total:d} headings, so they weren't all checked. In the "
+            "Conflicts section of a draft, say that the conflict check was incomplete."
         )
     return "\n\n".join(paragraphs)
 
