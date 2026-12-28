@@ -43,13 +43,14 @@ The issue's example was "7:12 am". The planner assumed "07:12", like every other
 ## 5. What to check before merging
 
 - **The closed line may say little.** Each heading carries its full path, so with a long document title the 48 characters can be mostly that title. With the invented document it reads "from: The lighthouse keeper's handbook (invented), The…". Decide whether that is useful enough with the real document's title.
+- **A very long open list can jump to its end.** The thorough review opened a 120-heading list from the bottom of the chat, then made the window 10 px shorter, and the view scrolled from the top of the list to its end. From the code, a question arriving would do the same. Nothing is lost and scrolling back fixes it. It is in `docs/TODO.md`.
 - **The manual rows haven't been run.** The screenshots cover only the closed and open list at 80% spend, 800 x 600.
 - **`npm run check` exits 1 in the cloud session** on two iCloud calendar tests, `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. They also fail there on unmodified main, because the session's proxy intercepts the connection. Everything else passes (4875 Python tests, 1225 frontend tests, lint, build), and the reviewer reports CI's backend and frontend checks green on f6f2883. A run on the laptop would confirm it.
 
 ## 6. Docs updated
 
 - `docs/architecture.md`: when the spend line shows, and that it carries a time.
-- `docs/TODO.md`: the closed list in the whole-document note, the title problem from §5 in the note on Chat's look, and the time in the missed-reply note.
+- `docs/TODO.md`: the closed list in the whole-document note, the title problem from §5 in the note on Chat's look, the time in the missed-reply note, and the jump of a very long open list.
 - `docs/design.md`: the look of the closed list and the spend line (changed with the code, as the issue asks).
 - `docs/TESTING_AND_EVALUATION.md`: rows S2, S22 and N1 to N3 in §51 (changed with the code).
 
@@ -73,3 +74,12 @@ Setup: run `npm run build`, start the command in the row (plain `npm run fake-cl
 ## 8. Recommendation
 
 Ready to merge once the table in §7 has been run on the laptop. Suggested further changes: none required. If the closed source line proves unhelpful (§5), leaving the document's title out of it would be a small follow-up.
+
+## Cloud handoff
+Issue: #327
+PR: #401
+Branch: feat/issue-327-chat-sources-spend
+Base: main
+Plan: plan/issue-327-chat-sources-spend.md
+Reviewed: 3b911b2ba6eb94a26961db14d067406af02612f9
+Needs Verify: none
