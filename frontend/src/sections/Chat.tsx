@@ -24,6 +24,7 @@ import { ApiError } from "../api/client";
 import { ClearDialog } from "../chat/ClearDialog";
 import { olderDates } from "../chat/olderDates";
 import { reasonFor } from "../chat/failures";
+import ChatSources from "./ChatSources";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
 import { current, isBlank } from "./questionSet";
@@ -162,7 +163,7 @@ function MessageRow({
         <time dateTime={sentAt}>{formatTime(sentAt)}</time>
       </p>
       <p className="message-text">{text}</p>
-      {headings.length > 0 && <p className="message-note">from: {headings.join(", ")}</p>}
+      {headings.length > 0 && <ChatSources headings={headings} />}
       {recalled.length > 0 && (
         <p className="message-note">used older messages from: {olderDates(recalled)}</p>
       )}
@@ -197,7 +198,8 @@ export default function Chat() {
   const [unsent, setUnsent] = useState<string | null>(null);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
-  const [budget, setBudget] = useState<BudgetStatus | null>(null);
+  /** The month's spend, and when it was read. */
+  const [spend, setSpend] = useState<{ budget: BudgetStatus; readAt: string } | null>(null);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -326,7 +328,8 @@ export default function Chat() {
         if (!signal.aborted) {
           setStatus(read);
           // A send that answered first has the newer figure.
-          setBudget((current) => current ?? read.budget);
+          const readAt = new Date().toISOString();
+          setSpend((current) => current ?? { budget: read.budget, readAt });
         }
       },
       () => {
@@ -432,7 +435,7 @@ export default function Chat() {
   }
 
   function addResult({ owner_message, reply, failure_code, budget }: SendResult) {
-    setBudget(budget);
+    setSpend({ budget, readAt: new Date().toISOString() });
     // The result holds no older page marker, so another conversation starts without one.
     setOlder((current) => follow(current, owner_message.conversation_id, null));
     setMessages((current) => merge(current, reply ? [owner_message, reply] : [owner_message]));
@@ -750,7 +753,7 @@ export default function Chat() {
     <div ref={card} className="card chat">
       <div className="chat-heading">
         <h1>Chat</h1>
-        {budget && <ChatSpend budget={budget} />}
+        {spend && <ChatSpend budget={spend.budget} readAt={spend.readAt} />}
         {newest && (
           <button type="button" className="button" onClick={askToClear}>
             Clear chat

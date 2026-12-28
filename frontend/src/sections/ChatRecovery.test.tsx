@@ -216,15 +216,18 @@ describe("Chat: a failed message", () => {
     stored = page([failed(1, "q")]);
     const { user } = await openChat();
     const spend = () => screen.getByRole("meter", { name: "Claude spend this month" });
-    expect(spend()).toHaveAttribute("aria-valuetext", "NZ$0.00 of NZ$30 this month (estimated)");
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
     await user.click(tryAgain());
     await answer(
       json({
         ...answered(owner(1, "q"), miles(2, "a")),
-        budget: { ...BUDGET, spend_nzd: "4.100000", percent_used: 13 },
+        budget: { ...BUDGET, spend_nzd: "24.000000", percent_used: 80, state: "warning" },
       }),
     );
-    expect(spend()).toHaveAttribute("aria-valuetext", "NZ$4.10 of NZ$30 this month (estimated)");
+    expect(spend()).toHaveAttribute(
+      "aria-valuetext",
+      "NZ$24.00 of NZ$30 this month (estimated). Close to the cap: 80% used.",
+    );
   });
 
   it("shows the new reason when the retry fails too", async () => {
