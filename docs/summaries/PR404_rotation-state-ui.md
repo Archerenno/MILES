@@ -1,10 +1,10 @@
 # PR #404: rotation next item, advance and skip in the UI
 
-Issue #119, epic #3. Plan: `plan/issue-119-rotation-state-ui.md`. Approved in review round 1, with no declined rounds.
+Issue #119, epic #3. Plan: `plan/issue-119-rotation-state-ui.md`. Approved in one review round in each of two cycles, with no declined rounds. The second cycle only merged `main` in, so that the reviewed commit is the current one. No feature code changed.
 
 ## 1. Criticality
 Criticality: high
-Rated: df23f07fc76fc6a5a6d852393a11eb1b567862bb
+Rated: 62b59137644699a168d63717af46dbcc6de09b08
 
 - Technical risk: med. The change spans both Systems pages and adds a part that later kinds will reuse. If it were wrong, a rotation could show the wrong next item or take a turn twice. It adds no migration, stored format, dependency or outside call. Reverting the PR restores the old pages. A turn wrongly taken before that would stay, but the owner can correct it with `skip`.
 - Design decisions: high. A rotation, the first building block of the systems framework, works end to end in the app for the first time (§3.1). Until now the owner could define one but not use it.
@@ -68,13 +68,13 @@ The planner assumed this, because the issue asks for the next item there. While 
 1. **Double turns.** A second press before the answer is ignored, and a held key counts once. If this failed, one press could use up two turns. Tests cover both.
 2. **Lost answers.** If a turn is stored but its answer is lost, the owner is told it may not have been saved. Pressing again is refused as out of date rather than taking a second turn.
 3. **Known limitation: archived primitives shown.** With "Show archived primitives" ticked, `Next` can show the old item for a moment after a press. A second press then gets a false "changed elsewhere". Nothing stored is wrong. The fix is in `docs/TODO.md`.
-4. **Known limitation: a late save answer.** If a save's answer arrives after a later turn's answer, the rotation's page shows the old state until the next press, which is safely refused. This is in `docs/TODO.md`.
+4. **Known limitation: late answers.** If a save's answer arrives after a later turn's answer, the rotation's page shows the old state until the next press, which is safely refused. The reload after a refused press can likewise briefly show an older copy if a save's answer lands first. The version checks stop any wrong write. Both are in `docs/TODO.md`.
 5. **Test data.** The invented answers used by the frontend tests are checked against the real backend rules, so they can't drift apart.
 
 ## 5. Before deciding to merge
 
 1. The live Verify stage was skipped. The PR description says its author ran rows 1 to 11 with Playwright. Row 8's expected text was corrected after that, and the corrected row hasn't been run again here.
-2. `npm run check` did not pass in the cloud session. Two calendar tests fail there, and they fail identically on unmodified `main` (7a160c7), because the session's proxy refuses `caldav.icloud.com`. Lint, typecheck, frontend tests and build passed, and the PR's CI checks passed on the rated commit.
+2. `npm run check` did not pass in the cloud session. Two calendar tests fail there, and they fail identically on unmodified `main` (7a160c7), because the session's proxy refuses `caldav.icloud.com`. The other 5026 backend tests passed and 7 were skipped. Lint, typecheck, all 1255 frontend tests and the build passed, and the PR's CI checks passed on the rated commit.
 3. The screenshot links in the PR description show as code text. Open the images in the PR's Files tab, under `plan/issue-119-rotation-state-ui-screenshots/`.
 4. The owner hasn't yet judged the look and wording (row 12).
 
