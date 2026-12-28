@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
+import { formatTime } from "../sections/formatTime";
 import { stubFetchBesideTimer } from "../test-timer";
 import { discardDesign } from "./design";
 
@@ -28,10 +29,13 @@ const fetchMock = vi.fn<typeof fetch>();
 let sent: { url: string; body: Record<string, unknown> }[];
 /** The answers to those, in order. A test queues them. */
 let answers: (Response | Promise<Response>)[];
+/** What the chat status reports as the month's spend. */
+let budget: typeof BUDGET;
 
 beforeEach(() => {
   sent = [];
   answers = [];
+  budget = BUDGET;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
@@ -46,7 +50,7 @@ beforeEach(() => {
       return Promise.resolve(json({ questions: [], truncated: false }));
     }
     if (url === "/api/chat/status") {
-      return Promise.resolve(json({ ai: "ready", document: "loaded", budget: BUDGET }));
+      return Promise.resolve(json({ ai: "ready", document: "loaded", budget }));
     }
     return Promise.resolve(json({ conversation_id: null, messages: [], older_before: null }));
   });
@@ -55,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => discardDesign());
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -292,6 +297,25 @@ describe("Design a system", () => {
     await user.keyboard("{Alt>}d{/Alt}");
 
     expect(goalBox()).toHaveValue("");
+  });
+
+  it("reads the month's spend again when the design closes", async () => {
+    const before = "2031-04-02T09:00:00Z";
+    const after = "2031-04-02T09:07:00Z";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(before);
+    budget = { ...BUDGET, spend_nzd: "24.000000", percent_used: 80, state: "warning" };
+    const user = await openChat();
+    await screen.findByText(/NZ\$24\.00 of NZ\$30/);
+    screen.getByText(`updated ${formatTime(before)}`);
+    await user.keyboard("{Alt>}d{/Alt}");
+
+    vi.setSystemTime(after);
+    budget = { ...budget, spend_nzd: "27.000000", percent_used: 90 };
+    await user.keyboard("{Escape}");
+
+    await screen.findByText(/NZ\$27\.00 of NZ\$30/);
+    screen.getByText(`updated ${formatTime(after)}`);
   });
 
   it("says when the smaller model wrote the draft", async () => {

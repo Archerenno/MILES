@@ -340,8 +340,13 @@ p {
   font-size: var(--font-size-small);
 }
 
-.card .spend:not([data-state="normal"]) .spend-text {
+.card .spend .spend-text {
   color: var(--color-attention);
+}
+
+.card .spend-updated {
+  color: var(--color-muted);
+  white-space: nowrap;
 }
 
 .spend-meter {
@@ -407,6 +412,42 @@ p {
 
 .message-note {
   font-size: var(--font-size-small);
+}
+
+/* What a reply drew on, when the list is long: a line that opens and closes it. */
+.message-sources {
+  display: flex;
+  align-items: baseline;
+  align-self: flex-start;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.message-sources-list {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-sources[data-open="true"] .message-sources-list {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.message-sources-toggle {
+  flex: none;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  text-decoration: underline;
 }
 
 .card p.message-failure,

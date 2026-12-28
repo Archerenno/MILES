@@ -27,7 +27,9 @@ the human to use `/autoship` or to start this from a terminal (see the README).
   > run `bash .claude/skills/autoship-cloud/gh.sh` with the same arguments
   > instead. Push after every commit, because this machine can be reclaimed and
   > unpushed work is lost.
-- **Nobody is watching.** Never ask a question. If `- Team:` is missing, assume
+- **Nobody is watching.** Never ask a question, with a tool or in your reply: it would wait
+  forever. Make a safe, reversible choice and record it as an `ASSUMED:` line, or follow
+  "If only the human can decide" below. If `- Team:` is missing, assume
   `team`. If there is no PushNotification tool, skip the notification.
 - **Don't end your turn while work remains**, except to wait for a running agent.
 
@@ -101,6 +103,14 @@ nobody reviews the PR while it changes, have an `executor` make the change as a 
 repeat Steps 3, 4, 6 and 7. It starts a new count of 3 review rounds. Replace the
 handoff section, so `Reviewed` is the new commit. Never approve or merge the PR here,
 even if asked: say that it is done from the laptop.
+
+**If only the human can decide**, e.g. the issue contradicts itself, or every choice is costly
+to undo:
+1. Push every commit.
+2. Comment on the issue, starting with `Question:`. The human sees only this text, in another
+   chat, so give the background in a sentence or two, the choices, and which one you'd pick.
+   Make it your last comment on the issue.
+3. Then set the issue **blocked** and stop. The answer comes back as a message in this session.
 
 **Escalation** is unchanged, but push every commit first.
 

@@ -410,6 +410,71 @@ describe("Chat", () => {
     expect(styles).toMatch(/\.card p\.message-text \{[^}]*white-space: pre-wrap;/);
   });
 
+  describe("sources", () => {
+    const LONG = ["Gears and ratios", "Rotation of the lamp", "Tide tables", "Brass upkeep"];
+    const FULL = `from: ${LONG.join(", ")}`;
+    const SHORT = "from: Gears and ratios, Rotation of the lamp, Tide…";
+    const list = (row: HTMLElement) => row.querySelector(".message-sources-list")?.textContent;
+    const toggle = (row: HTMLElement) => within(row).getByRole("button");
+    const twoReplies = () =>
+      serve([owner(1, "One"), miles(2, "First.", LONG), owner(3, "Two"), miles(4, "Next.", LONG)]);
+
+    it("starts closed on every reply, cut at a word with an ellipsis", async () => {
+      twoReplies();
+      await openChat();
+      for (const row of [rows()[2]!, rows()[3]!]) {
+        expect(list(row)).toBe(SHORT);
+        expect(toggle(row)).toHaveTextContent("more");
+        expect(row).not.toHaveTextContent("Brass upkeep");
+      }
+    });
+
+    it("opens and closes one reply's list from the keyboard, leaving the others", async () => {
+      twoReplies();
+      const user = await openChat();
+      const scrolled = vi.fn();
+      const button = toggle(rows()[3]!);
+      button.scrollIntoView = scrolled;
+
+      await user.tab({ shift: true });
+      expect(button).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(list(rows()[3]!)).toBe(FULL);
+      expect(button).toHaveTextContent("less");
+      expect(list(rows()[2]!)).toBe(SHORT);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+
+      await user.keyboard(" ");
+      expect(list(rows()[3]!)).toBe(SHORT);
+      expect(button).toHaveFocus();
+      expect(scrolled).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["a list of 48 characters", ["a".repeat(48)], null],
+      ["one long word", ["a".repeat(49)], `from: ${"a".repeat(48)}…`],
+      ["a cut after a comma", ["a".repeat(46), "bb"], `from: ${"a".repeat(46)}…`],
+      ["a word ending at the limit", [`${"a".repeat(44)} bbb ccc`], `from: ${"a".repeat(44)} bbb…`],
+    ])("cuts only what doesn't fit: %s", async (_name, headings, short) => {
+      serve([owner(1, "One"), miles(2, "First.", headings)]);
+      await openChat();
+      const row = rows()[1]!;
+      if (short === null) {
+        expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+        expect(within(row).getByText(`from: ${headings.join(", ")}`)).toBeInTheDocument();
+      } else {
+        expect(list(row)).toBe(short);
+      }
+    });
+
+    it("keeps the closed list on one line", () => {
+      const styles = readFileSync("src/styles.css", "utf8").replaceAll("\r\n", "\n");
+      expect(styles).toMatch(
+        /\.message-sources-list \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/,
+      );
+    });
+  });
+
   describe("spend line", () => {
     const budget = (extra: Partial<SendResult["budget"]>) => ({ ...BUDGET, ...extra });
     const withBudget = (extra: Partial<SendResult["budget"]>) => {
@@ -417,17 +482,36 @@ describe("Chat", () => {
     };
     const meter = () => screen.getByRole("meter", { name: "Claude spend this month" });
     const line = () => meter().parentElement!;
+    const reply = (extra: Partial<SendResult["budget"]>) =>
+      json({
+        owner_message: owner(1, "hello"),
+        reply: miles(2, "Hi."),
+        failure_code: null,
+        budget: budget(extra),
+      });
+    const WARNING = { spend_nzd: "24.000000", percent_used: 80, state: "warning" } as const;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2031-04-07T07:12:00"));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("shows nothing below 80% of the cap", async () => {
+      withBudget({ spend_nzd: "23.700000", percent_used: 79, state: "normal" });
+      serve();
+      await openChat();
+      expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+      expect(screen.getByRole("main")).not.toHaveTextContent(/NZ\$|updated/);
+    });
 
     it.each([
       [
-        "normal",
-        { spend_nzd: "4.100000", percent_used: 13 },
-        "NZ$4.10 of NZ$30 this month (estimated)",
-        "13",
-      ],
-      [
         "warning",
-        { spend_nzd: "24.000000", percent_used: 80 },
+        WARNING,
         "NZ$24.00 of NZ$30 this month (estimated). Close to the cap: 80% used.",
         "80",
       ],
@@ -449,7 +533,7 @@ describe("Chat", () => {
       await openChat();
 
       expect(line()).toHaveAttribute("data-state", state);
-      expect(line().querySelector("p")?.textContent).toBe(text);
+      expect(line().querySelector("p")?.textContent).toBe(`${text} updated 07:12`);
       expect(meter()).toHaveAttribute("aria-valuenow", used);
       expect(meter()).toHaveAttribute("aria-valuemin", "0");
       expect(meter()).toHaveAttribute("aria-valuemax", "100");
@@ -458,44 +542,43 @@ describe("Chat", () => {
     });
 
     it("keeps the cents of a cap that has them", async () => {
-      withBudget({ cap_nzd: "12.5" });
+      withBudget({ ...WARNING, spend_nzd: "10.000000", cap_nzd: "12.5" });
       serve();
       await openChat();
-      expect(line()).toHaveTextContent("NZ$0.00 of NZ$12.50 this month");
+      expect(line()).toHaveTextContent("NZ$10.00 of NZ$12.50 this month");
     });
 
-    it("updates from the budget a send returns", async () => {
+    it("appears with the budget a send returns", async () => {
       const server = serve();
       const user = await openChat();
       await user.keyboard(`hello${SEND}`);
-      await server.answer(
-        json({
-          owner_message: owner(1, "hello"),
-          reply: miles(2, "Hi."),
-          failure_code: null,
-          budget: budget({ spend_nzd: "24.500000", percent_used: 81, state: "warning" }),
-        }),
-      );
+      await server.answer(reply({ spend_nzd: "24.500000", percent_used: 81, state: "warning" }));
       expect(line()).toHaveTextContent("NZ$24.50 of NZ$30");
       expect(line()).toHaveAttribute("data-state", "warning");
     });
 
-    it("keeps a send's budget when the status answers after it", async () => {
+    it("changes the time after a reply, and not before", async () => {
+      withBudget(WARNING);
+      const server = serve();
+      const user = await openChat();
+      vi.setSystemTime(new Date("2031-04-07T09:30:00"));
+      await user.keyboard(`hello${SEND}`);
+      expect(line()).toHaveTextContent("updated 07:12");
+      await server.answer(reply(WARNING));
+      expect(line()).toHaveTextContent("updated 09:30");
+    });
+
+    it("keeps a send's budget and time when the status answers after it", async () => {
       let readStatus: (response: Response) => void = () => {};
       answerStatus = () => new Promise<Response>((resolve) => (readStatus = resolve));
       const server = serve();
       const user = await openChat();
       await user.keyboard(`hello${SEND}`);
-      await server.answer(
-        json({
-          owner_message: owner(1, "hello"),
-          reply: miles(2, "Hi."),
-          failure_code: null,
-          budget: budget({ spend_nzd: "5.000000" }),
-        }),
-      );
-      await act(async () => readStatus(json(chatStatus())));
-      expect(line()).toHaveTextContent("NZ$5.00 of NZ$30");
+      await server.answer(reply({ ...WARNING, spend_nzd: "25.000000" }));
+      vi.setSystemTime(new Date("2031-04-07T09:30:00"));
+      await act(async () => readStatus(json(chatStatus({ budget: budget(WARNING) }))));
+      expect(line()).toHaveTextContent("NZ$25.00 of NZ$30");
+      expect(line()).toHaveTextContent("updated 07:12");
     });
 
     it("sends as usual once the cap is reached", async () => {
@@ -506,11 +589,10 @@ describe("Chat", () => {
       expect(posts()).toHaveLength(1);
     });
 
-    it("colours the line for every state but normal", () => {
+    it("colours the line, and mutes the time", () => {
       const styles = readFileSync("src/styles.css", "utf8").replaceAll("\r\n", "\n");
-      expect(styles).toMatch(
-        /\.card \.spend:not\(\[data-state="normal"\]\) \.spend-text \{\n  color: var\(--color-attention\);/,
-      );
+      expect(styles).toMatch(/\.card \.spend \.spend-text \{\n  color: var\(--color-attention\);/);
+      expect(styles).toMatch(/\.card \.spend-updated \{\n  color: var\(--color-muted\);/);
     });
   });
 
