@@ -37,7 +37,7 @@ Added:
   schemas by `tests/test_systems_examples.py`, so the stubs can't drift.
 - Kind registry slot: `KindEditor.StatePanel`, optional. A panel only draws its kind's values and
   builds its own messages; mode, ledger and streak add theirs the same way.
-- `sections/systems/stateActions.ts`: the part every panel shares, used by both pages. One action at
+- `sections/systems/stateActions.tsx`: the part every panel shares, used by both pages. One action at
   a time per primitive, a refetch after any 409 (the page may be out of date), the stale message, and
   an answer never replaces a newer one.
 - The panel sits outside the definition form and never touches the draft store. A draft is tied to

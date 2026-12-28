@@ -120,6 +120,7 @@ The week and day views at `/calendar`. No approved design covers a calendar, so 
 - **Status message:** it stays at the top of the window while the page scrolls, so the answer to a button low on the page is seen.
 - **Page heading:** it takes focus when a page opens but shows no focus outline, because it can't be operated.
 - **Primitives (#118):** they are listed in the same rows as systems, with the kind as a small mark and the summary in small muted text. "unsaved changes" is small and muted. The notice about a stale save is orange, above the form, with its two buttons under the text.
+- **State panel (#119):** one wrapping row: muted labels (`Next`, and `Cursor` on the primitive's own page), values in main text, then the action buttons, which are the small size on the system page.
 
 ## Forms
 

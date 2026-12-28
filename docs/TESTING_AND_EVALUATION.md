@@ -6140,7 +6140,7 @@ Covers the database snapshot and the archive inside a backup (PR #398, issue #36
 
 ## 68. Manual Rotation State in the UI Testing (dev/test-only)
 
-Covers the next item, `advance` and `skip` on the system page and the primitive page (issue #119). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/systems`. All names are invented.
+Covers the next item, `advance` and `skip` on the system page and the primitive page (PR #404, issue #119). Start the real backend and the UI dev server as in "Local verification setup", with a database path that doesn't exist yet, and open `http://localhost:5173/systems`. All names are invented.
 
 Run the rows in order: later rows use what earlier ones made. The status line is the line under the page's heading.
 
@@ -6153,7 +6153,7 @@ Run the rows in order: later rows use what earlier ones made. The status line is
 | 5 | An unavailable item keeps its turn | Untick **Available** under `Item B` and press `save`. Then press `advance` | Before `advance`: `Cursor` `Item B (unavailable)`, `Next` `Item C`. After it the status line says `Sample chores: Item C is done. Item B keeps its turn.` and both values are unchanged | browser |
 | 6 | Skipping takes the turn from the unavailable item | Press `skip` | `Sample chores: skipped Item B.`, `Cursor` `Item C`, `Next` `Item C` | browser |
 | 7 | An open draft isn't disturbed | Add ` later` to the end of **Name**, then press `advance`. Press `save` | After `advance`, `Item C is done. The rotation wrapped round.` shows, **Name** still ends in ` later` and `unsaved changes` is there. `save` gives `Saved.`, and `Cursor` is still `Item A` | browser |
-| 8 | A stale action shows the current value and isn't repeated | Open the `Sample household` page in two tabs. In the first press `advance`. In the second press `advance` | The second says `This changed elsewhere, so nothing was done. This is the current value.` and its `Next` matches the first's. Reload: it hasn't moved again. A second press in that tab advances | browser |
+| 8 | A stale action shows the current value and isn't repeated | Open the `Sample household` page in two tabs. In the first press `advance`. In the second press `advance` | The second says `This changed elsewhere, so nothing was done. This is the current value.` and its `Next` matches the first's. Reload: it hasn't moved again. A second press in that tab says `Item C is done. Item B keeps its turn.`, and `Next` stays `Item C` | browser |
 | 9 | Nothing available is said plainly | On the primitive page untick all three **Available** boxes, save, and press `advance`. Then press `skip` | `Next` is `none available`. `advance` gives a plain sentence that no item is available, in orange. `skip` still moves the cursor on | browser |
 | 10 | An empty rotation is said plainly | Remove all three items, save, and press `advance`, then `skip` | `Cursor` and `Next` say `no items`. Each press gives a plain sentence that the rotation has no items, in orange | browser |
 | 11 | An archived rotation can't take turns | Press `archive`, then `confirm archive` | `Cursor` and `Next` still show, with no `advance` or `skip`. `unarchive` brings them back | browser |
