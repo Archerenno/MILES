@@ -108,3 +108,12 @@ Run the setup block in [`docs/manual-tests/task-editing.md`](../manual-tests/tas
 ## 8. Ready to merge?
 
 Yes, once Verify has passed on the laptop. No further changes are suggested on this branch. The indexes in §4.2 belong with the next change to the task tables.
+
+## Cloud handoff
+Issue: #183
+PR: #405
+Branch: feat/issue-183-task-editing-tags-blocking
+Base: main
+Plan: plan/issue-183-task-editing-tags-blocking.md
+Reviewed: d64be31b2def6e1b6807caf43b66466222a27f2e
+Needs Verify: none
