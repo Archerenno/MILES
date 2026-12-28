@@ -309,6 +309,11 @@ p {
   gap: var(--space-2);
 }
 
+/* Keeps the buttons together at the right when the spend line isn't there. */
+.chat-heading h1 {
+  margin-right: auto;
+}
+
 /* Secondary buttons in the card: the height of the other controls. */
 .chat-heading .button,
 .message-failed .button {
