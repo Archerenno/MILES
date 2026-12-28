@@ -84,7 +84,7 @@ def test_miles_start_makes_the_copy(
     monkeypatch: pytest.MonkeyPatch,
     free_port: int,
 ) -> None:
-    monkeypatch.setattr(desktop, "open_window", lambda *args: None)
+    monkeypatch.setattr(desktop, "open_window", lambda *args, **kwargs: None)
     monkeypatch.setenv("MILES_PORT", str(free_port))
     upgrades.add()
     assert main([]) == 0
@@ -156,7 +156,7 @@ def test_a_locked_database_fails_instead_of_hanging(
     monkeypatch.setattr(upgrade_copy, "MAX_BUSY_STEPS", 2)
     with closing(sqlite3.connect(settings.db_path, isolation_level=None)) as other:
         other.execute("BEGIN EXCLUSIVE")
-        with pytest.raises(DatabaseSetupError, match="locked"):
+        with pytest.raises(DatabaseSetupError, match="close the other program"):
             migrate_to_head(settings)
     assert rows(settings.db_path) == [("alpha",), ("beta",)]
     assert copies(settings) == []

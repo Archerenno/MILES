@@ -19,6 +19,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from pydantic_core.core_schema import ErrorType
 
+from miles.systems.errors import SystemsError
+
 NOT_FOUND = "not_found"
 VALIDATION_FAILED = "validation_failed"
 VALIDATION_DETAIL = "The request isn't valid."
@@ -100,7 +102,9 @@ def clean_loc(loc: Sequence[str | int], body: Any, error_type: str) -> list[str 
     Errors outside the body (query, path, header) keep their whole ``loc``. For
     the body, the leading ``body`` and every tagged-union tag are removed. A
     tag is found by walking ``body``: it is a segment that isn't a key of the
-    object it sits on, unless it's the last segment of a ``missing`` error.
+    object it sits on, unless it's the last segment of a ``missing`` error. A
+    segment that equals the object's ``kind`` is its tag even when the client
+    also sent a key of that name, unless it's the last segment.
     """
     if not loc or loc[0] != "body":
         return list(loc)
@@ -110,8 +114,17 @@ def clean_loc(loc: Sequence[str | int], body: Any, error_type: str) -> list[str 
     rest = list(loc[1:])
     cleaned: list[str | int] = []
     current = body
+    tagged = None
     for index, segment in enumerate(rest):
         last = index == len(rest) - 1
+        if (
+            not last
+            and isinstance(current, Mapping)
+            and current is not tagged
+            and current.get("kind") == segment
+        ):
+            tagged = current
+            continue
         if isinstance(current, Mapping) and segment in current:
             cleaned.append(segment)
             current = current[segment]
@@ -157,6 +170,15 @@ def _validation_error(request: Request, exc: RequestValidationError) -> JSONResp
     return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, items)
 
 
+def _systems_error(request: Request, exc: SystemsError) -> JSONResponse:
+    items = [
+        ErrorItem(loc=list(error.loc), msg=error.msg, type=error.type)
+        for error in exc.errors
+    ]
+    return error_response(exc.status, exc.code, exc.detail, items or None)
+
+
 def install_error_handlers(app: FastAPI) -> None:
-    """Give every request that fails validation the MILES error body."""
+    """Give invalid requests and the systems service's refusals the MILES body."""
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(SystemsError, _systems_error)

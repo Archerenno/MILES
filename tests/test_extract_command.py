@@ -576,7 +576,7 @@ def test_a_private_folder_above_the_repo_does_not_count(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("setting", "option", "refused"),
     [
-        ("", None, "."),
+        (".", None, "."),
         ("data", None, "data"),
         (None, "data", "data"),
         (None, "private/../data", "data"),

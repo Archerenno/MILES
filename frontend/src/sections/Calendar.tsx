@@ -1,7 +1,7 @@
-import { useRef, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { shouldIgnoreKey } from "../actions/shortcuts";
+import { CALENDAR_ACTION, CALENDAR_CONTROLS, type CalendarAction } from "../calendar/actions";
 import {
   addDays,
   dayHeading,
@@ -172,17 +172,6 @@ function rangeHeading({ view, events }: Shown): string {
   return view === "day" ? dayHeading(first) : weekHeading(first);
 }
 
-type Action = "day" | "week" | "previous" | "today" | "next" | "refresh";
-
-const CONTROLS: readonly { action: Action; label: string; key: string }[] = [
-  { action: "day", label: "Day", key: "d" },
-  { action: "week", label: "Week", key: "w" },
-  { action: "previous", label: "Previous", key: "p" },
-  { action: "today", label: "Today", key: "t" },
-  { action: "next", label: "Next", key: "n" },
-  { action: "refresh", label: "Refresh", key: "r" },
-];
-
 function CalendarPage() {
   const [query, setQuery] = useSearchParams();
   const { view, date } = readQuery(query);
@@ -191,7 +180,7 @@ function CalendarPage() {
     view,
     dateText,
   );
-  const buttons = useRef<Partial<Record<Action, HTMLButtonElement | null>>>({});
+  const buttons = useRef<Partial<Record<CalendarAction, HTMLButtonElement | null>>>({});
 
   const { kind, shown, changed } = load;
 
@@ -213,7 +202,7 @@ function CalendarPage() {
     setQuery(search);
   }
 
-  function act(action: Action) {
+  function act(action: CalendarAction) {
     if (action === "day" || action === "week") {
       go(action, date);
     } else if (action === "refresh") {
@@ -232,17 +221,13 @@ function CalendarPage() {
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (shouldIgnoreKey(event) || event.shiftKey) {
-      return;
-    }
-    // Lower-cased for Caps Lock.
-    const control = CONTROLS.find(({ key }) => key === event.key.toLowerCase());
-    if (control) {
-      event.preventDefault();
-      act(control.action);
-    }
-  }
+  // The keys are the registry's (`actions/registry.ts`), which asks through this event.
+  // No dependency list: `act` always sees what is shown now.
+  useEffect(() => {
+    const onAction = (event: Event) => act((event as CustomEvent<CalendarAction>).detail);
+    window.addEventListener(CALENDAR_ACTION, onAction);
+    return () => window.removeEventListener(CALENDAR_ACTION, onAction);
+  });
 
   /** A plain click or Enter on a heading; one with a modifier opens elsewhere and moves nothing. */
   function onOpen(event: MouseEvent) {
@@ -255,10 +240,10 @@ function CalendarPage() {
   const unconnected = status !== null && nothingConnected(status);
 
   return (
-    <div className="card" onKeyDown={onKeyDown}>
+    <div className="card">
       <h1>{heading}</h1>
       <div className="calendar-controls">
-        {CONTROLS.map(({ action, label, key }) => (
+        {CALENDAR_CONTROLS.map(({ action, label, key }) => (
           <button
             key={action}
             ref={(element) => {

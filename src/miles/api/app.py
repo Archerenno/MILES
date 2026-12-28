@@ -15,6 +15,7 @@ from miles.api import ui
 from miles.api.errors import install_error_handlers
 from miles.api.host_check import HostCheckMiddleware
 from miles.api.router import api_router
+from miles.api.startup import QuietStartupMiddleware
 from miles.calendar import scheduler
 from miles.calendar.model import CalendarProvider
 from miles.calendar.service import build_calendar_service
@@ -51,6 +52,10 @@ def create_app(
     A request for any host but this computer is refused before any route runs
     (:mod:`miles.api.host_check`).
 
+    An error that stops startup is raised and also left on
+    ``app.state.startup_error``, and its traceback isn't sent to the server
+    (:mod:`miles.api.startup`).
+
     ``settings`` is on ``app.state`` as soon as the app is built, for routes
     that take :data:`miles.api.deps.SettingsDep`. A request that fails
     validation gets the MILES error body (:mod:`miles.api.errors`). FastAPI's
@@ -59,29 +64,37 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        # Any error here stops startup: never serve on a database that isn't
-        # at the latest revision.
-        migrate_to_head(settings)
-        engine = create_db_engine(settings)
-        app.state.engine = engine
+        app.state.startup_error = None
+        started = False
         try:
-            sweep_started_calls(engine)
-            sweep_pending_messages(engine)
-            app.state.ai_service = build_ai_service(settings, engine, claude_client)
-            calendar = build_calendar_service(settings, engine, calendar_providers)
-            app.state.calendar = calendar
-            task = None
-            if calendar_auto_pull and calendar.has_configured_source:
-                task = asyncio.create_task(scheduler.run(calendar, engine))
+            # Any error here stops startup: never serve on a database that isn't
+            # at the latest revision.
+            migrate_to_head(settings)
+            engine = create_db_engine(settings)
+            app.state.engine = engine
             try:
-                yield
+                sweep_started_calls(engine)
+                sweep_pending_messages(engine)
+                app.state.ai_service = build_ai_service(settings, engine, claude_client)
+                calendar = build_calendar_service(settings, engine, calendar_providers)
+                app.state.calendar = calendar
+                task = None
+                if calendar_auto_pull and calendar.has_configured_source:
+                    task = asyncio.create_task(scheduler.run(calendar, engine))
+                try:
+                    started = True
+                    yield
+                finally:
+                    if task is not None:
+                        task.cancel()
+                        await asyncio.wait([task])
+                    calendar.stop()
             finally:
-                if task is not None:
-                    task.cancel()
-                    await asyncio.wait([task])
-                calendar.stop()
-        finally:
-            engine.dispose()
+                engine.dispose()
+        except Exception as error:
+            if not started:
+                app.state.startup_error = error
+            raise
 
     app = FastAPI(
         title="MILES",
@@ -91,7 +104,9 @@ def create_app(
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.startup_error = None
     install_error_handlers(app)
+    app.add_middleware(QuietStartupMiddleware)
     # Keep this the outermost middleware: add any other middleware above this
     # line, because the last one added runs first.
     app.add_middleware(HostCheckMiddleware)
