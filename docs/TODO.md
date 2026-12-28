@@ -274,6 +274,8 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Focus timer (ML-38)
 
+- **Approval of the focus timer's look is pending.** The owner hasn't approved the readout, the days off controls or the checklist editor (nor the rest of the Hours page, the dialogs or the warning). [`design.md`](design.md) marks what it describes as not yet confirmed. The items below say what to check. (From #299.)
+- **Are the five chords acceptable, and is a browser used besides the MILES window?** They are `Alt S`, `Alt N`, `Alt O`, `Alt X` and `Alt H`. Firefox uses `Alt S` and `Alt H` for its menus, and they have only been tried in Chromium. (From the scope of #121.)
 - **Owner to confirm how overlapping runs count.** A new run starts at the server's clock, so if the clock was set back, it can begin before the previous run ended. `read_hours` in `miles.timer.totals` counts the shared time once, in the on-task and in the off-task totals each, because too low is safer than too high for the main measure. If both runs were real work, that undercounts; adding them up is the alternative. Each run's own length and activity entry are unchanged. (From PRs #304 and #305.)
 - **Owner to confirm that a pause left open also gets 4 hours.** One constant (`CAP` in `miles.timer.rules`) covers running and paused time, so #321 raised both. A forgotten off-task pause can now add up to 4 hours of off-task time before it is flagged. (From PR #336.)
 - **Owner to approve the look of the Hours page.** The tiles follow the approved style, but the page as a whole (two by two, the orange line for a flagged run) was built without a mockup. Update [`design.md`](design.md) once it is settled. (From PR #317.)
