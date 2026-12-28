@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from miles.ai.selection import PART_OVERHEAD_CHARS, match_words
+from miles.ai.selection import PART_OVERHEAD_CHARS, words_of
 
 ASKING_WORDS = frozenset(
     """
@@ -44,10 +44,10 @@ def select_messages(
     ``PART_OVERHEAD_CHARS``; one that doesn't fit in what is left of ``limit`` is
     skipped whole, and later ones are still tried. With no match, nothing.
     """
-    query = match_words(message) - ASKING_WORDS
+    query = words_of(message) - ASKING_WORDS
     if not query:
         return ()
-    hits = [query & match_words(candidate.text) for candidate in earlier]
+    hits = [query & words_of(candidate.text) for candidate in earlier]
     found_in = Counter(word for hit in hits for word in hit)
     # fsum, so the order a set gives its words in can't change a score.
     scored = [

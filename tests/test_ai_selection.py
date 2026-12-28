@@ -298,8 +298,8 @@ def test_the_choosers_and_word_matching_are_the_only_public_functions() -> None:
         if not name.startswith("_")
         and getattr(value, "__module__", None) == selection.__name__
     ]
-    # match_words is shared with miles.ai.recall.
-    assert public == ["parts_to_send", "select_parts", "match_words"]
+    # words_of is shared with miles.ai.recall and miles.ai.search.
+    assert public == ["parts_to_send", "select_parts", "words_of"]
 
 
 @pytest.mark.parametrize("message", ["what gear am I in?", "zebra", ""])

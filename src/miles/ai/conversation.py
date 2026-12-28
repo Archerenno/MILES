@@ -28,7 +28,11 @@ from miles.ai.client import Category, Turn
 from miles.ai.context import (
     KIND_OLDER_MESSAGE,
     KIND_OUTLINE,
+    KIND_OWNER_FILE,
+    KIND_OWNER_LIST,
     KIND_SYSTEM_DOCUMENT,
+    KIND_SYSTEM_FILE,
+    KIND_WORK_TICKETS,
     DataSection,
     build_prompt,
     check_section,
@@ -37,7 +41,9 @@ from miles.ai.context import (
     older_message_section,
 )
 from miles.ai.documents import load_system_document
+from miles.ai.files import load_owner_files
 from miles.ai.recall import OlderMessage, select_messages
+from miles.ai.search import find_matches
 from miles.ai.selection import parts_to_send, select_parts
 from miles.ai.service import (
     AIRequest,
@@ -64,6 +70,19 @@ MAX_EXTRA_SECTIONS = 20
 """Most extra sections, because each one's tags add about 130 characters."""
 
 MAX_CLIENT_TOKEN_CHARS = 200
+
+_OWN_KINDS = frozenset(
+    {
+        KIND_OUTLINE,
+        KIND_SYSTEM_DOCUMENT,
+        KIND_SYSTEM_FILE,
+        KIND_OWNER_FILE,
+        KIND_OWNER_LIST,
+        KIND_WORK_TICKETS,
+        KIND_OLDER_MESSAGE,
+    }
+)
+"""Section kinds that only this service may send."""
 
 CODE_NO_API_KEY = "no_api_key"
 CODE_BUDGET_HARD_STOP = "budget_hard_stop"
@@ -353,10 +372,8 @@ def _checked_extras(sections: Sequence[DataSection]) -> tuple[DataSection, ...]:
         raise ValueError(f"at most {MAX_EXTRA_SECTIONS} extra sections are allowed")
     for section in sections:
         check_section(section)
-        if section.kind in (KIND_OUTLINE, KIND_SYSTEM_DOCUMENT):
-            raise ValueError("an extra section can't use the system document's kinds")
-        if section.kind == KIND_OLDER_MESSAGE:
-            raise ValueError("an extra section can't pass itself off as a chat message")
+        if section.kind in _OWN_KINDS:
+            raise ValueError("an extra section can't use the chat's own kinds")
     if sum(len(s.label) + len(s.text) for s in sections) > MAX_EXTRA_SECTION_CHARS:
         raise ValueError(
             f"extra sections may hold {MAX_EXTRA_SECTION_CHARS} characters in total"
@@ -513,12 +530,21 @@ def _call_and_store(
         older_message_section(older.role, older.text, day)
         for older, day in zip(recalled, sent_on, strict=True)
     ]
+    # Looked up on the module at each call, so tests can patch the clock.
+    now = base.utc_now().astimezone(zone)
+    matches = find_matches(
+        claim.text, load_owner_files(settings), limits.file_chars, now
+    )
     prompt = build_prompt(
         message=claim.text,
-        # Looked up on the module at each call, so tests can patch the clock.
-        now=base.utc_now().astimezone(zone),
+        now=now,
         document_state=document.state,
-        sections=(*sections, *older_sections, *extras),
+        sections=(
+            *sections,
+            *(match.section for match in matches),
+            *older_sections,
+            *extras,
+        ),
         history=history,
         max_history_turns=limits.history_messages,
         max_history_chars=limits.history_chars,
@@ -546,8 +572,10 @@ def _call_and_store(
         code = CODE_NO_API_KEY
     else:
         headings = [s.label for s in sections if s.kind == KIND_SYSTEM_DOCUMENT]
+        # Two files can share a title; show it once.
+        titles = dict.fromkeys(match.title for match in matches)
         dates = sorted({day.isoformat() for day in sent_on})
-        _store_reply(engine, claim.message_id, result, headings, dates)
+        _store_reply(engine, claim.message_id, result, [*headings, *titles], dates)
         return
     _mark_failed(engine, claim.message_id, code)
 

@@ -44,6 +44,9 @@ class Limits:
     outline_chars: int
     """For the outline alone; ``document_chars`` doesn't count it."""
 
+    file_chars: int
+    """For the matches from the owner's other files, counted on their own."""
+
     max_output_tokens: int
     recall_chars: int
     """For older messages found by search; ``history_chars`` doesn't count them."""
@@ -56,6 +59,7 @@ NORMAL_LIMITS = Limits(
     document_chars=40_000,
     whole_document=True,
     outline_chars=6_000,
+    file_chars=12_000,
     max_output_tokens=2_000,
     recall_chars=6_000,
 )
@@ -65,6 +69,7 @@ DEGRADED_LIMITS = Limits(
     document_chars=8_000,
     whole_document=False,
     outline_chars=2_000,
+    file_chars=3_000,
     max_output_tokens=1_000,
     recall_chars=2_000,
 )

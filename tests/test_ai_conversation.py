@@ -524,11 +524,27 @@ def test_extra_sections_are_sent_only_as_data(chat: Chat) -> None:
         [DataSection("event", " \n", "ZQ")],
         [DataSection("outline", "One", "ZQ")],
         [DataSection("system_document", "One", "ZQ")],
+        [DataSection("other_system_document", "One", "ZQ")],
+        [DataSection("owner_file", "One", "ZQ")],
+        [DataSection("owner_list", "One", "ZQ")],
+        [DataSection("work_tickets", "One", "ZQ")],
         [DataSection("event", "12345", "x" * (MAX_EXTRA_SECTION_CHARS - 4))],
         [DataSection("event", "1", "x" * 4_000)] * 2,
         [DataSection("event", "1", "")] * (MAX_EXTRA_SECTIONS + 1),
     ],
-    ids=["kind", "label", "outline", "document", "long", "long together", "many"],
+    ids=[
+        "kind",
+        "label",
+        "outline",
+        "document",
+        "other system",
+        "owner file",
+        "owner_list",
+        "tickets",
+        "long",
+        "long together",
+        "many",
+    ],
 )
 def test_bad_extra_sections_are_refused(
     chat: Chat, sections: list[DataSection]
@@ -920,9 +936,9 @@ def test_the_budget_state_sets_the_history_count_and_output(
     assert request.max_tokens == most_tokens
 
 
-# The most measured, 67,055 and 28,252, and a small margin.
-SIZE_NORMAL = 69_000
-SIZE_DEGRADED = 29_500
+# The most measured, 80,399 and 32,599, and a small margin.
+SIZE_NORMAL = 82_000
+SIZE_DEGRADED = 33_500
 
 HOSTILE = "# " + "p" * 300 + "\n" + "".join(f"## Gear {n}\nx\n" for n in range(5_000))
 
@@ -954,13 +970,20 @@ def test_everything_sent_is_limited(
     most: int,
 ) -> None:
     chat.write_document(document)
+    for n in range(20):
+        note = chat.settings.private_dir / "notes" / f"{n}.txt"
+        note.parent.mkdir(exist_ok=True)
+        note.write_text(f"# {'n' * 300}\n\n" + "- xylophone\n" * 3_000)
     _fill_history(chat, 490)
     chat.spend(spent)
     client = FakeClaudeClient()
     size = MAX_EXTRA_SECTION_CHARS // MAX_EXTRA_SECTIONS
     extras = [DataSection("calendar_event", "L" * 100, "e" * (size - 100))]
-    chat.send(client, "x" * 4_000, extra_sections=extras * MAX_EXTRA_SECTIONS)
+    message = "xylophone " + "x" * 3_990
+    chat.send(client, message, extra_sections=extras * MAX_EXTRA_SECTIONS)
     (request,) = client.requests
+    files = _section(request, "owner_list")
+    assert 0 < sum(map(len, files)) <= (3_000 if spent else 12_000)
     assert sum(len(turn.text) for turn in request.messages[:-1]) <= history
     (listed,) = _section(request, "outline")
     assert 0 < len(listed) <= outline
@@ -1505,6 +1528,25 @@ def test_a_question_with_no_match_sends_no_older_messages(
     assert result.reply.recalled_dates == []
 
 
+def test_an_older_message_and_an_owner_file_are_sent_together(chat: Chat) -> None:
+    note = chat.settings.private_dir / "notes" / "zebra.txt"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("# Zebra care\n\n- Brush the zebra.\n", encoding="utf-8")
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, ZEBRA)
+    _new_conversation(chat.engine)
+
+    found, result, request = _older(chat, "zebra")
+
+    assert found == [ZEBRA]
+    (listed,) = _section(request, "owner_list")
+    assert "Brush the zebra." in listed
+    assert result.reply is not None
+    assert result.reply.context_headings is not None
+    assert "Zebra care" in result.reply.context_headings
+    assert result.reply.recalled_dates == ["2026-11-03"]
+
+
 def test_the_same_question_always_picks_the_same_messages(chat: Chat) -> None:
     old = _new_conversation(chat.engine)
     _stored_on(
@@ -1592,6 +1634,6 @@ def test_older_messages_are_dated_in_the_local_zone(chat: Chat) -> None:
 
 def test_a_caller_cannot_pass_text_off_as_an_older_message(chat: Chat) -> None:
     forged = DataSection("older_message", "The owner wrote", "Synthetic")
-    with pytest.raises(ValueError, match="chat message"):
+    with pytest.raises(ValueError, match="chat's own kinds"):
         chat.send(FakeClaudeClient(), extra_sections=[forged])
     assert chat.stored() == []
