@@ -421,6 +421,11 @@ def test_a_manifest_that_is_a_link_is_refused(
         (("private/a/b", tarfile.REGTYPE), ("private/a", tarfile.REGTYPE)),
         (("private/a", tarfile.REGTYPE), ("private/a", tarfile.DIRTYPE)),
         (("private/x", tarfile.REGTYPE), ("Database/x", tarfile.REGTYPE)),
+        # A sigma that lower() writes differently at the end of a word.
+        (("private/ΑΣ", tarfile.REGTYPE), ("private/ασ", tarfile.REGTYPE)),
+        (("private/ς", tarfile.REGTYPE), ("private/Σ", tarfile.REGTYPE)),
+        (("private/ΑΣ/x", tarfile.REGTYPE), ("private/ασ/y", tarfile.REGTYPE)),
+        (("private/ς", tarfile.DIRTYPE), ("private/Σ", tarfile.DIRTYPE)),
     ],
 )
 def test_names_that_would_collide_are_refused(
@@ -431,6 +436,15 @@ def test_names_that_would_collide_are_refused(
         entries.insert(-1, entry(name, b"made up", type))
     staged.seal(archive(entries))
     assert staged.failure() == Failure.ARCHIVE_UNSAFE
+
+
+def test_names_that_only_full_case_mapping_joins_are_both_kept(
+    staged: Staged, db: bytes
+) -> None:
+    private = {"straße": b"made up", "strasse": b"also made up"}
+    staged.seal(archive(good(db, private)))
+    unpacked = staged.unpack()
+    assert {p.name: p.read_bytes() for p in unpacked.private.iterdir()} == private
 
 
 def test_a_file_the_system_already_has_is_not_overwritten(

@@ -132,7 +132,7 @@ class _StrictTarInfo(tarfile.TarInfo):
 class _Unpacking:
     def __init__(self, staging: Path) -> None:
         self._staging = staging
-        # Lower case -> (name, is it a folder) of every file and folder so far.
+        # Upper case -> (name, is it a folder) of every file and folder so far.
         self._names: dict[str, tuple[str, bool]] = {}
         self._files: dict[str, FileRecord] = {}  # by entry name
         self._manifest: bytes | None = None
@@ -182,9 +182,10 @@ class _Unpacking:
         for end in range(1, len(parts) + 1):
             name = "/".join(parts[:end])
             folder = is_folder or end < len(parts)
-            earlier = self._names.get(name.lower())
+            key = _case_key(name)
+            earlier = self._names.get(key)
             if earlier is None:
-                self._names[name.lower()] = (name, folder)
+                self._names[key] = (name, folder)
             elif earlier != (name, folder):
                 # Windows would take the two for one.
                 raise BackupError(Failure.ARCHIVE_UNSAFE)
@@ -255,6 +256,15 @@ def _safe_parts(name: str) -> list[str]:
     ):
         raise BackupError(Failure.ARCHIVE_UNSAFE)
     return parts
+
+
+def _case_key(name: str) -> str:
+    """The name with its case removed, one character at a time, as Windows does.
+
+    ``lower`` depends on where a Greek sigma is in a word, and ``upper`` and
+    ``casefold`` of the whole name turn ``ß`` into ``ss``.
+    """
+    return "".join(u if len(u := char.upper()) == 1 else char for char in name)
 
 
 def _parse_manifest(data: bytes) -> Manifest:
