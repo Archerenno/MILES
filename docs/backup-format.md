@@ -160,7 +160,7 @@ Folders aren't listed in the manifest, so a missing or added empty folder isn't 
 
 ## Unpacking without MILES
 
-First [decrypt](#decrypting-without-miles) the backup to `content.bin`. Then save this as `unpack.py` and run `python unpack.py content.bin restored`, with `restored` a folder that doesn't exist yet. It needs Python 3.12 or later and nothing else. It unpacks, compares every file with the manifest and runs SQLite's checks.
+First [decrypt](#decrypting-without-miles) the backup to `content.bin`. Then save this as `unpack.py` and run `python unpack.py content.bin restored`, with `restored` a folder that doesn't exist yet. It needs Python 3.12 or later and nothing else. It unpacks, compares every file the manifest lists and runs SQLite's checks. Unlike MILES, it doesn't notice a file that the manifest doesn't list.
 
 ```python
 import hashlib

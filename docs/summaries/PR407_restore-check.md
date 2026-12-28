@@ -53,7 +53,10 @@ All tests ran on Linux. On Windows, names containing characters it forbids, such
 ### 4.3 Plain copies in staging
 The staging folder holds unencrypted copies of everything, also after a failure. The code that calls this routine must delete it. That is stated in `docs/architecture.md` and is for the backup run and the commands to do.
 
-### 4.4 Dependencies
+### 4.4 Found by the thorough review, not fixed
+A crafted backup with thousands of nested long-name headers raises `RecursionError` instead of giving `damaged`. It is still not accepted, MILES never writes one, and making one needs the passphrase. Adding `RecursionError` to the `except` list in `unpack_backup` would fix it.
+
+### 4.5 Dependencies
 No new package, setting or migration.
 
 ## 5. What to check before merging
@@ -90,3 +93,12 @@ The summarize step ran all ten rows on Linux while writing them, and each gave t
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge. No further changes are suggested on this branch. The follow-ups in §4.1 and §4.2 belong to later tasks of the epic.
+
+## Cloud handoff
+Issue: #366
+PR: #407
+Branch: feat/issue-366-restore-check
+Base: main
+Plan: plan/issue-366-restore-check.md
+Reviewed: 27d9ff906b1f9d82da638a54d8d0837868a2bdf1
+Needs Verify: none
