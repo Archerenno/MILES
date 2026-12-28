@@ -29,7 +29,7 @@ Decisions to confirm:
 
 You already confirmed two others on the issue (2026-12-27): a note cancelled during its save stays in MILES, unsent (§3.4), and past notes are reached through the link in the dialog (§3.2).
 
-Rows to run yourself: 11, which only you can judge, and 8, 12, 18 and 19 with the fake `gh`, which cover duplicates and accidental sends. Run O1 only if Verify hasn't. O1 doesn't block merging.
+Rows to run yourself: 11, which only you can judge, and 8, 12, 18 and 19 with the fake `gh`, which cover duplicates and accidental sends. Run row 2 too unless Verify has passed it: it is the only real check that you get back to where you were. Run O1 only if Verify hasn't. O1 doesn't block merging.
 
 ## 2. What was built
 
@@ -156,5 +156,5 @@ PR: #342
 Branch: feat/issue-329-feedback-notes
 Base: main
 Plan: plan/issue-329-feedback-notes.md
-Reviewed: fc4b24e98b626025e33f428042195266a76ab009
+Reviewed: acd9a9e1e0597984deda54f14620c7554c0fa3d2
 Needs Verify: none
