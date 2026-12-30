@@ -15,6 +15,7 @@
 |---|---|---|
 | 🖥️ | **Desktop app:** a local server and database, with a dark, keyboard-first window | Foundation built |
 | 💬 | **Chat:** ask MILES about my systems, within a monthly AI budget | Backend built, screens in progress |
+| ✏️ | **Design a system:** I type a goal, MILES drafts a written system that fits my others, and saves it once I approve | Built |
 | 🧩 | **Systems:** describe any personal system using a small set of building blocks | In progress |
 | ✅ | **Tasks:** an inbox, ordered lists, due dates, repeats and checklists | In progress |
 | 📅 | **Calendar:** work and personal events in one place, read-only | In progress |
@@ -39,7 +40,7 @@ flowchart LR
     ai -. asks .-> rules
 ```
 
-My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline of my systems document and the document itself (only the most relevant parts if it's too long, or the monthly AI cap is reached). It also searches my other systems, notes, reminders, lists, goals and copied work tickets on my computer, and sends only the best matching parts, not the whole database.
+My data is stored on my computer. When I chat, MILES sends the Claude API my message, recent messages, and an outline of my systems document and the document itself (only the most relevant parts if it's too long, or the monthly AI cap is reached). It also searches my other systems, notes, reminders, lists, goals and copied work tickets on my computer, and sends only the best matching parts, not the whole database. When I design a system, it sends my goal, answers and draft, my systems document in the same way, and the headings and some parts of my other systems, except my work one.
 
 **Built with** Python, FastAPI and SQLite, React and TypeScript, and the Claude API. The [architecture guide](docs/architecture.md) covers how the parts fit together, and the [design guide](docs/design.md) covers the look.
 

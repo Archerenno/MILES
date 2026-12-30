@@ -37,7 +37,7 @@ It's ready when `http://127.0.0.1:8775/api/health` returns 200. Ctrl+C stops it.
 
 Where a row says to hold a key, keep it down for about two seconds. In Playwright, call `keyboard.down(key)` about ten times and then `keyboard.up(key)`: every `down` after the first is sent as a repeat. `keyboard.press` with a delay sends none.
 
-For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
+For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51). For designing a system, use the script of §68 instead, because the canned reply isn't a list of questions.
 
 For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:
 
@@ -122,6 +122,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 65. [Manual Backup Container Testing (dev/test-only)](#65-manual-backup-container-testing-devtest-only)
 66. [Manual Backup Files Testing (dev/test-only)](#66-manual-backup-files-testing-devtest-only)
 67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
+68. [Manual Design a System Testing (dev/test-only)](#68-manual-design-a-system-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6137,3 +6138,7 @@ Covers backup file names, the set id, listing and the retention rule (PR #399, i
 ## 67. Manual Backup Archive Testing (dev/test-only)
 
 Covers the database snapshot and the archive inside a backup (PR #398, issue #365). The rows are in [`manual-tests/backup-archive.md`](manual-tests/backup-archive.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 68. Manual Design a System Testing (dev/test-only)
+
+Covers designing a system in Chat: the questions, the draft, revising, approving and discarding (PR #410, issue #220). The rows are in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), with their own stand-in for Claude. Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.

@@ -91,6 +91,14 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
+## Designing a system (proposed in #220, not yet confirmed by the owner)
+
+- **Opening it:** "design a system" `Alt D` in Chat's heading row, before "clear chat".
+- **Layout:** one card in the chat's place, with the heading "Design a system" and "back to chat" `Esc` at the right. The middle scrolls. Below it are a status or error line and one row of 44px buttons, the main action first.
+- **Goal:** one labelled text field, four lines high.
+- **Questions:** each is a line of main text, its suggestions as radio buttons in a wrapping row, then a field for an own answer.
+- **Draft:** plain text as written, with line breaks kept and Markdown not rendered, in an area that scrolls by itself and takes the focus. Below it is the field "What should change?". A line of text above the draft says when the smaller model wrote it.
+
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
 The week and day views at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
