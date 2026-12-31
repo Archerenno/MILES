@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
@@ -226,6 +226,21 @@ describe("the lapse log", () => {
     await user.keyboard(`${value}{Enter}`);
     expect(sent()).toEqual([]);
     expect(dialog()).toBeInTheDocument();
+  });
+
+  it("doesn't let the wheel step the focused minutes field, and scrolls otherwise", async () => {
+    const user = await openLog({ strict: true });
+
+    // jsdom doesn't step numbers on wheel, so this checks that the browser is told not to.
+    const unfocused = createEvent.wheel(minutes(), { deltaY: 100 });
+    fireEvent(minutes(), unfocused);
+    expect(unfocused.defaultPrevented).toBe(false);
+
+    await user.tab();
+    const focused = createEvent.wheel(minutes(), { deltaY: 100 });
+    fireEvent(minutes(), focused);
+    expect(focused.defaultPrevented).toBe(true);
+    expect(minutes()).toHaveFocus();
   });
 
   it("shows why the backend refused a lapse, and keeps what was typed", async () => {

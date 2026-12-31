@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 
 import { ApiError } from "../api/client";
 import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
+import { useKeepValueOnWheel } from "../forms/useKeepValueOnWheel";
 import { localToday } from "../localToday";
 import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { ChoiceList } from "./ChoiceList";
@@ -98,6 +99,8 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
+  const minutesInput = useRef<HTMLInputElement>(null);
+  useKeepValueOnWheel(minutesInput);
   const guardHeldKeys = useHeldKeyGuard();
   const [today] = useState(localToday);
   const [cause, setCause] = useState<LapseCause | null>(null);
@@ -183,11 +186,18 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
       <form className="dialog-body" autoComplete="off" onSubmit={save}>
         <h2 id={`${id}-title`}>Log a lapse</h2>
         <ChoiceList label="Cause" options={CAUSES} value={cause} onChange={setCause} />
-        <label className="field">
-          Minutes lost (optional)
-          <input type="number" name="minutes" min={1} max={MAX_MINUTES} step={1} />
-        </label>
         <div className="field-row">
+          <label className="field">
+            Minutes lost (optional)
+            <input
+              ref={minutesInput}
+              type="number"
+              name="minutes"
+              min={1}
+              max={MAX_MINUTES}
+              step={1}
+            />
+          </label>
           <label className="field">
             Day
             <input type="date" name="day" defaultValue={today} min={FIRST_DAY} max={today} />
