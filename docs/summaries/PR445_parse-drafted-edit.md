@@ -82,3 +82,12 @@ The expected outputs come from running the script once while writing this table.
 ## 8. Ready to merge? / Suggested further changes?
 
 **Ready to merge.** No changes suggested on this branch. The follow-ups belong to #421.
+
+## Cloud handoff
+Issue: #420
+PR: #445
+Branch: feat/issue-420-parse-drafted-edit
+Base: main
+Plan: plan/issue-420-parse-drafted-edit.md
+Reviewed: 7e7a6a33f8248656306218704810b0ad75c71a56
+Needs Verify: none

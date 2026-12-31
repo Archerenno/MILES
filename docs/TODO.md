@@ -361,5 +361,5 @@ Open follow-ups that were deferred rather than fixed.
 
 ## System changes (ML-40)
 
-- **For the drafting call (T4, #421): tell Claude where not to add blank lines.** Blank lines count as text of the edit, so the prompt should ask for none before the first `CONFLICT`, at the end of the reply, before `SECTION`, or between `SECTION` and `FIND`. It should also ask for no closing remarks or code fence: after `REPLACE` they read as replacement text, and only the owner's review can catch them. (From PR #445's review.)
+- **For the drafting call (T4, #421): tell Claude where not to add blank lines.** Blank lines count as text of the edit, so the prompt should ask for none before the first `CONFLICT`, at the end of the reply, before `SECTION`, or between `SECTION` and `FIND`. It should also ask for exactly one edit, with no closing remarks or code fence: after `REPLACE`, all of these (a second edit included, if its text is on the keyword's line) read as replacement text, and only the owner's review can catch them. (From PR #445's review.)
 - **Owner to confirm: some sections can't be changed by request.** A section with a line that looks like the reply format, for example one starting `CONFLICT:`, is always refused, with the same failure as any unusable reply. If that happens with a real document, the format needs rarer keywords. (From #420.)

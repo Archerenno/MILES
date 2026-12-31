@@ -373,7 +373,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### Editable documents
 
-`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). Only miles.ai.drafted_edit, which parses and checks Claude's drafted edit, uses it so far, and nothing calls that yet (system changes, #146).
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). Only `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, uses it so far, and nothing calls that yet (system changes, #146).
 
 - **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
 - **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
