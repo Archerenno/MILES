@@ -1,12 +1,12 @@
 # PR #438: park a task, and the flow block
 
-Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Approved in review round 1 at `bb9eb88`, with no declined rounds. **It can't merge as it is: `main` has moved and the merged code wouldn't start (§5.1).**
+Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Approved in review round 1 at `bb9eb88` and again in round 2 at `bec7b25`, with no declined rounds. Between the two, `main` was merged in, this branch's database revision was put after the one that had arrived there, and a small bug in the returns was fixed (§2.6).
 
 ## 1. Criticality
 Criticality: med
-Rated: bb9eb88c203ad2644d77ccb887809c2a35488751
+Rated: bec7b25e61b306da769f48a07aff3a91a3e3e078
 
-- Technical risk: med. The change spans the database, the timer rules, the API and the shell, and adds two tables without touching existing rows. If the rules are wrong, a parked task may not come back, may come back twice or may cost the wrong debt; focus timer runs are only read, except that a flow block can start one. Reverting puts this right, but only after a database downgrade that deletes the parks, because older code won't start on a newer database (§4.1). Merged with today's `main`, MILES would not start until one line is changed (§5.1). No data would be lost.
+- Technical risk: med. The change spans the database, the timer rules, the API and the shell, and adds two tables without touching existing rows. If the rules are wrong, a parked task may not come back, may come back twice or may cost the wrong debt; focus timer runs are only read, except that a flow block can start one. Reverting puts this right, but only after a database downgrade that deletes the parks, because older code won't start on a newer database (§4.1). It also took two review rounds.
 - Design decisions: med. Parking a task (§3.1) and the flow block (§3.2) are new, optional actions beside the focus timer. The owner will notice them, but the timer, the hours and everything else work as before.
 - Considered higher: high on the design axis, because this is the first time MILES puts a price on something and refuses an action. It didn't apply because this is a small trial version: the debt has no effect on anything yet, and nothing outside these two actions is held back. The rules engine (#7) is where that becomes core. High on the technical axis didn't apply because the new tables start empty and are easy to change later.
 - Criteria resting only on testing-table rows: none
@@ -31,6 +31,11 @@ Parks, drops, returns and flow blocks go into the activity history, without the 
 ### 2.6 Compared with the plan
 Built as planned. Starting a flow block from an idle timer still shows the pre-session checklist first, as the plan says.
 
+Two things changed after the first approval:
+
+- **The database revision follows `main` again.** PR #409 had added a revision after the same one as this branch, and MILES refuses to start with two newest revisions. This branch's `d4ef9a47a572` now follows `688671996607`, so there is one.
+- **A dropped or replaced park is never marked as returned.** In two rare cases the history could get a return that didn't happen: when a run left going was fixed afterwards, or when the return time was lowered in the settings. Automated tests now cover both, for a dropped and for a replaced park.
+
 ## 3. Design decisions
 
 ### 3.1 A task can be put off, at a price, and it returns by itself
@@ -40,6 +45,7 @@ Touches the focus timer, a core part, but adds to it and changes nothing in it. 
 - A run carried over midnight brings nothing back. The first start of the new day does.
 - A task short of its time at the end of the day comes back with the full time again, not what was left.
 - Dropping a task stores no new park and no new debt. Debt already recorded stays.
+- A dropped or replaced park that had already had all its time still uses up its turn, so the countdowns of the tasks behind it don't change. This one was added in the revision and is in the PR, not the plan. The reviewer checked it and agrees.
 - Parking a task again replaces its earlier pending return, so it comes back once. Each park still costs the full price.
 - "One word" means no spaces and at most 40 characters. A name is at most 200.
 - The total debt shows in the park dialog and after a park, not permanently.
@@ -56,41 +62,28 @@ It shows on every screen, only while there is something to say, and pushes the p
 
 ## 4. Technical notes
 
-1. **Undoing this PR takes a step before the revert.** Run `npm run alembic -- downgrade` to the revision before `d4ef9a47a572` with the newer code first, or MILES refuses to start. This deletes every park, the debt and the flow blocks.
+1. **Undoing this PR takes a step before the revert.** Run `npm run alembic -- downgrade 688671996607` with the newer code first, or MILES refuses to start. This deletes every park, the debt and the flow blocks.
 2. **Reading the status also writes.** `GET /api/parking` marks tasks that have had their time. It takes the database's write lock first, so two requests at once can't mark a task twice.
-3. **A dropped or replaced park can later be marked as returned** while an older park is still waiting. The history then gets a return that didn't happen. It takes a drop during a run that is flagged and then fixed with its minutes kept, or a drop followed by a lower `MILES_PARK_RETURN_MINUTES`. The task isn't shown again and the debt doesn't change.
-4. **Messages on the card can't be closed.** "No flow blocks are left today." stays until the next park or flow block action, so it can still show after midnight, when it is wrong.
-5. **Closing "Flow block over" isn't stored,** so a reload shows it again until the timer stops.
-6. **The status read is slow only in an unrealistic case:** 2.6 s with 5,000 closed parks, 1,800 runs and a park waiting for 300 days.
-7. The rules are in one module with no route or screen code, and each park is its own row, as the issue asked, so the rules engine (#7) and Tasks (#6) can take over.
-8. No new dependency, no Claude call and nothing sent outside the computer.
+3. **Messages on the card can't be closed.** "No flow blocks are left today." stays until the next park or flow block action, so it can still show after midnight, when it is wrong.
+4. **Closing "Flow block over" isn't stored,** so a reload shows it again until the timer stops.
+5. **The status read is slow only in an unrealistic case:** 2.6 s with 5,000 closed parks, 1,800 runs and a park waiting for 300 days.
+6. The rules are in one module with no route or screen code, and each park is its own row, as the issue asked, so the rules engine (#7) and Tasks (#6) can take over.
+7. No new dependency, no Claude call and nothing sent outside the computer.
 
 ## 5. Check before deciding to merge
 
-### 5.1 Must be fixed first: two database revisions follow the same one
-PR #409 was merged into `main` after this branch was approved. Its revision `688671996607` and this branch's `d4ef9a47a572` both follow `eefb818b2246`. Git merges the code without a conflict, but the result has two newest revisions, and MILES then stops with `MILES could not start: ... Multiple head revisions are present`. This was confirmed on a trial merge in a temporary folder.
-
-The fix is to merge `main` and change `down_revision` (and the `Revises:` line) in `src/miles/migrations/versions/d4ef9a47a572_park_and_flow_block_tables.py` to `688671996607`. With that change the trial merge had one newest revision, upgraded a new database, matched the models and passed the migration, parking and conversation tests (98). The full check wasn't run on it.
-
-The docs will conflict in the rows that name the newest revision. The newest stays `d4ef9a47a572`. The one before it becomes `688671996607` in:
-
-- `docs/TESTING_AND_EVALUATION.md`: the "One step down" row and the list of revision files in §10 (one more file, so 14 formatted), and `old()`, the note and the rows of §37
-- `docs/TODO.md`: the undo command for `park` and `flow_block`
-
-This is a code change after the rating, so it needs a review and a new run of this summary.
-
-### 5.2 The rest
 - `Alt P` and `Alt B` haven't been tried in the Windows desktop window (row 22), nor has the browser's drop-down of earlier names been seen (row 21).
 - "The next day" was only tried in the running app by moving dates in a temporary database. The automated tests use a fake clock.
+- `main` hadn't moved past the merge (`fc7403a`) when this was written, so the branch merges cleanly, with one newest revision. If another PR with a database revision merges first, this branch's revision must be put after it again, or MILES won't start.
 - Confirm the assumptions in §3 and the look of the card and dialog.
-- `npm run check` fails on the cloud machine only in 2 iCloud tests, because of its proxy. The reviewer confirmed that they pass with the proxy variables unset, and CI is green on `bb9eb88`.
+- `npm run check` fails on the cloud machine only in 2 iCloud tests, because of its proxy. The reviewer confirmed that they pass with the proxy variables unset, and CI is green on `bec7b25`.
 
 ## 6. Docs updated
 
-- `docs/architecture.md`: where the parking code is, the three routes, the four settings, the tables, and a section on why it works this way.
+- `docs/architecture.md`: where the parking code is, the three routes, the four settings, the tables, and a section on why it works this way, now with the rule for closed parks.
 - `docs/conventions/backend.md`: rules for changing the parking code.
 - `docs/design.md`: the parking card and the park dialog, as not yet confirmed.
-- `docs/TODO.md`: a section with the open points in §4 and §5.2, the undo command, and the two new shortcuts.
+- `docs/TODO.md`: a section with the open points in §4 and §5, the undo command, and the two new shortcuts. The point about wrongly returned parks is gone, because it is fixed.
 - `docs/setup/local-setup.md`: the four settings.
 - `docs/manual-tests/park-flow-block.md`: new, with the setup and rows 1 to 22.
 - `docs/manual-tests/command-palette.md`: the two new actions, and `go to systems`, which was missing.
@@ -127,13 +120,13 @@ Rows 1 to 22 need the setup block in [`docs/manual-tests/park-flow-block.md`](..
 | 22 | Both shortcuts work in the Windows desktop window | Start the window as in [`command-palette.md`](command-palette.md), on a new temporary database. In it, press Alt+P, then Esc, then Alt+B | The dialog `Park a task` opens and closes. Then the flow block counts down and the timer line shows `running`. No Windows menu opens | human | 👤 human |
 | 23 | The palette lists everything, with shortcuts | Open `/` and press Ctrl+K | Fourteen rows in this order: `go to home`, `go to chat`, `go to calendar`, `go to hours` with `Alt H`, `go to systems`, `log a lapse` with `L`, `start or resume the timer` with `Alt S`, `pause the timer for a need` with `Alt N`, `pause the timer off task` with `Alt O`, `stop the timer` with `Alt X`, `park a task` with `Alt P`, `start a flow block` with `Alt B`, `close the timer warning` with `Alt W`, `show keyboard shortcuts` with `?`. The first is outlined | browser | pending |
 | 24 | Shortcut help | Open `/` and press `?`. Press Esc. Press `?` again and activate `close` | A dialog headed `Keyboard shortcuts` lists `go to hours` `Alt H`, `log a lapse` `L`, `start or resume the timer` `Alt S`, `pause the timer for a need` `Alt N`, `pause the timer off task` `Alt O`, `stop the timer` `Alt X`, `park a task` `Alt P`, `start a flow block` `Alt B`, `close the timer warning` `Alt W`, `open the command palette` `Ctrl K` and `show keyboard shortcuts` `?`. Esc and `close` both close it | browser | pending |
-| 25 | One step down removes only the park and flow block tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | 30 `CREATE TABLE` lines, one of them for `park`. Then SQL with 28 `CREATE TABLE` lines (none for `park` or `flow_block`), the value `eefb818b2246` and `DELETE FROM "sqlite_sequence";`. Then `eefb818b2246` | cli | pending |
+| 25 | One step down removes only the park and flow block tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | 30 `CREATE TABLE` lines, one of them for `park`. Then SQL with 28 `CREATE TABLE` lines (none for `park` or `flow_block`), the value `688671996607` and `DELETE FROM "sqlite_sequence";`. Then `688671996607` | cli | pending |
 
 ### Verification run
 - Skipped (cloud session, `/autoship-land` runs the table on the laptop)
 
-While this was written, rows 2 to 20 were tried once in Chromium and the shell on Linux at `bb9eb88`, and gave the expected output. That doesn't replace the run on the laptop.
+While this was written, rows 2 to 20 were tried once in Chromium and the shell on Linux at `bb9eb88`, and gave the expected output. This rerun of the summary didn't try them again. That doesn't replace the run on the laptop.
 
 ## 8. Ready to merge? Suggested changes
 
-Not yet. Merge `main` and re-point the revision (§5.1), then review that change and rerun this summary. Nothing else needs to hold it up. Worth considering later, and all in `docs/TODO.md`: let the card's messages be closed (§4.4), and don't mark a dropped park as returned (§4.3).
+Ready to merge once the testing table has been run on the laptop. No changes are needed first. Worth considering later, and in `docs/TODO.md`: let the card's messages be closed (§4.3).
