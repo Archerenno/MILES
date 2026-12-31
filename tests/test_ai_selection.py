@@ -298,7 +298,7 @@ def test_the_two_choosers_are_the_only_public_functions() -> None:
         if not name.startswith("_")
         and getattr(value, "__module__", None) == selection.__name__
     ]
-    assert public == ["parts_to_send", "select_parts"]
+    assert public == ["parts_to_send", "select_parts", "words_of"]
 
 
 @pytest.mark.parametrize("message", ["what gear am I in?", "zebra", ""])

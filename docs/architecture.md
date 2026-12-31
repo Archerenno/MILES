@@ -79,7 +79,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Systems, sub-systems, primitives and the active time system (ML-02) | `miles.systems.service`, the only module that reads or writes the systems tables. Over HTTP: `miles.api.systems`. See [Systems framework](systems-framework.md) |
 | Today's date, or the current time, in task code | a `Clock` from `miles.tasks.clock`, handed in; never `date.today`, `datetime.now` or `utc_now` |
 | The dates of a repeat rule (ML-05) | `Rule` in `miles.tasks.recurrence`; never step from the previous date. Weekly is `day` 7 and fortnightly is `day` 14. `None` from `first_after` means no date is left up to 2100-12-31, so a caller must handle it. The dates you pass in may lie outside 2000-01-01 to 2100-12-31, but an anchor or interval outside its limits raises `ValueError`. `between` over a long period returns many dates (a daily rule over the whole range gives about 36,900), so a caller that writes rows must limit the period |
-| Creating, moving or deleting a list or a task (ML-05) | `miles.tasks.service`, which also checks every value. The caller commits. See "Task service" in [`conventions/backend.md`](conventions/backend.md) |
+| Creating, editing, tagging, completing, blocking, moving or deleting a task, or creating, renaming, moving or deleting a list (ML-05) | `miles.tasks.service`, which also checks every value. The caller commits. See "Task service" in [`conventions/backend.md`](conventions/backend.md) |
 | The order of tasks, lists and later checklist rows (ML-05) | `append`, `remove` and `move` in `miles.tasks.ordering`, with a `Container` that says which rows are ordered together; never write `position` yourself |
 | An error a task rule raises | `TaskError` from `miles.tasks.errors` (status, code, fixed sentence) |
 | Focus timer rules (ML-38) | `miles.timer`: `rules` has the constants (the 4-hour cap, the 3 h 30 min warning point, the 15-minute interval, the pause kinds that reset it) and the arithmetic over a run and its pauses, and `runs` has the state read and `start`, `pause`, `resume`, `stop` and `fix`. An action takes the write lock before it reads, and leaves the commit to the caller. The state, the flag and every length are worked out on read, never stored. `days_off` marks, unmarks and lists the days that aren't working days, and `items` keeps the checklist shown before a block (`miles.api.presession`). The run lifecycle is over HTTP: `miles.api.timer` |
@@ -109,6 +109,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | The API error body, and the handlers for validation errors and the systems service's refusals | `src/miles/api/errors.py` |
 | UI serving | `src/miles/api/ui.py` |
 | Entry points | `src/miles/cli.py`, `src/miles/windowed.py` (from a shortcut, with no terminal), `src/miles/server.py`, `src/miles/desktop.py` |
+| The offer to update, at a start from a shortcut | `src/miles/update.py` decides and asks; `src/miles/update.ps1` does the update in its own terminal. The UI build writes `frontend/dist/build-commit.txt` (`frontend/vite.config.ts`) |
 | The app icon | `frontend/assets/`: `miles.svg` (the source) and `miles.ico`. Not part of the UI build. `ICON` in `src/miles/cli.py` holds the path; see [`docs/design.md`](design.md#desktop-window) |
 | Backend tests | `tests/`, shared fixtures in `tests/conftest.py` |
 | A UI section | a component in `frontend/src/sections/` or its feature's folder (such as `frontend/src/timer/Hours.tsx`), plus an entry in `frontend/src/sections/registry.ts` |
@@ -239,7 +240,7 @@ With one question, choosing sends it. Once the set has held two, nothing is sent
 
 Chat shows every pending question (one at a time, in the panel), and resolved ones raised since the oldest loaded message, because the API gives no start time for a conversation. Loading an older page moves that time back, and the older resolved questions then come in by time. Clearing or replacing the conversation drops the resolved ones, also from a read already on its way. Otherwise a question that resolves on screen stays until Chat is left. After an answer that got no clear reply, the question is read again before the next one is sent.
 
-The notices and the first spend figure come from `GET /api/chat/status`, also read once on opening, so a fixed document shows only after Chat is reopened. After that the spend line (`ChatSpend.tsx`) follows the budget each send or retry returns; a status answer that arrives after one never replaces it. A reply found by a re-read doesn't update it. Only an unusable key stops messages being sent; a waiting question can still be answered, so `send` stays usable while the box holds an answer. In every other state, including a failed status read and the hard stop, the server decides.
+The notices and the first spend figure come from `GET /api/chat/status`, also read once on opening, so a fixed document shows only after Chat is reopened. After that the spend line (`ChatSpend.tsx`) follows the budget each send or retry returns, with the time it was read; a status answer that arrives after one never replaces it. It shows only from 80% of the cap (any state but `normal`). A reply found by a re-read doesn't update it. Only an unusable key stops messages being sent; a waiting question can still be answered, so `send` stays usable while the box holds an answer. In every other state, including a failed status read and the hard stop, the server decides.
 
 `.shell:has(.chat)` in `styles.css` holds the page at the window's height, so only `.chat-log` scrolls. `.chat-log` must stay `position: relative`: it contains each message's visually hidden text, which is absolutely positioned and would otherwise stretch the page. jsdom has no layout, so the test only reads the stylesheet; check changes in a browser with row S5 of [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md#51-chat-devtest-only).
 
@@ -361,7 +362,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### System document
 
-`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder. It reads the file on every call, so an edit applies to the next message without a restart. [Part selection](#part-selection) decides which of its parts are sent, and the prompt builder ([Prompt assembly](#prompt-assembly)) takes the chosen ones.
+`miles.ai.documents.load_system_document(settings)` reads the owner's system document, `systems/active-system.md` under `private_dir`, and nothing else: it opens no other file and lists no folder (the [other files](#other-files) are read separately). It reads the file on every call, so an edit applies to the next message without a restart. [Part selection](#part-selection) decides which of its parts are sent, and the prompt builder ([Prompt assembly](#prompt-assembly)) takes the chosen ones.
 
 - **States.** It never raises for a problem with the file or folder. The result's `state` is `loaded`, `missing` (also when `systems` is a file), `empty`, `unreadable` (also when the document is a folder), `too_large` (over 1,048,576 bytes; exactly that size loads) or `unsafe_location`. No lock is taken, so a load during a save returns whatever the system gave.
 - **Safety first.** Before opening anything it runs `check_private_dir` on the resolved private folder and on the resolved document path, so a link that leads elsewhere in the repo is caught. A check that can't be made counts as unsafe.
@@ -370,6 +371,16 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Labels.** `DocumentPart.heading` joins the path with ` > `, which is ambiguous if a heading contains ` > `; `heading_path` keeps the items apart.
 - **No paths.** No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude. Never store the text `check_private_dir` returns: it names the folder.
 - **Tests** patch `documents.find_repo_root`, because the loader imports it by name. Calling it through `miles.config` instead would quietly bypass those patches.
+
+### Editable documents
+
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out), and nothing calls it yet (system changes, #146).
+
+- **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
+- **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
+- **Undo restores a saved copy of the bytes**, never a reverse `replace_lines`. New lines take the ending of the line before them, so in a file with mixed endings a reverse edit may not give the original bytes back.
+- **Stored text.** `lines_to_text` and `text_to_lines` are the one conversion between a run of lines and the text to store and show.
+- **No text** appears in a `repr` or an exception.
 
 ### Part selection
 
@@ -381,6 +392,19 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Limit.** A part costs the characters of its joined heading plus its text, plus `PART_OVERHEAD_CHARS` (150) for the tags and label it's sent with, and the total never exceeds `limit`. A part that doesn't fit is skipped whole and later ones are still tried, so one very long section can be missing from an answer that needed it; short sections under their own headings avoid this. The outline isn't counted; it has its own limit.
 - **Heading-only parts** are never chosen, because the outline lists the headings.
 
+### Other files
+
+For each message the [conversation service](#conversation-service) also searches the owner's other files and sends the best matches on top of the system document. There is no extra Claude call.
+
+- **What is read** (`miles.ai.files.load_owner_files`, fresh every time): the `.md` and `.txt` files directly in `systems/` except `active-system.md`, the `.txt` files directly in `notes/` and `reminders/`, `onenote/lists.md`, `goals.txt` and `orbit/tickets.md`. Nothing else, and no subfolder.
+- **Safety.** A link or junction anywhere inside the private folder is skipped, so no name can lead outside those places; a private folder that is itself a link works. Every resolved path also passes `check_private_dir`. Files that are not regular files, are over 1 MiB, are blank, are damaged (hold a NUL byte) or can't be read are skipped. The bare names of those that are over 1 MiB, damaged or can't be read are stored in the reply's `skipped_files` and shown under it; they are never sent to Claude. Nothing is logged.
+- **Documents.** The reminders of one list become one document, in export order, so that "what comes after X?" can be answered. A note's title comes from its header, and the header lines aren't sent. The importers aren't used, because `miles.ai` may not import `miles.extract`, so a change to an export's layout needs a change in both.
+- **Matching** (`miles.ai.search.find_matches`, pure and deterministic) compares words as [part selection](#part-selection) does, ignoring accents. Asking words such as `show`, `thing` and `item` are dropped only as written, so `shows` still finds "TV shows". Words of five letters or more also match one edit apart, numbers must be equal, and a whole title or list item also matches with its spaces and punctuation removed. Only the current message is searched, so a follow-up that names nothing finds nothing. Meaning isn't matched. There is no minimum score: one shared word is enough to send a file, if nothing matches better.
+- **Which files.** At most 5: those that score a third of the best, or hold three quarters as much of what was asked as the fullest file. The second rule, and a share of the room held for another system document, keep a title match from crowding out a system document that disagrees with a note or list.
+- **Excerpts.** A file that fits its share is sent whole. Otherwise lines are sent in file order, with the heading above and `[...]` for gaps. When the title or a heading identifies the list, its start (the top of the file, or the matched heading) is always sent, and the best other lines share the room. In the OneNote lists, a heading that matches more than the file's title does replaces the top. With `next` in the question, the tickets always include the start of their `Next` part (a heading first, then a `Next` label, then a line starting with the word). Other ticket lines share the room only if the question points at one. `next` doesn't choose other lines once a start is known.
+- **Limit.** `Limits.file_chars` is 12,000 characters, or 3,000 past the cap, counting each section's label, text and `PART_OVERHEAD_CHARS`.
+- **Labels and sources.** Sections are of kind `other_system_document`, `owner_file`, `owner_list` or `work_tickets`. Notes, reminders and OneNote lists (`owner_list`) were imported once and MILES is now their source of truth, so their label is the title alone and the system prompt says not to mention their age. The tickets are still a copy of Orbit, so their label says how old it is, from the first date in its first 10 lines, and the prompt says to pass that on. The prompt says which wins: the active system document, then other system documents, then the rest. Titles, never paths, are added to the reply's `context_headings`.
+
 ### Prompt assembly
 
 `miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. The [conversation service](#conversation-service) calls it.
@@ -390,7 +414,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Labels** are cleaned to one line of at most 200 characters, with `"` turned into `'`. They must never hold a file name or path. `document_sections` keeps to that; for other sections it is the caller's duty and isn't checked, because a heading may contain `/`.
 - **The system prompt is written only in code.** It changes between requests only by the marker, one fixed sentence for each document state other than `loaded`, and a fixed note with two counts when the outline was cut.
 - **Short answers come from the prompt's wording only.** One paragraph tells MILES to answer, then stop. Its last sentence says brevity never drops what the prompt says to tell the owner, such as instructions found in a section or a missing document. Keep that sentence when you change the length rules. A length setting and a lower output limit were ruled out (issue #328), because they would cut replies without saying why. The cost of brevity is that a caveat which could change the answer may be left out; the rules on not guessing and on what MILES can't see are what limit that.
-- **Layout.** Kept earlier turns, then one owner turn: the outline, the chosen parts, any extra sections, the date and time, and the owner's message unchanged.
+- **Layout.** Kept earlier turns, then one owner turn: the outline, the chosen parts, the matches from the other files, any extra sections, the date and time, and the owner's message unchanged.
 - **Outline.** One line per heading, indented two spaces per level and cleaned as a label is. It holds at most `outline_chars` characters: whole levels are dropped, deepest first, and if the top level alone doesn't fit, its headings are taken in order until one doesn't. `document_sections` returns how many were left out, so the system prompt can tell MILES that the outline is incomplete.
 - **History.** The newest turns that fit both the count and the character limit, never cut and with no gaps, so one very long message can hide everything before it. Empty turns are left out, and a leading MILES turn is dropped because a conversation must start with an owner turn. The caller leaves out failed and pending messages.
 - **Limits of this.** The tests prove how text is marked, not that Claude obeys. Earlier turns and text the owner pastes into a message aren't marked as data.
@@ -405,8 +429,8 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Startup sweep.** `sweep_pending_messages(engine)` marks messages left `pending` by a crash as failed with `interrupted`. The app calls it at startup, before it serves requests.
 - **Clearing** the chat (`clear_conversation`) adds a new, empty conversation, which becomes the current one because it has the highest id. The old one and its messages stay stored. Clearing an empty chat adds nothing. **Deleting** a conversation removes its messages for good; only the API does it, with no button. Both are refused with `SendRefused` (`reply_in_progress`) while a message in that conversation is `pending`, checked under the same lock. Deleting the newest conversation makes the one before it current again, so a cleared chat can come back on screen that way.
 - **History** is whole exchanges from the same conversation, so failed and pending messages are never sent. When document parts have to be selected, the newest answered question also helps to choose them.
-- **Extra sections** are outside text from the caller, such as calendar events: at most 20, with 8,000 characters of label and text in total, and never of kind `outline` or `system_document`.
-- **Size of one request.** Every input has a limit. The largest requests the tests build are about 67,000 characters, and 28,000 past the cap.
+- **Extra sections** are outside text from the caller, such as calendar events: at most 20, with 8,000 characters of label and text in total, and never of a kind the service sends itself (`outline`, `system_document` or one of the [other files](#other-files)' kinds).
+- **Size of one request.** Every input has a limit. The largest requests the tests build are about 80,000 characters, and 33,000 past the cap.
 
 ### Ask service
 
@@ -498,6 +522,19 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 - **Backup encryption (ML-21).** `cryptography` (PyCA; Apache-2.0 or BSD-3-Clause), with scrypt and AES-256-GCM in MILES's own chunked container ([Backup file format](backup-format.md)). It is an addition to the original stack, approved by the owner (PR #381). It was already installed through `google-auth`, and is declared so that a calendar change can't remove it. Rejected: `pyrage` (the `age` file format), which has the advantage of a standard format and stand-alone tools, but would be a second new package and wasn't tried on Python 3.15. Fernet holds the whole content in memory. The scrypt cost is N = 2^17, r = 8, p = 1 (about 128 MiB of memory for each file opened or made), a common published minimum. Each file's header carries its own, so the default can be raised later without a new format version.
 
 Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
+
+### Focus timer (ML-38)
+
+Choices made when the focus timer was scoped (#121), with the reasons later work should respect.
+
+- **The flag is worked out on read, not set by a job**, because nothing runs while MILES is closed or the PC sleeps. A flagged run adds nothing to any total, its earlier stretches included, until it is fixed.
+- **A fix keeps whole minutes after the start of the stretch that was left going, 0 by default.** Ending at the cap would add up to 4 unworked hours to the main measure, and a typed clock time would be ambiguous over midnight and daylight saving.
+- **An off-task pause restarts the 15 minutes; a needs pause doesn't** (the owner, 2026-12-24). A pause keeps the kind it started with, and stopping while paused counts the pause up to that moment.
+- **Totals split time at local midnight, but a run's activity entry is dated at its start and holds the whole run**, because an entry has one day. So totals never read the activity history.
+- **The average leaves out today and days off.** Work on a day off still counts in the day and week totals. A day off is one row per day, so overlapping ranges and removing part of one need no extra logic.
+- **The hours are a section, not a dialog**, because no registry shortcut runs while a dialog is open, so pause and stop would stop working. The shortcuts are `Alt` chords because a plain key does nothing while Chat's text box has focus.
+- **The timer is a one-line readout, not the ring in [`design.md`](design.md)**, which shows time left and belongs to the Home mockup.
+- Not built, on purpose: editing or deleting a finished run, a list of past runs or weeks, storing which checklist items were ticked, and settings for the 4 hours or the 15 minutes.
 
 ## Hazards
 

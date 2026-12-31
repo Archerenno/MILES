@@ -27,7 +27,14 @@ Run `remove` before going back to a version of MILES from before the shortcuts e
 
 ## Updating MILES
 
-The shortcuts open whatever is on disk, including the UI as last built. Close MILES, then from the repo root:
+The shortcuts open whatever is on disk, including the UI as last built. Each time one of them starts MILES, it first checks GitHub for a newer `main`. If the app itself has changed (not only docs or tests), it asks whether to update:
+
+- **Yes** opens a terminal that pulls, installs and rebuilds, then opens MILES. If a step fails, the terminal stays open with the error.
+- **No** opens the version you have. It asks again at the next start.
+
+It asks nothing when MILES is already open, when GitHub can't be reached within 5 seconds, or when this checkout is on another branch or has commits of its own. `uv run miles` never asks.
+
+To update by hand, close MILES, then from the repo root:
 
 ```powershell
 git pull

@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import {
+  clearChat,
   getChatStatus,
   getCurrentConversation,
   getOlderMessages,
@@ -21,8 +22,9 @@ import {
   type SendResult,
 } from "../api/chat";
 import { ApiError } from "../api/client";
-import { ClearDialog } from "../chat/ClearDialog";
+import { ClearDialog, clearProblem } from "../chat/ClearDialog";
 import { reasonFor } from "../chat/failures";
+import ChatSources from "./ChatSources";
 import ChatSpend from "./ChatSpend";
 import { formatTime } from "./formatTime";
 import { current, isBlank } from "./questionSet";
@@ -70,6 +72,9 @@ const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string
     "system document isn't read. Move the folder to one named private, or outside the " +
     `repository. The document goes in ${DOCUMENT_PLACE}.`,
 };
+
+/** Typed as the whole message, "/clear" clears the chat and is never sent to MILES. */
+const isClearCommand = (text: string) => text.trim().toLowerCase() === "/clear";
 
 interface Outgoing {
   text: string;
@@ -142,6 +147,7 @@ function MessageRow({
 }) {
   const descriptionId = useId();
   const headings = message?.context_headings ?? [];
+  const skipped = message?.skipped_files ?? [];
 
   return (
     <li className="message">
@@ -160,7 +166,12 @@ function MessageRow({
         <time dateTime={sentAt}>{formatTime(sentAt)}</time>
       </p>
       <p className="message-text">{text}</p>
-      {headings.length > 0 && <p className="message-note">from: {headings.join(", ")}</p>}
+      {headings.length > 0 && <ChatSources headings={headings} />}
+      {skipped.length > 0 && (
+        <p className="message-note">
+          {skipped.length} {skipped.length === 1 ? "file" : "files"} left out: {skipped.join(", ")}
+        </p>
+      )}
       {message?.reply_status === "failed" && !retrying && (
         <div className="message-failed">
           <p className="message-note message-failure">
@@ -187,12 +198,16 @@ export default function Chat() {
   const [retrying, setRetrying] = useState<number | null>(null);
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** Why the last "/clear" got nowhere. */
+  const [commandProblem, setCommandProblem] = useState<string | null>(null);
+  const clearing = useRef(false);
   const [sendFailed, setSendFailed] = useState(false);
   /** A message that failed while the box was a question's: back when it is free. */
   const [unsent, setUnsent] = useState<string | null>(null);
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
-  const [budget, setBudget] = useState<BudgetStatus | null>(null);
+  /** The month's spend, and when it was read. */
+  const [spend, setSpend] = useState<{ budget: BudgetStatus; readAt: string } | null>(null);
   /** Read out by screen readers only: what became of the last send. */
   const [announcement, setAnnouncement] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -260,7 +275,7 @@ export default function Chat() {
   }[view];
   const error = set.error && (set.gone || set.error.at === set.at) ? set.error.text : null;
   /** The key notice stops messages only: a question is still answered. */
-  const blocked = keyNotice !== undefined && view === "message";
+  const blocked = keyNotice !== undefined && view === "message" && !isClearCommand(draft);
 
   // Oldest first. A message still being sent is the newest thing there is.
   const resolved = questions.filter((question) => question.status !== "pending");
@@ -321,7 +336,8 @@ export default function Chat() {
         if (!signal.aborted) {
           setStatus(read);
           // A send that answered first has the newer figure.
-          setBudget((current) => current ?? read.budget);
+          const readAt = new Date().toISOString();
+          setSpend((current) => current ?? { budget: read.budget, readAt });
         }
       },
       () => {
@@ -427,7 +443,7 @@ export default function Chat() {
   }
 
   function addResult({ owner_message, reply, failure_code, budget }: SendResult) {
-    setBudget(budget);
+    setSpend({ budget, readAt: new Date().toISOString() });
     // The result holds no older page marker, so another conversation starts without one.
     setOlder((current) => follow(current, owner_message.conversation_id, null));
     setMessages((current) => merge(current, reply ? [owner_message, reply] : [owner_message]));
@@ -510,6 +526,7 @@ export default function Chat() {
       dispatch({ type: "goneWords", words: text });
     } else {
       setDraft(text);
+      setCommandProblem(null);
     }
   }
 
@@ -526,7 +543,11 @@ export default function Chat() {
       return;
     }
     const text = draft;
-    if (load === "loading" || questionsState === "loading" || isBlank(text)) {
+    if (load === "loading" || questionsState === "loading" || isBlank(text) || clearing.current) {
+      return;
+    }
+    if (isClearCommand(text)) {
+      await clearByCommand();
       return;
     }
     // Only messages need Claude: an answer is sent with no key.
@@ -630,6 +651,25 @@ export default function Chat() {
     if (!busy) {
       setConfirming(true);
     }
+  }
+
+  /** Doesn't ask first: the command is typed out in full, and the messages stay saved. */
+  async function clearByCommand() {
+    if (busy) {
+      setCommandProblem("MILES is still answering. Try again once it has.");
+      return;
+    }
+    clearing.current = true;
+    setCommandProblem(null);
+    try {
+      await clearChat();
+      // Anything typed since stays.
+      setDraft((typed) => (isClearCommand(typed) ? "" : typed));
+      onCleared();
+    } catch (error) {
+      setCommandProblem(clearProblem(error));
+    }
+    clearing.current = false;
   }
 
   function onCleared() {
@@ -745,7 +785,7 @@ export default function Chat() {
     <div ref={card} className="card chat">
       <div className="chat-heading">
         <h1>Chat</h1>
-        {budget && <ChatSpend budget={budget} />}
+        {spend && <ChatSpend budget={spend.budget} readAt={spend.readAt} />}
         {newest && (
           <button type="button" className="button" onClick={askToClear}>
             Clear chat
@@ -805,6 +845,7 @@ export default function Chat() {
             {unsent !== null && " It comes back when the box is free for a message: press Esc."}
           </p>
         )}
+        {commandProblem && <p className="chat-error">{commandProblem}</p>}
         {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>
