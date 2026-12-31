@@ -1,9 +1,11 @@
 # MILES — Planning Backlog
 
 > Owned by the planning session (the only planning and issues agent). Purpose: stay well ahead of the executors. Each planning session starts here, works top-down, and updates this file before closing.
-> Last updated: 2026-12-27.
+> Last updated: 2026-12-31.
 
 ## ▶ Resume here (as of 2026-12-27, session 14)
+
+> **Added 2026-12-31, from Archie's use of MILES:** #439 (remove days off, checklist reordering and the Systems link), then #440 (new Home, which Archie approves by its look before it merges). Both are `next`. The systems framework (#3) is now backend only: 12 tasks left instead of 16. The points below weren't refreshed.
 
 0. **Lead time (2026-12-27):** about 5.1 days of work that isn't stuck (47 tasks at 9.1 closed a day over 7 days; 6.3 on 2026-12-26), just inside the 5 to 14 day range. It was 3.3 at the start of the session, before four stranded PRs were sent back. Another 27 tasks are stuck: #312 and #363 on failed merges, with 11 backup tasks waiting on #363; and #107, #169, #294, #326, #329, #362 and #170 on Archie, with 7 tasks waiting on those. Including the 28 features not yet split, about 9 weeks, as a rough guess (9.6 on 2026-12-26), over the 6-week maximum. **New feature planning stays paused. Merging is the limit, not supply.**
 1. **State of the builds:** activity history (#68) and the command palette (#49) are finished. The chat (#17) has one task left, #107 (PR #285), and #220, #260, #219 and #146 wait on it. Backups (#40) are split into 13 tasks, two of them built. Calendar (#5) has 4 of 23 left.

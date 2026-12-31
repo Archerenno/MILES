@@ -71,7 +71,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 |----|------|---------|-------|------------|--------|
 | ML-00 | Dev pipeline: Orbit → GitHub Issues | Move the `/ship` pipeline (skills, epics, tickets) from Orbit onto GitHub Issues. | n/a | none | Done |
 | ML-01 | Core platform | Local-first desktop app shell, storage, shared data model, tests and CI. Personal data kept outside the public repo. | #2 → epic #19 | none | Done (2026-12-17) |
-| ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. | #3 | ML-01 (part: #24, #30) | Issued |
+| ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. No hand-editing screens: I design and change systems by talking to MILES. | #3 | ML-01 (part: #24, #30) | Issued |
 | ML-03 | One-off data extraction | Get my data out of Apple Notes, Apple Reminders and Structured into a private staging format. Notes come via iPhone Shortcut. No ongoing sync. | #4 | ML-01 (part: #21) | Done (2026-12-17) |
 | ML-04 | System migration | Turn the extracted data into systems, rules, tasks and plans inside the app. Done one system at a time, in the order Phase 0 sets. | #10 | ML-02, 03, 05, 11, 21, 34, Phase 0 | Issued (needs Phase 0) |
 | ML-05 | Tasks core | Replaces Apple Reminders. An inbox, then triage into ordered lists, with subtasks, due dates, repeating tasks, overdue settings, device/tool tags and checklist templates. | #6 | ML-01 (part: #24, #30) | Issued |
@@ -100,11 +100,11 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-28 | Command palette & keyboard shortcuts | `Ctrl+K` opens a searchable list of every section and action. One shared action registry drives the palette, the shortcuts and the shortcut help, and later epics add their actions to it. | #49 | ML-01 | Done (2026-12-24) |
 | ML-30 | Activity history | Records what I do in MILES (done, skipped, edited, overridden), with an optional one-key reason. Built early, because missed history can't be recovered. | #68 | ML-01 (part: #24, #30) | Done (2026-12-24) |
 | ML-31 | What MILES knows about me | A short, correctable profile of my habits and preferences, learned from the history and conversations. Used in answers and suggestions, and summarised for planning sessions. | #69 | ML-30, 16, 24 | Issued |
-| ML-32 | "Now" card & gap filling | Home shows exactly what to work on right now and why. "I've got 15 minutes and only my phone" returns a task that fits. | #70 | ML-05, 11, 17, 30, 34 | Issued |
+| ML-32 | "Now" card & gap filling | Home shows exactly what to work on right now and why. A first version of Home, with the timer, hours and today's calendar, comes earlier (#440). "I've got 15 minutes and only my phone" returns a task that fits. | #70 | ML-05, 11, 17, 30, 34 | Issued |
 | ML-33 | Personal CRM | Friends and family: how often to be in touch, last contact, notes, and who to catch up with next. | #71 | ML-02, 05, 11, 16 | Later |
 | ML-36 | Quiet email check | MILES checks my ARRO and personal inboxes daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
-| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | In progress |
+| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. | #121 | ML-01 (part: #30), 28, 30 | In progress |
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
 | ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the same-day pull (#355), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
@@ -114,7 +114,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
 | ML-46 | IRL stat tracker | Stats on as much of my life as MILES can capture automatically, for fun. No manual logging at all. Needs scoping first. | #385 | to be decided | Later |
 | ML-47 | Personal budgeting tool | My personal budget lives in MILES. Needs scoping first. | #386 | to be decided | Later |
-| ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
+| ML-22 | System designer | Type a goal in the chat and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. Adds a read-only view of a system. | #41 | ML-02, 16, 42 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
 ## Milestones
@@ -132,7 +132,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 
 ### Success measures (reviewed at each milestone)
 The point is that MILES improves how I follow my systems, not just that features ship. We review these with the planning session at each milestone, using MILES's own data where it exists and my habit tracker as the baseline:
-- **Productive hours (the main measure):** actual hours worked or studied per week, and the average per working day, from the focus timer (#121). Days off are left out. My planned time today is about 8–10 hours a day, but that includes time off task and burnout rest, so there is no real baseline until the timer has run for a few weeks.
+- **Productive hours (the main measure):** actual hours worked or studied per week, and the average per day, from the focus timer (#121). Every day counts, days off included. My planned time today is about 8–10 hours a day, but that includes time off task and burnout rest, so there is no real baseline until the timer has run for a few weeks.
 - **Planning adherence:** % of days with an approved plan for tomorrow.
 - **Time lost:** weekly productivity-debt accrued, and the debt balance trend (should fall).
 - **Habit streaks:** current vs previous high scores for core habits (e.g. bed time, morning no-screens).
@@ -334,6 +334,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-26: The focus timer flags a run after 4 hours, as decided on 2026-12-24, and warns me at 3 h 30 min (#294). This replaces the 3 hours and 2 h 30 min in #341.
 - 2026-12-27: The dev pipeline never merges an outside contributor's PR by itself, but I can review and merge one (#357). A pipeline sync mustn't overwrite the trusted accounts protection (#356, #347).
 - 2026-12-27: Once the iCloud code merges (#169), I create the Apple app-specific password, so MILES shows my real personal calendar.
+- 2026-12-31: Home gets a useful first version now, from what already works: the timer ring, the hours and today's calendar (#440). The Hours page folds into it. The connection status shows only when something is wrong, and backups never show on Home, only as a strip when one fails (#374, #375). The "Now" card (#70) takes the main place later.
+- 2026-12-31: Marking days off is removed, because I never used it, so a holiday lowers that week's average. Zero-hour days aren't skipped automatically, because that would hide days I write off. The pre-session checklist can no longer be reordered (#439).
+- 2026-12-31: No screens for editing systems by hand. I much prefer talking to an agent to design a system (#220, #146, #41). The Systems page leaves the navigation until there is a read-only view worth opening (#41). The rule definitions behind it are still built, because the rules engine (#7) needs them. Four screen-only tasks (#119, #129, #132, #140) and PR #404 were closed, and eight more lost their screen half.
 
 ## Open questions
 
