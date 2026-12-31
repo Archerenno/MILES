@@ -111,3 +111,12 @@ Rows 1 to 22 need the setup block in [`../manual-tests/recurring-tasks.md`](../m
 ## 8. Ready to merge? / Suggested further changes?
 
 **Ready to merge** once Verify has run on the laptop. One optional change: a one-line test case for §4.5, which could also go in with the next task that touches this code.
+
+## Cloud handoff
+Issue: #185
+PR: #448
+Branch: feat/issue-185-recurring-tasks
+Base: main
+Plan: plan/issue-185-recurring-tasks.md
+Reviewed: c2315dfbb39e14acd6df4c9462a774d263f06545
+Needs Verify: none
