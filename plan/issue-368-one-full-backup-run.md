@@ -38,4 +38,5 @@ Nothing calls `run_backup` yet. No threads, API, scheduling, CLI or notification
 - ASSUMED: A stop request ends the run with the new code `stopped`; one that arrives after acceptance only skips pruning (because the backup is already good).
 - ASSUMED: Backups that are off, not only half set up, also give `incomplete_settings` (because the run needs both values and no other code fits).
 - ASSUMED: If the work folder can't be emptied at the start, the run fails with `write_failed`; at the end it is logged and the result stands (because an accepted backup is still good).
+- ASSUMED: A destination that is the private folder or any parent of it gives `destination_unsafe`, wherever the database is (because the work folder would be inside the destination, and plain data must never be there).
 - ASSUMED: One MILES per private folder runs backups, one at a time (T7 enforces the second), so `backup-work/run/` needs no lock.

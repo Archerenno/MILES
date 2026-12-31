@@ -187,6 +187,33 @@ def test_a_database_outside_the_private_folder_in_the_destination_is_unsafe(
     assert setup.run(setup.settings(db_path=db)).code is Failure.DESTINATION_UNSAFE
 
 
+@pytest.mark.parametrize("destination", ["data", "."], ids=["parent", "higher"])
+def test_a_destination_holding_the_private_folder_is_unsafe(
+    setup: Setup, destination: str
+) -> None:
+    # Beside tmp_path, so the database is outside even the higher destination.
+    db = make_database(setup.tmp.parent / f"{setup.tmp.name}-db" / "miles.db")
+    settings = setup.settings(db_path=db, backup_dir=setup.tmp / destination)
+    before = setup.everything()
+    assert setup.run(settings) == run.BackupResult(code=Failure.DESTINATION_UNSAFE)
+    assert setup.everything() == before
+
+
+def test_an_error_while_looking_for_the_private_folder_is_unsafe(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.path.samefile
+
+    def samefile(first, second):
+        if Path(first) == setup.private and Path(second) == setup.destination:
+            raise PermissionError("made up")
+        return real(first, second)
+
+    monkeypatch.setattr(os.path, "samefile", samefile)
+    assert setup.run().code is Failure.DESTINATION_UNSAFE
+    assert setup.names() == []
+
+
 def test_a_relative_destination_is_unsafe_even_if_it_exists(
     setup: Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:

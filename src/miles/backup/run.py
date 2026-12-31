@@ -231,6 +231,11 @@ def _checked_destination(settings: Settings, private: Path, repo_root: Path) -> 
             for folder in (destination, *destination.parents)
             for forbidden in (repo_root, private)
         )
+        # The work folder's plain copies would be inside the destination.
+        holds_private = any(
+            os.path.samefile(folder, destination)
+            for folder in (private, *private.parents)
+        )
         # Both spellings, as the database may be a link into or out of it.
         holds_database = any(
             os.path.samefile(folder, destination)
@@ -242,6 +247,6 @@ def _checked_destination(settings: Settings, private: Path, repo_root: Path) -> 
         )
     except OSError:
         raise BackupError(Failure.DESTINATION_UNSAFE) from None
-    if inside or holds_database:
+    if inside or holds_private or holds_database:
         raise BackupError(Failure.DESTINATION_UNSAFE)
     return destination
