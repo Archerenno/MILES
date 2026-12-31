@@ -83,3 +83,12 @@ The Verify stage didn't run. All eight commands were run once in the cloud sessi
 
 ## 8. Ready to merge?
 Yes. No further changes suggested.
+
+## Cloud handoff
+Issue: #418
+PR: #431
+Branch: feat/issue-418-lossless-document-model
+Base: main
+Plan: plan/issue-418-lossless-document-model.md
+Reviewed: 916cf2b74b488bdb9bcfadd685201470fa67f583
+Needs Verify: none
