@@ -212,7 +212,7 @@ Look and feel: [`docs/design.md`](design.md).
 
 `actions` in `frontend/src/actions/registry.ts` is the single source for the command palette (`Ctrl+K`, or the command line along the bottom), the shortcuts and the `?` shortcut help. Add an action by adding one entry: `id`, `label`, `run`, and optionally `keywords`, `shortcut` and `section`. `App` takes an optional `actions` prop, so tests can pass their own list.
 
-- Every section gets a "Go to ..." action from the section registry. Its sub-pages don't.
+- Every section gets a "Go to ..." action from the section registry, except one with `unlinked: true`. Its sub-pages don't.
 - `run` gets `navigate`, `openPalette` and `openHelp`. An action that needs a component's state asks it through a window event, as `openLapseLog` in `frontend/src/activity/openLapseLog.ts` does.
 - An action with a `section` exists, in the palette, help and keyboard alike, only while that section is open. The component itself may not be ready yet (still loading), so `run` must cope with that.
 - A `shortcut` is `{ key, ctrl?, alt? }`, with a letter in lower case. Without `ctrl` or `alt` it is a plain key: it does nothing while typing in a text field, and a letter needs Shift up. Frequent actions get one.

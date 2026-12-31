@@ -54,7 +54,6 @@ function isFreshEnter(event: KeyboardEvent): boolean {
   return event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing;
 }
 
-
 /** What to scroll back into view, clear of the command line, once a change is in the DOM. */
 type Reveal = { key: number | "add"; part: "field" | "message" | "unsaved" };
 
