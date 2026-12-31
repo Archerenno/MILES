@@ -3,8 +3,10 @@
 Issue #419, task T2 of epic #146 (system changes by request). Plan: `plan/issue-419-editable-system-documents.md`.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 Rated: b652e4e79614973482529a8687d2e5e257fe5df4
+
+Raised from low to med by the pipeline's floor: two checks in §5 couldn't be made in the cloud (real junctions on Windows, and whether the owner's active document is a link). Both axes below stay low. The thorough review then approved it.
 
 - Technical risk: low. The new code only reads files, and nothing in the app calls it yet, so a mistake in it can't reach the owner today. Reverting the PR would put everything right: no file, database row or setting is written. The one change to code in use moves chat's title rule into a function of its own, with the same result (§4 row 7 compares old and new). The reader is covered by 54 automated tests, and it was approved in one review round.
 - Design decisions: low. Nothing the owner sees or does changes (§2.2).
@@ -80,6 +82,7 @@ While writing the rows, rows 1 to 7 were run once on Linux and gave the expected
 ## 5. To check before merging
 
 - Nothing blocks the merge. CI is green on the rated commit. Two iCloud calendar tests fail only in the cloud session, whose proxy refuses the connection first.
+- One small test gap, not a fault: no test makes the safety check raise an error for a single file or subfolder after the private folder has passed. The thorough review suggests adding it with T6.
 - Optional, and only possible on the owner's PC: rows 3 and 8 on Windows, and whether `private/systems/active-system.md` is a link (§3.1).
 
 ## 6. Docs updated
@@ -92,3 +95,12 @@ While writing the rows, rows 1 to 7 were run once on Linux and gave the expected
 ## 7. Recommendation
 
 Ready to merge. No further changes suggested.
+
+## Cloud handoff
+Issue: #419
+PR: #444
+Branch: feat/issue-419-editable-system-documents
+Base: main
+Plan: plan/issue-419-editable-system-documents.md
+Reviewed: f3ad881eaeeb03b32cf692b7c1f0934d09827863
+Needs Verify: none
