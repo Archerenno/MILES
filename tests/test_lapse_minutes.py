@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 from miles.api.activity import local_zone
 from miles.db import base
 from miles.db.activity import ActivityEntry
+from miles.timer import runs
 
 # A Wednesday, so there are two finished days in the week.
 TODAY = date(2030, 1, 16)
@@ -266,3 +267,24 @@ def test_minutes_that_are_not_1_to_240_are_refused(world: World, minutes: Any) -
 
     assert response.status_code == 422
     assert world.lapses() == []
+
+
+def test_the_timer_counts_a_lapse_that_began_before_the_run(world: World) -> None:
+    world.post("start")
+    world.now = _at(10)
+
+    world.lapse(minutes=30, time="08:45")
+
+    assert world.timer()["on_task_seconds"] == 45 * 60
+
+
+def test_a_block_with_a_lapse_has_not_just_started(world: World) -> None:
+    world.post("start")
+    world.now = _at(9, 10)
+    with Session(world.engine) as session:
+        assert runs.just_started(session)
+
+    world.lapse(minutes=5)
+
+    with Session(world.engine) as session:
+        assert not runs.just_started(session)
