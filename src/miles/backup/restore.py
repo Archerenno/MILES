@@ -33,6 +33,7 @@ from miles.backup.archive import (
 )
 from miles.backup.encryption import DecryptingReader
 from miles.backup.errors import BackupError, Failure
+from miles.backup.workfolder import long_path
 from miles.config import Settings
 from miles.db.migrate import alembic_config
 
@@ -168,7 +169,9 @@ class _Unpacking:
         if not self._claim(parts, member.isdir()):
             self._mismatch = True  # The same file twice.
             return
-        target = self._staging.joinpath(*parts)
+        # Staging adds to a path's length. The names are checked, so the
+        # form that Windows takes literally is safe.
+        target = long_path(self._staging).joinpath(*parts)
         if member.isdir():
             self.make_folders([target])
         else:

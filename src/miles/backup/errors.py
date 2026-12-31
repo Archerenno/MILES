@@ -22,6 +22,7 @@ class Failure(StrEnum):
     WRITE_FAILED = "write_failed"
     SET_ID_INVALID = "set_id_invalid"
     DESTINATION_UNREADABLE = "destination_unreadable"
+    DESTINATION_UNSAFE = "destination_unsafe"
     NAME_TAKEN = "name_taken"
     ARCHIVE_UNSAFE = "archive_unsafe"
     CONTENTS_MISMATCH = "contents_mismatch"
