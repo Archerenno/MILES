@@ -154,7 +154,7 @@ An entry is refused, on every system, when:
 - a part of its name is a device name Windows reserves, with or without an ending (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0` to `COM9`, `LPT0` to `LPT9`, and the superscript digit forms);
 - two names differ only by case, or one name is both a file and a folder.
 
-A file with such a name in the private folder, possible on Linux, goes into the archive, so that backup fails its check until the file is renamed.
+A file with such a name in the private folder goes into the archive, so that backup fails its check until the file is renamed. This is possible on Linux, and Windows 11 may also allow a device name with an ending, such as `con.txt`.
 
 Folders aren't listed in the manifest, so a missing or added empty folder isn't noticed. The database is checked through a connection that refuses writes. A read-only connection would not do: SQLite's `integrity_check` then passes over broken `CHECK` constraints.
 

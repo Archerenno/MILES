@@ -61,7 +61,7 @@ A crafted backup with thousands of nested long-name headers raises `RecursionErr
 No new package, setting or migration.
 
 ## 5. What to check before merging
-- Row 10 of §7 has to pass on the Windows PC. `/autoship-land` runs the table there. Don't give it `--skip-verify`, which would merge this without that run.
+- Row 10 of §7 has to pass on the Windows PC. `/autoship-land` runs the table there and won't merge without it, because the handoff lists row 10 under `Needs Verify`.
 - CI passes on `e15637e`. In the cloud session, two iCloud tests that this PR doesn't touch fail because the network proxy blocks them; they pass in CI.
 
 ## 6. Docs updated
@@ -107,5 +107,5 @@ PR: #407
 Branch: feat/issue-366-restore-check
 Base: main
 Plan: plan/issue-366-restore-check.md
-Reviewed: 27d9ff906b1f9d82da638a54d8d0837868a2bdf1
-Needs Verify: none
+Reviewed: c7a5782abd4315b0f19e7447ce4562621c79be66
+Needs Verify: 10
