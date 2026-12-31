@@ -1,6 +1,6 @@
 # Systems framework
 
-How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. Its screens are in `frontend/src/sections/systems/`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation is the only kind of primitive so far. The other kinds, export and import are not built yet.
+How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. Its screens are in `frontend/src/sections/systems/`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation and waterfall are the only kinds of primitive so far, and only rotation has screens. The other kinds, export and import are not built yet.
 
 ## Model
 
@@ -51,7 +51,33 @@ Two state actions move the cursor. Each is a pure function of the definition and
 
 `wrapped` is true when the cursor goes from the last item to the first. With one item, both actions leave the cursor on it, `cursor_moved` is false and `wrapped` is true. Without items both are refused with `rotation_empty`. Without an available item, `advance` is refused with `no_available_item` and `skip` still works.
 
-The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. `wrong_kind` for an action can't happen through the app yet, because rotation is the only kind; the manual test in `docs/manual-tests/rotation-actions.md` (row 12) changes the database by hand to reach it.
+The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. Either action on a primitive of another kind is refused with `wrong_kind`.
+
+### `waterfall`
+
+Nested lists in priority order, top first.
+
+```json
+{
+  "kind": "waterfall",
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "list-1",
+      "label": "First list",
+      "items": [
+        { "id": "list-1-a", "label": "Sub-list", "items": [{ "id": "leaf-1", "label": "Leaf", "items": [] }] }
+      ]
+    }
+  ]
+}
+```
+
+Every item has `id`, `label` and `items`, all required. Sub-lists nest two levels below the top list, so an item at the second level (`leaf-1` above) must have empty `items`. Ids are unique across all levels. Each list holds at most 200 items.
+
+It has no state actions, its state and `derived` are `{}`, and nothing works out which item comes first. An edit never raises `state_version`.
+
+The Systems pages have no editor for it: a system's page lists it under its kind's name, and opening it shows the page's error fallback.
 
 ## API
 

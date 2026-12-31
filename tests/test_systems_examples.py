@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from miles.systems import rotation
+from miles.systems import rotation, waterfall
 from miles.systems.models import Primitive, System
 
 EXAMPLES = (
@@ -19,6 +19,8 @@ SCHEMAS = {
     "rotation_definition": rotation.RotationDefinition,
     "rotation_state": rotation.RotationState,
     "primitive": Primitive,
+    "waterfall_definition": waterfall.WaterfallDefinition,
+    "waterfall_state": waterfall.WaterfallState,
 }
 
 

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from miles.systems import definitions, rotation
+from miles.systems import definitions, rotation, waterfall
 from miles.systems.definitions import (
     Clock,
     Definition,
@@ -242,3 +242,28 @@ def test_a_refused_rotation_action(
     with pytest.raises(SystemsError) as refused:
         action(definition, _cursor(cursor))
     assert (refused.value.status, refused.value.code) == (409, code)
+
+
+def _node(item_id: str, *items: dict) -> dict:
+    return {"id": item_id, "label": f"Item {item_id}", "items": list(items)}
+
+
+def _waterfall(*items: dict) -> waterfall.WaterfallDefinition:
+    data = {"kind": "waterfall", "schema_version": 1, "items": list(items)}
+    return waterfall.WaterfallDefinition.model_validate(data)
+
+
+def test_a_waterfall_nests_two_levels_below_the_top_list() -> None:
+    made = _waterfall(_node("a", _node("b", _node("c"))), _node("d"))
+    assert made.items[0].items[0].items[0].id == "c"
+    assert made.items[0].items[0].items[0].items == []
+    assert _waterfall().items == []
+
+
+def test_a_waterfall_has_no_state_and_nothing_derived() -> None:
+    old, new = _waterfall(_node("a")), _waterfall(_node("b"))
+    state = waterfall.initial_state(old)
+    assert state.model_dump() == {}
+    assert waterfall.fits(old, state)
+    assert waterfall.adjust_state(old, new, state) == state
+    assert waterfall.derived(old, state) == {}
