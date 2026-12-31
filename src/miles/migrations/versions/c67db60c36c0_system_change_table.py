@@ -1,7 +1,7 @@
 """system change table
 
 Revision ID: c67db60c36c0
-Revises: eefb818b2246
+Revises: 688671996607
 Create Date: 2026-12-31 15:51:16.628514
 
 """
@@ -16,7 +16,7 @@ import miles.db.base  # noqa: F401
 
 # revision identifiers, used by Alembic.
 revision: str = "c67db60c36c0"
-down_revision: str | Sequence[str] | None = "eefb818b2246"
+down_revision: str | Sequence[str] | None = "688671996607"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

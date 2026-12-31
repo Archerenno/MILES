@@ -38,8 +38,8 @@ None. The owner experiences nothing new until later tasks of the epic use this s
 
 ## 4. Technical notes
 
-1. **Undoing this PR needs a downgrade first.** Older code refuses to start on a database that newer code has upgraded, so after a plain revert MILES wouldn't open. Run `npm run alembic -- downgrade eefb818b2246` with the newer code, then revert.
-2. **Three open PRs may clash.** #342, #406 and #409 may each add a migration after the same one as this PR. If two are merged as they are, MILES won't start. Whichever merges later must point its `down_revision` at the newest revision on `main`.
+1. **Undoing this PR needs a downgrade first.** Older code refuses to start on a database that newer code has upgraded, so after a plain revert MILES wouldn't open. Run `npm run alembic -- downgrade 688671996607` with the newer code, then revert.
+2. **Two open PRs may clash.** #342 and #406 may each add a migration on an older parent than this one. If one is merged as it is, MILES won't start. Whichever merges later must point its `down_revision` at the newest revision on `main`.
 3. **Later tasks need a new session per request.** The list and the "open change" read don't refresh a row that the session has already loaded. A long-lived session could show an old status beside a fresh undo answer, so the owner might see a wrong state. Nothing is affected today.
 4. **Planner assumptions:**
    - ASSUMED: the table also has `updated_at`, as every table does.
@@ -52,7 +52,7 @@ None. The owner experiences nothing new until later tasks of the epic use this s
 
 ## 5. Check before deciding to merge
 
-1. **The merge order with #342, #406 and #409** (§4.2). If one of them has merged first, this branch needs its `down_revision` changed.
+1. **The merge order with #342 and #406** (§4.2). If one of them has merged first, this branch needs its `down_revision` changed.
 2. **Two tests fail in the cloud sandbox:** `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. The reviewer confirmed that both also fail on unmodified `main` there, because the proxy blocks iCloud. The other 5166 passed and 7 were skipped. CI's backend and frontend jobs pass.
 3. **Verify was skipped.** The rows in §7 were run once in the cloud sandbox while they were being written, and gave the output shown. They haven't been run on the owner's Windows PC.
 

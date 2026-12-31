@@ -22,7 +22,7 @@ sections 2.7, 3.5, 3.6 (discard and undo rules), risks 23 and 27.
   following `db/question.py`. The open-row index is on the expression
   `status IN (...)`, as `uq_work_run_open` is, because one value per row has to
   collide across all three open statuses.
-- One revision on `eefb818b2246`, the only head on `main`. The expression index
+- One revision on `688671996607` (#409), the only head on `main`. The expression index
   is written by hand, because autogenerate skips it.
 - `src/miles/ai/changes.py` (new): `add_draft`, `read_open`, `discard`,
   `list_changes`. All take the caller's session and none commits.
@@ -39,7 +39,7 @@ sections 2.7, 3.5, 3.6 (discard and undo rules), risks 23 and 27.
 
 ## Possible later clash
 
-Open PRs #342, #406 and #409 may each add a revision on `eefb818b2246`.
+Open PRs #342 and #406 may each add a revision on an older parent.
 Whichever merges later must point its `down_revision` at the head on `main`.
 
 ## Assumptions
