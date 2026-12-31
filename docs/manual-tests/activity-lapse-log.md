@@ -55,4 +55,6 @@ Open `http://127.0.0.1:8775` and use only the keyboard. Reload after every `fres
 | Only whole minutes from 1 to 240 are taken | Press `L`, `1`, Tab, then type `0` and press Enter. Do the same with `241` and `1.5` | Each time the browser shows its own message at the field, the dialog stays and nothing is saved | browser |
 | The wheel doesn't change the minutes | Press `L`, `1`, Tab and type `20`. With the pointer over `Minutes lost (optional)`, turn the mouse wheel a few steps each way | The field still shows `20` and still has focus | browser |
 | The route refuses minutes outside the range | `curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired","minutes":241}' "$URL/api/activity/lapses"` | `The minutes lost must be a whole number from 1 to 240.` in the answer, then `422` | cli |
+| The dialog fits the smallest window | Set the window to 800 x 600 and press `L` | The whole dialog shows, with nothing cut off and no sideways scrolling | browser |
+| The new field looks right | At 1280 x 800 and 800 x 600, press `L` and choose a cause | The owner is happy with how `Minutes lost (optional)` sits in one row with the day and the time | human |
 | The automated cases pass | `uv run pytest -q tests/test_lapse_minutes.py && npm --prefix frontend run test -- LapseLog TimerReadout Hours` | Every test passes | cli |
