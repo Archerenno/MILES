@@ -104,7 +104,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-33 | Personal CRM | Friends and family: how often to be in touch, last contact, notes, and who to catch up with next. | #71 | ML-02, 05, 11, 16 | Later |
 | ML-36 | Quiet email check | MILES checks my ARRO and personal inboxes daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
-| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. Days off, such as holidays, are left out of the average. | #121 | ML-01 (part: #30), 28, 30 | In progress |
+| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. The average covers every finished day of the week, with or without work. | #121 | ML-01 (part: #30), 28, 30 | In progress |
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
 | ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the same-day pull (#355), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
@@ -132,7 +132,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 
 ### Success measures (reviewed at each milestone)
 The point is that MILES improves how I follow my systems, not just that features ship. We review these with the planning session at each milestone, using MILES's own data where it exists and my habit tracker as the baseline:
-- **Productive hours (the main measure):** actual hours worked or studied per week, and the average per working day, from the focus timer (#121). Days off are left out. My planned time today is about 8–10 hours a day, but that includes time off task and burnout rest, so there is no real baseline until the timer has run for a few weeks.
+- **Productive hours (the main measure):** actual hours worked or studied per week, and the average per day, from the focus timer (#121). Every finished day of the week counts, with or without work. My planned time today is about 8–10 hours a day, but that includes time off task and burnout rest, so there is no real baseline until the timer has run for a few weeks.
 - **Planning adherence:** % of days with an approved plan for tomorrow.
 - **Time lost:** weekly productivity-debt accrued, and the debt balance trend (should fall).
 - **Habit streaks:** current vs previous high scores for core habits (e.g. bed time, morning no-screens).
