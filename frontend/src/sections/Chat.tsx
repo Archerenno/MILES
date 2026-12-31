@@ -149,6 +149,7 @@ function MessageRow({
   const descriptionId = useId();
   const headings = message?.context_headings ?? [];
   const recalled = message?.recalled_dates ?? [];
+  const skipped = message?.skipped_files ?? [];
 
   return (
     <li className="message">
@@ -170,6 +171,11 @@ function MessageRow({
       {headings.length > 0 && <ChatSources headings={headings} />}
       {recalled.length > 0 && (
         <p className="message-note">used older messages from: {olderDates(recalled)}</p>
+      )}
+      {skipped.length > 0 && (
+        <p className="message-note">
+          {skipped.length} {skipped.length === 1 ? "file" : "files"} left out: {skipped.join(", ")}
+        </p>
       )}
       {message?.reply_status === "failed" && !retrying && (
         <div className="message-failed">

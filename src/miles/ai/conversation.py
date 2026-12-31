@@ -532,8 +532,9 @@ def _call_and_store(
     ]
     # Looked up on the module at each call, so tests can patch the clock.
     now = base.utc_now().astimezone(zone)
+    skipped: list[str] = []
     matches = find_matches(
-        claim.text, load_owner_files(settings), limits.file_chars, now
+        claim.text, load_owner_files(settings, skipped), limits.file_chars, now
     )
     prompt = build_prompt(
         message=claim.text,
@@ -575,7 +576,9 @@ def _call_and_store(
         # Two files can share a title; show it once.
         titles = dict.fromkeys(match.title for match in matches)
         dates = sorted({day.isoformat() for day in sent_on})
-        _store_reply(engine, claim.message_id, result, [*headings, *titles], dates)
+        _store_reply(
+            engine, claim.message_id, result, [*headings, *titles], dates, skipped
+        )
         return
     _mark_failed(engine, claim.message_id, code)
 
@@ -665,6 +668,7 @@ def _store_reply(
     result: AIResult,
     headings: list[str],
     recalled_dates: list[str],
+    skipped: list[str],
 ) -> None:
     """Store the reply and mark its question answered, both or neither.
 
@@ -689,6 +693,7 @@ def _store_reply(
                 outcome=result.outcome,
                 context_headings=headings,
                 recalled_dates=recalled_dates,
+                skipped_files=skipped,
             )
         )
         session.commit()

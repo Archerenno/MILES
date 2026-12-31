@@ -35,6 +35,7 @@ function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): Chat
     outcome: null,
     context_headings: null,
     recalled_dates: null,
+    skipped_files: null,
     ...extra,
   };
 }
@@ -189,6 +190,32 @@ describe("Chat", () => {
 
     expect(screen.getByText("used older messages from: 3 Nov 2030, 20 Jan 2031")).toBeInTheDocument();
     expect(screen.getAllByText(/used older messages/)).toHaveLength(1);
+  });
+
+  it.each([
+    [["broken.txt"], "1 file left out: broken.txt"],
+    [["broken.txt", "huge.txt"], "2 files left out: broken.txt, huge.txt"],
+  ])("says which files a reply left out: %j", async (skipped_files, note) => {
+    serve([owner(1, "What now?"), { ...miles(2, "Polish.", ["Gears"]), skipped_files }]);
+    await openChat();
+
+    const reply = rows()[1]!;
+    const titles = within(reply).getByText("from: Gears");
+    expect(titles.nextElementSibling).toHaveTextContent(note);
+    expect(titles.nextElementSibling).toHaveClass("message-note");
+    expect(rows()[0]).not.toHaveTextContent("left out");
+  });
+
+  it("says which files were left out when a reply used none", async () => {
+    serve([owner(1, "Hello"), { ...miles(2, "Hello."), skipped_files: ["broken.txt"] }]);
+    await openChat();
+    expect(rows()[1]).toHaveTextContent("1 file left out: broken.txt");
+  });
+
+  it.each([[[]], [null]])("says nothing when no file was left out: %j", async (skipped_files) => {
+    serve([owner(1, "Hello"), { ...miles(2, "Hello."), skipped_files }]);
+    await openChat();
+    expect(rows()[1]).not.toHaveTextContent("left out");
   });
 
   it("leaves out the headings line when a reply used none", async () => {
@@ -487,6 +514,14 @@ describe("Chat", () => {
       const dates = within(row).getByText("used older messages from: 3 Nov 2030, 20 Jan 2031");
       expect(toggle(row)).not.toContainElement(dates);
       expect(toggle(row).compareDocumentPosition(dates)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("keeps the note on left out files outside the closed list", async () => {
+      serve([owner(1, "One"), { ...miles(2, "First.", LONG), skipped_files: ["broken.txt"] }]);
+      await openChat();
+      const button = toggle(rows()[1]!);
+      expect(button).not.toHaveTextContent("left out");
+      expect(button.nextElementSibling).toHaveTextContent("1 file left out: broken.txt");
     });
 
     it("keeps the closed list on one line", () => {

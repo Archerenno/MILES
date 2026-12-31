@@ -208,6 +208,7 @@ def test_a_question_is_answered_from_the_document_and_stored(
         "outcome": None,
         "context_headings": None,
         "recalled_dates": None,
+        "skipped_files": None,
     }
     assert reply == {
         "id": reply["id"],
@@ -225,6 +226,7 @@ def test_a_question_is_answered_from_the_document_and_stored(
             "Example area > Rotation",
         ],
         "recalled_dates": [],
+        "skipped_files": [],
     }
     assert body["failure_code"] is None
     assert body["budget"] == ai_client.get("/api/ai/budget").json()

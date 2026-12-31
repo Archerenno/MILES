@@ -38,6 +38,7 @@ COLUMNS = {
         "outcome": True,
         "context_headings": True,
         "recalled_dates": True,
+        "skipped_files": True,
     },
 }
 
@@ -458,3 +459,28 @@ def test_recalled_dates_downgrade_keeps_the_table(
     assert "AUTOINCREMENT" in table_sql()
     assert _message_ids(engine) == {owner_id, reply_id}
     assert _add(engine, _owner(conversation_id)) > deleted
+
+
+def test_the_skipped_files_column_leaves_the_table_as_it_was(
+    settings: Settings, db: Engine
+) -> None:
+    conversation_id = _add(db, Conversation())
+    owner_id = _add(db, _owner(conversation_id))
+    reply_id = _add(db, _reply(conversation_id, owner_id, skipped_files=["a.txt"]))
+
+    def table_sql() -> str:
+        with db.connect() as connection:
+            return connection.scalar(
+                text("SELECT sql FROM sqlite_master WHERE name = 'message'")
+            )
+
+    config = alembic_config(settings)
+    command.downgrade(config, "eefb818b2246")
+    assert "skipped_files" not in table_sql()
+    assert "AUTOINCREMENT" in table_sql()
+    command.upgrade(config, "head")
+    assert "AUTOINCREMENT" in table_sql()
+    assert _message_ids(db) == {owner_id, reply_id}
+    with Session(db) as session:
+        # A reply stored before the column says nothing about left out files.
+        assert session.get_one(Message, reply_id).skipped_files is None

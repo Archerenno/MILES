@@ -1,7 +1,7 @@
 """message recalled dates
 
 Revision ID: b41c9e7d2a05
-Revises: eefb818b2246
+Revises: 688671996607
 Create Date: 2026-12-28 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b41c9e7d2a05"
-down_revision: str | Sequence[str] | None = "eefb818b2246"
+down_revision: str | Sequence[str] | None = "688671996607"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

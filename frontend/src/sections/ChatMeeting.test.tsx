@@ -76,6 +76,7 @@ function message(id: number, text: string, extra: Partial<ChatMessage> = {}): Ch
     outcome: null,
     context_headings: null,
     recalled_dates: null,
+    skipped_files: null,
     ...extra,
   };
 }

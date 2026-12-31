@@ -146,6 +146,7 @@ class ChatMessage(_Model):
     outcome: Literal["ok", "truncated", "refused"] | None
     context_headings: list[str] | None
     recalled_dates: list[str] | None
+    skipped_files: list[str] | None
 
 
 class MessagesResponse(_Model):
