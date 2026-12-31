@@ -124,6 +124,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
 68. [Manual Editable Documents Testing (dev/test-only)](#68-manual-editable-documents-testing-devtest-only)
 69. [Manual Design a System Testing (dev/test-only)](#69-manual-design-a-system-testing-devtest-only)
+70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6144,6 +6145,11 @@ Covers the database snapshot and the archive inside a backup (PR #398, issue #36
 ## 68. Manual Editable Documents Testing (dev/test-only)
 
 Covers reading a system document without losing anything, and changing one range of its lines (PR #431, issue #418). The rows are in [`manual-tests/editable-documents.md`](manual-tests/editable-documents.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
 ## 69. Manual Design a System Testing (dev/test-only)
 
 Covers designing a system in Chat: the questions, the draft, revising, approving and discarding (PR #410, issue #220). The rows are in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), with their own stand-in for Claude. Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 70. Manual Backup Restore Check Testing (dev/test-only)
+
+Covers opening, unpacking and checking a backup file (PR #407, issue #366). The rows are in [`manual-tests/backup-restore-check.md`](manual-tests/backup-restore-check.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
