@@ -74,9 +74,9 @@ First run the setup block in [`docs/manual-tests/system-change-store.md`](../man
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| 1. Only one draft can be open, and a draft is stored only when the caller commits | `uv run python "$W/check.py" one` | Three lines: `added 1 | after no commit: None`, `added 1 | open 1 draft`, `DraftAlreadyOpen: a system change draft is already open` | cli | pending |
-| 2. Discarding closes a draft and hides it from the list. A second discard and an unknown id give different errors, and a new draft can follow | `uv run python "$W/check.py" discard` | Four lines: `discarded 1 | None | ([], None)`, `StaleChange: system change 1 has already moved on`, `ChangeNotFound: no system change with id 99`, `added 2` | cli | pending |
-| 3. The list is newest first without discarded changes. Undo is offered on the newest applied change only, and not while a draft is open or when the newest change was undone | `uv run python "$W/check.py" list` | Four lines: `([(5, 'applied', True), (4, 'needs_check', False), (3, 'undone', False), (1, 'applied', False)], None)`, `with a draft open: (5, 'applied', False)`, `discarded 6 | (5, 'applied', True)`, `newest undone: []` | cli | pending |
+| 1. Only one draft can be open, and a draft is stored only when the caller commits | `uv run python "$W/check.py" one` | Three lines: `added 1 \| after no commit: None`, `added 1 \| open 1 draft`, `DraftAlreadyOpen: a system change draft is already open` | cli | pending |
+| 2. Discarding closes a draft and hides it from the list. A second discard and an unknown id give different errors, and a new draft can follow | `uv run python "$W/check.py" discard` | Four lines: `discarded 1 \| None \| ([], None)`, `StaleChange: system change 1 has already moved on`, `ChangeNotFound: no system change with id 99`, `added 2` | cli | pending |
+| 3. The list is newest first without discarded changes. Undo is offered on the newest applied change only, and not while a draft is open or when the newest change was undone | `uv run python "$W/check.py" list` | Four lines: `([(5, 'applied', True), (4, 'needs_check', False), (3, 'undone', False), (1, 'applied', False)], None)`, `with a draft open: (5, 'applied', False)`, `discarded 6 \| (5, 'applied', True)`, `newest undone: []` | cli | pending |
 | 4. The list comes 50 at a time, and the next page carries on where the first stopped | `uv run python "$W/check.py" pages` | Two lines: `50 (52, 'applied', True) 3 next 3` and `([(2, 'applied', False), (1, 'applied', False)], None)` | cli | pending |
 | 5. A draft the database refuses gives an error without any of its text, and stores nothing | `uv run python "$W/check.py" errors` | Three lines: `ChangeStoreFailed: the system change store failed: IntegrityError` twice, then `None`. `SHOWS THE TEXT` appears nowhere | cli | pending |
 
@@ -94,5 +94,5 @@ PR: #433
 Branch: feat/issue-422-system-change-draft-store
 Base: main
 Plan: plan/issue-422-system-change-draft-store.md
-Reviewed: f8f0cbeaf73f3e341122cba5104f2247a0200911
+Reviewed: 99fb42740a2ea4d73c4358bcfc3c84134190b8c1
 Needs Verify: none
