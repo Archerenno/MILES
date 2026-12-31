@@ -339,6 +339,12 @@ def _settle(
                 continue
             if found.returned_day is not None and found.returned_day < day:
                 continue
+            if found.returned_at is not None:
+                # It takes only the time that still exists up to its return, one
+                # turn at most. A fix may since have removed some or all of it.
+                had = _time_by(spans, found.returned_at)
+                used = max(used, min(used + length, had))
+                continue
             if found.closed_at is not None:
                 closed_by = _time_by(spans, found.closed_at)
                 if closed_by < used + length:
@@ -348,7 +354,7 @@ def _settle(
             used += length
             # A closed park takes its turn but never returns, even if a fixed run
             # or a shorter return time now says it had all of it.
-            if found.returned_at is not None or found.closed_at is not None:
+            if found.closed_at is not None:
                 continue
             at = _reached(spans, used)
             if at is not None:

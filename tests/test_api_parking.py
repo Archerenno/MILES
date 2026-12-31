@@ -277,6 +277,70 @@ def test_a_closed_park_never_returns_after_the_return_time_is_lowered(
         ) == [(None, None)]
 
 
+def returned_then_fixed(client: TestClient, clock: Clock, minutes: int) -> None:
+    """First returns in a run left going, which is then fixed and started again."""
+    parked(client, "First")
+    parked(client, "Second")
+    clock.at(days=1)
+    timer(client, "start")
+    clock.at(days=1, minutes=16)
+    assert waiting(client) == [("Second", 840)]
+    clock.at(days=1, hours=5)
+    timer(client, "fix", minutes=minutes)
+    timer(client, "start")
+
+
+@pytest.mark.parametrize("kept", [0, 10])
+def test_a_fix_that_removes_a_returns_time_does_not_delay_the_next(
+    client, clock, kept
+) -> None:
+    returned_then_fixed(client, clock, kept)
+
+    assert waiting(client) == [("Second", 900)]
+    clock.at(days=1, hours=5, minutes=5)
+    assert waiting(client) == [("Second", 600)]
+    clock.at(days=1, hours=5, minutes=15)
+    assert waiting(client) == []
+    assert returns(client) == ["1", "2"]
+
+
+def test_dropping_a_returned_task_after_a_fix_leaves_the_next_counting(
+    client, clock
+) -> None:
+    returned_then_fixed(client, clock, 0)
+    clock.at(days=1, hours=5, minutes=10)
+    assert waiting(client) == [("Second", 300)]
+
+    parked(client, "First", change="dropped")
+
+    assert waiting(client) == [("Second", 300)]
+
+
+@pytest.mark.parametrize(
+    ("length", "left"),
+    [
+        # First had 15 minutes, so Second has had 1 of its 20.
+        (20, [("Second", 1140)]),
+        # First takes one turn of 5, so Second has had its own 5.
+        (5, []),
+    ],
+)
+def test_a_return_takes_one_turn_of_what_it_had_after_the_return_time_changes(
+    client, clock, settings: Settings, length, left
+) -> None:
+    parked(client, "First")
+    parked(client, "Second")
+    clock.at(days=1)
+    timer(client, "start")
+    clock.at(days=1, minutes=16)
+    assert waiting(client) == [("Second", 840)]
+
+    app = create_app(settings.model_copy(update={"park_return_minutes": length}))
+    app.dependency_overrides[local_zone] = lambda: AHEAD
+    with TestClient(app, base_url=BASE_URL) as restarted:
+        assert waiting(restarted) == left
+
+
 def test_the_same_task_needs_a_change_to_be_parked_again(client, clock) -> None:
     parked(client)
     refused = park(client, f"  {TASK.upper()} ")
