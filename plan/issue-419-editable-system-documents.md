@@ -17,7 +17,7 @@ Issue #419, task T2 of epic #146. Scope `plan/epics/issue-146-system-changes-by-
 - A key is only compared with the keys the listing produces. No path is ever built from it, so no spelling of a key can leave the two folders.
 - Each document carries its checked path (hidden from `repr`), so the later writer doesn't rebuild one from the key.
 - `miles.ai.files` gets `system_title(name, lines)`, taken out of `_system_file`, so there is one title rule. What chat reads is unchanged.
-- A link is refused by `islink`, `isjunction` and by the resolved path differing from the path itself. `check_private_dir` runs on every resolved folder and file before it is read.
+- A link is refused because its resolved path differs from the path itself, and a junction also by `isjunction`. `check_private_dir` runs on every resolved folder and file before it is read.
 
 ## Assumptions
 - ASSUMED: all documents in the two folders are listed, including the ARRO work document (because the issue says so and scope assumption 5 records it).
