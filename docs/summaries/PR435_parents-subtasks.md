@@ -88,3 +88,12 @@ Rows 1 to 13 need the setup block in [`../manual-tests/task-parents.md`](../manu
 ## 8. Ready to merge? / Suggested further changes?
 
 **Ready to merge** once Verify has run on the laptop. No further changes are suggested.
+
+## Cloud handoff
+Issue: #184
+PR: #435
+Branch: feat/issue-184-parents-subtasks
+Base: main
+Plan: plan/issue-184-parents-subtasks.md
+Reviewed: 5a9ae18729f873ec89000b0cc4910d3ef73e7046
+Needs Verify: none
