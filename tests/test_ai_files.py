@@ -9,17 +9,18 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from fake_claude import FakeClaudeClient, SentRequest
 from miles.ai import files
-from miles.ai.conversation import send_message
+from miles.ai.conversation import read_messages, send_message
 from miles.ai.documents import MAX_DOCUMENT_BYTES
 from miles.ai.files import load_owner_files
 from miles.ai.search import find_matches
 from miles.ai.service import AIService
 from miles.config import Settings
 from miles.db.ai_call import AICall
+from miles.db.conversation import Message
 from miles.db.migrate import migrate_to_head
 
 NOW = datetime(2031, 6, 3, 12, 0, tzinfo=UTC)
@@ -630,6 +631,92 @@ def test_an_unreadable_file_is_skipped_without_a_word(
     assert sources == ["Good walrus"]
     assert only(request)[2] == "walrus"
     assert "ZQ" not in caplog.text
+
+
+def test_each_file_left_out_is_named_and_the_others_are_used(
+    owner: Owner, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    owner.note("ZQdamaged", "Damaged walrus", "walrus ZQbody\0\0")
+    owner.write("notes/ZQhuge.txt", "walrus " * (MAX_DOCUMENT_BYTES // 7 + 1))
+    owner.note("ZQlocked", "Locked walrus", "walrus ZQbody")
+    owner.note("good", "Good walrus", "walrus")
+    real_open = open
+
+    def refuse(path, *args, **kwargs):
+        if "ZQlocked" in str(path):
+            raise PermissionError(13, "denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(files, "open", refuse, raising=False)
+    client = FakeClaudeClient()
+    result = send_message(
+        owner.settings,
+        owner.engine,
+        AIService(owner.settings, owner.engine, client),
+        "walrus",
+        client_token="left-out",
+        zone=UTC,
+    )
+
+    assert result.reply is not None
+    assert result.reply.skipped_files == [
+        "ZQdamaged.txt",
+        "ZQhuge.txt",
+        "ZQlocked.txt",
+    ]
+    assert result.reply.context_headings == ["Good walrus"]
+    (request,) = client.requests
+    assert only(request)[2] == "walrus"
+    assert "ZQ" not in request.system
+    assert "ZQ" not in request.messages[-1].text
+    assert "ZQ" not in caplog.text
+    stored = read_messages(owner.engine, result.reply.conversation_id)
+    assert stored.messages[-1].skipped_files == result.reply.skipped_files
+
+
+def test_every_kind_of_place_names_the_file_it_leaves_out(owner: Owner) -> None:
+    listed = [
+        "systems/a.md",
+        "goals.txt",
+        "orbit/tickets.md",
+        "notes/c.txt",
+        "onenote/lists.md",
+        "reminders/d.txt",
+    ]
+    for name in listed:
+        owner.write(name, "walrus\0")
+    skipped: list[str] = []
+    assert load_owner_files(owner.settings, skipped) == []
+    assert skipped == [name.split("/")[-1] for name in listed]
+
+
+def test_what_isnt_broken_is_not_named(owner: Owner) -> None:
+    owner.write("notes/blank.txt", " \n")
+    owner.write("notes/folder.txt/inside", "walrus")
+    owner.write("onenote", "a file where a folder would be")
+    exact = "walrus".ljust(MAX_DOCUMENT_BYTES)
+    owner.write("goals.txt", exact)
+    (owner.settings.private_dir / "notes" / "repaired.txt").write_bytes(b"it\x92s")
+    skipped: list[str] = []
+    found = load_owner_files(owner.settings, skipped)
+    assert [f.title for f in found] == ["Goals", "repaired"]
+    assert skipped == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="needs a name that isn't valid text")
+def test_a_name_that_isnt_valid_text_can_still_be_stored(owner: Owner) -> None:
+    owner.write("notes/good.txt", "walrus")
+    name = os.fsdecode(b"bad\xff.txt")
+    try:
+        (owner.settings.private_dir / "notes" / name).write_bytes(b"\0")
+    except OSError:
+        pytest.skip("this file system refuses the name")
+    _, sources = owner.ask("walrus")
+    assert sources == ["good"]
+    with Session(owner.engine) as session:
+        query = select(Message.skipped_files).where(Message.role == "miles")
+        assert session.exec(query).one() == ["bad?.txt"]
 
 
 def test_no_text_name_or_path_is_logged(
