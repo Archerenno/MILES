@@ -54,7 +54,7 @@ The planner chose three cases (`ASSUMED:`):
 3. **Long paths.** Staging makes paths longer, which could pass Windows' limit and fail every check. Unpacking and removal now use the form of path that has no such limit. The final moves of restore (T10) still need it.
 4. **An emoji in a typed passphrase** would probably stop the check on Windows with `unexpected error (ValueError)`. This comes from reading the code only.
 5. **A second Ctrl+C while Python is closing** can end the command with another failure status or a traceback. No plain files stay.
-6. **An unknown option before the word `backup`,** as in `miles --passphrase X backup verify`, probably still gets the standard error, which repeats `X`. No such option exists.
+6. **An unknown option before the word `backup`,** as in `miles --passphrase X backup verify`, still gets the standard error, which repeats `X` (confirmed in review). No such option exists.
 7. There is no new package, setting, table or route. `destination_unsafe` is a new failure code, for a backup folder that isn't a full path.
 
 ## 5. What to check before merging
@@ -94,3 +94,12 @@ First run the setup block in `docs/manual-tests/backup-verify.md`, in Git Bash o
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once the table has passed on the Windows PC (§5). No further changes are suggested on this branch. The follow-ups in §4 belong to later tasks of the epic.
+
+## Cloud handoff
+Issue: #371
+PR: #447
+Branch: feat/issue-371-backup-verify
+Base: main
+Plan: plan/issue-371-backup-verify.md
+Reviewed: 81348ff08faf402dce43527f3d874cf7d23047f8
+Needs Verify: none
