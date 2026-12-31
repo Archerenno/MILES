@@ -14,8 +14,10 @@ stay inside their line.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import NamedTuple
 
 from miles.config import Settings, find_repo_root
 from miles.privatefiles import check_private_dir
@@ -60,6 +62,19 @@ class DocumentPart:
     def heading(self) -> str:
         """The heading path joined for display, e.g. ``"Work > Gears"``."""
         return " > ".join(self.heading_path)
+
+
+class SectionSpan(NamedTuple):
+    """One section as indexes into the lines that :func:`find_sections` was given."""
+
+    heading_path: tuple[str, ...]
+    start: int
+    """Index of the heading line, or of the first line when there is none."""
+
+    end: int
+    """Index just past the last line."""
+
+    has_heading: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,53 +124,61 @@ def split_document(text: str) -> tuple[DocumentPart, ...]:
     unless it is only whitespace. Headings inside fenced code blocks don't split,
     including a block whose fence opens on a list item's first line.
     """
+    lines = text.split("\n")
     parts: list[DocumentPart] = []
-    stack: list[tuple[int, str]] = []
-    path: tuple[str, ...] = (DOCUMENT_NAME,)
-    body: list[str] = []
-    fence: str | None = None
-    max_indent = 3
-
-    def flush(is_preamble: bool) -> None:
+    for span in find_sections(lines, DOCUMENT_NAME):
+        body = lines[span.start + span.has_heading : span.end]
         # Drop blank (whitespace-only) lines at the start and end only.
         start, end = 0, len(body)
         while start < end and not body[start].strip():
             start += 1
         while end > start and not body[end - 1].strip():
             end -= 1
-        if is_preamble and start == end:
-            return
-        parts.append(DocumentPart(path, "\n".join(body[start:end])))
+        parts.append(DocumentPart(span.heading_path, "\n".join(body[start:end])))
+    return tuple(parts)
 
-    preamble = True
-    for line in text.split("\n"):
+
+def find_sections(lines: Sequence[str], title: str) -> list[SectionSpan]:
+    """Where each section of ``lines`` starts and ends, in document order.
+
+    ``lines`` hold no line endings. This is the one place that decides what a
+    heading and a code fence are. A section runs from its heading up to the next
+    heading of any level. Text before the first heading is a section headed
+    ``title``, unless it is only whitespace.
+    """
+    headings: list[tuple[int, tuple[str, ...]]] = []
+    stack: list[tuple[int, str]] = []
+    fence: str | None = None
+    max_indent = 3
+    for index, line in enumerate(lines):
         if fence is not None:
             if _closes(line, fence, max_indent):
                 fence = None
-            body.append(line)
             continue
         item = _ITEM_FENCE.match(line)
         opened = item or _FENCE.match(line)
         if opened and not (opened[1][0] == "`" and "`" in opened[2]):
             fence = opened[1]
             max_indent = 3 + (_width(line[: item.start(1)]) if item else 0)
-            body.append(line)
             continue
         heading = _HEADING.match(line)
-        title = _strip_closing_run(heading[2]).strip(" \t") if heading else ""
-        if not title:
-            body.append(line)
+        name = _strip_closing_run(heading[2]).strip(" \t") if heading else ""
+        if not name:
             continue
-        flush(preamble)
-        preamble = False
         level = len(heading[1])
         while stack and stack[-1][0] >= level:
             stack.pop()
-        stack.append((level, title))
-        path = tuple(name for _, name in stack)
-        body = []
-    flush(preamble)
-    return tuple(parts)
+        stack.append((level, name))
+        headings.append((index, tuple(part for _, part in stack)))
+
+    ends = [index for index, _ in headings] + [len(lines)]
+    spans = [
+        SectionSpan(path, index, end, True)
+        for (index, path), end in zip(headings, ends[1:], strict=True)
+    ]
+    if any(line.strip() for line in lines[: ends[0]]):
+        spans.insert(0, SectionSpan((title,), 0, ends[0], False))
+    return spans
 
 
 def _strip_closing_run(content: str) -> str:

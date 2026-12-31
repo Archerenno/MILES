@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+
+import { LAPSE_LOGGED } from "../activity/openLapseLog";
 import { getHours } from "../api/hours";
 import ErrorBoundary from "../shell/ErrorBoundary";
 import { ChecklistEditor } from "./ChecklistEditor";
@@ -21,6 +24,11 @@ function Tile({ label, seconds }: { label: string; seconds: number | null }) {
 
 function HoursPage() {
   const { value: hours, failed, reload } = useReloaded(getHours);
+  // A lapse moves time from on task to off task.
+  useEffect(() => {
+    window.addEventListener(LAPSE_LOGGED, reload);
+    return () => window.removeEventListener(LAPSE_LOGGED, reload);
+  }, [reload]);
 
   return (
     <div className="hours">
