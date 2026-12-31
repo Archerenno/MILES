@@ -88,7 +88,7 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Small windows (#107):** under 700px high the card's and the panel's padding and gaps tighten, the heading is 20px, the keys line is set closer and the text field is one line while it takes an answer. That one line keeps the caret's line in view; two lines push the keys line out of sight with no key, several questions and a two-line question.
 - **Secondary buttons:** "try again" and "clear chat" have the outline colour, 44px high, 15px.
 - **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
-- **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one.
+- **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one. Typing `/clear` as the whole message and sending it clears at once, without the dialog.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Designing a system (proposed in #220, not yet confirmed by the owner)

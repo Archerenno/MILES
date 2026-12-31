@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import {
+  clearChat,
   getChatStatus,
   getCurrentConversation,
   getOlderMessages,
@@ -21,7 +22,7 @@ import {
   type SendResult,
 } from "../api/chat";
 import { ApiError } from "../api/client";
-import { ClearDialog } from "../chat/ClearDialog";
+import { ClearDialog, clearProblem } from "../chat/ClearDialog";
 import { DESIGN_SYSTEM, openDesign, updateDesign, useDesign } from "../chat/design";
 import DesignSystem from "../chat/DesignSystem";
 import { reasonFor } from "../chat/failures";
@@ -73,6 +74,9 @@ const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string
     "system document isn't read. Move the folder to one named private, or outside the " +
     `repository. The document goes in ${DOCUMENT_PLACE}.`,
 };
+
+/** Typed as the whole message, "/clear" clears the chat and is never sent to MILES. */
+const isClearCommand = (text: string) => text.trim().toLowerCase() === "/clear";
 
 interface Outgoing {
   text: string;
@@ -190,6 +194,9 @@ export default function Chat() {
   const [retrying, setRetrying] = useState<number | null>(null);
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** Why the last "/clear" got nowhere. */
+  const [commandProblem, setCommandProblem] = useState<string | null>(null);
+  const clearing = useRef(false);
   const [sendFailed, setSendFailed] = useState(false);
   /** A message that failed while the box was a question's: back when it is free. */
   const [unsent, setUnsent] = useState<string | null>(null);
@@ -264,7 +271,7 @@ export default function Chat() {
   }[view];
   const error = set.error && (set.gone || set.error.at === set.at) ? set.error.text : null;
   /** The key notice stops messages only: a question is still answered. */
-  const blocked = keyNotice !== undefined && view === "message";
+  const blocked = keyNotice !== undefined && view === "message" && !isClearCommand(draft);
 
   // Oldest first. A message still being sent is the newest thing there is.
   const resolved = questions.filter((question) => question.status !== "pending");
@@ -502,17 +509,19 @@ export default function Chat() {
 
   // A design takes the chat's place. The chat stays mounted, so nothing typed in it is lost.
   const design = useDesign();
+  /** A chat command is not a goal, so it stays in the chat box and is never sent. */
+  const designGoal = isClearCommand(draft) ? "" : draft;
   const wasDesigning = useRef(design.open);
 
   useEffect(() => {
     const open = () => {
       if (!document.querySelector("dialog[open]")) {
-        openDesign(draft);
+        openDesign(designGoal);
       }
     };
     window.addEventListener(DESIGN_SYSTEM, open);
     return () => window.removeEventListener(DESIGN_SYSTEM, open);
-  }, [draft]);
+  }, [designGoal]);
 
   // Leaving Chat closes the view; the design itself is kept.
   useEffect(() => () => updateDesign({ open: false }), []);
@@ -544,6 +553,7 @@ export default function Chat() {
       dispatch({ type: "goneWords", words: text });
     } else {
       setDraft(text);
+      setCommandProblem(null);
     }
   }
 
@@ -560,7 +570,11 @@ export default function Chat() {
       return;
     }
     const text = draft;
-    if (load === "loading" || questionsState === "loading" || isBlank(text)) {
+    if (load === "loading" || questionsState === "loading" || isBlank(text) || clearing.current) {
+      return;
+    }
+    if (isClearCommand(text)) {
+      await clearByCommand();
       return;
     }
     // Only messages need Claude: an answer is sent with no key.
@@ -664,6 +678,25 @@ export default function Chat() {
     if (!busy) {
       setConfirming(true);
     }
+  }
+
+  /** Doesn't ask first: the command is typed out in full, and the messages stay saved. */
+  async function clearByCommand() {
+    if (busy) {
+      setCommandProblem("MILES is still answering. Try again once it has.");
+      return;
+    }
+    clearing.current = true;
+    setCommandProblem(null);
+    try {
+      await clearChat();
+      // Anything typed since stays.
+      setDraft((typed) => (isClearCommand(typed) ? "" : typed));
+      onCleared();
+    } catch (error) {
+      setCommandProblem(clearProblem(error));
+    }
+    clearing.current = false;
   }
 
   function onCleared() {
@@ -782,7 +815,7 @@ export default function Chat() {
         <div className="chat-heading">
           <h1>Chat</h1>
           {spend && <ChatSpend budget={spend.budget} readAt={spend.readAt} />}
-          <button type="button" className="button" onClick={() => openDesign(draft)}>
+          <button type="button" className="button" onClick={() => openDesign(designGoal)}>
             Design a system <span className="button-key">Alt D</span>
           </button>
           {newest && (
@@ -844,6 +877,7 @@ export default function Chat() {
               {unsent !== null && " It comes back when the box is free for a message: press Esc."}
             </p>
           )}
+          {commandProblem && <p className="chat-error">{commandProblem}</p>}
           {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
           {announcement && <p className="visually-hidden">{announcement}</p>}
         </div>

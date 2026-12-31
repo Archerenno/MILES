@@ -259,6 +259,29 @@ describe("Design a system", () => {
     expect(goalBox()).toHaveValue("Read more books");
   });
 
+  it.each(["Alt D", "the button"])(
+    "doesn't take /clear as a goal when opened with %s, and /clear still works after",
+    async (how) => {
+      const user = await openChat();
+      await user.type(composer(), "/clear");
+
+      if (how === "Alt D") {
+        await user.keyboard("{Alt>}d{/Alt}");
+      } else {
+        await user.click(screen.getByRole("button", { name: /Design a system/ }));
+      }
+
+      expect(goalBox()).toHaveValue("");
+      await user.keyboard("{Escape}");
+      expect(composer()).toHaveValue("/clear");
+      expect(composer()).toHaveFocus();
+      await user.keyboard("{Control>}{Enter}{/Control}");
+      await waitFor(() => expect(composer()).toHaveValue(""));
+      expect(fetchMock).toHaveBeenCalledWith("/api/chat/conversations", expect.anything());
+      expect(sent).toEqual([]);
+    },
+  );
+
   it("keeps the design through Esc and another section", async () => {
     const user = await openDraft("# Kept");
 

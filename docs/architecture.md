@@ -523,6 +523,19 @@ Choices made when the core platform was scoped (ML-01, epic #19), with the reaso
 
 Not part of the core platform, to be added only by an epic that needs it: auth and HTTPS, an installer or single executable, auto-update, a tray icon, global hotkeys, a scheduler or background jobs other than the calendar's (`miles.calendar.scheduler`, one asyncio task that the app's lifespan starts while a source is configured, and the one pull thread of `miles.calendar.coordinator`; nothing runs while MILES is closed), logging beyond the server's output, database backup (ML-21, #40), generated TypeScript types, end-to-end browser tests, a Windows CI job, ESLint, Prettier, a Python type checker, coverage thresholds and pre-commit hooks.
 
+### Focus timer (ML-38)
+
+Choices made when the focus timer was scoped (#121), with the reasons later work should respect.
+
+- **The flag is worked out on read, not set by a job**, because nothing runs while MILES is closed or the PC sleeps. A flagged run adds nothing to any total, its earlier stretches included, until it is fixed.
+- **A fix keeps whole minutes after the start of the stretch that was left going, 0 by default.** Ending at the cap would add up to 4 unworked hours to the main measure, and a typed clock time would be ambiguous over midnight and daylight saving.
+- **An off-task pause restarts the 15 minutes; a needs pause doesn't** (the owner, 2026-12-24). A pause keeps the kind it started with, and stopping while paused counts the pause up to that moment.
+- **Totals split time at local midnight, but a run's activity entry is dated at its start and holds the whole run**, because an entry has one day. So totals never read the activity history.
+- **The average leaves out today and days off.** Work on a day off still counts in the day and week totals. A day off is one row per day, so overlapping ranges and removing part of one need no extra logic.
+- **The hours are a section, not a dialog**, because no registry shortcut runs while a dialog is open, so pause and stop would stop working. The shortcuts are `Alt` chords because a plain key does nothing while Chat's text box has focus.
+- **The timer is a one-line readout, not the ring in [`design.md`](design.md)**, which shows time left and belongs to the Home mockup.
+- Not built, on purpose: editing or deleting a finished run, a list of past runs or weeks, storing which checklist items were ticked, and settings for the 4 hours or the 15 minutes.
+
 ## Hazards
 
 - **No directory may be named `state`, anywhere.** `.gitignore` ignores `state/` at any depth (it's there for the pipeline's `.claude/state/`), so files in such a folder silently never reach a commit. This applies to `src/`, `tests/` and `frontend/` alike.

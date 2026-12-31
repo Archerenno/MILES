@@ -5060,6 +5060,7 @@ Build the UI (`npm run build`), then start `npm run fake-claude` afresh for each
 | S20 | Messages stay when another window cleared the chat | Seed 30 messages with S13's command. Open `/chat` in two tabs. In the second, clear the chat and confirm. In the first, scroll to the top | In the first tab, `invented 1` to `invented 5` are added above, and `invented 6` to `invented 30` with their replies stay. `Couldn't load older messages.` doesn't show | browser |
 | S21 | A new conversation doesn't load the old one's messages | Seed 30 messages with S13's command. Open `/chat` in two tabs. In the second, clear the chat and confirm. In the first, without scrolling, send `mine`. Then press Page Up in the text box | In the first tab, `mine` and its reply are the only messages, before and after Page Up. `Couldn't load older messages.` doesn't show | browser |
 | S22 | A long source list opens and closes by keyboard | Send `one`, then `two`. Look at both `from:` lines. Press Shift+Tab once and press Enter, then press Space | Each reply's list takes one line, ending `The…` and `more`. Enter opens the newer one only: every heading shows, through `Ferns`, in view, with `less` and the green outline. Space closes it again. The older one stays closed throughout | browser |
+| S23 | `/clear` clears the chat | Send `hello`. Type `/clear` and press Ctrl+Enter. Then send `/clear the table` | The conversation empties at once with no dialog, and the focus is in the text box. `/clear the table` is sent as an ordinary message | browser |
 
 ### The spend line and notices
 
