@@ -82,3 +82,12 @@ Run the setup block in [`manual-tests/backup-run.md`](../manual-tests/backup-run
 
 ## 8. Ready to merge?
 Yes, once the table has been run. No further changes are suggested for this PR; the follow-ups are in `docs/TODO.md`.
+
+## Cloud handoff
+Issue: #368
+PR: #446
+Branch: feat/issue-368-one-full-backup-run
+Base: main
+Plan: plan/issue-368-one-full-backup-run.md
+Reviewed: da231efe48fd93b1b40715fceb3ed43e0c900e9a
+Needs Verify: none

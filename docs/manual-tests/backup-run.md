@@ -177,7 +177,7 @@ EOF
 echo ready
 ```
 
-Rows 2, 3 and 6 also print a log line such as `backup: write_failed (OSError)` for each refused run. The expected output leaves those out.
+Rows 2 and 3 also print a log line such as `backup: incomplete_settings (BackupError)` for each failed run. The expected output leaves those out.
 
 When finished, run `rm -rf "$W"`.
 
