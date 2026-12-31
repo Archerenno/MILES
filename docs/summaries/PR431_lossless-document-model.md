@@ -67,19 +67,18 @@ Run the setup block at the top of [`manual-tests/editable-documents.md`](../manu
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A document is read with its byte order mark and each line's own ending, and printing it shows no text | `uv run python "$W/check.py" read` | `True 64 True`, then `[('Intro', '\r\n'), ('# Work', '\r\n'), ('one', '\n'), ('two', '\r\n')]`, then a line starting `RawDocument(sha256=` with `has_bom=True, editable=True` and none of the words above | cli | pending |
-| 2 | A file that isn't valid UTF-8 can't be edited, and its bytes are kept | `uv run python "$W/check.py" invalid` | `False () b'# A\nbad \xff\n'`, then `EditError: the document isn't valid UTF-8` | cli | pending |
-| 3 | Sections have the right line numbers. A repeated heading is a separate section, and a heading inside a code block isn't one | `uv run python "$W/check.py" headings` | Three lines: `('Sample',) Sample 1 1`, `('Work',) Work 2 7`, `('Work',) Work 8 9` | cli | pending |
-| 4 | Replacing, inserting and removing a line leave the other bytes alone, and a new line takes the ending of the line before it | `uv run python "$W/check.py" change` | `b'\xef\xbb\xbfa\r\nX\r\nc\r\n'`, `b'\xef\xbb\xbfa\r\nb\nX\nc\r\n'`, `b'\xef\xbb\xbfa\r\nc\r\n'` | cli | pending |
-| 5 | A file with no final newline still has none after its end is changed, and one with a final newline keeps it | `uv run python "$W/check.py" end` | `b'a\r\nX'`, `b'a\r\nb\r\nX'`, `b'a'`, `b'a\r\nb\r\nX\r\n'` | cli | pending |
-| 6 | An edit that can't be made exactly is refused, without showing the document's text | `uv run python "$W/check.py" refused` | `EditError: the line range is outside the document`, then `EditError: the lines can't be written as given` twice. The word `secret` doesn't appear | cli | pending |
-| 7 | The stored text tells no lines from one blank line, and a final newline is optional when it is read back | `uv run python "$W/check.py" text` | `['', '\n', 'a\nb\n']`, then `[(), ('',), ('a', 'b'), ('a', 'b'), ('a', '')]` | cli | pending |
-| 8 | Chat's splitting of the system document is the same as before this change | `uv run python "$W/check.py" same` | `different: 0`. It compares 50,000 invented documents with the code from before PR #431 | cli | pending |
+| 1 | A document is read with its byte order mark and each line's own ending, and printing it shows no text | `uv run python "$W/check.py" read` | `True 64 True`, then `[('Intro', '\r\n'), ('# Work', '\r\n'), ('one', '\n'), ('two', '\r\n')]`, then a line starting `RawDocument(sha256=` with `has_bom=True, editable=True` and none of the words above | cli | ✅ auto: `True 64 True`, the four expected line/ending pairs, `RawDocument(sha256=...)` with `has_bom=True, editable=True` and no document words |
+| 2 | A file that isn't valid UTF-8 can't be edited, and its bytes are kept | `uv run python "$W/check.py" invalid` | `False () b'# A\nbad \xff\n'`, then `EditError: the document isn't valid UTF-8` | cli | ✅ auto: `False () b'# A\nbad \xff\n'` then `EditError: the document isn't valid UTF-8` |
+| 3 | Sections have the right line numbers. A repeated heading is a separate section, and a heading inside a code block isn't one | `uv run python "$W/check.py" headings` | Three lines: `('Sample',) Sample 1 1`, `('Work',) Work 2 7`, `('Work',) Work 8 9` | cli | ✅ auto: the three section lines as expected |
+| 4 | Replacing, inserting and removing a line leave the other bytes alone, and a new line takes the ending of the line before it | `uv run python "$W/check.py" change` | `b'\xef\xbb\xbfa\r\nX\r\nc\r\n'`, `b'\xef\xbb\xbfa\r\nb\nX\nc\r\n'`, `b'\xef\xbb\xbfa\r\nc\r\n'` | cli | ✅ auto: the three byte strings as expected |
+| 5 | A file with no final newline still has none after its end is changed, and one with a final newline keeps it | `uv run python "$W/check.py" end` | `b'a\r\nX'`, `b'a\r\nb\r\nX'`, `b'a'`, `b'a\r\nb\r\nX\r\n'` | cli | ✅ auto: the four byte strings as expected |
+| 6 | An edit that can't be made exactly is refused, without showing the document's text | `uv run python "$W/check.py" refused` | `EditError: the line range is outside the document`, then `EditError: the lines can't be written as given` twice. The word `secret` doesn't appear | cli | ✅ auto: range error then the unwritable-lines error twice, `secret` not printed |
+| 7 | The stored text tells no lines from one blank line, and a final newline is optional when it is read back | `uv run python "$W/check.py" text` | `['', '\n', 'a\nb\n']`, then `[(), ('',), ('a', 'b'), ('a', 'b'), ('a', '')]` | cli | ✅ auto: both lists as expected |
+| 8 | Chat's splitting of the system document is the same as before this change | `uv run python "$W/check.py" same` | `different: 0`. It compares 50,000 invented documents with the code from before PR #431 | cli | ✅ auto: `different: 0` |
 
 ### Verification run
-- Skipped (--skip-verify)
-
-The Verify stage didn't run. All eight commands were run once in the cloud session while this summary was written, and gave the expected output.
+- Commit: 54a745c · Date: 2026-12-31 · Result: PASS
+- ✅ 8 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 8. Ready to merge?
 Yes. No further changes suggested.
