@@ -358,3 +358,8 @@ Open follow-ups that were deferred rather than fixed.
 - **The backup container has only been run on Linux.** Run [`manual-tests/backup-container.md`](manual-tests/backup-container.md) once on the owner's Windows PC before relying on backups. (From PR #381.)
 - **The backup archive has only been run on Linux.** Run [`manual-tests/backup-archive.md`](manual-tests/backup-archive.md) once on the owner's Windows PC before relying on backups: its link row makes a real junction there, which the automated test only imitates. Also try a private file that another program holds locked, which should give `source_unreadable`. (From PR #398.)
 - **Owner to confirm: one private file that can't be read fails the whole backup.** So does a missing private folder. The alternative, a backup without that file, could go unnoticed until a restore. (From PR #398.)
+
+## System changes (ML-40)
+
+- **The editable-document reader has only been run on Linux.** Run [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md) once on the owner's Windows PC before anything writes a system document (T6 of #146): its link row makes a real junction there, which the automated check on Linux only imitates. (From PR #444.)
+- **The reader doesn't say why a document is missing.** An unsafe private folder, a linked `active-system.md` and an empty folder all give the same result: the document isn't listed. The code that drafts changes has to word its message to cover all of them. (From PR #444.)
