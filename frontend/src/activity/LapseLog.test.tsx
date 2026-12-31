@@ -8,6 +8,7 @@ import App from "../App";
 import type { Section } from "../sections/registry";
 import { standInForModalDialogs } from "../test-dialogs";
 import { stubFetchBesideTimer } from "../test-timer";
+import { LAPSE_LOGGED } from "./openLapseLog";
 
 // A section that makes no request of its own.
 const sections: readonly Section[] = [
@@ -60,6 +61,7 @@ const opener = () => screen.getByRole("button", { name: "Log a lapse" });
 const dialog = () => screen.queryByRole("dialog", { name: "Log a lapse" });
 const inDialog = () => within(screen.getByRole("dialog"));
 const cause = (name: string) => inDialog().getByRole("radio", { name });
+const minutes = () => inDialog().getByLabelText("Minutes lost (optional)");
 const day = () => inDialog().getByLabelText("Day");
 const time = () => inDialog().getByLabelText("Time (optional)");
 const note = () => inDialog().getByLabelText("Note (optional)");
@@ -102,14 +104,15 @@ describe("the lapse log", () => {
       expect(radio).not.toBeChecked();
     }
     expect(day()).toHaveValue("2031-03-05");
+    expect(minutes()).toHaveValue(null);
     expect(time()).toHaveValue("");
     expect(note()).toHaveValue("");
   });
 
-  it("goes through causes, day, time, note, Save and Cancel in that order", async () => {
+  it("goes through causes, minutes, day, time, note, Save and Cancel in that order", async () => {
     const user = await openLog();
     expect(cause("1 Tired")).toHaveFocus();
-    for (const next of [day, time, note, save, cancel]) {
+    for (const next of [minutes, day, time, note, save, cancel]) {
       await user.tab();
       expect(next()).toHaveFocus();
     }
@@ -146,6 +149,7 @@ describe("the lapse log", () => {
     const user = await openLog();
     await user.keyboard("1");
     await user.tab();
+    await user.tab();
     await user.keyboard("2031-03-02{Enter}");
     expect(sent()).toEqual(only({ cause: "tired", day: "2031-03-02" }));
   });
@@ -153,6 +157,7 @@ describe("the lapse log", () => {
   it("sends an earlier day, a time and a trimmed note", async () => {
     const user = await openLog();
     await user.keyboard("2");
+    await user.tab();
     await user.tab();
     await user.keyboard("2031-03-02");
     await user.tab();
@@ -167,6 +172,7 @@ describe("the lapse log", () => {
   it("sends today's date along with a time", async () => {
     const user = await openLog();
     await user.keyboard("1");
+    await user.tab();
     await user.tab();
     await user.tab();
     await user.keyboard("00:05{Enter}");
@@ -185,6 +191,7 @@ describe("the lapse log", () => {
     const user = await openLog();
     await user.keyboard("1");
     await user.tab();
+    await user.tab();
     await user.keyboard("{Backspace}");
     expect(day()).toHaveValue("");
     await user.tab();
@@ -197,9 +204,67 @@ describe("the lapse log", () => {
     const user = await openLog();
     await user.keyboard("1");
     await user.tab();
+    await user.tab();
     await user.keyboard(`${value}{Enter}`);
     expect(sent()).toEqual([]);
     expect(dialog()).toBeInTheDocument();
+  });
+
+  it.each(["1", "20", "240"])("sends %s minutes lost, typed with the keyboard", async (value) => {
+    const user = await openLog();
+    await user.keyboard("3");
+    await user.tab();
+    await user.keyboard(`${value}{Enter}`);
+    expect(sent()).toEqual(only({ cause: "avoiding_task", minutes: Number(value) }));
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+  });
+
+  it.each(["0", "241", "1.5"])("sends nothing for %s minutes lost", async (value) => {
+    const user = await openLog();
+    await user.keyboard("1");
+    await user.tab();
+    await user.keyboard(`${value}{Enter}`);
+    expect(sent()).toEqual([]);
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it("shows why the backend refused a lapse, and keeps what was typed", async () => {
+    const why = "An invented reason for refusing.";
+    answer = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            detail: "invented",
+            code: "validation_failed",
+            errors: [{ loc: [], msg: why, type: "invalid_entry" }],
+          }),
+          { status: 422 },
+        ),
+      );
+    const user = await openLog();
+    await user.keyboard("1");
+    await user.tab();
+    await user.keyboard("45{Enter}");
+
+    expect(await inDialog().findByRole("alert")).toHaveTextContent(
+      `The lapse wasn't saved. ${why}`,
+    );
+    expect(cause("1 Tired")).toBeChecked();
+    expect(minutes()).toHaveValue(45);
+  });
+
+  it.each([
+    ["is stored", stored, 1],
+    ["is refused", refused, 0],
+  ])("says the hours changed only when the lapse %s", async (_name, result, times) => {
+    answer = result;
+    const heard = vi.fn();
+    window.addEventListener(LAPSE_LOGGED, heard);
+    const user = await openLog();
+    await user.keyboard("1{Enter}");
+    await act(async () => {});
+    window.removeEventListener(LAPSE_LOGGED, heard);
+    expect(heard).toHaveBeenCalledTimes(times);
   });
 
   it("limits the note to the backend's 500 characters", async () => {
@@ -210,7 +275,7 @@ describe("the lapse log", () => {
   it("leaves a digit typed in the note to the note", async () => {
     const user = await openLog();
     await user.keyboard("1");
-    for (let stop = 0; stop < 3; stop += 1) {
+    for (let stop = 0; stop < 4; stop += 1) {
       await user.tab();
     }
     await user.keyboard("5");
@@ -241,7 +306,7 @@ describe("the lapse log", () => {
   it("sends nothing on Cancel, returns focus and starts empty the next time", async () => {
     const user = await openLog();
     await user.keyboard("1");
-    for (let stop = 0; stop < 5; stop += 1) {
+    for (let stop = 0; stop < 6; stop += 1) {
       await user.tab();
     }
     expect(cancel()).toHaveFocus();
@@ -275,7 +340,7 @@ describe("the lapse log", () => {
     answer = failure;
     const user = await openLog();
     await user.keyboard("4");
-    for (let stop = 0; stop < 3; stop += 1) {
+    for (let stop = 0; stop < 4; stop += 1) {
       await user.tab();
     }
     await user.keyboard("invented note 7{Enter}");

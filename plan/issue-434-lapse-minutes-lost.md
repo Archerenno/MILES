@@ -40,5 +40,5 @@ Keyboard only: digit for the cause, Tab, type the minutes, Enter.
 - ASSUMED: a lapse on an earlier day with no time keeps its length but doesn't change the hours (from the issue).
 - ASSUMED: a lapse with minutes stores its start as its time, so one counted back across midnight is listed on the day it started (because the hours need its place in the day).
 - ASSUMED: lapse time inside a "need" pause stays a need and isn't added to off task (because only time that stops counting as on task moves).
-- ASSUMED: the work run's history entry holds on-task time net of the lapses logged by the time it ended, and a later lapse doesn't rewrite it (because entries are never changed and no total reads it).
+- ASSUMED: the work run's history entry still holds the run less its pauses, with lapses not taken off (because a lapse logged later couldn't change it, no total reads it, and a stop must not fail when the history can't be read).
 - ASSUMED: a lapse doesn't move the 3 h 30 min warning or the 4-hour flag (because they watch for a timer left going, and a lapse isn't a timer action).
