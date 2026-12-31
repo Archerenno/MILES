@@ -1,10 +1,10 @@
 # PR #410: design a system in chat
 
-Issue #220 (epic ML-42). Plan: `plan/issue-220-design-system-chat.md`. Three review rounds: two declined, the third approved (§2.7).
+Issue #220 (epic ML-42). Plan: `plan/issue-220-design-system-chat.md`. Four review rounds: two declined, then two approved (§2.7).
 
 ## 1. Criticality
 Criticality: high
-Rated: 04d72f43ecb974dcf3c55234d9a42bbdf6a9bc12
+Rated: e6a97f369b4a6fd6fc0bc39f6abef9da8f7722f1
 
 - Technical risk: med. The change spans the AI service, the prompt builder, the private-file writer and Chat, needed more than one review round, and two acceptance criteria rest on how the real Claude behaves, which no automated test covers. If it's wrong, the owner could get a poor draft, a missed conflict or a failed save. Reverting the PR puts that right: it only ever adds new files in one folder, changes no existing file and has no database change. Approved systems stay as plain text files.
 - Design decisions: high. MILES can create a system for the first time (§3.1), which the master plan calls most of what the owner wants it for. Claude writes the draft and looks for the conflicts, and the owner decides (§3.2).
@@ -16,7 +16,7 @@ Rated: 04d72f43ecb974dcf3c55234d9a42bbdf6a9bc12
 - **Saving never overwrites.** `save_design` in `src/miles/ai/design.py` and `create_bytes_atomic` in `src/miles/privatefiles.py`. The older `write_bytes_atomic` in the same file, which the importers use, was split up to share code, so check that it still behaves the same.
 - **What is sent to Claude.** `_other_systems` in `src/miles/ai/design.py`: the work document is recognised only by the word `arro` in its file name (§3.3).
 - **Confirm the design decisions:** conflicts are found by AI, not by code (§3.2); an unfinished design is lost on a reload (§3.4); Haiku asks the questions (§3.5).
-- **The merge with `main`,** once it is done (§5.1).
+- **The merge with `main`** in `frontend/src/sections/Chat.tsx`, where designing and typing `/clear` meet (§2.1). It was resolved by hand, and row 21 tests it.
 - **Rows to run yourself:** 16 to 18 (real Claude, invented data), 19 (your own documents) and 20 (the look).
 
 ### 1.2 How it works now
@@ -37,7 +37,7 @@ You could adjust: how many questions it asks, which model asks them, how much of
 ## 2. What was built
 
 ### 2.1 Starting a design without starting one by accident
-A normal question must never turn into a design. So a design has its own screen, opened with the "Design a system" button in Chat or `Alt D`, and the chat box still only sends messages. Text already typed in the chat box becomes the goal and stays in the box as well. The screen is `frontend/src/chat/DesignSystem.tsx`.
+A normal question must never turn into a design. So a design has its own screen, opened with the "Design a system" button in Chat or `Alt D`, and the chat box still only sends messages. Text already typed in the chat box becomes the goal and stays in the box as well. The exception is `/clear`, the command that empties the chat: it isn't a goal, so the goal starts empty, and the command stays in the box and still works afterwards. The screen is `frontend/src/chat/DesignSystem.tsx`.
 
 ### 2.2 Questions before the draft
 A draft made from one sentence would guess at things only the owner knows, such as how strict to be. MILES asks up to four questions, each with suggestions to pick and a field for the owner's own words. "Skip the questions" and "Draft now" go straight to a draft, and so does a goal that needs no questions.
@@ -52,12 +52,13 @@ Approval writes exactly the text on screen to a new file in `systems/designed/` 
 Chat's search of the owner's files now includes that folder, so a saved system can be asked about at once (`src/miles/ai/files.py`).
 
 ### 2.6 Compared with the plan
-Built as planned. Two things were added in review: Claude is told when the list of the other systems' headings had to be cut, so that the draft says its conflict check was incomplete; and closing a design refreshes the spend line in Chat, because designs use the same budget.
+Built as planned, with three additions. Two came from review: Claude is told when the list of the other systems' headings had to be cut, so that the draft says its conflict check was incomplete; and closing a design refreshes the spend line in Chat, because designs use the same budget. The third came from merging `main`, which had gained `/clear` (PR #417): a design doesn't take that command as its goal.
 
 ### 2.7 The review rounds
 - **Round 1** found four faults, all fixed with tests: a typed answer that began like a suggestion lost its start; skipped answers were still sent with the first change; a cut list of headings was not mentioned; and discarding during a save still wrote the file.
 - **Round 2** found no fault in the feature. The branch conflicted with `main` and CI hadn't run. `main` was merged, and the heading row's layout was fixed.
-- **Round 3** approved commit 04d72f4.
+- **Round 3** approved commit 04d72f4. `main` then gained `/clear`, which conflicted in the Chat screen, so it was merged again, with tests for both ways of opening a design.
+- **Round 4** approved the merged commit, e6a97f3. CI passes on it, backend and frontend.
 
 ## 3. Design decisions
 
@@ -102,9 +103,8 @@ The reviewers also noted that `docs/design.md` had no entry for this screen. It 
 
 ## 5. Check before merging
 
-1. **The branch conflicts with `main` again.** PR #417 (typing `/clear`) changed `frontend/src/sections/Chat.tsx` after the approval. The merge touches the import lines and the body of the chat card. It has to be resolved, checked and rated again, because code will change after the commit in §1.
-2. **Nothing has run against the real Claude.** Whether drafts are good, real conflicts are spotted and replies arrive in time is unproven until rows 16 to 18 pass.
-3. **The name of your work document** must contain `arro` as a separate word, such as `arro-work-system.md`, or it will be sent (§3.3).
+1. **Nothing has run against the real Claude.** Whether drafts are good, real conflicts are spotted and replies arrive in time is unproven until rows 16 to 18 pass.
+2. **The name of your work document** must contain `arro` as a separate word, such as `arro-work-system.md`, or it will be sent (§3.3).
 
 ## 6. Docs updated
 
@@ -142,12 +142,13 @@ The setup, and the `start`, `stop`, `save`, `draft`, `sent` and `saved` commands
 | 18 | The real Claude revises, and the chat answers from the saved system | With row 16's draft open, press Tab, type `Add a step: say good morning to the ferns first` and press Ctrl+Enter. Press A, then Enter. Send `What do I say to the ferns first?` | The new draft is complete again and has the step. The chat's reply says good morning, and its `from:` line includes the new system's name | browser | pending |
 | 19 | A draft on the owner's own documents is worth using | In your own MILES, design a system you really want. It is billed to your key. Don't copy the draft anywhere public | It reads like your own documents, is simple, and misses no conflict you know of | human | 👤 human |
 | 20 | The look fits the rest of MILES | `start`. Go through goal, questions, draft and saved at 1280 x 800 and at 800 x 600 | It looks like the rest of Chat, and "Designing a system" in `docs/design.md` describes it | human | 👤 human |
+| 21 | `/clear` in the chat box doesn't become a goal | `start`. Send `hello` in the Chat box and wait for the reply. Type `/clear` in the box and press Alt+D. Press Esc, then Ctrl+Enter. Then run `sent` | The goal field is empty. After Esc the box still holds `/clear` and has the focus. Ctrl+Enter empties the conversation at once, with no dialog. `sent` prints only a `chat` line, with no `questions` or `draft` line | browser | pending |
 
 ### Verification run
 - Skipped (--skip-verify: this was a cloud run; Verify runs later on the laptop)
 
 ## 8. Ready to merge?
 
-**Not yet.** The feature is approved and does what the issue asks as far as tests with a stand-in for Claude can show. First resolve the conflict with `main` (§5), then run Verify on the laptop, including rows 16 and 17, and do the formal review in §1.1.
+**Not yet.** The feature is approved and does what the issue asks as far as tests with a stand-in for Claude can show. It includes the latest `main`, and CI passes. What remains is to run Verify on the laptop, including rows 16 and 17, and to do the formal review in §1.1.
 
 Suggested further changes, none of them blocking: explain a goal that is too long, and let `Alt D` start a new design after a save (§4.5).

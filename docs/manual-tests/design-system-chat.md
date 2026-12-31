@@ -94,7 +94,7 @@ EOF
 . "$W/env.sh" && echo ready
 ```
 
-It must end with `ready`. In a new shell, first run `. "${TEMP:-/tmp}/miles-issue220/env.sh"` from the worktree root. Rows 1 to 15 and 20 begin with `start` (plus the options they name) and end with `stop`. For `browser` rows open `/chat` on the UI dev server, or `http://127.0.0.1:8775/chat`. "Draft a goal" means: press Alt+D, type `polish more lanterns`, then activate `draft now`. When finished: `rm -rf "${TEMP:-/tmp}/miles-issue220"`.
+It must end with `ready`. In a new shell, first run `. "${TEMP:-/tmp}/miles-issue220/env.sh"` from the worktree root. Rows 1 to 15, 20 and 21 begin with `start` (plus the options they name) and end with `stop`. For `browser` rows open `/chat` on the UI dev server, or `http://127.0.0.1:8775/chat`. "Draft a goal" means: press Alt+D, type `polish more lanterns`, then activate `draft now`. When finished: `rm -rf "${TEMP:-/tmp}/miles-issue220"`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -118,3 +118,4 @@ It must end with `ready`. In a new shell, first run `. "${TEMP:-/tmp}/miles-issu
 | 18 | The real Claude revises, and the chat answers from the saved system | With row 16's draft open, press Tab, type `Add a step: say good morning to the ferns first` and press Ctrl+Enter. Press A, then Enter. Send `What do I say to the ferns first?` | The new draft is complete again and has the step. The chat's reply says good morning, and its `from:` line includes the new system's name | browser |
 | 19 | A draft on the owner's own documents is worth using | In your own MILES, design a system you really want. It is billed to your key. Don't copy the draft anywhere public | It reads like your own documents, is simple, and misses no conflict you know of | human |
 | 20 | The look fits the rest of MILES | `start`. Go through goal, questions, draft and saved at 1280 x 800 and at 800 x 600 | It looks like the rest of Chat, and "Designing a system" in `docs/design.md` describes it | human |
+| 21 | `/clear` in the chat box doesn't become a goal | `start`. Send `hello` in the Chat box and wait for the reply. Type `/clear` in the box and press Alt+D. Press Esc, then Ctrl+Enter. Then run `sent` | The goal field is empty. After Esc the box still holds `/clear` and has the focus. Ctrl+Enter empties the conversation at once, with no dialog. `sent` prints only a `chat` line, with no `questions` or `draft` line | browser |
