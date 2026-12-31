@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getTimer, type TimerState } from "../api/timer";
+import { parkingChanged } from "./parkingEvents";
 
 export const RELOAD_MS = 60_000;
 /** How often the value is worked out again while it runs. It sends nothing. */
@@ -24,7 +25,10 @@ export type Load =
  * Whole seconds since the answer arrived. `Date.now()` also counts the time the computer slept, and
  * `performance.now()` still counts if the clock is set back, so the larger of the two is right.
  */
-export function secondsSince({ performanceAt, dateAt }: Answer): number {
+export function secondsSince({
+  performanceAt,
+  dateAt,
+}: Pick<Answer, "performanceAt" | "dateAt">): number {
   return Math.max(performance.now() - performanceAt, Date.now() - dateAt) / 1000;
 }
 
@@ -51,6 +55,7 @@ export function useTimer() {
                 answer: { state, performanceAt: performance.now(), dateAt: Date.now() },
               },
         );
+        parkingChanged();
       }
     };
   }, []);

@@ -2,6 +2,7 @@ import { openLapseLog } from "../activity/openLapseLog";
 import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
 import type { Section } from "../sections/registry";
 import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
+import { openPark } from "../timer/parkingEvents";
 import type { Shortcut } from "./shortcuts";
 
 /** What an action's `run` can use. */
@@ -63,6 +64,20 @@ export const actions: readonly Action[] = [
     keywords: ["focus", "end"],
     shortcut: { key: "x", alt: true },
     run: () => sendTimerCommand("stop"),
+  },
+  {
+    id: "park-task",
+    label: "Park a task",
+    keywords: ["stuck", "switch", "drop"],
+    shortcut: { key: "p", alt: true },
+    run: () => openPark(),
+  },
+  {
+    id: "flow-block",
+    label: "Start a flow block",
+    keywords: ["focus", "work", "deep"],
+    shortcut: { key: "b", alt: true },
+    run: () => sendTimerCommand("flow"),
   },
   {
     id: "timer-warning-close",

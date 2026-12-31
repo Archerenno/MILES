@@ -32,7 +32,7 @@ const synthetic: readonly Action[] = [
   ...realActions,
   { id: "synthetic", label: "Frobnicate", shortcut: { key: "f" }, run },
   { id: "noted", label: "Sharpen pencil", shortcut: { key: "j" }, section: "notes", run: inNotes },
-  { id: "chorded", label: "Polish", shortcut: { key: "p", alt: true }, run },
+  { id: "chorded", label: "Polish", shortcut: { key: "q", alt: true }, run },
 ];
 
 let restoreDialogs: () => void;
@@ -91,10 +91,12 @@ describe("command palette", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Park a taskAlt P",
+      "Start a flow blockAlt B",
       "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
       "FrobnicateF",
-      "PolishAlt P",
+      "PolishAlt Q",
     ]);
   });
 
@@ -112,6 +114,8 @@ describe("command palette", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Park a taskAlt P",
+      "Start a flow blockAlt B",
       "Close the timer warningAlt W",
       "Show keyboard shortcuts?",
     ]);
@@ -245,7 +249,7 @@ describe("shortcuts", () => {
     const user = renderApp();
     await user.keyboard("f");
     expect(run).toHaveBeenCalledOnce();
-    await user.keyboard("{Alt>}p{/Alt}");
+    await user.keyboard("{Alt>}q{/Alt}");
     expect(run).toHaveBeenCalledTimes(2);
     await user.keyboard("?");
     const rows = within(help()!).getAllByRole("listitem");
@@ -255,11 +259,13 @@ describe("shortcuts", () => {
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
+      "Park a taskAlt P",
+      "Start a flow blockAlt B",
       "Close the timer warningAlt W",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",
-      "PolishAlt P",
+      "PolishAlt Q",
     ]);
   });
 

@@ -50,6 +50,10 @@ def test_settings_has_exactly_expected_fields() -> None:
         "backup_keep_daily",
         "backup_keep_weekly",
         "backup_keep_monthly",
+        "park_price_minutes",
+        "park_return_minutes",
+        "flow_block_minutes",
+        "flow_blocks_per_day",
     }
 
 
@@ -324,6 +328,10 @@ def test_env_example_matches_settings_defaults(
         "MILES_BACKUP_KEEP_DAILY",
         "MILES_BACKUP_KEEP_WEEKLY",
         "MILES_BACKUP_KEEP_MONTHLY",
+        "MILES_PARK_PRICE_MINUTES",
+        "MILES_PARK_RETURN_MINUTES",
+        "MILES_FLOW_BLOCK_MINUTES",
+        "MILES_FLOW_BLOCKS_PER_DAY",
     }
     assert values["MILES_ANTHROPIC_API_KEY"] == ""
     assert values["MILES_ICLOUD_USERNAME"] == ""

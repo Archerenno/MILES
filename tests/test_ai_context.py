@@ -579,6 +579,10 @@ def test_the_request_holds_no_path_or_setting(
     monkeypatch.setenv("MILES_BACKUP_KEEP_DAILY", "4811")
     monkeypatch.setenv("MILES_BACKUP_KEEP_WEEKLY", "4822")
     monkeypatch.setenv("MILES_BACKUP_KEEP_MONTHLY", "4833")
+    monkeypatch.setenv("MILES_PARK_PRICE_MINUTES", "1411")
+    monkeypatch.setenv("MILES_PARK_RETURN_MINUTES", "1422")
+    monkeypatch.setenv("MILES_FLOW_BLOCK_MINUTES", "1433")
+    monkeypatch.setenv("MILES_FLOW_BLOCKS_PER_DAY", "4844")
     settings = load_settings()
     path = settings.private_dir / "systems" / "active-system.md"
     path.parent.mkdir(parents=True)
