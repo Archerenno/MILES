@@ -122,8 +122,6 @@ def replace_lines(
     start = start_line - 1
     if start < 0 or line_count < 0 or start + line_count > len(lines):
         raise EditError("the line range is outside the document")
-    if any(_ENDING.search(text) for text in new_lines):
-        raise EditError("a new line holds a line ending")
     if not line_count and not new_lines:
         return data
 
@@ -148,7 +146,8 @@ def replace_lines(
         raise EditError("a new line can't be written as UTF-8")
     new_data = (BOM_UTF8 if document.has_bom else b"") + encoded
 
-    # A lone CR before a blank LF line would merge the two into one CRLF.
+    # Catches a new line that holds a line ending, and a lone CR before a blank LF
+    # line, which would merge the two into one CRLF.
     written = read_document(new_data)
     if written.has_bom != document.has_bom or [line.text for line in written.lines] != [
         line.text for line in result
