@@ -116,7 +116,7 @@ The list page is `/systems` and a system's own page, also for a sub-system, is `
 - **A sub-system's page also loads its parent**, because an archived parent refuses every write and the sub-system's own `archived_at` doesn't show it. Such a page offers no change at all, not even unarchive, which would change nothing visible.
 - **A system's unsaved name and description edits are dropped** when the page is left, and when the system is archived from that page. A primitive's unsaved edits are kept in memory until they are saved or dropped, or the window is reloaded or closed.
 - **Archive asks in place**, with focus on "cancel". The buttons there ignore a held Enter, which could otherwise work the button that focus has just moved to.
-- **"Go to Systems" has no shortcut**, because these are setup screens, not frequent actions.
+- **Systems isn't in the navigation or the palette** (#439), because the owner changes systems by talking to an agent. The pages open at `/systems`; a read-only view comes back with #41.
 - The active time system's help text says it's separate from the system document, because Chat still answers from that document.
 
 ### Primitive editors
