@@ -1,10 +1,10 @@
 # PR #433: the record of system changes, and its draft store
 
-Issue #422, task T5 of epic #146 (changing system documents by asking in chat). Plan: `plan/issue-422-system-change-draft-store.md`. The first review round approved it.
+Issue #422, task T5 of epic #146 (changing system documents by asking in chat). Plan: `plan/issue-422-system-change-draft-store.md`. Every review round approved it: one on the first build, a thorough pass, and one after the owner asked for `main` to be merged in (§2.6).
 
 ## 1. Criticality
 Criticality: med
-Rated: b027729f56a0242852d2c63b8bf5efa4a80c4622
+Rated: 714c79917d8bc06d5953e06fde9947d8dfb79e60
 
 - Technical risk: med. It adds a migration that runs on the real database at the next start. The migration only creates one new, empty table and its indexes, and touches no existing row. If it failed, MILES would not start, but nothing would be lost: a failed migration changes nothing, and MILES copies the database first. Undoing the PR takes a downgrade before the revert (§4.1). No data would be lost, because nothing in the app writes to the table yet.
 - Design decisions: low. Nothing the owner can see or do changes (§3).
@@ -32,6 +32,9 @@ A database error normally carries the values it was given, which here is the own
 ### 2.5 Compared with the plan
 Built as planned. Two existing tests that list every table were updated too, which the plan didn't mention.
 
+### 2.6 Revision: caught up with `main`
+The first attempt to land this PR stopped because #409 had merged first. Both PRs added a migration after the same older one, and MILES won't start with two newest migrations. The branch now includes `main`, and this PR's migration `c67db60c36c0` follows #409's `688671996607`, so there is one newest migration again. Two docs conflicts were resolved by keeping both sides. What the store does hasn't changed.
+
 ## 3. Design decisions
 
 None. The owner experiences nothing new until later tasks of the epic use this store. The rules in §2.2 and §2.3 come from the epic's scope, and the planner's assumptions (§4.4) only fill in details.
@@ -39,7 +42,7 @@ None. The owner experiences nothing new until later tasks of the epic use this s
 ## 4. Technical notes
 
 1. **Undoing this PR needs a downgrade first.** Older code refuses to start on a database that newer code has upgraded, so after a plain revert MILES wouldn't open. Run `npm run alembic -- downgrade 688671996607` with the newer code, then revert.
-2. **Two open PRs may clash.** #342 and #406 may each add a migration on an older parent than this one. If one is merged as it is, MILES won't start. Whichever merges later must point its `down_revision` at the newest revision on `main`.
+2. **Two open PRs may clash.** The clash with #409 is settled (§2.6), but #342 and #406 may each add a migration on an older parent than this one. If one is merged as it is, MILES won't start. Whichever merges later must point its `down_revision` at the newest revision on `main`.
 3. **Later tasks need a new session per request.** The list and the "open change" read don't refresh a row that the session has already loaded. A long-lived session could show an old status beside a fresh undo answer, so the owner might see a wrong state. Nothing is affected today.
 4. **Planner assumptions:**
    - ASSUMED: the table also has `updated_at`, as every table does.
@@ -53,8 +56,8 @@ None. The owner experiences nothing new until later tasks of the epic use this s
 ## 5. Check before deciding to merge
 
 1. **The merge order with #342 and #406** (§4.2). If one of them has merged first, this branch needs its `down_revision` changed.
-2. **Two tests fail in the cloud sandbox:** `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. The reviewer confirmed that both also fail on unmodified `main` there, because the proxy blocks iCloud. The other 5166 passed and 7 were skipped. CI's backend and frontend jobs pass.
-3. **Verify was skipped.** The rows in §7 were run once in the cloud sandbox while they were being written, and gave the output shown. They haven't been run on the owner's Windows PC.
+2. **Two tests fail in the cloud sandbox:** `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. The reviewer confirmed that both also fail on unmodified `main` there, because the proxy blocks iCloud. The other 5171 passed and 7 were skipped. CI's backend and frontend jobs pass.
+3. **Verify hasn't run on the merged code.** The laptop's Verify passed, but before `main` was merged in, so the rows in §7 are `pending` again. After the merge, a reviewer reran all five in the cloud sandbox and got the documented output.
 
 ## 6. Docs updated
 
@@ -71,15 +74,15 @@ First run the setup block in [`docs/manual-tests/system-change-store.md`](../man
 
 | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|
-| 1. Only one draft can be open, and a draft is stored only when the caller commits | `uv run python "$W/check.py" one` | Three lines: `added 1 | after no commit: None`, `added 1 | open 1 draft`, `DraftAlreadyOpen: a system change draft is already open` | cli | ✅ auto: three lines as expected, exit 0 |
-| 2. Discarding closes a draft and hides it from the list. A second discard and an unknown id give different errors, and a new draft can follow | `uv run python "$W/check.py" discard` | Four lines: `discarded 1 | None | ([], None)`, `StaleChange: system change 1 has already moved on`, `ChangeNotFound: no system change with id 99`, `added 2` | cli | ✅ auto: four lines as expected, exit 0 |
-| 3. The list is newest first without discarded changes. Undo is offered on the newest applied change only, and not while a draft is open or when the newest change was undone | `uv run python "$W/check.py" list` | Four lines: `([(5, 'applied', True), (4, 'needs_check', False), (3, 'undone', False), (1, 'applied', False)], None)`, `with a draft open: (5, 'applied', False)`, `discarded 6 | (5, 'applied', True)`, `newest undone: []` | cli | ✅ auto: four lines as expected, exit 0 |
-| 4. The list comes 50 at a time, and the next page carries on where the first stopped | `uv run python "$W/check.py" pages` | Two lines: `50 (52, 'applied', True) 3 next 3` and `([(2, 'applied', False), (1, 'applied', False)], None)` | cli | ✅ auto: both lines as expected, exit 0 |
-| 5. A draft the database refuses gives an error without any of its text, and stores nothing | `uv run python "$W/check.py" errors` | Three lines: `ChangeStoreFailed: the system change store failed: IntegrityError` twice, then `None`. `SHOWS THE TEXT` appears nowhere | cli | ✅ auto: `IntegrityError` twice then `None`, no `SHOWS THE TEXT` |
+| 1. Only one draft can be open, and a draft is stored only when the caller commits | `uv run python "$W/check.py" one` | Three lines: `added 1 | after no commit: None`, `added 1 | open 1 draft`, `DraftAlreadyOpen: a system change draft is already open` | cli | pending |
+| 2. Discarding closes a draft and hides it from the list. A second discard and an unknown id give different errors, and a new draft can follow | `uv run python "$W/check.py" discard` | Four lines: `discarded 1 | None | ([], None)`, `StaleChange: system change 1 has already moved on`, `ChangeNotFound: no system change with id 99`, `added 2` | cli | pending |
+| 3. The list is newest first without discarded changes. Undo is offered on the newest applied change only, and not while a draft is open or when the newest change was undone | `uv run python "$W/check.py" list` | Four lines: `([(5, 'applied', True), (4, 'needs_check', False), (3, 'undone', False), (1, 'applied', False)], None)`, `with a draft open: (5, 'applied', False)`, `discarded 6 | (5, 'applied', True)`, `newest undone: []` | cli | pending |
+| 4. The list comes 50 at a time, and the next page carries on where the first stopped | `uv run python "$W/check.py" pages` | Two lines: `50 (52, 'applied', True) 3 next 3` and `([(2, 'applied', False), (1, 'applied', False)], None)` | cli | pending |
+| 5. A draft the database refuses gives an error without any of its text, and stores nothing | `uv run python "$W/check.py" errors` | Three lines: `ChangeStoreFailed: the system change store failed: IntegrityError` twice, then `None`. `SHOWS THE TEXT` appears nowhere | cli | pending |
 
 ### Verification run
-- Commit: d1c136a · Date: 2026-12-31 · Result: PASS
-- ✅ 5 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
+- Skipped (--skip-verify (cloud run))
+- Earlier run, on the laptop, recorded before `main` was merged in, so it doesn't cover the current code: commit d1c136a, 2026-12-31, PASS. All five rows gave the expected output (✅ 5, ❌ 0, 👤 0).
 
 ## 8. Recommendation
 
