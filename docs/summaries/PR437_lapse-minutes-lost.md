@@ -91,3 +91,12 @@ Rows 1 to 9 and 11 to 13 use the setup under "Minutes lost" in `docs/manual-test
 ## 8. Recommendation
 
 Ready to merge. No changes suggested.
+
+## Cloud handoff
+Issue: #434
+PR: #437
+Branch: feat/issue-434-lapse-minutes-lost
+Base: main
+Plan: plan/issue-434-lapse-minutes-lost.md
+Reviewed: 1474374964652bc377174e27a6faf267024b034a
+Needs Verify: none
