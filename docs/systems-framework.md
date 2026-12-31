@@ -135,7 +135,7 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 
 The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. A new primitive is at `/systems/:systemId/primitives/new/:kind` and an existing one at `/systems/:systemId/primitives/:primitiveId`. All are in `frontend/src/sections/systems/`, with their shared heading, archive buttons and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
 
-- **A system's page lists its primitives**, each with its kind and a one-line summary. If one can't be read, `GET /systems/{id}` answers 500, so the system's page, its sub-systems' pages and its primitives' pages show only the error.
+- **A system's page lists its primitives**, each with its kind and, if the kind has an editor, a one-line summary. If one can't be read, `GET /systems/{id}` answers 500, so the system's page, its sub-systems' pages and its primitives' pages show only the error.
 - **The server is the only validator.** A 422 message goes beside the field it names, and one that matches no field goes above the form.
 - **One write at a time per page.** Another press while one is on its way is ignored, or it would send a version that has just been used.
 - **A 409 loads the page again and never repeats the change.** On a system's page, only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
@@ -147,7 +147,7 @@ The list page is `/systems` and a system's own page, also for a sub-system, is `
 
 ### Primitive editors
 
-`PrimitivePage.tsx` serves new and existing primitives of every kind. It owns the name, notes, saving, errors, drafts and archiving, and shows the kind's editor from `editors/registry.ts`. **To add a kind to the UI**, add its definition type to the `Definition` union in `frontend/src/api/systems.ts`, one file in `editors/` holding a `KindEditor` (label, empty definition, one-line summary, editor) and an entry in the registry. `editors/rotation.tsx` is the example.
+`PrimitivePage.tsx` serves new and existing primitives of every kind that has an editor, so far only rotation. It owns the name, notes, saving, errors, drafts and archiving, and shows the kind's editor from `editors/registry.ts`. **To add a kind to the UI**, add its definition type to the `Definition` union in `frontend/src/api/systems.ts`, one file in `editors/` holding a `KindEditor` (label, empty definition, one-line summary, editor) and an entry in the registry. `editors/rotation.tsx` is the example.
 
 - **A save sends the whole definition**, with the `definition_version` the edits began from.
 - **Error placement:** an editor spreads `field("items", item.id, "label")` onto the form part for that path. An item is named by its id, never its position, so a message stays with its row when rows move. The first field with a message takes focus, and a message without a field is listed at the top.

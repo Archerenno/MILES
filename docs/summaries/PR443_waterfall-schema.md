@@ -53,7 +53,7 @@ Built as planned, with no divergence. The shared examples file gained a waterfal
 - `docs/manual-tests/waterfall-schema.md`: new, the rows of §7.
 - `docs/TESTING_AND_EVALUATION.md`: section 71 and its Contents line point to that file.
 - `docs/TODO.md`: three follow-ups, on the missing page, the missing total limit and the depth.
-- `docs/systems-framework.md`: already updated by the builder in this PR; checked against the code, no change needed.
+- `docs/systems-framework.md`: updated by the builder in this PR, plus two wording fixes from the thorough review.
 
 ## 7. Manual testing for this branch
 
@@ -101,3 +101,12 @@ many() { local out= i; for i in $(seq "$1"); do out="$out,$(n "x$i")"; done; pri
 ## 8. Ready to merge? / Suggested further changes?
 
 **Ready to merge** once the rows in §7 have been run on the laptop. No changes are needed. A read-only view of a waterfall would be a sensible later task if the error message in §3.2 gets in the way.
+
+## Cloud handoff
+Issue: #120
+PR: #443
+Branch: feat/issue-120-waterfall-schema
+Base: main
+Plan: plan/issue-120-waterfall-schema.md
+Reviewed: 8ea8423069069f4293f8879cd81869819cbcf882
+Needs Verify: none
