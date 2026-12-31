@@ -23,6 +23,9 @@ class Failure(StrEnum):
     SET_ID_INVALID = "set_id_invalid"
     DESTINATION_UNREADABLE = "destination_unreadable"
     NAME_TAKEN = "name_taken"
+    ARCHIVE_UNSAFE = "archive_unsafe"
+    CONTENTS_MISMATCH = "contents_mismatch"
+    NEWER_THAN_CODE = "newer_than_code"
 
 
 class BackupError(Exception):
