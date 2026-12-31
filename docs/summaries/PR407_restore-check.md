@@ -76,19 +76,20 @@ First run the setup block in `docs/manual-tests/backup-restore-check.md`, in Git
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A real backup unpacks to the same private files and the same database | `uv run python "$W/check.py" real` | `private files the same: True`, `database the same: True`, `hash the same: True`, then `in database/: miles.db` (no journal file beside it) | cli | pending |
-| 2 | Each fault of the encrypted file has its own code | `uv run python "$W/check.py" container` | `untouched: whole`, `wrong passphrase: wrong_passphrase`, `some other file: not_a_backup`, `newer container: unsupported_version`, `last byte changed: damaged`, `cut off: damaged`, `no file: destination_unreadable` | cli | pending |
-| 3 | Unsafe names, links and names differing only by case are refused | `uv run python "$W/check.py" unsafe` | Eight lines with a name and one for `a link`, each ending in `archive_unsafe`. Then twice `differs by case archive_unsafe` followed by `second one written: False` | cli | pending |
-| 4 | A name that climbs out writes nothing outside staging | `uv run python "$W/check.py" escape` | `archive_unsafe`, then `written anywhere: False` | cli | pending |
-| 5 | Files that don't match the manifest are noticed | `uv run python "$W/check.py" contents` | `missing:`, `extra:`, `resized:` and `altered:`, each with `contents_mismatch`, then `newer manifest: unsupported_version` | cli | pending |
-| 6 | A database that fails SQLite's checks is refused | `uv run python "$W/check.py" database` | `orphan row:`, `broken constraint:` and `not a database:`, each with `contents_mismatch` | cli | pending |
-| 7 | An older database passes, and one from newer code is refused | `uv run python "$W/check.py" stamp` | `oldest: whole`, then `unknown: newer_than_code` | cli | pending |
-| 8 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (100 MiB unpacked, with a peak under 16 MiB of Python memory) | cli | pending |
-| 9 | The two scripts in the format document open a backup without MILES | `uv run python "$W/check.py" by-hand` | `All 2 files match the manifest.`, then `made-up goals` | cli | pending |
-| 10 | The automated cases pass, including full disks, unreadable backups and errors that name no path | `uv run pytest -q tests/test_backup_restore.py tests/test_backup_encryption.py tests/test_backup_imports.py` | Every test passes | cli | pending |
+| 1 | A real backup unpacks to the same private files and the same database | `uv run python "$W/check.py" real` | `private files the same: True`, `database the same: True`, `hash the same: True`, then `in database/: miles.db` (no journal file beside it) | cli | ✅ auto: three `True` lines, then `in database/: miles.db` |
+| 2 | Each fault of the encrypted file has its own code | `uv run python "$W/check.py" container` | `untouched: whole`, `wrong passphrase: wrong_passphrase`, `some other file: not_a_backup`, `newer container: unsupported_version`, `last byte changed: damaged`, `cut off: damaged`, `no file: destination_unreadable` | cli | ✅ auto: all seven lines as listed |
+| 3 | Unsafe names, links and names differing only by case are refused | `uv run python "$W/check.py" unsafe` | Eight lines with a name and one for `a link`, each ending in `archive_unsafe`. Then twice `differs by case archive_unsafe` followed by `second one written: False` | cli | ✅ auto: eight names and `a link` all `archive_unsafe`; twice `differs by case archive_unsafe`, `second one written: False` |
+| 4 | A name that climbs out writes nothing outside staging | `uv run python "$W/check.py" escape` | `archive_unsafe`, then `written anywhere: False` | cli | ✅ auto: `archive_unsafe`, `written anywhere: False` |
+| 5 | Files that don't match the manifest are noticed | `uv run python "$W/check.py" contents` | `missing:`, `extra:`, `resized:` and `altered:`, each with `contents_mismatch`, then `newer manifest: unsupported_version` | cli | ✅ auto: four `contents_mismatch`, then `newer manifest: unsupported_version` |
+| 6 | A database that fails SQLite's checks is refused | `uv run python "$W/check.py" database` | `orphan row:`, `broken constraint:` and `not a database:`, each with `contents_mismatch` | cli | ✅ auto: all three `contents_mismatch` |
+| 7 | An older database passes, and one from newer code is refused | `uv run python "$W/check.py" stamp` | `oldest: whole`, then `unknown: newer_than_code` | cli | ✅ auto: `oldest: whole`, `unknown: newer_than_code` |
+| 8 | A large file isn't held in memory | `uv run python "$W/check.py" memory` | `True True` (100 MiB unpacked, with a peak under 16 MiB of Python memory) | cli | ✅ auto: `True True` |
+| 9 | The two scripts in the format document open a backup without MILES | `uv run python "$W/check.py" by-hand` | `All 2 files match the manifest.`, then `made-up goals` | cli | ✅ auto: `All 2 files match the manifest.`, `made-up goals` |
+| 10 | The automated cases pass, including full disks, unreadable backups and errors that name no path | `uv run pytest -q tests/test_backup_restore.py tests/test_backup_encryption.py tests/test_backup_imports.py` | Every test passes | cli | ✅ auto: 250 passed, 1 warning |
 
 ### Verification run
-- Skipped (--skip-verify: cloud session; the table is run on the owner's Windows PC by `/autoship-land`)
+- Commit: 25568ec · Date: 2026-12-31 · Result: PASS
+- ✅ 10 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ### Earlier run, before the fix
 This is the record of the run at `5aeeba0`, not of the current commit. Rows 1 to 9 passed there. Only one test file and the plan changed since, apart from docs, so nothing those rows exercise is different, but every row is reset to `pending` because each revision is verified again. Row 10 has not been run on Windows since the fix in `e15637e`.
