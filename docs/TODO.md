@@ -132,7 +132,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Holding Enter on the last row's remove button adds a blank row**, because focus goes to the add button and the key repeats. Ignoring repeated key presses on the list's buttons would fix it. `useHeldKeyGuard` (`frontend/src/ui/`) does that. (From PR #154's review.)
 - **Test gap: focus and scrolling after a row moves.** jsdom keeps focus when a row moves and has no scrolling, so no test fails if that code in `ListEditor.tsx` is removed. The manual rows in [`TESTING_AND_EVALUATION.md`](TESTING_AND_EVALUATION.md) (§61) cover it. (From PR #154's review.)
 - **A moved row's focus outline can be clipped.** A row scrolled into view after a move sits flush with the edge of the screen. A `scroll-margin` in `frontend/src/styles.css` would fix it. (From PR #154's review.)
-- **The wheel guard on number fields also blocks sideways scrolling and Ctrl+wheel zoom** while the field has focus and the pointer is over it. Let those through in `NumberField` if it gets in the way. (From PR #154's review.)
+- **The wheel guard on number fields also blocks sideways scrolling and Ctrl+wheel zoom** while the field has focus and the pointer is over it. Let those through in `useKeepValueOnWheel` (`frontend/src/forms/`), which `NumberField` and the lapse dialog share, if it gets in the way. (From PR #154's review.)
 
 ## Chat core (ML-16)
 
@@ -282,6 +282,7 @@ Open follow-ups that were deferred rather than fixed.
 ## Focus timer (ML-38)
 
 - **Approval of the focus timer's look is pending.** The owner hasn't approved the readout, the days off controls or the checklist editor (nor the rest of the Hours page, the dialogs or the warning). [`design.md`](design.md) marks what it describes as not yet confirmed. The items below say what to check. (From #299.)
+- **The wheel can change "Minutes to keep" in the "Fix the timer" dialog** (`frontend/src/timer/FixDialog.tsx`) while the field has focus. Use `useKeepValueOnWheel` there. (From PR #437's review.)
 - **Are the five chords acceptable, and is a browser used besides the MILES window?** They are `Alt S`, `Alt N`, `Alt O`, `Alt X` and `Alt H`. Firefox uses `Alt S` and `Alt H` for its menus, and they have only been tried in Chromium. (From the scope of #121.)
 - **Owner to confirm how overlapping runs count.** A new run starts at the server's clock, so if the clock was set back, it can begin before the previous run ended. `read_hours` in `miles.timer.totals` counts the shared time once, in the on-task and in the off-task totals each, because too low is safer than too high for the main measure. If both runs were real work, that undercounts; adding them up is the alternative. Each run's own length and activity entry are unchanged. (From PRs #304 and #305.)
 - **Owner to confirm that a pause left open also gets 4 hours.** One constant (`CAP` in `miles.timer.rules`) covers running and paused time, so #321 raised both. A forgotten off-task pause can now add up to 4 hours of off-task time before it is flagged. (From PR #336.)

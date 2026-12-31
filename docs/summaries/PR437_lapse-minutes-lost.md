@@ -1,12 +1,12 @@
 # PR #437: minutes lost on a lapse
 
-Issue #434. Plan: `plan/issue-434-lapse-minutes-lost.md`. Approved in the first review round.
+Issue #434. Plan: `plan/issue-434-lapse-minutes-lost.md`. Approved after one round of changes (the mouse wheel on `Minutes lost`, and the dialog's fit at 800 x 600).
 
 ## 1. Criticality
 Criticality: med
-Rated: aa8e6a896173ef24548f14237d9be8716934a487
+Rated: 7a35941e36c5e1aab9d407cfc8cf0c810763d5d1
 
-- Technical risk: med. It changes how the main measure, productive hours, is worked out, and it touches the timer, the totals, the lapse log and two screens. If it's wrong, the owner sees too much or too little on-task time. The hours are worked out afresh on every read, so reverting the PR gives the old figures back. No stored data is changed and there is no migration. Lapses logged with minutes would keep their length and start time, which do no harm after a revert.
+- Technical risk: med. It changes how the main measure, productive hours, is worked out, and it touches the timer, the totals, the lapse log and two screens. If it's wrong, the owner sees too much or too little on-task time. The hours are worked out afresh on every read, so reverting the PR gives the old figures back. No stored data is changed and there is no migration. Lapses logged with minutes would keep their length and start time, which do no harm after a revert. The wheel guard that all number fields use was also moved into a shared hook without changing what it does; if that broke, scrolling could change a number unnoticed. It took more than one review round.
 - Design decisions: med. A logged lapse can now correct the hours (§3.1) and restart the 15-minute interval (§3.2). The owner will notice both, but the timer, the pauses and the totals keep their meaning, and a lapse without minutes works as before.
 - Considered higher: high on both axes. Technical: lapses are real data that can't be edited, but the length goes in a field that already existed, and nothing is lost or rewritten. Design: productive hours are a core measure, but this is an optional extra way to record off-task time, not a new model of it.
 - Criteria resting only on testing-table rows: none
@@ -14,7 +14,7 @@ Rated: aa8e6a896173ef24548f14237d9be8716934a487
 ## 2. What was built
 
 ### 2.1 Saying how long a lapse lasted
-If the timer kept running through a lapse, that time counted as work, and nothing could put it right afterwards. The "Log a lapse" dialog now has an optional `Minutes lost` field, a whole number from 1 to 240, one Tab after the causes. The whole entry is a digit, Tab, the minutes and Enter. The minutes are stored on the lapse in the history's existing duration field (`src/miles/activity/lapses.py`, `frontend/src/activity/LapseLog.tsx`).
+If the timer kept running through a lapse, that time counted as work, and nothing could put it right afterwards. The "Log a lapse" dialog now has an optional `Minutes lost` field, a whole number from 1 to 240, one Tab after the causes. The whole entry is a digit, Tab, the minutes and Enter. The minutes are stored on the lapse in the history's existing duration field (`src/miles/activity/lapses.py`, `frontend/src/activity/LapseLog.tsx`). The field shares a row with the day and the time. Scrolling the wheel over it doesn't change the number: the guard from `NumberField` is now a shared hook, `frontend/src/forms/useKeepValueOnWheel.ts`.
 
 ### 2.2 Correcting the hours
 The part of a lapse that falls inside a work run stops counting as on task and counts as off task. This applies to the timer, today, the week and the average. Minutes that were already paused, or that another lapse covers, are taken off only once. The correction isn't stored: each read of the timer or the hours looks up the lapses again. That is why it works the same for a run in progress and for one that has ended (`src/miles/timer/lapses.py`, `rules.py` and `totals.py`).
@@ -52,13 +52,14 @@ Built as planned, with no divergence.
 ## 5. Check before merging
 
 1. **A mistyped number can't be corrected.** A lapse can't be edited or removed (out of scope in the issue). A wrong number of minutes now also changes the hours for good. `docs/TODO.md` has the follow-up.
-2. **The live app wasn't tested**, because verification was skipped. The rows in §6 haven't been run. Row 11 matters most: the dialog is one field taller, and no automated test checks that it still fits at 800 x 600.
+2. **The rows in §6 haven't been run**, because verification was skipped. The reviewer checked the dialog in Chrome at 800 x 600: it fits without scrolling, also with the refusal showing. No automated test checks that.
 3. **The planner's own choices** are in §3.3 (the stored start), §3.4 (needs pauses) and §3.5.
 4. **Two tests fail in the cloud session, on `main` too**, because its network blocks iCloud's calendar address: `test_without_the_stand_in_the_suite_guard_stops_the_real_client` and `test_configured_icloud_is_pulled_by_the_real_provider`. CI is green on the reviewed commit.
+5. **The "Fix the timer" dialog still has the wheel problem.** Scrolling can change its "Minutes to keep" while the field has focus. This branch didn't cause it; `docs/TODO.md` has the follow-up.
 
 ## 6. Manual testing for this branch
 
-Rows 1 to 9, 11 and 12 use the setup under "Minutes lost" in `docs/manual-tests/activity-lapse-log.md`.
+Rows 1 to 9 and 11 to 13 use the setup under "Minutes lost" in `docs/manual-tests/activity-lapse-log.md`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -72,8 +73,9 @@ Rows 1 to 9, 11 and 12 use the setup under "Minutes lost" in `docs/manual-tests/
 | 8 | Only whole minutes from 1 to 240 are taken | Press `L`, `1`, Tab, then type `0` and press Enter. Do the same with `241` and `1.5` | Each time the browser shows its own message at the field, the dialog stays and nothing is saved | browser | pending |
 | 9 | The route refuses minutes outside the range | `curl -s -w " %{http_code}\n" -H "Content-Type: application/json" -d '{"cause":"tired","minutes":241}' "$URL/api/activity/lapses"` | `The minutes lost must be a whole number from 1 to 240.` in the answer, then `422` | cli | pending |
 | 10 | The automated cases pass | `uv run pytest -q tests/test_lapse_minutes.py && npm --prefix frontend run test -- LapseLog TimerReadout Hours` | Every test passes | cli | pending |
-| 11 | The taller dialog fits the smallest window | Set the window to 800 x 600 and press `L` | The whole dialog shows, with nothing cut off and no sideways scrolling | browser | pending |
-| 12 | The new field looks right | At 1280 x 800 and 800 x 600, press `L` and choose a cause | The owner is happy with how `Minutes lost (optional)` sits between the causes and the day | human | 👤 human |
+| 11 | The dialog fits the smallest window | Set the window to 800 x 600 and press `L` | The whole dialog shows, with nothing cut off and no sideways scrolling | browser | pending |
+| 12 | The new field looks right | At 1280 x 800 and 800 x 600, press `L` and choose a cause | The owner is happy with how `Minutes lost (optional)` sits in one row with the day and the time | human | 👤 human |
+| 13 | The wheel doesn't change the minutes | Press `L`, `1`, Tab and type `20`. With the pointer over `Minutes lost (optional)`, turn the mouse wheel a few steps each way | The field still shows `20` and still has focus | browser | pending |
 
 ### Verification run
 - Skipped (--skip-verify)
@@ -82,9 +84,10 @@ Rows 1 to 9, 11 and 12 use the setup under "Minutes lost" in `docs/manual-tests/
 
 - `docs/architecture.md`: the timer, hours and lapse descriptions, the reload after a save, and the decisions in §3 and §4.
 - `docs/conventions/backend.md`: the new route field, what counts as a block that has just started, and where totals get lapses.
-- `docs/manual-tests/activity-lapse-log.md`: a "Minutes lost" section, and the new message for a time later today.
-- `docs/TODO.md`: a lapse logged by mistake now also affects the hours.
+- `docs/conventions/frontend.md`: when a number input needs the shared wheel guard.
+- `docs/manual-tests/activity-lapse-log.md`: a "Minutes lost" section, with a row for the wheel, and the new message for a time later today.
+- `docs/TODO.md`: a lapse logged by mistake now also affects the hours, where the wheel guard now lives, and the wheel in the "Fix the timer" dialog.
 
 ## 8. Recommendation
 
-Ready to merge. No changes suggested. Run row 11 first if you want to be sure of the layout.
+Ready to merge. No changes suggested.
