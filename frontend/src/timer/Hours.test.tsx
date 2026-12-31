@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LAPSE_LOGGED } from "../activity/openLapseLog";
 import App from "../App";
 import type { Hours } from "../api/hours";
 import { standInForModalDialogs } from "../test-dialogs";
@@ -97,6 +98,16 @@ describe("the Hours section", () => {
     expect(screen.queryByText(/days? off/i)).not.toBeInTheDocument();
     const asks = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
     expect(asks.filter((url) => url.includes("days-off"))).toEqual([]);
+  });
+
+  it("loads the totals again when a lapse is logged", async () => {
+    await open();
+    serve({ today_seconds: 60 });
+
+    act(() => void window.dispatchEvent(new Event(LAPSE_LOGGED)));
+    await pass();
+
+    expect(tile("Today").getByText("0h 01m")).toBeInTheDocument();
   });
 
   it("shows a dash for no average", async () => {

@@ -9,6 +9,10 @@ are written by ``miles.tasks.ordering`` alone.
 
 A tag exists only while a task has it, and a task is blocked on a tag only while
 it has that tag.
+
+Parents and subtasks are one level deep. A parent is a task with subtasks, in the
+inbox or a list. It is done exactly when all of them are, which only this module
+sets. Its own due date, deadline type, rough length, tags and block stay stored.
 """
 
 from collections.abc import Iterable
@@ -220,6 +224,85 @@ def delete_list(session: Session, list_id: int) -> int:
     return len(tasks)
 
 
+def _has_subtasks(session: Session, task_id: int) -> bool:
+    query = select(Task.id).where(Task.parent_id == task_id).limit(1)
+    return session.exec(query).first() is not None
+
+
+def is_unit(session: Session, task_id: int) -> bool:
+    """Whether a task is work of its own: it has no subtasks."""
+    _get_task(session, task_id)
+    return not _has_subtasks(session, task_id)
+
+
+def _parent(session: Session, parent_id: int) -> Task:
+    """The task ``parent_id``, if it can have subtasks."""
+    parent = _get_task(session, parent_id)
+    if parent.place == TaskPlace.SUBTASK:
+        raise TaskError(409, "parent_is_subtask", "A subtask can't have subtasks.")
+    if parent.place not in (TaskPlace.INBOX, TaskPlace.LIST):
+        raise TaskError(
+            409,
+            "parent_not_in_list",
+            "Only a task in the inbox or a list can have subtasks.",
+        )
+    return parent
+
+
+def _update_parent_status(session: Session, parent_id: int | None) -> None:
+    """Make a parent done exactly when all its subtasks are.
+
+    Call it after any change to a task's subtasks. A task left with none keeps
+    its status, and ``None`` is no parent.
+    """
+    if parent_id is None:
+        return
+    subtasks = ordering.members(session, ordering.under_parent(parent_id))
+    if not subtasks:
+        return
+    done = all(subtask.status == TaskStatus.DONE for subtask in subtasks)
+    parent = _get_task(session, parent_id)
+    if done == (parent.status == TaskStatus.DONE):
+        return
+    if done:
+        parent.status = TaskStatus.DONE.value
+        parent.completed_at = max(subtask.completed_at for subtask in subtasks)
+    else:
+        parent.status = TaskStatus.OPEN.value
+        parent.completed_at = None
+    session.add(parent)
+    session.flush()
+
+
+def _new_task(
+    session: Session,
+    container: ordering.Container,
+    title: str,
+    *,
+    notes: str = "",
+    due_date: date | None = None,
+    deadline_type: str | None = None,
+    rough_minutes: int | None = None,
+    tags: Iterable[str] = (),
+) -> Task:
+    """Check the fields, then add a task at the end of ``container``."""
+    title = _title(title)
+    notes = _notes(notes)
+    due_date, deadline_type = _deadline(due_date, deadline_type)
+    rough_minutes = _rough_minutes(rough_minutes)
+    names = _tag_names(tags)
+    task = Task(
+        title=title,
+        notes=notes,
+        due_date=due_date,
+        deadline_type=deadline_type,
+        rough_minutes=rough_minutes,
+    )
+    ordering.append(session, container, task)
+    _set_tags(session, task, names)
+    return task
+
+
 def create_inbox_task(
     session: Session,
     title: str,
@@ -231,21 +314,42 @@ def create_inbox_task(
     tags: Iterable[str] = (),
 ) -> Task:
     """The one way a top-level task is made: at the end of the inbox."""
-    title = _title(title)
-    notes = _notes(notes)
-    due_date, deadline_type = _deadline(due_date, deadline_type)
-    rough_minutes = _rough_minutes(rough_minutes)
-    names = _tag_names(tags)
-    task = Task(
-        title=title,
+    return _new_task(
+        session,
+        ordering.inbox(),
+        title,
         notes=notes,
-        place=TaskPlace.INBOX.value,
         due_date=due_date,
         deadline_type=deadline_type,
         rough_minutes=rough_minutes,
+        tags=tags,
     )
-    ordering.append(session, ordering.inbox(), task)
-    _set_tags(session, task, names)
+
+
+def create_subtask(
+    session: Session,
+    parent_id: int,
+    title: str,
+    *,
+    notes: str = "",
+    due_date: date | None = None,
+    deadline_type: str | None = None,
+    rough_minutes: int | None = None,
+    tags: Iterable[str] = (),
+) -> Task:
+    """A new task at the end of a parent's subtasks. A done parent reopens."""
+    _parent(session, parent_id)
+    task = _new_task(
+        session,
+        ordering.under_parent(parent_id),
+        title,
+        notes=notes,
+        due_date=due_date,
+        deadline_type=deadline_type,
+        rough_minutes=rough_minutes,
+        tags=tags,
+    )
+    _update_parent_status(session, parent_id)
     return task
 
 
@@ -299,6 +403,10 @@ def _completable(session: Session, task_id: int) -> Task:
         raise TaskError(
             409, "task_recurring", "A repeating task can't be completed this way."
         )
+    if _has_subtasks(session, task_id):
+        raise TaskError(
+            409, "parent_not_completable", "A parent is done when its subtasks are."
+        )
     return task
 
 
@@ -313,6 +421,7 @@ def complete_task(session: Session, task_id: int, *, clock: Clock) -> Task:
         task.completed_at = clock.now()
         _clear_block(session, task)
         session.flush()
+        _update_parent_status(session, task.parent_id)
     return task
 
 
@@ -324,6 +433,7 @@ def reopen_task(session: Session, task_id: int) -> Task:
         task.completed_at = None
         session.add(task)
         session.flush()
+        _update_parent_status(session, task.parent_id)
     return task
 
 
@@ -343,6 +453,12 @@ def block_task(
         )
     if (reason == BlockedReason.UNAVAILABLE) != (tag is not None):
         raise _invalid("Name a tag when, and only when, something is unavailable.")
+    if _has_subtasks(session, task_id):
+        raise TaskError(
+            409,
+            "parent_not_blockable",
+            "A parent can't be blocked. Block a subtask instead.",
+        )
     if task.status != TaskStatus.OPEN:
         raise TaskError(409, "task_done", "A done task can't be blocked.")
     tag_id = None
@@ -386,34 +502,59 @@ def move_task(
     *,
     place: str,
     list_id: int | None = None,
+    parent_id: int | None = None,
     before_id: int | None = None,
 ) -> Task:
-    """Move a top-level task within or between the inbox and the lists.
+    """Move a task within or between the inbox, the lists and parents.
 
-    ``place`` is ``inbox``, or ``list`` with a ``list_id``. The task goes directly
-    before ``before_id``, or to the end with ``None``. Moving from the inbox to a
-    list is triage.
+    ``place`` is ``inbox``, ``list`` with a ``list_id``, or ``subtask`` with a
+    ``parent_id``. The task goes directly before ``before_id``, or to the end with
+    ``None``. Moving from the inbox to a list is triage. A task's subtasks go with
+    it.
     """
     task = _get_task(session, task_id)
-    if task.place not in (TaskPlace.INBOX, TaskPlace.LIST):
+    if task.place not in (TaskPlace.INBOX, TaskPlace.LIST, TaskPlace.SUBTASK):
         raise TaskError(409, "task_not_movable", "That task can't be moved.")
-    if place == TaskPlace.INBOX and list_id is None:
+    if place == TaskPlace.INBOX and list_id is None and parent_id is None:
         destination = ordering.inbox()
-    elif place == TaskPlace.LIST and list_id is not None:
+    elif place == TaskPlace.LIST and list_id is not None and parent_id is None:
         _get_list(session, list_id)
         destination = ordering.in_list(list_id)
+    elif place == TaskPlace.SUBTASK and list_id is None and parent_id is not None:
+        if parent_id == task_id:
+            raise TaskError(409, "task_own_parent", "A task can't be its own subtask.")
+        _parent(session, parent_id)
+        if _has_subtasks(session, task_id):
+            raise TaskError(
+                409,
+                "task_has_subtasks",
+                "A task with subtasks can't become a subtask.",
+            )
+        destination = ordering.under_parent(parent_id)
     else:
-        raise _invalid("Move a task to the inbox or to one list.")
+        raise _invalid("Move a task to the inbox, to one list or under one task.")
+    old_parent_id = task.parent_id
     ordering.move(session, _container(task), destination, task, before_id)
+    _update_parent_status(session, old_parent_id)
+    _update_parent_status(session, parent_id)
     return task
 
 
-def delete_task(session: Session, task_id: int) -> None:
-    """Delete a task for good. Its subtasks go with it."""
+def delete_task(session: Session, task_id: int) -> int:
+    """Delete a task for good. Its subtasks go with it.
+
+    Returns how many subtasks were deleted.
+    """
     task = _get_task(session, task_id)
+    # Ids only: rows that the database's cascade deletes mustn't be loaded.
+    query = select(Task.id).where(Task.parent_id == task_id)
+    subtasks = len(session.exec(query).all())
+    parent_id = task.parent_id
     container = _container(task)
     if container is None:
         session.delete(task)
     else:
         ordering.remove(session, container, task)
     _delete_unused_tags(session)
+    _update_parent_status(session, parent_id)
+    return subtasks

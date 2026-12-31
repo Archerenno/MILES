@@ -8,6 +8,8 @@ export const RELOAD_MS = 60_000;
 export interface Reloaded<T> {
   value: T | null;
   failed: boolean;
+  /** Loads again now. */
+  reload: () => void;
 }
 
 const isVisible = () => document.visibilityState !== "hidden";
@@ -70,5 +72,5 @@ export function useReloaded<T>(get: (signal: AbortSignal) => Promise<T>): Reload
     };
   }, [reload, current]);
 
-  return load;
+  return { ...load, reload };
 }
