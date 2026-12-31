@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LAPSE_LOGGED } from "../activity/openLapseLog";
 import App from "../App";
 import type { Hours } from "../api/hours";
 import { standInForModalDialogs } from "../test-dialogs";
@@ -88,6 +89,16 @@ describe("the Hours section", () => {
     expect(tile("Average per working day").getByText("12h 35m")).toBeInTheDocument();
     expect(tile("Off task today").getByText("0h 00m")).toBeInTheDocument();
     expect(screen.queryByText(/flagged/)).not.toBeInTheDocument();
+  });
+
+  it("loads the totals again when a lapse is logged", async () => {
+    await open();
+    serve({ today_seconds: 60 });
+
+    act(() => void window.dispatchEvent(new Event(LAPSE_LOGGED)));
+    await pass();
+
+    expect(tile("Today").getByText("0h 01m")).toBeInTheDocument();
   });
 
   it("shows a dash for no average", async () => {

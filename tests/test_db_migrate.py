@@ -71,6 +71,7 @@ def test_second_call_changes_nothing(
         "question",
         "sqlite_sequence",
         "system",
+        "system_change",
         "system_primitive",
         "tag",
         "task",

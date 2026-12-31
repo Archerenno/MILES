@@ -15,6 +15,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    StrictInt,
     model_validator,
 )
 from pydantic_core import PydanticCustomError
@@ -186,6 +187,8 @@ class LapseBody(BaseModel):
     note: str | None = None
     day: Day | None = None
     time: str | None = None
+    # Strict, so that "20", 20.0 and true aren't taken for a number of minutes.
+    minutes: StrictInt | None = None
 
 
 @router.post("/lapses", status_code=201, response_model=EntryResponse)
@@ -199,6 +202,7 @@ def post_lapse(
             note=body.note,
             day=body.day,
             time=body.time,
+            minutes=body.minutes,
             zone=zone,
         )
     except InvalidEntry as error:

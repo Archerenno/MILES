@@ -75,6 +75,7 @@ function message(id: number, text: string, extra: Partial<ChatMessage> = {}): Ch
     advisory: null,
     outcome: null,
     context_headings: null,
+    skipped_files: null,
     ...extra,
   };
 }
@@ -409,6 +410,68 @@ describe("The clear dialog with a question", () => {
     await reply(json(page([])));
 
     expect(rows()).toEqual(["Theirs"]);
+  });
+});
+
+describe("Typing /clear", () => {
+  const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
+
+  beforeEach(() => {
+    conversation = page([message(1, "Invented message")]);
+  });
+
+  it.each(["/clear", " /Clear \n"])("clears without asking or sending a message: %j", async (typed) => {
+    await openChat();
+    type(typed);
+    await ctrlEnter();
+    await ctrlEnter(); // a second press does nothing
+    expect(dialog()).not.toBeInTheDocument();
+    await reply(json({ cleared: true }));
+
+    expect(posts()).toEqual(["POST /api/chat/conversations"]);
+    expect(rows()).toEqual([]);
+    expect(box()).toHaveValue("");
+    expect(document.activeElement).toBe(box());
+  });
+
+  it.each(["clear", "/clear the table", "what does /clear do?"])(
+    "sends other text as a message: %j",
+    async (typed) => {
+      await openChat();
+      type(typed);
+      await ctrlEnter();
+      expect(posts()).toEqual(["POST /api/chat/messages"]);
+    },
+  );
+
+  it.each([
+    ["reply_in_progress", 409, "MILES is still answering. Try again once it has."],
+    ["internal_error", 500, "Couldn't clear the chat."],
+  ])("keeps the messages and the command after %s", async (code, httpStatus, text) => {
+    await openChat();
+    type("/clear");
+    await ctrlEnter();
+    await reply(json({ detail: "Made up.", code }, httpStatus));
+
+    expect(status()).toHaveTextContent(text);
+    expect(rows()).toEqual(["Invented message"]);
+    expect(box()).toHaveValue("/clear");
+
+    // It can be tried again.
+    await ctrlEnter();
+    await reply(json({ cleared: true }));
+    expect(rows()).toEqual([]);
+    expect(status()).not.toHaveTextContent(text);
+  });
+
+  it("waits while a message is being sent", async () => {
+    await openChat();
+    type("Invented second");
+    await ctrlEnter();
+    type("/clear");
+    await ctrlEnter();
+    expect(posts()).toEqual(["POST /api/chat/messages"]);
+    expect(status()).toHaveTextContent("MILES is still answering.");
   });
 });
 

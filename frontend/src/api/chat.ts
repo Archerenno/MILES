@@ -40,6 +40,8 @@ export interface ChatMessage {
   advisory: boolean | null;
   outcome: "ok" | "truncated" | "refused" | null;
   context_headings: string[] | null;
+  /** Names of the files left out of the reply. */
+  skipped_files: string[] | null;
 }
 
 export interface Conversation {
