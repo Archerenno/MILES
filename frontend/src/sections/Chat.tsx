@@ -147,6 +147,7 @@ function MessageRow({
 }) {
   const descriptionId = useId();
   const headings = message?.context_headings ?? [];
+  const skipped = message?.skipped_files ?? [];
 
   return (
     <li className="message">
@@ -166,6 +167,11 @@ function MessageRow({
       </p>
       <p className="message-text">{text}</p>
       {headings.length > 0 && <ChatSources headings={headings} />}
+      {skipped.length > 0 && (
+        <p className="message-note">
+          {skipped.length} {skipped.length === 1 ? "file" : "files"} left out: {skipped.join(", ")}
+        </p>
+      )}
       {message?.reply_status === "failed" && !retrying && (
         <div className="message-failed">
           <p className="message-note message-failure">
