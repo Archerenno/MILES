@@ -358,3 +358,8 @@ Open follow-ups that were deferred rather than fixed.
 - **The backup container has only been run on Linux.** Run [`manual-tests/backup-container.md`](manual-tests/backup-container.md) once on the owner's Windows PC before relying on backups. (From PR #381.)
 - **The backup archive has only been run on Linux.** Run [`manual-tests/backup-archive.md`](manual-tests/backup-archive.md) once on the owner's Windows PC before relying on backups: its link row makes a real junction there, which the automated test only imitates. Also try a private file that another program holds locked, which should give `source_unreadable`. (From PR #398.)
 - **Owner to confirm: one private file that can't be read fails the whole backup.** So does a missing private folder. The alternative, a backup without that file, could go unnoticed until a restore. (From PR #398.)
+
+## System changes (ML-40)
+
+- **For the drafting call (T4, #421): tell Claude where not to add blank lines.** Blank lines count as text of the edit, so the prompt should ask for none before the first `CONFLICT`, at the end of the reply, before `SECTION`, or between `SECTION` and `FIND`. It should also ask for no closing remarks or code fence: after `REPLACE` they read as replacement text, and only the owner's review can catch them. (From PR #445's review.)
+- **Owner to confirm: some sections can't be changed by request.** A section with a line that looks like the reply format, for example one starting `CONFLICT:`, is always refused, with the same failure as any unusable reply. If that happens with a real document, the format needs rarer keywords. (From #420.)

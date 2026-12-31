@@ -123,6 +123,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 66. [Manual Backup Files Testing (dev/test-only)](#66-manual-backup-files-testing-devtest-only)
 67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
 68. [Manual Editable Documents Testing (dev/test-only)](#68-manual-editable-documents-testing-devtest-only)
+69. [Manual Drafted Edit Testing (dev/test-only)](#69-manual-drafted-edit-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6143,3 +6144,7 @@ Covers the database snapshot and the archive inside a backup (PR #398, issue #36
 ## 68. Manual Editable Documents Testing (dev/test-only)
 
 Covers reading a system document without losing anything, and changing one range of its lines (PR #431, issue #418). The rows are in [`manual-tests/editable-documents.md`](manual-tests/editable-documents.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 69. Manual Drafted Edit Testing (dev/test-only)
+
+Covers reading Claude's reply to a request for a system change, and refusing any reply that isn't a certain edit (PR #445, issue #420). The rows are in [`manual-tests/drafted-edit.md`](manual-tests/drafted-edit.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
