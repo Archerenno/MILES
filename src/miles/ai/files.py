@@ -7,9 +7,10 @@ active system document), the text files directly in ``notes/`` and
 
 A link anywhere inside the private folder is skipped, so no name can lead to a
 file outside those places. Every resolved path also passes
-``check_private_dir``. A file that can't be read is skipped. Nothing is logged
-and nothing raises for a problem with a file or folder, so no name or path can
-reach an error.
+``check_private_dir``. A file that is over 1 MiB, damaged or can't be read is
+skipped, and its name alone can be collected, to show the owner. Nothing is
+logged and nothing raises for a problem with a file or folder, so no name or path
+can reach an error.
 """
 
 import os
@@ -62,8 +63,14 @@ class OwnerFile:
     """When the tickets were copied, in local time."""
 
 
-def load_owner_files(settings: Settings) -> list[OwnerFile]:
-    """Every readable document in the listed places, always in the same order."""
+def load_owner_files(
+    settings: Settings, skipped: list[str] | None = None
+) -> list[OwnerFile]:
+    """Every readable document in the listed places, always in the same order.
+
+    The name of each file that is over 1 MiB, damaged or can't be read is added
+    to ``skipped``: the file name only, with no folder.
+    """
     try:
         repo_root = find_repo_root()
         root = settings.private_dir.resolve()
@@ -92,6 +99,8 @@ def load_owner_files(settings: Settings) -> list[OwnerFile]:
     if text := reader.read("onenote", "lists.md"):
         files.append(OwnerFile(Source.LISTS, "OneNote lists", _lines(text)))
     files += _reminder_lists(reader)
+    if skipped is not None:
+        skipped += reader.skipped
     return files
 
 
@@ -101,6 +110,11 @@ class _Reader:
     def __init__(self, root: Path, repo_root: Path) -> None:
         self._root = root
         self._repo_root = repo_root
+        self.skipped: list[str] = []
+
+    def _skip(self, path: Path) -> None:
+        # A name that isn't valid text could be neither stored nor sent.
+        self.skipped.append(path.name.encode(errors="replace").decode())
 
     def _real(self, path: Path) -> bool:
         """Whether ``path`` is what it says: no link leads elsewhere."""
@@ -138,9 +152,14 @@ class _Reader:
                 return None
             with open(path, "rb") as file:
                 data = file.read(MAX_DOCUMENT_BYTES + 1)
+        except FileNotFoundError, NotADirectoryError:
+            return None  # Not there, which is normal.
         except OSError, ValueError:
+            self._skip(path)
             return None
-        if len(data) > MAX_DOCUMENT_BYTES:
+        # A text file never holds a NUL byte, so one that does is damaged.
+        if len(data) > MAX_DOCUMENT_BYTES or b"\0" in data:
+            self._skip(path)
             return None
         text = data.removeprefix(b"\xef\xbb\xbf").decode("utf-8", errors="replace")
         text = text.replace("\r\n", "\n").replace("\r", "\n")

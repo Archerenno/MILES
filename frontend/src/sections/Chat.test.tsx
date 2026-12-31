@@ -34,6 +34,7 @@ function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): Chat
     advisory: null,
     outcome: null,
     context_headings: null,
+    skipped_files: null,
     ...extra,
   };
 }
@@ -178,6 +179,32 @@ describe("Chat", () => {
       "Reasoned from your rules text, not checked by the rules engine.",
     );
     expect(within(reply!).getByText("from: Gears, Rotation")).toBeInTheDocument();
+  });
+
+  it.each([
+    [["broken.txt"], "1 file left out: broken.txt"],
+    [["broken.txt", "huge.txt"], "2 files left out: broken.txt, huge.txt"],
+  ])("says which files a reply left out: %j", async (skipped_files, note) => {
+    serve([owner(1, "What now?"), { ...miles(2, "Polish.", ["Gears"]), skipped_files }]);
+    await openChat();
+
+    const reply = rows()[1]!;
+    const titles = within(reply).getByText("from: Gears");
+    expect(titles.nextElementSibling).toHaveTextContent(note);
+    expect(titles.nextElementSibling).toHaveClass("message-note");
+    expect(rows()[0]).not.toHaveTextContent("left out");
+  });
+
+  it("says which files were left out when a reply used none", async () => {
+    serve([owner(1, "Hello"), { ...miles(2, "Hello."), skipped_files: ["broken.txt"] }]);
+    await openChat();
+    expect(rows()[1]).toHaveTextContent("1 file left out: broken.txt");
+  });
+
+  it.each([[[]], [null]])("says nothing when no file was left out: %j", async (skipped_files) => {
+    serve([owner(1, "Hello"), { ...miles(2, "Hello."), skipped_files }]);
+    await openChat();
+    expect(rows()[1]).not.toHaveTextContent("left out");
   });
 
   it("leaves out the headings line when a reply used none", async () => {
@@ -465,6 +492,14 @@ describe("Chat", () => {
       } else {
         expect(list(row)).toBe(short);
       }
+    });
+
+    it("keeps the note on left out files outside the closed list", async () => {
+      serve([owner(1, "One"), { ...miles(2, "First.", LONG), skipped_files: ["broken.txt"] }]);
+      await openChat();
+      const button = toggle(rows()[1]!);
+      expect(button).not.toHaveTextContent("left out");
+      expect(button.nextElementSibling).toHaveTextContent("1 file left out: broken.txt");
     });
 
     it("keeps the closed list on one line", () => {
