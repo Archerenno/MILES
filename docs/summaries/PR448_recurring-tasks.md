@@ -7,7 +7,7 @@ Criticality: med
 Rated: 535356963283fb1a9cb33fac42827330967d5c3b
 
 - Technical risk: med. This is normal feature work across three modules of the task service, including the shared code that keeps tasks in order. If it's subtly wrong, a repeating task could land on the wrong date, a missed day could go unrecorded, or a list could lose its order (§4). No route, screen or other feature calls it yet, so there is no real task data to damage, and reverting the PR would put everything right. There is no new table, database revision or dependency. One behaviour has no automated test of its own (§4.5).
-- Design decisions: low. The owner can't see or use any of this yet. The rules in §3 will shape how repeating tasks feel once a screen uses them, but most come from the epic's approved scope and the rest fill in details.
+- Design decisions: low. The owner can't see or use any of this yet. The rules in §3 will shape how repeating tasks feel once a screen uses them, but the main ones come from the issue and the epic's approved scope, and the rest fill in details.
 - Considered higher: high on both axes. Technical: catch-up changes stored dates without being asked, but nothing runs it yet and no real data exists. Design: repeating tasks are a core idea of the task system, but the task that makes them work end to end, with routes and screens, is the one to rate high.
 - Criteria resting only on testing-table rows: 12 (only the part where changing the rule alone closes missed occurrences)
 
