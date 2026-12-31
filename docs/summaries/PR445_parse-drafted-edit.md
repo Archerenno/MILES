@@ -3,8 +3,9 @@
 Issue [#420](https://github.com/Archerenno/MILES/issues/420), a task of epic #146 (system changes by request). [Plan](../../plan/issue-420-parse-drafted-edit.md).
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 Rated: b3b5ceefdd8029d9d84e0b725ff290fd8e935ca8
+Raised from low by the pipeline: §5.1 is a question about the owner's private documents that no agent could check.
 
 - Technical risk: low. One new module that nothing calls, with tests for every acceptance criterion. It reads and writes no files, makes no paid call and stores nothing. If it were wrong, a later task could show the owner a wrong draft, but no document can change through it today. Reverting the PR puts everything right.
 - Design decisions: low. Nothing the owner experiences changes yet (§3).
