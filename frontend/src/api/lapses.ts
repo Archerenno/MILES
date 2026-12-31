@@ -17,6 +17,8 @@ export interface NewLapse {
   day?: string;
   /** `HH:MM`, local. */
   time?: string;
+  /** Minutes lost, 1 to 240. */
+  minutes?: number;
 }
 
 /** Stores one lapse. It can't be removed afterwards, so call this once for each Save. */
