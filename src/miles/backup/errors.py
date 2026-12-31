@@ -26,6 +26,12 @@ class Failure(StrEnum):
     ARCHIVE_UNSAFE = "archive_unsafe"
     CONTENTS_MISMATCH = "contents_mismatch"
     NEWER_THAN_CODE = "newer_than_code"
+    INCOMPLETE_SETTINGS = "incomplete_settings"
+    DESTINATION_MISSING = "destination_missing"
+    DESTINATION_UNSAFE = "destination_unsafe"
+    VERIFY_FAILED = "verify_failed"
+    UNEXPECTED = "unexpected"
+    STOPPED = "stopped"
 
 
 class BackupError(Exception):

@@ -526,6 +526,12 @@ def test_the_failure_codes() -> None:
         "archive_unsafe",
         "contents_mismatch",
         "newer_than_code",
+        "incomplete_settings",
+        "destination_missing",
+        "destination_unsafe",
+        "verify_failed",
+        "unexpected",
+        "stopped",
     ]
 
 
