@@ -182,14 +182,16 @@ describe("Chat", () => {
     expect(within(reply!).getByText("from: Gears, Rotation")).toBeInTheDocument();
   });
 
-  it("shows the dates of the older messages a reply used", async () => {
-    const used = { ...miles(2, "A made-up reply."), recalled_dates: ["2030-11-03", "2031-01-20"] };
-    const unused = { ...miles(4, "Another one."), recalled_dates: [] };
-    serve([owner(1, "A question"), used, owner(3, "Next"), unused]);
+  it("ends a reply's sources with the dates of the older messages it used", async () => {
+    const used = { ...miles(2, "A made-up reply.", ["Gears"]), recalled_dates: ["2030-11-03"] };
+    const unused = { ...miles(4, "Another one.", ["Gears"]), recalled_dates: [] };
+    const alone = { ...miles(6, "A third.", []), recalled_dates: ["2031-01-20"] };
+    serve([owner(1, "A question"), used, owner(3, "Next"), unused, owner(5, "Last"), alone]);
     await openChat();
 
-    expect(screen.getByText("used older messages from: 3 Nov 2030, 20 Jan 2031")).toBeInTheDocument();
-    expect(screen.getAllByText(/used older messages/)).toHaveLength(1);
+    expect(screen.getByText("from: Gears, older messages (3 Nov 2030)")).toBeInTheDocument();
+    expect(screen.getByText("from: Gears")).toBeInTheDocument();
+    expect(screen.getByText("from: older messages (20 Jan 2031)")).toBeInTheDocument();
   });
 
   it.each([
@@ -505,15 +507,18 @@ describe("Chat", () => {
       }
     });
 
-    it("shows the older-message dates in full beside a closed list", async () => {
+    it("keeps the older-message dates inside the closed list", async () => {
+      const user = userEvent.setup();
       const used = { ...miles(2, "First.", LONG), recalled_dates: ["2030-11-03", "2031-01-20"] };
       serve([owner(1, "One"), used]);
       await openChat();
       const row = rows()[1]!;
       expect(list(row)).toBe(SHORT);
-      const dates = within(row).getByText("used older messages from: 3 Nov 2030, 20 Jan 2031");
-      expect(toggle(row)).not.toContainElement(dates);
-      expect(toggle(row).compareDocumentPosition(dates)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(row).not.toHaveTextContent("older messages");
+      await user.click(toggle(row));
+      expect(list(row)).toBe(
+        `from: ${LONG.join(", ")}, older messages (3 Nov 2030, 20 Jan 2031)`,
+      );
     });
 
     it("keeps the note on left out files outside the closed list", async () => {
