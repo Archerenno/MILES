@@ -1,12 +1,12 @@
 # PR #438: park a task, and the flow block
 
-Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Approved in review round 1 at `bb9eb88` and again in round 2 at `bec7b25`, with no declined rounds. Between the two, `main` was merged in, this branch's database revision was put after the one that had arrived there, and a small bug in the returns was fixed (§2.6).
+Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Reviewed four times: approved at `bb9eb88` and `bec7b25`, declined at `e31519d` by a thorough review, and approved at `3068bfa` after the fix. Another thorough review follows this summary. §2.6 says what the two revisions changed.
 
 ## 1. Criticality
 Criticality: med
-Rated: bec7b25e61b306da769f48a07aff3a91a3e3e078
+Rated: 3068bface237c653f925db4ab7d6b2b3c9affc66
 
-- Technical risk: med. The change spans the database, the timer rules, the API and the shell, and adds two tables without touching existing rows. If the rules are wrong, a parked task may not come back, may come back twice or may cost the wrong debt; focus timer runs are only read, except that a flow block can start one. Reverting puts this right, but only after a database downgrade that deletes the parks, because older code won't start on a newer database (§4.1). It also took two review rounds.
+- Technical risk: med. The change spans the database, the timer rules, the API and the shell, and adds two tables without touching existing rows. If the rules are wrong, a parked task may not come back, may come back twice or may cost the wrong debt; focus timer runs are only read, except that a flow block can start one. Reverting puts this right, but only after a database downgrade that deletes the parks, because older code won't start on a newer database (§4.1). It also took four reviews, one of them declined, and both behaviour bugs fixed since the first approval were in how returned and closed parks are treated after a run is fixed, so that is the part most likely to hold another.
 - Design decisions: med. Parking a task (§3.1) and the flow block (§3.2) are new, optional actions beside the focus timer. The owner will notice them, but the timer, the hours and everything else work as before.
 - Considered higher: high on the design axis, because this is the first time MILES puts a price on something and refuses an action. It didn't apply because this is a small trial version: the debt has no effect on anything yet, and nothing outside these two actions is held back. The rules engine (#7) is where that becomes core. High on the technical axis didn't apply because the new tables start empty and are easy to change later.
 - Criteria resting only on testing-table rows: none
@@ -31,10 +31,14 @@ Parks, drops, returns and flow blocks go into the activity history, without the 
 ### 2.6 Compared with the plan
 Built as planned. Starting a flow block from an idle timer still shows the pre-session checklist first, as the plan says.
 
-Two things changed after the first approval:
+Two revisions followed the first approval. The first changed two things:
 
 - **The database revision follows `main` again.** PR #409 had added a revision after the same one as this branch, and MILES refuses to start with two newest revisions. This branch's `d4ef9a47a572` now follows `688671996607`, so there is one.
 - **A dropped or replaced park is never marked as returned.** In two rare cases the history could get a return that didn't happen: when a run left going was fixed afterwards, or when the return time was lowered in the settings. Automated tests now cover both, for a dropped and for a replaced park.
+
+The second revision fixed what the declined review found, and merged `main` (`68fbfc0`), without conflicts:
+
+- **Fixing a run left going no longer delays the next task.** Suppose a task came back during a run that was left going, and the owner then fixed that run to fewer minutes. The on-task time that had earned the return was gone, but MILES still took a full 15 minutes for it. The next task's countdown stuck at 15:00, and it returned after 30 on-task minutes instead of 15. Now a returned task takes only the time that still exists up to its return, at most one full turn. The same holds if it is dropped afterwards, or if the return time is changed in the settings. The task itself stays returned. Automated tests cover all of these, and row 26 tries the first (`_settle` in `src/miles/timer/parking.py`).
 
 ## 3. Design decisions
 
@@ -74,25 +78,25 @@ It shows on every screen, only while there is something to say, and pushes the p
 
 - `Alt P` and `Alt B` haven't been tried in the Windows desktop window (row 22), nor has the browser's drop-down of earlier names been seen (row 21).
 - "The next day" was only tried in the running app by moving dates in a temporary database. The automated tests use a fake clock.
-- `main` hadn't moved past the merge (`fc7403a`) when this was written, so the branch merges cleanly, with one newest revision. If another PR with a database revision merges first, this branch's revision must be put after it again, or MILES won't start.
+- `main` hadn't moved past the merge (`68fbfc0`) when this was written, so the branch merges cleanly, with one newest revision (`d4ef9a47a572`). If another PR with a database revision merges first, this branch's revision must be put after it again, or MILES won't start.
 - Confirm the assumptions in §3 and the look of the card and dialog.
-- `npm run check` fails on the cloud machine only in 2 iCloud tests, because of its proxy. The reviewer confirmed that they pass with the proxy variables unset, and CI is green on `bec7b25`.
+- `npm run check` fails on the cloud machine only in 2 iCloud tests, because of its proxy. The reviewer confirmed that they pass with the proxy variables unset, and CI is green on `3068bfa`.
 
 ## 6. Docs updated
 
-- `docs/architecture.md`: where the parking code is, the three routes, the four settings, the tables, and a section on why it works this way, now with the rule for closed parks.
+- `docs/architecture.md`: where the parking code is, the three routes, the four settings, the tables, and a section on why it works this way, now with the rules for closed parks and for returned ones after a fix.
 - `docs/conventions/backend.md`: rules for changing the parking code.
 - `docs/design.md`: the parking card and the park dialog, as not yet confirmed.
 - `docs/TODO.md`: a section with the open points in §4 and §5, the undo command, and the two new shortcuts. The point about wrongly returned parks is gone, because it is fixed.
 - `docs/setup/local-setup.md`: the four settings.
-- `docs/manual-tests/park-flow-block.md`: new, with the setup and rows 1 to 22.
+- `docs/manual-tests/park-flow-block.md`: new, with the setup and rows 1 to 22, and row 26 as its row 23.
 - `docs/manual-tests/command-palette.md`: the two new actions, and `go to systems`, which was missing.
 - `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/focus-timer-tables.md`: the newest revision, the two tables and the new history kinds in the rows that list them.
 - `README.md`: the focus timer's line.
 
 ## 7. Manual testing for this branch
 
-Rows 1 to 22 need the setup block in [`docs/manual-tests/park-flow-block.md`](../manual-tests/park-flow-block.md), which also defines "the card", "the timer line" and the commands. They run in order. Rows 23 and 24 use any running MILES, and row 25 the setup of §10 in `docs/TESTING_AND_EVALUATION.md`.
+Rows 1 to 22 need the setup block in [`docs/manual-tests/park-flow-block.md`](../manual-tests/park-flow-block.md), which also defines "the card", "the timer line" and the commands. They run in order. Rows 23 and 24 use any running MILES, row 25 the setup of §10 in `docs/TESTING_AND_EVALUATION.md`, and row 26 the same setup block as rows 1 to 22.
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
@@ -121,12 +125,13 @@ Rows 1 to 22 need the setup block in [`docs/manual-tests/park-flow-block.md`](..
 | 23 | The palette lists everything, with shortcuts | Open `/` and press Ctrl+K | Fourteen rows in this order: `go to home`, `go to chat`, `go to calendar`, `go to hours` with `Alt H`, `go to systems`, `log a lapse` with `L`, `start or resume the timer` with `Alt S`, `pause the timer for a need` with `Alt N`, `pause the timer off task` with `Alt O`, `stop the timer` with `Alt X`, `park a task` with `Alt P`, `start a flow block` with `Alt B`, `close the timer warning` with `Alt W`, `show keyboard shortcuts` with `?`. The first is outlined | browser | pending |
 | 24 | Shortcut help | Open `/` and press `?`. Press Esc. Press `?` again and activate `close` | A dialog headed `Keyboard shortcuts` lists `go to hours` `Alt H`, `log a lapse` `L`, `start or resume the timer` `Alt S`, `pause the timer for a need` `Alt N`, `pause the timer off task` `Alt O`, `stop the timer` `Alt X`, `park a task` `Alt P`, `start a flow block` `Alt B`, `close the timer warning` `Alt W`, `open the command palette` `Ctrl K` and `show keyboard shortcuts` `?`. Esc and `close` both close it | browser | pending |
 | 25 | One step down removes only the park and flow block tables | `. "$TEMP/miles-pr77/env.sh"; export MILES_DB_PATH="$W/down/miles.db"; npm run alembic -- upgrade head; show \| grep "^CREATE TABLE" \| cut -c1-30; npm run alembic -- downgrade -1; show; npm run alembic -- current` | 30 `CREATE TABLE` lines, one of them for `park`. Then SQL with 28 `CREATE TABLE` lines (none for `park` or `flow_block`), the value `688671996607` and `DELETE FROM "sqlite_sequence";`. Then `688671996607` | cli | pending |
+| 26 | Fixing a run left going doesn't delay the next task | Uses its own database, so it can run at any point after the setup. `. "${TEMP:-/tmp}/miles-park/env.sh"; down; export MILES_DB_PATH="$W/fixed.db"; rm -f "$W"/fixed.db*; up; for n in First Second; do post parking/parks "{\"name\": \"Synthetic $n\", \"reason\": \"Long\"}" > /dev/null; done; nextday; post timer/start '{}' > /dev/null; skip 960; curl -s "$URL/api/parking"; echo; skip 15000; post timer/fix '{"minutes": 0}' > /dev/null; post timer/start '{}' > /dev/null; sleep 20; curl -s "$URL/api/parking"; echo; parks; down; export MILES_DB_PATH="$W/miles.db"; up` | After `down`, `up`, `a day has passed` and `skipped 960 seconds`, only `Synthetic Second` is under `"waiting"`, with `"remaining_seconds"` just under 840. After `skipped 15000 seconds` it is alone there again, with `"remaining_seconds"` between 870 and 885, so it is counting down and not stuck at 900. Then `Synthetic First \| Long \| - \| 900 \| returned`, `Synthetic Second \| Long \| - \| 900 \| out`, `down` and `up` | cli | pending |
 
 ### Verification run
 - Skipped (cloud session, `/autoship-land` runs the table on the laptop)
 
-While this was written, rows 2 to 20 were tried once in Chromium and the shell on Linux at `bb9eb88`, and gave the expected output. This rerun of the summary didn't try them again. That doesn't replace the run on the laptop.
+Tried on Linux in the cloud, which doesn't replace the run on the laptop: rows 2 to 20 once at `bb9eb88` and row 26 at `3068bfa`, both with the expected output. The builder also ran rows 1 to 10 at the revised code. Rows 11 to 25 weren't rerun after the second revision.
 
 ## 8. Ready to merge? Suggested changes
 
-Ready to merge once the testing table has been run on the laptop. No changes are needed first. Worth considering later, and in `docs/TODO.md`: let the card's messages be closed (§4.3).
+Ready to merge once the next thorough review approves and the testing table has been run on the laptop. No changes are needed first. Worth considering later, and in `docs/TODO.md`: let the card's messages be closed (§4.3).
