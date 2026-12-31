@@ -175,11 +175,16 @@ def test_a_real_backup_unpacks_to_the_same_files_and_database(
     migrate_to_head(staged.settings)
     install.db.unlink()
     install.db = staged.settings.db_path
+    # Over 100 characters, so tar needs an extended header for it, in any format.
+    # Not much over: with long paths off, Windows stops at 259 characters, and
+    # pytest's folder and the staging folders take most of them.
+    long_name = "notes/" + "x" * 106 + ".txt"
     files = {
         "goals.txt": b"made-up goals",
         "systems/active-system.md": b"# made up",
         "systems/empty.md": b"",
-        "notes/n\u00f6t " + "x" * 150 + ".txt": b"long",
+        "notes/n\u00f6t ascii.txt": b"not ascii",
+        long_name: b"long",
         "big.bin": bytes(range(256)) * 10_000,
     }
     for name, data in files.items():
@@ -189,6 +194,8 @@ def test_a_real_backup_unpacks_to_the_same_files_and_database(
 
     result = staged.unpack()
 
+    # The staged copy is the longest path of the test. Keep it short enough.
+    assert len(str(result.private / long_name)) - len(str(tmp_path)) <= 150
     assert result.manifest == written
     assert result.database == staged.staging / "database" / "miles.db"
     assert result.private == staged.staging / "private"

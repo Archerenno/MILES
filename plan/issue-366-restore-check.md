@@ -40,4 +40,5 @@ From the issue's constraints:
 - ASSUMED: A manifest with a `format_version` other than 1 is `unsupported_version`; a missing, misplaced or unreadable manifest is `contents_mismatch`.
 - ASSUMED: A database with no revision stamp passes, because it names no revision this code doesn't know. MILES stamps every database it runs on.
 - ASSUMED: A backup file that can't be opened or read gives the existing code `destination_unreadable` (because scope §3.9 lists no other code for it, and the automatic check reads from the destination).
+- ASSUMED: Long paths on Windows are left to the tasks that own the staging folder (T6, T9, T10). With long path support off, a private file whose path fits can be too long once staged: scope §3.7's `backup-work/restore/private/` adds 28 characters, and the check then gives `write_failed`. Nothing is lost or written elsewhere. Writing staging through `\\?\` paths here alone would be unsafe, because the caller's removal would also need them, or plain copies would stay behind.
 - ASSUMED: A staging folder that isn't empty is a caller's bug and raises `ValueError` before anything is read.
