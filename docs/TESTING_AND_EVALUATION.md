@@ -122,6 +122,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 65. [Manual Backup Container Testing (dev/test-only)](#65-manual-backup-container-testing-devtest-only)
 66. [Manual Backup Files Testing (dev/test-only)](#66-manual-backup-files-testing-devtest-only)
 67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
+71. [Manual Waterfall Schema Testing (dev/test-only)](#71-manual-waterfall-schema-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6138,3 +6139,7 @@ Covers backup file names, the set id, listing and the retention rule (PR #399, i
 ## 67. Manual Backup Archive Testing (dev/test-only)
 
 Covers the database snapshot and the archive inside a backup (PR #398, issue #365). The rows are in [`manual-tests/backup-archive.md`](manual-tests/backup-archive.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 71. Manual Waterfall Schema Testing (dev/test-only)
+
+Covers the `waterfall` kind of primitive, schema only (PR #443, issue #120). The rows are in [`manual-tests/waterfall-schema.md`](manual-tests/waterfall-schema.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup` and `npm run build`.
