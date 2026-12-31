@@ -440,6 +440,16 @@ def test_an_unsafe_private_folder_is_not_touched(
     assert not data.exists()
 
 
+def test_an_unsafe_private_folder_is_refused_before_its_set_id_is_read(
+    made: Made, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MILES_PRIVATE_DIR", str(made.tmp_path / "data"))
+    monkeypatch.setattr(cli, "find_repo_root", lambda: made.tmp_path)
+    monkeypatch.setattr(cli, "read_set_id", lambda folder: pytest.fail("read"))
+
+    assert failed(capsys) == cli.BACKUP_FAILURES[Failure.PRIVATE_DIR_UNSAFE]
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="links need rights there")
 def test_a_work_folder_that_leads_elsewhere_is_refused(made: Made, capsys) -> None:
     made.backup()
