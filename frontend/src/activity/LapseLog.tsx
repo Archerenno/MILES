@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { ApiError } from "../api/client";
 import { logLapse, type LapseCause, type NewLapse } from "../api/lapses";
+import { useKeepValueOnWheel } from "../forms/useKeepValueOnWheel";
 import { localToday } from "../localToday";
 import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import { ChoiceList } from "./ChoiceList";
 import { digitHandler, type Choice } from "./keys";
-import { OPEN_LAPSE_LOG } from "./openLapseLog";
+import { LAPSE_LOGGED, OPEN_LAPSE_LOG } from "./openLapseLog";
 
 const CAUSES: readonly Choice<LapseCause>[] = [
   { value: "tired", label: "Tired" },
@@ -18,6 +20,17 @@ const CAUSES: readonly Choice<LapseCause>[] = [
 
 const SAVED = "Lapse logged";
 const NOT_SAVED = "The lapse wasn't saved";
+const CHECK = "Check the day and time, then try again.";
+
+/** `LAPSE_MAX_MINUTES` in `miles.activity.lapses`. */
+const MAX_MINUTES = 240;
+
+/** What the backend said was wrong. Its text is fixed and never holds a sent value. */
+function refusal(error: unknown): string {
+  const item =
+    error instanceof ApiError ? error.errors?.find(({ type }) => type === "invalid_entry") : null;
+  return item?.msg ?? CHECK;
+}
 
 /** Older days are taken for a mistyped year. */
 const FIRST_DAY = "2000-01-01";
@@ -86,10 +99,12 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
+  const minutesInput = useRef<HTMLInputElement>(null);
+  useKeepValueOnWheel(minutesInput);
   const guardHeldKeys = useHeldKeyGuard();
   const [today] = useState(localToday);
   const [cause, setCause] = useState<LapseCause | null>(null);
-  const [problem, setProblem] = useState<"cause" | "save" | null>(null);
+  const [problem, setProblem] = useState<"cause" | { save: string } | null>(null);
 
   useEffect(() => {
     // StrictMode runs this twice.
@@ -125,6 +140,7 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
     const day = String(fields.get("day"));
     const time = String(fields.get("time"));
     const note = String(fields.get("note")).trim();
+    const minutes = String(fields.get("minutes"));
     const lapse: NewLapse = { cause };
     // Today with no time means now, which the backend decides.
     if (day && (time || day !== localToday())) {
@@ -133,20 +149,24 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
     if (time) {
       lapse.time = time;
     }
+    if (minutes) {
+      lapse.minutes = Number(minutes);
+    }
     if (note) {
       lapse.note = note;
     }
 
     logLapse(lapse).then(
       () => {
+        window.dispatchEvent(new Event(LAPSE_LOGGED));
         onResult(true);
         dialog.current?.close();
       },
-      () => {
+      (error: unknown) => {
         // Nothing is logged to the console: the error stays here.
         sending.current = false;
         if (dialog.current?.open) {
-          setProblem("save");
+          setProblem({ save: refusal(error) });
         } else {
           onResult(false);
         }
@@ -168,6 +188,17 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
         <ChoiceList label="Cause" options={CAUSES} value={cause} onChange={setCause} />
         <div className="field-row">
           <label className="field">
+            Minutes lost (optional)
+            <input
+              ref={minutesInput}
+              type="number"
+              name="minutes"
+              min={1}
+              max={MAX_MINUTES}
+              step={1}
+            />
+          </label>
+          <label className="field">
             Day
             <input type="date" name="day" defaultValue={today} min={FIRST_DAY} max={today} />
           </label>
@@ -185,9 +216,9 @@ function LapseDialog({ onResult, onClose }: LapseDialogProps) {
             Choose a cause.
           </p>
         )}
-        {problem === "save" && (
+        {typeof problem === "object" && problem !== null && (
           <p className="dialog-error" role="alert">
-            {NOT_SAVED}. Check the day and time, then try again.
+            {NOT_SAVED}. {problem.save}
           </p>
         )}
         <div className="dialog-actions">

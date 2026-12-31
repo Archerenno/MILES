@@ -221,7 +221,13 @@ def test_a_bad_task_is_refused(task_session: Session, fields: dict) -> None:
 
 @pytest.mark.parametrize(
     ("place", "with_list"),
-    [("inbox", True), ("list", False), ("subtask", False), ("recurring", False)],
+    [
+        ("inbox", True),
+        ("list", False),
+        ("subtask", False),
+        ("subtask", True),
+        ("recurring", False),
+    ],
 )
 def test_a_bad_destination_is_refused(
     task_session: Session, make: TaskFactory, place: str, with_list: bool
@@ -237,8 +243,8 @@ def test_a_bad_destination_is_refused(
     assert task.place == "inbox"
 
 
-@pytest.mark.parametrize("place", ["subtask", "recurring", "checklist"])
-def test_only_a_top_level_task_is_moved(
+@pytest.mark.parametrize("place", ["recurring", "checklist"])
+def test_a_task_without_a_position_is_not_moved(
     task_session: Session, make: TaskFactory, place: str
 ) -> None:
     other = _task_in(task_session, make, place)
