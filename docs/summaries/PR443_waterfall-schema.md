@@ -40,13 +40,13 @@ Built as planned, with no divergence. The shared examples file gained a waterfal
 2. **Reverting after a waterfall is stored blocks its system.** Older code doesn't know the kind and answers `Stored data can't be read.` for the whole system, which then can't be opened or changed. Nothing is lost, and bringing the code back fixes it. This is the known "one unreadable primitive" gap in `docs/TODO.md`.
 3. **The depth is easy to raise and hard to lower.** Allowing fewer levels later would mean changing stored waterfalls.
 4. **Export and import must cover this kind** when they are built (T24 to T26). The epic scope already requires it.
-5. **`main` has moved on since this branch was cut.** A trial merge of the reviewed code with `main` had no conflicts, and `main` didn't change the systems code. The testing section added here is numbered 71 because `main` already uses 68 to 70. Those neighbouring lines will probably conflict at merge: keep both sides.
+5. **`main` has moved on since this branch was cut.** `main` has been merged in. The only conflict was in `docs/TESTING_AND_EVALUATION.md`, where both sides were kept: the testing section added here is numbered 71 because `main` already uses 68 to 70.
 
 ## 5. Check before deciding to merge
 
 - Is it acceptable that opening a waterfall shows an error message (§3.2)? See row 12.
 - Are three levels of items enough for the owner's real systems (§3.3)?
-- `npm run check` doesn't pass in the cloud container: 2 calendar tests fail because the network blocks iCloud, and the builder reports the same 2 failing on `main`. Both CI checks on the PR pass. A full run on the laptop would settle it.
+- `npm run check` doesn't pass in the cloud container: 2 calendar tests fail because the network blocks iCloud, and the same 2 fail on a clean `main` there. Both CI checks on the PR pass. A full run on the laptop would settle it.
 
 ## 6. Docs updated
 
