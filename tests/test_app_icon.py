@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 import pytest
 
 from conftest import SRC
-from miles import desktop, instance, shortcuts, win32, windowed
+from miles import desktop, instance, shortcuts, update, win32, windowed
 from miles.cli import main
 
 ROOT = SRC.parent
@@ -146,6 +146,8 @@ def test_a_start_gives_the_window_the_checked_in_icon(
     done = _fake_webview(monkeypatch)
     # The single-copy check is Windows-only and has its own tests.
     monkeypatch.setattr(instance, "claim", lambda folder: _FirstClaim())
+    # The real check contacts GitHub and can open a message box.
+    monkeypatch.setattr(update, "offer", lambda root, minimised: False)
     monkeypatch.setenv("MILES_PORT", str(free_port))
 
     assert windowed.main([]) == 0
