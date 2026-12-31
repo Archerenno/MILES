@@ -522,6 +522,7 @@ def test_the_failure_codes() -> None:
         "write_failed",
         "set_id_invalid",
         "destination_unreadable",
+        "destination_unsafe",
         "name_taken",
         "archive_unsafe",
         "contents_mismatch",

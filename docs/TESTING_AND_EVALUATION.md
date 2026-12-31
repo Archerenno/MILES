@@ -124,6 +124,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 67. [Manual Backup Archive Testing (dev/test-only)](#67-manual-backup-archive-testing-devtest-only)
 68. [Manual Editable Documents Testing (dev/test-only)](#68-manual-editable-documents-testing-devtest-only)
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
+71. [Manual Backup Verify Testing (dev/test-only)](#71-manual-backup-verify-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6148,3 +6149,7 @@ Covers reading a system document without losing anything, and changing one range
 ## 70. Manual Backup Restore Check Testing (dev/test-only)
 
 Covers opening, unpacking and checking a backup file (PR #407, issue #366). The rows are in [`manual-tests/backup-restore-check.md`](manual-tests/backup-restore-check.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 71. Manual Backup Verify Testing (dev/test-only)
+
+Covers `miles backup verify` and the shared backup work folder (PR #447, issue #371). The rows are in [`manual-tests/backup-verify.md`](manual-tests/backup-verify.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`. One row needs a person at the Windows PC.

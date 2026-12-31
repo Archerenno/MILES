@@ -47,7 +47,7 @@ npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH
 - `MILES_BACKUP_KEEP_WEEKLY`: weekly backups to keep (default `4`).
 - `MILES_BACKUP_KEEP_MONTHLY`: monthly backups to keep (default `6`).
 
-MILES doesn't make backups yet, so the five backup settings have no effect for now.
+MILES doesn't make backups yet. So far only `uv run miles backup verify` reads these settings: see [Encrypted backups](backups.md).
 
 Environment variables beat `.env`, which beats the defaults. A relative database or private folder path resolves against the repo root. `.env` is gitignored.
 
