@@ -152,3 +152,12 @@ The setup, and the `start`, `stop`, `save`, `draft`, `sent` and `saved` commands
 **Not yet.** The feature is approved and does what the issue asks as far as tests with a stand-in for Claude can show. It includes the latest `main`, and CI passes. What remains is to run Verify on the laptop, including rows 16 and 17, and to do the formal review in §1.1.
 
 Suggested further changes, none of them blocking: explain a goal that is too long, and let `Alt D` start a new design after a save (§4.5).
+
+## Cloud handoff
+Issue: #220
+PR: #410
+Branch: feat/issue-220-design-system-chat
+Base: main
+Plan: plan/issue-220-design-system-chat.md
+Reviewed: e6a97f369b4a6fd6fc0bc39f6abef9da8f7722f1
+Needs Verify: 16, 17
