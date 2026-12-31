@@ -1,6 +1,6 @@
 # PR #438: park a task, and the flow block
 
-Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Reviewed four times: approved at `bb9eb88` and `bec7b25`, declined at `e31519d` by a thorough review, and approved at `3068bfa` after the fix. Another thorough review follows this summary. §2.6 says what the two revisions changed.
+Issue #436. Plan: `plan/issue-436-park-task-flow-block.md`. Reviewed four times: approved at `bb9eb88` and `bec7b25`, declined at `e31519d` by a thorough review, and approved at `3068bfa` after the fix. A second thorough review then approved it at `c2e4b95`. §2.6 says what the two revisions changed.
 
 ## 1. Criticality
 Criticality: med
@@ -134,4 +134,13 @@ Tried on Linux in the cloud, which doesn't replace the run on the laptop: rows 2
 
 ## 8. Ready to merge? Suggested changes
 
-Ready to merge once the next thorough review approves and the testing table has been run on the laptop. No changes are needed first. Worth considering later, and in `docs/TODO.md`: let the card's messages be closed (§4.3).
+Ready to merge once the testing table has been run on the laptop. The last thorough review approved it and noted four small gaps that don't block it: a name holding half of a surrogate pair gives a 500 instead of a 422; `Alt B` waits for the parking status with no time limit; if the timer is paused after a flow block has ended, the card still says "The timer keeps running."; and dropping an already dropped task again adds another `task_dropped` history entry. No changes are needed first. Worth considering later, and in `docs/TODO.md`: let the card's messages be closed (§4.3).
+
+## Cloud handoff
+Issue: #436
+PR: #438
+Branch: feat/issue-436-park-task-flow-block
+Base: main
+Plan: plan/issue-436-park-task-flow-block.md
+Reviewed: c2e4b958aea0a697fa1381b02d854355e49075ce
+Needs Verify: none
