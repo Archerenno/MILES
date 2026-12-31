@@ -369,4 +369,4 @@ Open follow-ups that were deferred rather than fixed.
 ## System changes (ML-40)
 
 - **For approve, undo and the routes (T6 to T8 of #146): use a new session per request.** `list_changes` and `read_open` don't refresh a row the session has already loaded, so a long-lived session could return its old status beside a fresh `can_undo`. A new session avoids it. (From PR #433's review.)
-- **PR #342 may clash with the newest revision.** It may add a revision on an older parent than the head, `b41c9e7d2a05`. If it does, it must point its `down_revision` at the newest revision on `main`, or MILES won't start. Delete this entry once both are merged or closed. (From PR #433.)
+- **PR #342 may clash with the newest revision.** It may add a revision on an older parent than the head, `b41c9e7d2a05`. If it does, it must point its `down_revision` at the newest revision on `main`, or MILES won't start. Delete this entry once #342 is merged or closed. (From PR #433.)

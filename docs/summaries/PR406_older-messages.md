@@ -89,7 +89,7 @@ PR #401 has merged and is included here. `main` has since gained #405, #412, #41
 - **#410** conflicts in the chat screen and in how a request to Claude is put together and limited. It adds no migration.
 - **#342** otherwise conflicts only in docs.
 - **#272** conflicts with `main` already, in the same files as with this branch.
-- **#404 and #407** merged cleanly when last checked, as did #431 and #435. **#413** has merged since and changes only `CLAUDE.md`.
+- **#407, #431, #435 and #437** have merged since and are included here. **#404** merged cleanly when last checked. **#413** has merged since and changes only `CLAUDE.md`.
 
 ### 4.5 Replies from before this change
 They have no stored dates and show no such entry. This is correct, as they used no older messages.
