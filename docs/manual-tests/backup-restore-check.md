@@ -1,6 +1,6 @@
 # Manual Backup Restore Check Testing (dev/test-only)
 
-Covers opening, unpacking and checking a backup file (#366, PR #407): `unpack_backup` in `src/miles/backup/restore.py`, with the rules in [`backup-format.md`](../backup-format.md#checking-a-backup). Nothing in the app uses it yet, so these rows call the real code from a script. No backend or network is needed, and all data is made up.
+Covers opening, unpacking and checking a backup file (#366, PR #407): `unpack_backup` in `src/miles/backup/restore.py`, with the rules in [`backup-format.md`](../backup-format.md#checking-a-backup). These rows call the real code from a script; the command that uses it is covered in [`backup-verify.md`](backup-verify.md). No backend or network is needed, and all data is made up.
 
 Run this once in Git Bash (or any bash shell) from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root in the same window. A `warning:` line from uv can be ignored.
 

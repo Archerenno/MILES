@@ -488,6 +488,7 @@ The first-time flow is in [Local setup](setup/local-setup.md).
 | `npm run build` | builds the UI into `frontend/dist`, which the backend serves |
 | `uv run miles` | migrates the database, then opens the MILES window; closing it stops MILES |
 | `uv run miles serve` | migrates the database, then runs the server only, until Ctrl+C |
+| `uv run miles backup verify [file] [--ask-passphrase]` | test-restores a backup without touching live data, also while MILES is open. See [Encrypted backups](setup/backups.md) |
 | `npm run check` | lint, then test, then build: the same checks as CI |
 | `npm run lint` | ruff check, ruff format check, TypeScript typecheck |
 | `npm run test` | pytest, then vitest |
