@@ -83,3 +83,12 @@ First run the setup block in [`docs/manual-tests/system-change-store.md`](../man
 ## 8. Recommendation
 
 Ready to merge, once the merge order in §5.1 has been checked. No further changes are suggested on this branch.
+
+## Cloud handoff
+Issue: #422
+PR: #433
+Branch: feat/issue-422-system-change-draft-store
+Base: main
+Plan: plan/issue-422-system-change-draft-store.md
+Reviewed: f8f0cbeaf73f3e341122cba5104f2247a0200911
+Needs Verify: none
