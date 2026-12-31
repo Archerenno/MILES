@@ -29,12 +29,12 @@ Added from "In scope" and "Safety and privacy":
 - Output: design drafts get their own token limit per budget state, and a request with a long limit gets a longer timeout, because 60 seconds is too short for a full draft.
 - Saving: `miles.privatefiles.create_bytes_atomic` writes a temporary file and links it into place, which fails if the name is taken. `write_bytes_atomic` replaces files, so it can't be used.
 - `miles.api.design`: `POST /api/design/questions`, `/draft` and `/save`.
-- UI: a "Design a system" button and `Alt D` in Chat open a design view in place of the chat card, so the composer only ever sends ordinary messages. The design lives in a module store, so it survives switching sections while a draft is being written. Keys: `Ctrl+Enter` moves on, `A` approves, `D` discards, `Esc` goes back to the chat.
+- UI (changed by the owner on 2026-12-31, from a separate screen opened by a button or `Alt D`): the chat command `/design <goal>` starts a design, shown as an entry in the conversation. Any text that isn't the command is an ordinary message. The design lives in a module store, so it survives switching sections while a draft is being written. Keys: `Ctrl+Enter` moves on, `A` approves, `D` discards, `Esc` goes to the chat box, and `/design` alone goes back to the design.
 
 ## Assumptions
 
 - ASSUMED: questions use Haiku and drafts use Sonnet (because the issue asks for Sonnet for drafts only, and CLAUDE.md puts cheap calls on Haiku).
-- ASSUMED: a design is one view in Chat and its goal, questions and drafts are not stored as chat messages (because nothing asks for a history of them, and they are personal data).
+- ASSUMED: a design is one entry in Chat and its goal, questions and drafts are not stored as chat messages (because nothing asks for a history of them, and they are personal data).
 - ASSUMED: an unfinished design is kept only while MILES is open (because nothing asks for saved drafts).
 - ASSUMED: the ARRO work document is any file in `systems/` with `arro` as a word of its name (because `plan/MASTER_PLAN.md` names it `arro-work-system.md`).
 - ASSUMED: conflicts are checked against what is sent: the active document as chat selects it and the other documents' parts that match the goal. The draft is told to say when that may be incomplete (because the issue says to send only what the goal needs).

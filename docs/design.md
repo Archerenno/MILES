@@ -93,11 +93,11 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 
 ## Designing a system (proposed in #220, not yet confirmed by the owner)
 
-- **Opening it:** "design a system" `Alt D` in Chat's heading row, before "clear chat".
-- **Layout:** one card in the chat's place, with the heading "Design a system" and "back to chat" `Esc` at the right. The middle scrolls. Below it are a status or error line and one row of 44px buttons, the main action first.
-- **Goal:** one labelled text field, four lines high.
+- **Starting it:** `/design` and a goal, sent in the chat box. There is no button and no separate screen. `/design` alone goes back to the design under way.
+- **Layout:** one entry in the conversation, placed by when it last changed: the command as typed under "you" and the time, then the questions, the draft or the saved line. Below those are a status or error line and one row of 44px buttons, the main action first. The conversation scrolls, not the entry. `Esc` goes to the chat box.
+- **Focus:** the entry takes it when `/design` is sent, and each new part starts at the top of the conversation's view. It never takes it from the chat box.
 - **Questions:** each is a line of main text, its suggestions as radio buttons in a wrapping row, then a field for an own answer.
-- **Draft:** plain text as written, with line breaks kept and Markdown not rendered, in an area that scrolls by itself and takes the focus. Below it is the field "What should change?". A line of text above the draft says when the smaller model wrote it.
+- **Draft:** plain text as written, with line breaks kept and Markdown not rendered, at its full length. It takes the focus. Below it is the field "What should change?". A line of text above the draft says when the smaller model wrote it.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 

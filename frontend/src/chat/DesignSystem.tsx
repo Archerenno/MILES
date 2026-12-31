@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 
 import { shouldIgnoreKey } from "../actions/shortcuts";
+import { formatTime } from "../sections/formatTime";
 import { useHeldKeyGuard } from "../ui/useHeldKeyGuard";
 import {
   approveDraft,
@@ -18,37 +19,66 @@ const BUSY: Record<NonNullable<Design["busy"]>, string> = {
   saving: "Saving…",
 };
 
-const close = () => updateDesign({ open: false });
+/** Pixels left above a part that is scrolled to, so that its focus outline shows whole. */
+const OUTLINE_ROOM = 8;
 
-/** Back to the chat, with nothing kept. */
-const discard = () => discardDesign();
+interface DesignSystemProps {
+  design: Design;
+  /** Gives the focus back to the chat box. `key` is the key that did it, if one did. */
+  onLeave: (key: string | null) => void;
+}
 
 /**
- * Designs a system in Chat's place: a goal, a few questions, a draft to revise, approve or
- * discard. Every part is plain text: model output is never read as HTML or Markdown.
+ * A system being designed, as an entry in the conversation: a few questions, then a draft to
+ * revise, approve or discard. Mounting it gives it the focus. Every part is plain text: model
+ * output is never read as HTML or Markdown.
  */
-export default function DesignSystem({ design }: { design: Design }) {
-  const { stage, goal, questions, answers, picked, draft, change, busy, error } = design;
-  const main = useRef<HTMLTextAreaElement>(null);
+export default function DesignSystem({ design, onLeave }: DesignSystemProps) {
+  const { at, stage, goal, questions, answers, picked, draft, change, busy, error } = design;
+  const row = useRef<HTMLLIElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const firstAnswer = useRef<HTMLInputElement>(null);
   const draftText = useRef<HTMLDivElement>(null);
-  const done = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(false);
+  /** The key that approved the draft. */
+  const approvedBy = useRef<string | null>(null);
   // Buttons use aria-disabled, which keeps the focus and so the keys; the store ignores a press
   // while busy.
   const guardHeldKeys = useHeldKeyGuard();
-  const goalId = useId();
+  const choicesId = useId();
   const changeId = useId();
 
-  // The focus goes to what each stage is for, so that the keys act on it.
+  // The focus goes to what each stage is for, so that the keys act on it. It is never taken from
+  // the chat box: a letter typed there as a draft arrives must not approve or discard it.
   useEffect(() => {
-    const target = {
-      goal: main,
-      questions: firstAnswer,
-      draft: draftText,
-      saved: done,
-    }[stage];
-    target.current?.focus();
-  }, [stage, draft]);
+    const active = document.activeElement;
+    // A field that is gone, or was moved with the entry, has lost it.
+    const lost = !active || active === document.body;
+    const first = !mounted.current;
+    mounted.current = true;
+    if (!first && !lost && (error || !row.current?.contains(active))) {
+      return;
+    }
+    if (stage === "saved") {
+      onLeave(approvedBy.current);
+      return;
+    }
+    const target = { goal: row, questions: firstAnswer, draft: draftText }[stage];
+    target.current?.focus({ preventScroll: true });
+    // Read from its start, however long it is.
+    const log = row.current?.closest(".chat-log");
+    if (log && body.current) {
+      const top = body.current.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      log.scrollTop += top - OUTLINE_ROOM;
+    }
+  }, [stage, draft, at]);
+
+  function discard(key: string | null = null) {
+    if (busy !== "saving") {
+      discardDesign();
+      onLeave(key);
+    }
+  }
 
   function answer(index: number, value: string, isPick: boolean) {
     updateDesign({
@@ -68,25 +98,31 @@ export default function DesignSystem({ design }: { design: Design }) {
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLLIElement>) {
     if (event.nativeEvent.isComposing || event.defaultPrevented) {
       return;
     }
     const { key, ctrlKey, altKey, metaKey, shiftKey, repeat } = event;
     if (key === "Escape") {
       event.preventDefault();
-      close();
+      onLeave(key);
     } else if (key === "Enter" && ctrlKey && !altKey && !metaKey && !shiftKey) {
       event.preventDefault();
       if (!repeat) {
         next();
       }
     } else if (stage === "draft" && !shiftKey && !shouldIgnoreKey(event.nativeEvent)) {
-      const act = { a: approveDraft, d: discard }[key.toLowerCase()];
-      if (act) {
+      const letter = key.toLowerCase();
+      if (letter === "a" || letter === "d") {
         event.preventDefault();
-        if (!repeat) {
-          act();
+        if (repeat) {
+          return;
+        }
+        if (letter === "a") {
+          approvedBy.current = key;
+          approveDraft();
+        } else {
+          discard(key);
         }
       }
     }
@@ -94,31 +130,20 @@ export default function DesignSystem({ design }: { design: Design }) {
 
   return (
     // Focusable, so that the keys still work after a click beside the fields.
-    <div className="card chat design" tabIndex={-1} onKeyDown={onKeyDown} {...guardHeldKeys}>
-      <div className="chat-heading">
-        <h1>Design a system</h1>
-        <button type="button" className="button" onClick={close}>
-          Back to chat <span className="button-key">Esc</span>
-        </button>
-      </div>
+    <li
+      ref={row}
+      className="message design"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      {...guardHeldKeys}
+    >
+      <p className="message-meta">
+        <span>you</span>
+        {at && <time dateTime={at}>{formatTime(at)}</time>}
+      </p>
+      <p className="message-text">/design {goal}</p>
 
-      <div className="design-body">
-        {stage === "goal" && (
-          <div className="composer">
-            <label htmlFor={goalId}>What is the system for?</label>
-            <textarea
-              ref={main}
-              id={goalId}
-              className="text-field"
-              rows={4}
-              maxLength={4000}
-              value={goal}
-              readOnly={busy !== null}
-              onChange={(event) => updateDesign({ goal: event.target.value })}
-            />
-          </div>
-        )}
-
+      <div ref={body} className="design-body">
         {stage === "questions" &&
           questions.map(({ question, suggestions }, index) => (
             <fieldset key={index} className="design-question">
@@ -128,7 +153,7 @@ export default function DesignSystem({ design }: { design: Design }) {
                   <label key={suggestion} className="design-choice">
                     <input
                       type="radio"
-                      name={`${goalId}-${index}`}
+                      name={`${choicesId}-${index}`}
                       checked={picked[index] && answers[index] === suggestion}
                       onChange={() => answer(index, suggestion, true)}
                     />
@@ -177,73 +202,61 @@ export default function DesignSystem({ design }: { design: Design }) {
 
         {stage === "saved" && (
           <p>
-            Saved to your designed systems as {design.fileName}. You can ask MILES about it in the
-            chat.
+            Saved to your designed systems as {design.fileName}. You can ask MILES about it here.
           </p>
         )}
-      </div>
 
-      <div className="chat-status">
         {busy && <p>{BUSY[busy]}</p>}
         {error && <p className="chat-error">{error}</p>}
-      </div>
 
-      <div className="design-actions">
-        {stage === "goal" && (
-          <>
-            <button type="button" className="button button-main" onClick={next} aria-disabled={!!busy}>
-              Ask me questions <span className="button-key">Ctrl Enter</span>
-            </button>
-            <button type="button" className="button" onClick={() => makeDraft(true)} aria-disabled={!!busy}>
-              Draft now
-            </button>
-          </>
-        )}
-        {stage === "questions" && (
-          <>
-            <button type="button" className="button button-main" onClick={next} aria-disabled={!!busy}>
-              Draft it <span className="button-key">Ctrl Enter</span>
-            </button>
-            <button type="button" className="button" onClick={() => makeDraft(true)} aria-disabled={!!busy}>
-              Skip the questions
-            </button>
-          </>
-        )}
-        {stage === "draft" && (
-          <>
+        {stage !== "saved" && (
+          <div className="design-actions">
+            {stage === "goal" && error && (
+              <>
+                <button type="button" className="button button-main" onClick={next}>
+                  Try again <span className="button-key">Ctrl Enter</span>
+                </button>
+                <button type="button" className="button" onClick={() => makeDraft(true)}>
+                  Draft without questions
+                </button>
+              </>
+            )}
+            {stage === "questions" && (
+              <>
+                <button type="button" className="button button-main" onClick={next} aria-disabled={!!busy}>
+                  Draft it <span className="button-key">Ctrl Enter</span>
+                </button>
+                <button type="button" className="button" onClick={() => makeDraft(true)} aria-disabled={!!busy}>
+                  Skip the questions
+                </button>
+              </>
+            )}
+            {stage === "draft" && (
+              <>
+                <button
+                  type="button"
+                  className="button button-main"
+                  onClick={approveDraft}
+                  aria-disabled={!!busy}
+                >
+                  Approve and save <span className="button-key">A</span>
+                </button>
+                <button type="button" className="button" onClick={next} aria-disabled={!!busy}>
+                  Revise <span className="button-key">Ctrl Enter</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              className="button button-main"
-              onClick={approveDraft}
-              aria-disabled={!!busy}
+              className="button"
+              onClick={() => discard()}
+              aria-disabled={busy === "saving"}
             >
-              Approve and save <span className="button-key">A</span>
+              Discard {stage === "draft" && <span className="button-key">D</span>}
             </button>
-            <button type="button" className="button" onClick={next} aria-disabled={!!busy}>
-              Revise <span className="button-key">Ctrl Enter</span>
-            </button>
-          </>
-        )}
-        {stage === "saved" ? (
-          <button
-            ref={done}
-            type="button"
-            className="button button-main"
-            onClick={discard}
-          >
-            Done
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="button"
-            onClick={discard}
-            aria-disabled={busy === "saving"}
-          >
-            Discard {stage === "draft" && <span className="button-key">D</span>}
-          </button>
+          </div>
         )}
       </div>
-    </div>
+    </li>
   );
 }

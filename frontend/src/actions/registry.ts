@@ -1,6 +1,5 @@
 import { openLapseLog } from "../activity/openLapseLog";
 import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
-import { requestDesign } from "../chat/design";
 import type { Section } from "../sections/registry";
 import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
 import type { Shortcut } from "./shortcuts";
@@ -36,14 +35,6 @@ export const actions: readonly Action[] = [
     keywords: ["slip"],
     shortcut: { key: "l" },
     run: () => openLapseLog(),
-  },
-  {
-    id: "design-system",
-    label: "Design a system",
-    keywords: ["new", "chat"],
-    shortcut: { key: "d", alt: true },
-    section: "chat",
-    run: () => requestDesign(),
   },
   {
     id: "timer-start",

@@ -461,28 +461,16 @@ p {
   color: var(--color-attention);
 }
 
-/* A design takes the chat's place; the chat stays mounted behind it. */
-.card.chat[hidden] {
-  display: none;
-}
-
+/* A design in the conversation: the command as typed, then what MILES made of it. */
 .design-body {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: var(--space-2);
-  min-height: 0;
-  margin-inline: calc(-1 * var(--space-1));
-  padding: var(--space-1);
-  overflow-y: auto;
+  margin-top: var(--space-2);
 }
 
 /* Model output as written: Markdown is shown as text, never rendered. */
 .design-draft {
-  flex: 1 0 8rem;
-  height: 8rem;
-  overflow-y: auto;
-  overflow-wrap: break-word;
   white-space: pre-wrap;
 }
 

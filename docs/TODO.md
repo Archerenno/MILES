@@ -229,8 +229,6 @@ Open follow-ups that were deferred rather than fixed.
 
 - **Owner to try designing on the real documents.** The tests don't show how good the drafts are, whether real conflicts are spotted, how long a draft takes or whether 8,000 output tokens are enough. Run row 19 in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), and if needed adjust `DESIGN_PROMPT` in `src/miles/ai/context.py` or the limits in `src/miles/ai/budget.py`. (From PR #410.)
 - **Owner to confirm the look and the choices.** The look is a proposal: "Designing a system" in [`design.md`](design.md). Also to confirm: Haiku for the questions, at most 4 of them, and an unfinished design that is lost on a reload. (From PR #410.)
-- **A long text in the chat box can't start a design.** `Alt D` copies it into the goal, past that field's 4,000 characters. The server refuses it, and the owner sees only "Something went wrong. Try again." Explain it, or limit the text in `openDesign`. (From PR #410's review.)
-- **After a save, `Esc` keeps the "Saved" page.** `Alt D` then shows it again, and "Done" has to be pressed before a new design. (From PR #410's review.)
 - **A suggested answer can be changed while the draft is being written.** That draft doesn't use the change, but a later revision does. (From PR #410's review.)
 - **A goal that matches nothing sends unrelated parts.** If the other system documents don't fit the limit, `select_parts` falls back to document order, so up to 24,000 characters may have nothing to do with the goal. (From PR #410's review.)
 - **A chat message waits for a draft being written,** for up to 240 seconds, because Claude calls run one at a time. (From PR #410's review.)

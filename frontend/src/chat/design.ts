@@ -1,6 +1,7 @@
 /**
- * The system design under way (ML-42). It is kept here, outside the view, so that it survives
- * switching sections and a paid draft that arrives meanwhile isn't lost. A reload ends it.
+ * The system design under way (ML-42), started by "/design" in the chat. It is kept here, outside
+ * the view, so that it survives switching sections and a paid draft that arrives meanwhile isn't
+ * lost. A reload ends it.
  */
 import { useSyncExternalStore } from "react";
 
@@ -14,16 +15,14 @@ import {
 } from "../api/design";
 import { reasonFor } from "./failures";
 
-/** The window event that asks Chat to start a design, or go back to the one under way. */
-export const DESIGN_SYSTEM = "miles:design-system";
-
-export function requestDesign(): void {
-  window.dispatchEvent(new CustomEvent(DESIGN_SYSTEM));
-}
+/** The longest goal the server takes. */
+const MAX_GOAL = 4000;
 
 export interface Design {
-  /** Whether the design view takes the chat's place. */
-  open: boolean;
+  /** When it last had something new, which is its place in the conversation. Null without one. */
+  at: string | null;
+  /** Goes up each time "/design" asks for the design, which then takes the focus. */
+  shown: number;
   stage: "goal" | "questions" | "draft" | "saved";
   goal: string;
   questions: DesignQuestion[];
@@ -40,7 +39,8 @@ export interface Design {
 }
 
 const EMPTY: Design = {
-  open: false,
+  at: null,
+  shown: 0,
   stage: "goal",
   goal: "",
   questions: [],
@@ -82,10 +82,38 @@ export function useDesign(): Design {
   );
 }
 
-/** A new design takes `goal` from what was typed in the chat. One under way is left as it is. */
-export function openDesign(goal: string): void {
-  const fresh = design.stage === "goal" && !design.goal.trim() && !design.busy;
-  updateDesign(fresh ? { open: true, goal } : { open: true });
+const now = () => new Date().toISOString();
+
+/**
+ * What "/design" does: starts a design for `goal`, or goes back to the one under way when there is
+ * no goal. Returns why it did neither.
+ */
+export function startDesign(goal: string): string | null {
+  const shown = design.shown + 1;
+  if (!goal) {
+    if (design.at === null || design.stage === "saved") {
+      return "Say what the system is for, such as: /design a weekly review";
+    }
+    updateDesign({ shown });
+    return null;
+  }
+  if (goal.length > MAX_GOAL) {
+    return `The goal is too long. Keep it under ${MAX_GOAL.toLocaleString("en")} characters.`;
+  }
+  // Answers and drafts are never replaced. A goal that got no further is.
+  if (design.busy || design.stage === "questions" || design.stage === "draft") {
+    return "A design is already under way. Type /design to go to it, then save or discard it.";
+  }
+  updateDesign({ ...EMPTY, at: now(), shown, goal });
+  askQuestions();
+  return null;
+}
+
+/** Clearing the chat takes the line about a saved design along. One under way stays. */
+export function clearSavedDesign(): void {
+  if (design.stage === "saved") {
+    discardDesign();
+  }
 }
 
 /**
@@ -115,13 +143,14 @@ async function run<T>(
   try {
     const result = await request();
     if (started === generation) {
-      updateDesign({ busy: null, ...done(result) });
+      updateDesign({ busy: null, at: now(), ...done(result) });
     }
   } catch (error) {
     if (started === generation) {
       const code = error instanceof ApiError ? error.code : undefined;
       updateDesign({
         busy: null,
+        at: now(),
         error: reasonFor(code) ?? (code && REASONS[code]) ?? "Something went wrong. Try again.",
       });
     }

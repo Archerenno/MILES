@@ -15,7 +15,7 @@
 |---|---|---|
 | 🖥️ | **Desktop app:** a local server and database, with a dark, keyboard-first window | Foundation built |
 | 💬 | **Chat:** ask MILES about my systems, within a monthly AI budget | Backend built, screens in progress |
-| ✏️ | **Design a system:** I type a goal, MILES drafts a written system that fits my others, and saves it once I approve | Built |
+| ✏️ | **Design a system:** I type `/design` and a goal in the chat, MILES drafts a written system that fits my others, and saves it once I approve | Built |
 | 🧩 | **Systems:** describe any personal system using a small set of building blocks | In progress |
 | ✅ | **Tasks:** an inbox, ordered lists, due dates, repeats and checklists | In progress |
 | 📅 | **Calendar:** work and personal events in one place, read-only | In progress |
