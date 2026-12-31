@@ -228,6 +228,55 @@ def test_the_stretch_that_flagged_a_run_does_not_count(client, clock) -> None:
     assert status(client)["counting"] is False
 
 
+def returns(client: TestClient) -> list[str]:
+    """The ids of the parks the history says have returned, oldest first."""
+    return sorted(e["item"]["id"] for e in entries(client, "task_returned"))
+
+
+@pytest.mark.parametrize("change", ["dropped", "split"])
+def test_a_park_closed_while_the_run_was_flagged_never_returns(
+    client, clock, change
+) -> None:
+    for name in ("First", "Second", "Third"):
+        parked(client, name)
+    clock.at(days=1)
+    timer(client, "start")
+    clock.at(days=1, hours=5)
+    parked(client, "Second", change=change)  # Nothing counts until it is fixed.
+    timer(client, "fix", minutes=40)
+
+    # The closed park still had its turn, so the third has had 10 minutes.
+    assert waiting(client) == [("Third", 300)]
+    assert returns(client) == ["1"]
+    assert rows(client, "SELECT returned_at, returned_day FROM park WHERE id = 2") == [
+        (None, None)
+    ]
+
+
+@pytest.mark.parametrize("change", ["dropped", "split"])
+def test_a_closed_park_never_returns_after_the_return_time_is_lowered(
+    client, clock, settings: Settings, change
+) -> None:
+    for name in ("First", "Second", "Third"):
+        parked(client, name)
+    clock.at(days=1)
+    timer(client, "start")
+    clock.at(days=1, minutes=10)
+    parked(client, "Second", change=change)
+
+    app = create_app(settings.model_copy(update={"park_return_minutes": 5}))
+    app.dependency_overrides[local_zone] = lambda: AHEAD
+    with TestClient(app, base_url=BASE_URL) as restarted:
+        assert waiting(restarted) == [("Third", 300)]
+        assert returns(restarted) == ["1"]
+        clock.at(days=1, minutes=15)
+        assert waiting(restarted) == []
+        assert returns(restarted) == ["1", "3"]
+        assert rows(
+            restarted, "SELECT returned_at, returned_day FROM park WHERE id = 2"
+        ) == [(None, None)]
+
+
 def test_the_same_task_needs_a_change_to_be_parked_again(client, clock) -> None:
     parked(client)
     refused = park(client, f"  {TASK.upper()} ")

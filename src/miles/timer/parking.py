@@ -346,14 +346,16 @@ def _settle(
                     used = max(used, closed_by)
                     continue
             used += length
-            if found.returned_at is not None:
+            # A closed park takes its turn but never returns, even if a fixed run
+            # or a shorter return time now says it had all of it.
+            if found.returned_at is not None or found.closed_at is not None:
                 continue
             at = _reached(spans, used)
             if at is not None:
                 found.returned_at, found.returned_day = at, day
                 assert found.id is not None
                 returned.append(Returned(found.id, at, length // timedelta(seconds=1)))
-            elif day == today and found.closed_at is None:
+            elif day == today:
                 assert found.id is not None
                 left = min(used - total, length)
                 waiting.append(
