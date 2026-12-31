@@ -371,6 +371,16 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **No paths.** No state, part or `repr` holds a path or an exception message, so results are safe to show in the UI or send to Claude. Never store the text `check_private_dir` returns: it names the folder.
 - **Tests** patch `documents.find_repo_root`, because the loader imports it by name. Calling it through `miles.config` instead would quietly bypass those patches.
 
+### Editable documents
+
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out), and nothing calls it yet (system changes, #146).
+
+- **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
+- **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
+- **Undo restores a saved copy of the bytes**, never a reverse `replace_lines`. New lines take the ending of the line before them, so in a file with mixed endings a reverse edit may not give the original bytes back.
+- **Stored text.** `lines_to_text` and `text_to_lines` are the one conversion between a run of lines and the text to store and show.
+- **No text** appears in a `repr` or an exception.
+
 ### Part selection
 
 `miles.ai.selection.parts_to_send(message, previous_message, parts, limit)` returns every part that has text, in document order, when together they fit `limit` (40,000 characters). Otherwise `select_parts`, with the same arguments, chooses the parts the question needs. Past the monthly cap (`Limits.whole_document` is false) the [conversation service](#conversation-service) calls `select_parts` directly with the smaller limit, even for a document that would fit. Both are pure and deterministic: no file, database, settings, Claude call or logging. `select_parts` is the one piece to replace if word matching does badly on the real document. The rest of this section describes it; the limit and heading-only rules apply to both.
