@@ -87,3 +87,12 @@ Browser rows name the page in `docs/manual-tests/` whose setup block to run firs
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge once Verify has passed. The code was judged to meet the issue in every review round, and CI passes. No changes are suggested before the merge. The outdated test comment (§5.3) can be fixed whenever that file is next changed.
+
+## Cloud handoff
+Issue: #439
+PR: #442
+Branch: feat/issue-439-remove-days-off
+Base: main
+Plan: plan/issue-439-remove-days-off.md
+Reviewed: cf58391db253f2c2a081884e733f0f148282b9e0
+Needs Verify: none
