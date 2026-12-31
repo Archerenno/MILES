@@ -2,8 +2,8 @@
 
 A plain model of the containers runs beside the database. After each step every
 container must hold the model's ids in the model's order, at 0..n-1, and every
-task must have the model's status, tags and block, with no tag left unused. Later
-tasks add their own actions to ``ACTIONS``.
+task must have the model's status, tags and block, with no tag left unused. No
+subtask may have subtasks. Later tasks add their own actions to ``ACTIONS``.
 """
 
 import random
@@ -16,6 +16,7 @@ from conftest import FIXED_TODAY, TaskFactory
 from miles.db.tasks import Tag, Task, TaskList, TaskTag
 from miles.tasks import service
 from miles.tasks.clock import FixedClock
+from miles.tasks.errors import TaskError
 
 STEPS = 400
 # Few names, so tags are often shared, dropped and made again.
@@ -23,7 +24,11 @@ TAGS = ["desk", "laptop", "library", "phone"]
 
 
 class Model:
-    """``lists`` in order, and the task ids of each container (inbox: ``None``)."""
+    """``lists`` in order, and the task ids of each container.
+
+    ``tasks`` holds the top-level ones (inbox: ``None``) and ``subtasks`` those of
+    each parent that has any.
+    """
 
     def __init__(self, session: Session, make: TaskFactory, seed: int) -> None:
         self.session = session
@@ -31,14 +36,45 @@ class Model:
         self.random = random.Random(seed)
         self.lists: list[int] = []
         self.tasks: dict[int | None, list[int]] = {None: []}
+        self.subtasks: dict[int, list[int]] = {}
         self.done: set[int] = set()
         self.tags: dict[int, set[str]] = {}
         # The reason and the named tag of each blocked task.
         self.blocked: dict[int, tuple[str, str | None]] = {}
 
-    def some_task(self) -> tuple[int | None, int] | None:
-        every = [(key, task) for key, ids in self.tasks.items() for task in ids]
+    def every_task(self) -> list[int]:
+        containers = [*self.tasks.values(), *self.subtasks.values()]
+        return [task for ids in containers for task in ids]
+
+    def some_task(self) -> int | None:
+        every = self.every_task()
         return self.random.choice(every) if every else None
+
+    def top_level(self) -> list[int]:
+        return [task for ids in self.tasks.values() for task in ids]
+
+    def parent_of(self, task: int) -> int | None:
+        return next((key for key, ids in self.subtasks.items() if task in ids), None)
+
+    def take_out(self, task: int) -> int | None:
+        """Remove ``task`` from its container; return the parent it was under."""
+        parent = self.parent_of(task)
+        if parent is None:
+            next(ids for ids in self.tasks.values() if task in ids).remove(task)
+        else:
+            self.subtasks[parent].remove(task)
+        return parent
+
+    def settle(self, parent: int | None) -> None:
+        """Give a parent the status its subtasks make it."""
+        if parent is None:
+            return
+        if not self.subtasks.get(parent):
+            self.subtasks.pop(parent, None)
+        elif set(self.subtasks[parent]) <= self.done:
+            self.done.add(parent)
+        else:
+            self.done.discard(parent)
 
     def place_before(self, ids: list[int], item: int) -> int | None:
         """Insert ``item`` into ``ids`` at a random place; return its follower."""
@@ -65,10 +101,23 @@ def create_task(model: Model) -> None:
     model.tags[created] = tags
 
 
-def change_tags(model: Model) -> None:
-    if (chosen := model.some_task()) is None:
+def create_subtask(model: Model) -> None:
+    if not (parents := model.top_level()):
         return
-    task, tags = chosen[1], some_tags(model)
+    parent = model.random.choice(parents)
+    tags = some_tags(model)
+    created = service.create_subtask(
+        model.session, parent, "Synthetic subtask", tags=sorted(tags)
+    ).id
+    model.subtasks.setdefault(parent, []).append(created)
+    model.tags[created] = tags
+    model.settle(parent)
+
+
+def change_tags(model: Model) -> None:
+    if (task := model.some_task()) is None:
+        return
+    tags = some_tags(model)
     model.tags[task] = tags
     if task in model.blocked and model.blocked[task][1] not in {None, *tags}:
         del model.blocked[task]
@@ -76,25 +125,27 @@ def change_tags(model: Model) -> None:
 
 
 def complete_task(model: Model) -> None:
-    if (chosen := model.some_task()) is None:
+    if (task := model.some_task()) is None or task in model.subtasks:
         return
-    model.done.add(chosen[1])
-    model.blocked.pop(chosen[1], None)
-    service.complete_task(model.session, chosen[1], clock=FixedClock(FIXED_TODAY))
+    model.done.add(task)
+    model.blocked.pop(task, None)
+    model.settle(model.parent_of(task))
+    service.complete_task(model.session, task, clock=FixedClock(FIXED_TODAY))
 
 
 def reopen_task(model: Model) -> None:
-    if not model.done:
+    if not (finished := sorted(model.done - set(model.subtasks))):
         return
-    task = model.random.choice(sorted(model.done))
+    task = model.random.choice(finished)
     model.done.remove(task)
+    model.settle(model.parent_of(task))
     service.reopen_task(model.session, task)
 
 
 def block_task(model: Model) -> None:
-    if (chosen := model.some_task()) is None or chosen[1] in model.done:
+    task = model.some_task()
+    if task is None or task in model.done or task in model.subtasks:
         return
-    task = chosen[1]
     tag = model.random.choice([None, *sorted(model.tags[task])])
     reason = "unavailable" if tag else model.random.choice(["purchase", "waiting"])
     model.blocked[task] = (reason, tag)
@@ -110,19 +161,41 @@ def unblock_task(model: Model) -> None:
 
 
 def move_task(model: Model) -> None:
-    if (chosen := model.some_task()) is None:
+    """To the inbox, a list or a parent, which may be the one it is under."""
+    if (task := model.some_task()) is None:
         return
-    source, task = chosen
-    destination = model.random.choice(list(model.tasks))
-    model.tasks[source].remove(task)
-    before = model.place_before(model.tasks[destination], task)
-    service.move_task(
-        model.session,
-        task,
-        place="inbox" if destination is None else "list",
-        list_id=destination,
-        before_id=before,
+    parents = [] if task in model.subtasks else model.top_level()
+    parents = [parent for parent in parents if parent != task]
+    old = model.take_out(task)
+    if parents and model.random.random() < 0.5:
+        parent = model.random.choice(parents)
+        ids = model.subtasks.setdefault(parent, [])
+        fields = {"place": "subtask", "parent_id": parent}
+    else:
+        parent = None
+        key = model.random.choice(list(model.tasks))
+        ids = model.tasks[key]
+        fields = {"place": "inbox" if key is None else "list", "list_id": key}
+    before = model.place_before(ids, task)
+    service.move_task(model.session, task, before_id=before, **fields)
+    model.settle(old)
+    model.settle(parent)
+
+
+def move_under_any_task(model: Model) -> None:
+    """Ask for any task under any task; a move that would nest is refused."""
+    if (task := model.some_task()) is None:
+        return
+    parent = model.some_task()
+    allowed = (
+        parent != task
+        and task not in model.subtasks
+        and model.parent_of(parent) is None
     )
+    if allowed:
+        return
+    with pytest.raises(TaskError):
+        service.move_task(model.session, task, place="subtask", parent_id=parent)
 
 
 def move_list(model: Model) -> None:
@@ -134,12 +207,14 @@ def move_list(model: Model) -> None:
 
 
 def delete_task(model: Model) -> None:
-    if (chosen := model.some_task()) is None:
+    if (task := model.some_task()) is None:
         return
-    source, task = chosen
-    model.tasks[source].remove(task)
-    forget(model, task)
-    service.delete_task(model.session, task)
+    parent = model.take_out(task)
+    subtasks = model.subtasks.pop(task, [])
+    for gone in [task, *subtasks]:
+        forget(model, gone)
+    model.settle(parent)
+    assert service.delete_task(model.session, task) == len(subtasks)
 
 
 def forget(model: Model, task: int) -> None:
@@ -149,13 +224,15 @@ def forget(model: Model, task: int) -> None:
 
 
 def delete_list(model: Model) -> None:
+    # A done parent's subtasks are all done, so the top level says enough.
     finished = [key for key in model.lists if set(model.tasks[key]) <= model.done]
     if not finished:
         return
     gone = model.random.choice(finished)
     model.lists.remove(gone)
     for task in model.tasks.pop(gone):
-        forget(model, task)
+        for row in [task, *model.subtasks.pop(task, [])]:
+            forget(model, row)
     service.delete_list(model.session, gone)
 
 
@@ -163,6 +240,8 @@ def delete_list(model: Model) -> None:
 ACTIONS: list[tuple[Callable[[Model], None], int]] = [
     (create_list, 2),
     (create_task, 6),
+    (create_subtask, 5),
+    (move_under_any_task, 2),
     (move_task, 9),
     (move_list, 3),
     (delete_task, 3),
@@ -181,11 +260,21 @@ def check(model: Model) -> None:
         enumerate(model.lists)
     )
     stored: dict[int | None, list[tuple[int, int]]] = {key: [] for key in model.tasks}
-    for task in model.session.exec(select(Task)):
-        assert task.place == ("inbox" if task.list_id is None else "list")
-        stored[task.list_id].append((task.position, task.id))
+    nested: dict[int, list[tuple[int, int]]] = {key: [] for key in model.subtasks}
+    rows = {task.id: task for task in model.session.exec(select(Task))}
+    for task in rows.values():
+        if task.parent_id is None:
+            assert task.place == ("inbox" if task.list_id is None else "list")
+            stored[task.list_id].append((task.position, task.id))
+        else:
+            assert (task.place, task.list_id) == ("subtask", None)
+            assert task.parent_id != task.id
+            assert rows[task.parent_id].parent_id is None
+            nested[task.parent_id].append((task.position, task.id))
     for key, ids in model.tasks.items():
         assert sorted(stored[key]) == list(enumerate(ids))
+    for parent, ids in model.subtasks.items():
+        assert sorted(nested[parent]) == list(enumerate(ids))
     names = {tag.id: tag.name for tag in model.session.exec(select(Tag))}
     tags: dict[int, set[str]] = {task: set() for task in model.tags}
     for link in model.session.exec(select(TaskTag)):

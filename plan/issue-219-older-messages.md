@@ -35,7 +35,7 @@ From the issue:
 - `ai/context.py`: the section's label holds who wrote it and the date. One fixed paragraph is
   added to the system prompt only when such a section is sent.
 - `message.recalled_dates` (new nullable column and migration): the dates shown on the reply.
-- Chat UI: one muted line under the reply.
+- Chat UI: the dates are the last entry in the reply's `from:` list (the owner's choice on 2026-12-31; first built as a line of its own).
 - Keyboard and manual steps: none added, the lookup is automatic.
 
 ## Assumptions
@@ -46,4 +46,4 @@ From the issue:
 - ASSUMED: the limit is 6,000 characters, and 2,000 past the cap, each message also counting 150 for its tags (because this matches the recent-turns limit and fits the longest owner message).
 - ASSUMED: a message that doesn't fit in what is left of the limit is skipped whole, not cut (because part selection does the same), so past the cap a very long message is not sent.
 - ASSUMED: between equal matches the newer message wins (because it is more likely to still be true).
-- ASSUMED: replies stored before this change show no dates line (because they used no older messages).
+- ASSUMED: replies stored before this change show no dates (because they used no older messages).

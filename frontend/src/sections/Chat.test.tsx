@@ -522,7 +522,12 @@ describe("Chat", () => {
     });
 
     it("keeps the note on left out files outside the closed list", async () => {
-      serve([owner(1, "One"), { ...miles(2, "First.", LONG), skipped_files: ["broken.txt"] }]);
+      const reply = {
+        ...miles(2, "First.", LONG),
+        recalled_dates: ["2030-11-03"],
+        skipped_files: ["broken.txt"],
+      };
+      serve([owner(1, "One"), reply]);
       await openChat();
       const button = toggle(rows()[1]!);
       expect(button).not.toHaveTextContent("left out");

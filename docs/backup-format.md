@@ -4,7 +4,7 @@ How a `.milesbackup` file is encrypted, so that it can be opened years later, or
 
 A backup is called `miles-<set id>-<UTC time, YYYYMMDDTHHMMSSZ>.milesbackup`. The set id is eight hex characters that say which MILES installation made it. The name isn't needed to open the file.
 
-This page covers the encrypted container first, then [the archive](#archive) that the decrypted bytes hold.
+This page covers the encrypted container first, then [the archive](#archive) that the decrypted bytes hold, how MILES [checks a backup](#checking-a-backup) and how to [get your data back without MILES](#unpacking-without-miles).
 
 **Without the passphrase a backup can't be opened.** There is no recovery and no second key.
 
@@ -131,3 +131,67 @@ Left out: the live database and its `-journal`, `-wal` and `-shm` files, upgrade
 | `files` | for each private file: `path` (relative to the private folder, with `/`), `size` and `sha256` |
 
 Folders are not listed in `files`. Hashes are lowercase hex, of the bytes that went into the archive.
+
+## Checking a backup
+
+MILES reads a backup with one routine, `src/miles/backup/restore.py`, for every purpose. It unpacks into an empty staging folder and accepts the backup only if all of the following holds. It first meets the [container's results](#results), then these:
+
+| Result | When |
+|---|---|
+| `damaged` | the gzip or tar layer is broken: a wrong gzip sum, a cut-off stream, a bad or missing tar header, no end-of-archive block |
+| `archive_unsafe` | an entry is refused, see below. Nothing is written for it |
+| `contents_mismatch` | `manifest.json` is missing, not last or unreadable; a file is missing, extra, twice, resized or altered; or the database fails `PRAGMA integrity_check` or `PRAGMA foreign_key_check` |
+| `unsupported_version` | the manifest's `format_version` is a number other than 1 |
+| `newer_than_code` | the database is stamped with an Alembic revision this code doesn't have. An older one passes, and so does an unstamped database |
+| `destination_unreadable` | the backup file itself can't be opened or read |
+
+An entry is refused, on every system, when:
+
+- it is not a regular file or a folder (links, devices, pipes and sparse files are refused);
+- its name isn't `database/...` or `private/...`;
+- its name has a colon (so no drive letter), a backslash or a control character;
+- a part of its name is empty (so no absolute path), is `.` or `..`, or ends with a dot or a space;
+- a part of its name is a device name Windows reserves, with or without an ending (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0` to `COM9`, `LPT0` to `LPT9`, and the superscript digit forms);
+- two names differ only by case, or one name is both a file and a folder.
+
+A file with such a name in the private folder goes into the archive, so that backup fails its check until the file is renamed. This is possible on Linux, and Windows 11 may also allow a device name with an ending, such as `con.txt`.
+
+Folders aren't listed in the manifest, so a missing or added empty folder isn't noticed. The database is checked through a connection that refuses writes. A read-only connection would not do: SQLite's `integrity_check` then passes over broken `CHECK` constraints.
+
+## Unpacking without MILES
+
+First [decrypt](#decrypting-without-miles) the backup to `content.bin`. Then save this as `unpack.py` and run `python unpack.py content.bin restored`, with `restored` a folder that doesn't exist yet. It needs Python 3.12 or later and nothing else. It unpacks, compares every file the manifest lists and runs SQLite's checks. Unlike MILES, it doesn't notice a file that the manifest doesn't list.
+
+```python
+import hashlib
+import json
+import sqlite3
+import sys
+import tarfile
+from pathlib import Path
+
+out = Path(sys.argv[2])
+out.mkdir()
+with tarfile.open(sys.argv[1], "r:gz") as tar:
+    tar.extractall(out, filter="data")  # Refuses names that leave the folder.
+
+manifest = json.loads((out / "manifest.json").read_bytes())
+expected = {"private/" + f["path"]: f["sha256"] for f in manifest["files"]}
+expected["database/miles.db"] = manifest["database_sha256"]
+for name, sha256 in expected.items():
+    with (out / name).open("rb") as handle:
+        assert hashlib.file_digest(handle, "sha256").hexdigest() == sha256, name
+
+database = sqlite3.connect(out / "database" / "miles.db")
+assert database.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+assert database.execute("PRAGMA foreign_key_check").fetchall() == []
+database.close()
+print("All", len(expected), "files match the manifest.")
+```
+
+To put the data back by hand, with MILES closed:
+
+1. Copy everything inside `restored/private/` into the private folder (`MILES_PRIVATE_DIR`, by default `private/` in the repo).
+2. Copy `restored/database/miles.db` to the database path (`MILES_DB_PATH`, by default `private/miles.db`). Move away any `-journal`, `-wal` or `-shm` file beside it first, because SQLite would apply it to the restored database.
+3. Set `.env` up again: it is not in a backup.
+4. Delete `content.bin` and `restored/`, which are unencrypted copies of everything.
