@@ -28,10 +28,6 @@ class ItemNotFound(LookupError):
     """No item has the id."""
 
 
-class ItemsChanged(Exception):
-    """The ids of a reorder aren't exactly those of the stored items."""
-
-
 def list_items(session: Session) -> list[PresessionItem]:
     """Every item, in the order of display."""
     query = select(PresessionItem).order_by(
@@ -65,18 +61,6 @@ def delete_item(session: Session, item_id: int) -> None:
     """Remove an item."""
     session.delete(_locked_item(session, item_id))
     session.flush()
-
-
-def reorder_items(session: Session, ids: list[int]) -> list[PresessionItem]:
-    """Put the items in the order of ``ids``, which names each exactly once."""
-    _lock(session)
-    stored = {item.id: item for item in list_items(session)}
-    if len(ids) != len(stored) or set(ids) != set(stored):
-        raise ItemsChanged
-    for position, item_id in enumerate(ids, start=1):
-        stored[item_id].position = position
-    session.flush()
-    return [stored[item_id] for item_id in ids]
 
 
 def _clean(text: str) -> str:

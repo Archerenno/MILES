@@ -240,18 +240,26 @@ def test_a_flagged_run_from_an_earlier_week_is_still_reported(world: World) -> N
     assert (answer["flagged"], answer["week_seconds"]) == (True, 0)
 
 
-def test_days_off_leave_the_average_but_not_the_totals(world: World) -> None:
-    at = world.at
-    world.run(at(MONDAY, 9), at(MONDAY, 11))
-    world.run(at(TUESDAY, 9), at(TUESDAY, 10))
-    # The days outside the week so far change nothing.
-    world.day_off(TUESDAY, MONDAY - timedelta(days=1), WEDNESDAY + timedelta(days=1))
+def test_the_average_counts_a_day_with_no_work(world: World) -> None:
+    world.run(world.at(MONDAY, 9), world.at(MONDAY, 11))
+    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 10))
+    thursday = WEDNESDAY + timedelta(days=1)
+    world.now = world.at(thursday, 18)
 
     answer = world.hours()
 
-    assert answer["working_days"] == 1
-    assert answer["week_seconds"] == 3 * HOUR
-    assert answer["average_seconds"] == 2 * HOUR
+    assert (answer["working_days"], answer["average_seconds"]) == (3, HOUR)
+
+
+def test_a_day_stored_as_off_still_counts(world: World) -> None:
+    """Rows left from before days off were removed are ignored."""
+    world.run(world.at(MONDAY, 9), world.at(MONDAY, 11))
+    world.run(world.at(TUESDAY, 9), world.at(TUESDAY, 10))
+    world.day_off(MONDAY, TUESDAY)
+
+    answer = world.hours()
+
+    assert (answer["working_days"], answer["average_seconds"]) == (2, 3 * HOUR // 2)
 
 
 def test_today_is_in_the_totals_but_not_the_average(world: World) -> None:
@@ -275,27 +283,6 @@ def test_a_monday_has_no_average(world: World) -> None:
 
     assert (answer["working_days"], answer["average_seconds"]) == (0, None)
     assert (answer["today_seconds"], answer["week_seconds"]) == (HOUR, HOUR)
-
-
-def test_today_as_a_day_off_changes_nothing(world: World) -> None:
-    world.run(world.at(MONDAY, 9), world.at(MONDAY, 11))
-    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 10))
-    before = world.hours()
-    world.day_off(WEDNESDAY)
-
-    assert world.hours() == before
-    assert (before["working_days"], before["average_seconds"]) == (2, HOUR)
-
-
-def test_every_finished_day_off_gives_no_average(world: World) -> None:
-    world.run(world.at(MONDAY, 9), world.at(MONDAY, 10))
-    world.run(world.at(WEDNESDAY, 9), world.at(WEDNESDAY, 10))
-    world.day_off(MONDAY, TUESDAY)
-
-    answer = world.hours()
-
-    assert (answer["working_days"], answer["average_seconds"]) == (0, None)
-    assert (answer["today_seconds"], answer["week_seconds"]) == (HOUR, 2 * HOUR)
 
 
 def test_lengths_are_rounded_down_only_at_the_end(world: World) -> None:

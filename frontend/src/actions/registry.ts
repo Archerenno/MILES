@@ -95,9 +95,10 @@ export const actions: readonly Action[] = [
   ),
 ];
 
-/** Every action: one "Go to" for each section, then `others`. */
+/** Every action: one "Go to" for each linked section, then `others`. */
 export function allActions(sections: readonly Section[], others: readonly Action[]): Action[] {
-  const goTo = sections.map(
+  const linked = sections.filter(({ unlinked }) => !unlinked);
+  const goTo = linked.map(
     ({ id, label, path, shortcut }): Action => ({
       id: `go-to-${id}`,
       label: `Go to ${label}`,

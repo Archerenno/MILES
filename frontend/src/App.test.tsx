@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import App from "./App";
 import { sections as defaultSections, type Section } from "./sections/registry";
+import { standInForModalDialogs } from "./test-dialogs";
 import { stubFetchBesideTimer } from "./test-timer";
 
 const withSynthetic: readonly Section[] = [
@@ -107,8 +108,6 @@ describe("App", () => {
     await user.tab();
     expect(link("Hours")).toHaveFocus();
     await user.tab();
-    expect(link("Systems")).toHaveFocus();
-    await user.tab();
     expect(link("Synthetic")).toHaveFocus();
     await user.keyboard("{Enter}");
 
@@ -192,6 +191,32 @@ describe("App", () => {
       "systems/:systemId/primitives/new/:kind",
       "systems/:systemId/primitives/:primitiveId",
     ]);
+  });
+
+  it("leaves Systems out of the header, and still opens it by its address", () => {
+    renderApp("/systems");
+
+    const header = within(screen.getByRole("navigation", { name: "Sections" }));
+    expect(header.getAllByRole("link").map((each) => each.textContent)).toEqual([
+      "Home",
+      "Chat",
+      "Calendar",
+      "Hours",
+    ]);
+    expect(main().getByRole("heading", { level: 1, name: "Systems" })).toBeInTheDocument();
+  });
+
+  it("has no Go to Systems row in the shortcut help", async () => {
+    const restore = standInForModalDialogs();
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.keyboard("?");
+
+    const help = within(screen.getByRole("dialog"));
+    expect(help.getByText("Go to Hours")).toBeInTheDocument();
+    expect(help.queryByText("Go to Systems")).not.toBeInTheDocument();
+    restore();
   });
 
   it("opens the Calendar section from the navigation", async () => {

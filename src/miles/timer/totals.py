@@ -1,6 +1,6 @@
 """The productive hours: on-task and off-task time by local day.
 
-Worked out from the stored runs, pauses and days off each time it is asked for,
+Worked out from the stored runs and pauses each time it is asked for,
 never from the activity history. Time is cut at the UTC instants of local
 midnights, so a day can last 23 or 25 hours.
 """
@@ -13,7 +13,7 @@ from sqlalchemy import or_
 from sqlmodel import Session, col, select
 
 from miles.db import base
-from miles.db.timer import DayOff, WorkPause, WorkRun
+from miles.db.timer import WorkPause, WorkRun
 from miles.timer import rules
 from miles.timer.localday import local_day, midnight
 
@@ -23,9 +23,10 @@ class HoursSummary:
     """The totals for ``day`` and for its week, which starts on ``week_start``.
 
     ``working_days`` counts the days from ``week_start`` to the day before
-    ``day`` that aren't days off. ``average_seconds`` is the on-task time on them
-    divided by that number, and ``None`` when there are none. ``flagged`` says
-    that the open run is flagged, and so is in none of the figures.
+    ``day``, with or without work. ``average_seconds`` is the on-task time on them
+    divided by that number, and ``None`` when there are none, on a Monday.
+    ``flagged`` says that the open run is flagged, and so is in none of the
+    figures.
     """
 
     day: date
@@ -65,13 +66,8 @@ def read_hours(session: Session, *, zone: tzinfo | None = None) -> HoursSummary:
 
     on_task = _merged(on_task)
     by_day = {day: _inside(on_task, *bounds[day]) for day in days}
-    off = set(
-        session.exec(
-            select(DayOff.day).where(col(DayOff.day).between(week_start, today))
-        )
-    )
     # Today is left out: an unfinished day would make the average read low.
-    working = [day for day in days if day < today and day not in off]
+    working = days[:-1]
     return HoursSummary(
         day=today,
         week_start=week_start,

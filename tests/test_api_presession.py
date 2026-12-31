@@ -19,7 +19,6 @@ from miles.db.timer import PresessionItem
 from miles.timer import items
 
 URL = "/api/presession-items"
-ORDER = f"{URL}/order"
 # Every Unicode kind of blank the table's own check would let through, and more.
 BLANKS = " \t\r\n\v\f\u0085\u00a0\u2003\u2028\u3000"
 HALF = "\ud800"
@@ -70,16 +69,16 @@ def test_a_new_item_goes_last(client: TestClient) -> None:
     ]
 
 
-def test_reorder_sets_the_order_and_a_later_item_still_goes_last(
-    client: TestClient,
-) -> None:
+def test_the_stored_positions_set_the_order_not_the_ids(client: TestClient) -> None:
+    # As in a database whose items were reordered before that was removed.
     ids = [_add(client, f"Synthetic {n}") for n in range(3)]
+    for item_id, position in zip(ids, (5, 9, 2), strict=True):
+        _sql(
+            client,
+            f"UPDATE presession_item SET position = {position} WHERE id = {item_id}",
+        )
+
     order = [ids[2], ids[0], ids[1]]
-
-    response = client.post(ORDER, json={"ids": order})
-
-    assert response.status_code == 200, response.text
-    assert [item["id"] for item in response.json()["items"]] == order
     assert [item_id for item_id, _ in _list(client)] == order
     order.append(_add(client, "Synthetic last"))
     assert [item_id for item_id, _ in _list(client)] == order
@@ -97,13 +96,10 @@ def test_a_new_item_goes_last_after_a_delete(client: TestClient) -> None:
     assert [item_id for item_id, _ in _list(client)] == [third, fourth]
 
 
-def test_the_last_item_can_be_deleted_and_an_empty_order_sent(
-    client: TestClient,
-) -> None:
+def test_the_last_item_can_be_deleted(client: TestClient) -> None:
     item_id = _add(client, "Synthetic only")
     assert client.delete(f"{URL}/{item_id}").status_code == 200
 
-    assert client.post(ORDER, json={"ids": []}).json() == {"items": []}
     assert _list(client) == []
 
 
@@ -191,35 +187,13 @@ def test_a_bad_body_is_refused(
     assert _list(client) == two
 
 
-@pytest.mark.parametrize(
-    "pick",
-    [
-        lambda a, b: [],
-        lambda a, b: [b],
-        lambda a, b: [b, b],
-        lambda a, b: [b, a, a],
-        lambda a, b: [b, 999],
-        lambda a, b: [b, a, 999],
-    ],
-)
-def test_a_reorder_that_is_not_every_id_once_changes_nothing(
-    client: TestClient, two: list[tuple[int, str]], pick: Any
+def test_the_order_route_is_gone(
+    client: TestClient, two: list[tuple[int, str]]
 ) -> None:
-    (first, _), (second, _) = two
-
-    response = client.post(ORDER, json={"ids": pick(first, second)})
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "presession_items_changed"
-    assert _list(client) == two
-
-
-@pytest.mark.parametrize("ids", [["1"], [True], [1.0], [0], [2**63], None, "1"])
-def test_a_reorder_takes_whole_number_ids_only(
-    client: TestClient, two: list[tuple[int, str]], ids: Any
-) -> None:
-    assert client.post(ORDER, json={"ids": ids}).status_code == 422
-    assert client.post(ORDER, json={"ids": [1], "extra": 1}).status_code == 422
+    ids = [item_id for item_id, _ in two]
+    for method in ("GET", "POST", "PATCH", "DELETE"):
+        response = client.request(method, f"{URL}/order", json={"ids": ids[::-1]})
+        assert response.status_code == 404, method
     assert _list(client) == two
 
 
@@ -277,7 +251,6 @@ def test_a_storage_failure_keeps_the_text_out_of_the_output(
 ROUTES = [
     ("get_items", "GET", URL, "list_items", None),
     ("post_item", "POST", URL, "add_item", {"text": "ZQaskedZQ"}),
-    ("post_order", "POST", ORDER, "reorder_items", {"ids": [1]}),
     ("patch_item", "PATCH", f"{URL}/1", "change_item", {"text": "ZQaskedZQ"}),
     ("delete_item", "DELETE", f"{URL}/1", "delete_item", None),
 ]
@@ -332,7 +305,6 @@ def reader(
         ("POST", URL, {"text": "ZQlostZQ"}),
         ("PATCH", f"{URL}/1", {"text": "ZQlostZQ"}),
         ("DELETE", f"{URL}/1", None),
-        ("POST", ORDER, {"ids": [2, 1]}),
     ],
 )
 def test_a_failed_commit_leaves_no_lock_and_no_change(
@@ -389,23 +361,6 @@ def test_two_adds_at_once_get_different_places(client: TestClient) -> None:
     ]
 
 
-def test_a_reorder_that_meets_an_add_is_refused(
-    client: TestClient, two: list[tuple[int, str]]
-) -> None:
-    response = _held(
-        client,
-        lambda session: items.add_item(session, "Synthetic third"),
-        lambda: client.post(ORDER, json={"ids": [two[1][0], two[0][0]]}),
-    )
-
-    assert response.status_code == 409
-    assert [text for _, text in _list(client)] == [
-        "Synthetic one",
-        "Synthetic two",
-        "Synthetic third",
-    ]
-
-
 def test_a_change_that_meets_a_delete_is_not_found(
     client: TestClient, two: list[tuple[int, str]]
 ) -> None:
@@ -447,6 +402,3 @@ def test_every_write_goes_through_the_commit_guard(
     assert len(committed) == 2
     client.delete(f"{URL}/{second}")
     assert len(committed) == 3
-    ids = [item_id for item_id, _ in _list(client)]
-    client.post(ORDER, json={"ids": ids[::-1]})
-    assert len(committed) == 4

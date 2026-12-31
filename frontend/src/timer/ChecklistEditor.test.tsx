@@ -32,15 +32,8 @@ function handle({ method, url, body }: Sent): Response {
     return json(failure!.body ?? { detail: "synthetic", code: "synthetic" }, failure!.status);
   }
   const id = Number(url.split("/")[3]);
-  const { text, ids } = (body ?? {}) as { text: string; ids: number[] };
+  const { text } = (body ?? {}) as { text: string };
   if (method === "GET") {
-    return json({ items: stored });
-  }
-  if (url === "/api/presession-items/order") {
-    if (ids.length !== stored.length || ids.some((each) => !stored.some((i) => i.id === each))) {
-      return json({ detail: "changed", code: "presession_items_changed" }, 409);
-    }
-    stored = ids.map((each) => stored.find((item) => item.id === each)!);
     return json({ items: stored });
   }
   if (method === "POST") {
@@ -126,15 +119,6 @@ const rows = () => checklist().queryAllByRole<HTMLInputElement>("textbox", { nam
 const texts = () => rows().map((row) => row.value);
 const button = (name: string) => checklist().getByRole("button", { name });
 const storedTexts = () => stored.map((item) => item.text);
-/** The one line that reads out a move. */
-const announced = () =>
-  checklist()
-    .getAllByRole("status")
-    .map((line) => line.textContent)
-    .join("");
-const altDown = "{Alt>}{ArrowDown}{/Alt}";
-const altUp = "{Alt>}{ArrowUp}{/Alt}";
-
 /** Tabs to the element, so the test also proves that the keyboard reaches it. */
 async function tabTo(element: HTMLElement) {
   for (let presses = 0; presses < 60; presses++) {
@@ -242,125 +226,30 @@ describe("the checklist editor", () => {
     expect(texts()).toEqual(["Water"]);
   });
 
-  describe("moving", () => {
-    it("moves with Alt Down and Alt Up, keeping focus and announcing once", async () => {
-      seed("Water", "Desk", "Phone away");
-      await open();
-      const moved = field(1);
-      await tabTo(moved);
+  it("has no way to reorder, by button or by key", async () => {
+    seed("Water", "Desk");
+    await open();
+    expect(checklist().queryByRole("button", { name: /^Move/ })).not.toBeInTheDocument();
+    await tabTo(field(1));
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await tabTo(field(2));
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(texts()).toEqual(["Water", "Desk"]);
+    expect(writes).toEqual([]);
+  });
 
-      await user.keyboard(altDown);
-      expect(texts()).toEqual(["Desk", "Water", "Phone away"]);
-      expect(moved).toHaveFocus();
-      expect(announced()).toBe('Moved "Water" to position 2 of 3.');
-      expect(screen.getAllByText(/Moved "Water"/)).toHaveLength(1);
-      await waitFor(() => expect(storedTexts()).toEqual(["Desk", "Water", "Phone away"]));
-
-      await user.keyboard(altUp);
-      expect(texts()).toEqual(["Water", "Desk", "Phone away"]);
-      expect(moved).toHaveFocus();
-      await waitFor(() => expect(storedTexts()).toEqual(["Water", "Desk", "Phone away"]));
-    });
-
-    it("works from a row's button, and by button", async () => {
-      seed("Water", "Desk");
-      await open();
-      await tabTo(button("Remove item 2"));
-      const remove = button("Remove item 2");
-      await user.keyboard(altUp);
-      expect(texts()).toEqual(["Desk", "Water"]);
-      expect(remove).toHaveFocus();
-      await user.click(button("Move item 1 down"));
-      expect(texts()).toEqual(["Water", "Desk"]);
-    });
-
-    it("does nothing at either end", async () => {
-      seed("Water", "Desk");
-      await open();
-      await tabTo(field(1));
-      await user.keyboard(altUp);
-      await tabTo(field(2));
-      await user.keyboard(altDown);
-      await user.click(button("Move item 1 up"));
-      await user.click(button("Move item 2 down"));
-      expect(texts()).toEqual(["Water", "Desk"]);
-      expect(writes).toEqual([]);
-      expect(announced()).toBe("");
-      expect(button("Move item 1 up")).toHaveAttribute("aria-disabled", "true");
-      expect(button("Move item 2 down")).toHaveAttribute("aria-disabled", "true");
-      // Kept from the browser and the field there too.
-      expect(fireEvent.keyDown(field(1), { key: "ArrowUp", altKey: true })).toBe(false);
-    });
-
-    it.each(["{ArrowDown}", "{Control>}{Alt>}{ArrowDown}{/Alt}{/Control}"])(
-      "ignores %s",
-      async (keys) => {
-        seed("Water", "Desk");
-        await open();
-        await tabTo(field(1));
-        await user.keyboard(keys);
-        expect(texts()).toEqual(["Water", "Desk"]);
-        expect(writes).toEqual([]);
-      },
-    );
-
-    it("ends in the order on screen after quick repeated moves", async () => {
-      seed("Water", "Desk", "Phone away");
-      await open();
-      held = [];
-      await tabTo(field(1));
-      await user.keyboard(altDown + altDown);
-      await tabTo(field(1));
-      await user.keyboard(altDown);
-      expect(texts()).toEqual(["Phone away", "Desk", "Water"]);
-      // One request at a time, so a late one can't overtake.
-      expect(writes).toHaveLength(1);
-      await release();
-      expect(storedTexts()).toEqual(["Phone away", "Desk", "Water"]);
-      expect(texts()).toEqual(["Phone away", "Desk", "Water"]);
-      expect(checklist().getByRole("alert")).toBeEmptyDOMElement();
-    });
-
-    it("sends a move made while an add is on its way with the new item", async () => {
-      seed("Water", "Desk");
-      await open();
-      held = [];
-      await user.type(addField(), "Loft{Enter}");
-      await user.click(button("Move item 1 down"));
-      await release();
-      expect(storedTexts()).toEqual(["Desk", "Water", "Loft"]);
-      expect(texts()).toEqual(["Desk", "Water", "Loft"]);
-    });
-
-    it("shows the stored order after a refused move", async () => {
-      seed("Water", "Desk");
-      await open();
-      // Another window added an item, so these ids are no longer all of them.
-      stored = [...stored, { id: nextId++, text: "Loft" }];
-      await tabTo(field(1));
-      await user.keyboard(altDown);
-      await waitFor(() => expect(texts()).toEqual(["Water", "Desk", "Loft"]));
-      expect(checklist().getByRole("alert")).toHaveTextContent("The stored order is shown.");
-      expect(announced()).toBe("");
-      await user.click(button("Move item 1 down"));
-      expect(checklist().getByRole("alert")).toBeEmptyDOMElement();
-    });
-
-    it("goes back to the last stored order when it can't be loaded either", async () => {
-      seed("Water", "Desk", "Phone away");
-      await open();
-      await user.click(button("Move item 1 down"));
-      await waitFor(() => expect(storedTexts()).toEqual(["Desk", "Water", "Phone away"]));
-      failures = [
-        { method: "POST", status: 500 },
-        { method: "GET", status: 500 },
-      ];
-      await user.click(button("Move item 3 up"));
-      await waitFor(() =>
-        expect(checklist().getByRole("alert")).toHaveTextContent("stored order"),
-      );
-      expect(texts()).toEqual(["Desk", "Water", "Phone away"]);
-    });
+  it("sends an add, an edit and a removal one at a time, in the order made", async () => {
+    seed("Water", "Desk");
+    await open();
+    held = [];
+    await user.type(addField(), "Loft{Enter}");
+    await user.type(field(1), "s{Enter}");
+    await user.click(button("Remove item 2"));
+    expect(writes).toHaveLength(1);
+    await release();
+    expect(writes.map(({ method }) => method)).toEqual(["POST", "PATCH", "DELETE"]);
+    expect(texts()).toEqual(["Waters", "Loft"]);
+    expect(storedTexts()).toEqual(["Waters", "Loft"]);
   });
 
   describe("removing", () => {
@@ -668,11 +557,10 @@ describe("the checklist editor", () => {
     await user.type(field(1), "s{Enter}");
     failures = [{ method: "PATCH", status: 500 }];
     await user.type(field(2), "s{Enter}");
-    await user.click(button("Move item 1 down"));
     await user.click(button("Remove item 3"));
-    await waitFor(() => expect(writes).toHaveLength(5));
+    await waitFor(() => expect(writes).toHaveLength(4));
     for (const { url } of writes) {
-      expect(url).toMatch(/^\/api\/presession-items(\/\d+|\/order)?$/);
+      expect(url).toMatch(/^\/api\/presession-items(\/\d+)?$/);
     }
     spies.forEach((spy) => expect(spy).not.toHaveBeenCalled());
   });

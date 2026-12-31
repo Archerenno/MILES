@@ -30,6 +30,11 @@ export interface Section {
   /** Opens the section from any screen. It shows on the section's "Go to" action. */
   shortcut?: Shortcut;
   /**
+   * No link in the header and no "Go to" action. The section's pages still open by their
+   * address.
+   */
+  unlinked?: boolean;
+  /**
    * Pages below the section's path. With any, the section's link stays current on every path below
    * it. Not supported on a section at "/", whose link would then be current everywhere.
    */
@@ -47,6 +52,8 @@ export const sections: readonly Section[] = [
     label: "Systems",
     path: "/systems",
     component: SystemsList,
+    // Until there is a read-only view to link to (#41).
+    unlinked: true,
     routes: [
       { path: ":systemId", component: SystemPage },
       { path: ":systemId/primitives/new/:kind", component: PrimitivePage },
