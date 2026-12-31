@@ -81,11 +81,24 @@ def _renumber(session: Session, rows: list[Any]) -> None:
             session.add(row)
 
 
-def append(session: Session, container: Container, row: Any) -> None:
-    """Add a new row at the end of ``container``."""
-    rows = members(session, container)
-    for name, value in container.values.items():
+def _set(row: Any, values: Mapping[str, Any]) -> None:
+    for name, value in values.items():
         setattr(row, name, value)
+
+
+def append(
+    session: Session,
+    container: Container,
+    row: Any,
+    values: Mapping[str, Any] | None = None,
+) -> None:
+    """Add a row that is new, or has no position, at the end of ``container``.
+
+    ``values`` are other columns to change in the same write.
+    """
+    rows = members(session, container)
+    # Only now: reading the members flushes, and a half-changed row is refused.
+    _set(row, {**container.values, **(values or {})})
     # A new row needs a number before its first flush.
     row.position = len(rows)
     session.add(row)
@@ -98,6 +111,21 @@ def remove(session: Session, container: Container, row: Any) -> None:
     session.delete(row)
     session.flush()
     _renumber(session, members(session, container))
+    session.flush()
+
+
+def detach(
+    session: Session, source: Container, row: Any, values: Mapping[str, Any]
+) -> None:
+    """Take ``row`` out of ``source`` without deleting it, and close the gap.
+
+    ``values`` are the columns that put the row where it has no position.
+    """
+    rows = members(session, source)
+    _set(row, values)
+    row.position = None
+    session.add(row)
+    _renumber(session, [other for other in rows if other.id != row.id])
     session.flush()
 
 
@@ -128,8 +156,7 @@ def move(
             )
         index = ids.index(before_id)
     if source != destination:
-        for name, value in destination.values.items():
-            setattr(row, name, value)
+        _set(row, destination.values)
         session.add(row)
         _renumber(session, [other for other in old if other.id != row.id])
     _renumber(session, [*others[:index], row, *others[index:]])
