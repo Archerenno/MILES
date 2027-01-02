@@ -66,3 +66,12 @@ Run these in Git Bash from the worktree root after `npm run setup`, with no `.en
 
 ## 8. Ready to merge?
 Yes. No changes are needed first. Suggested later, outside this PR: the fix in §4.1.
+
+## Cloud handoff
+Issue: #450
+PR: #492
+Branch: feat/issue-450-garmin-key-settings
+Base: main
+Plan: plan/issue-450-garmin-key-settings.md
+Reviewed: e4ae3fc1e69c5f40dd27afd75ea58c13d1506f47
+Needs Verify: none
