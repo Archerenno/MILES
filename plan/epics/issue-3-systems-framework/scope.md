@@ -8,6 +8,8 @@ Code facts were read from `origin/main` at `d2b2549` on 2026-12-14. Paths are re
 
 Sections 1, 3, 4, 5, 6.7 and 7 were written by the define-done pass on 2026-12-14, with no owner present. Every choice the issue doesn't make is recorded in §7 as `ASSUMED:`. Points marked **(probed, done pass)** were checked the same way as the context pass's probes.
 
+> **Changed by the owner on 2026-12-31: no hand-editing screens.** Systems are designed and changed by talking to an agent (#220, #146, #41). The editors, state panels, and export and import screens of §3.9 that aren't built yet are dropped, and the built pages stay unlinked (#439). Everything about the backend, API, export and import still holds. Where this document and an issue differ, the issue wins.
+
 ## 1. Problem and outcome
 
 ### 1.1 Problem
