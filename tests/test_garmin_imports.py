@@ -1,9 +1,9 @@
 """Guards: what ``miles.garmin`` may import, and who may import it.
 
 From MILES, only ``miles.config``, ``miles.db`` and ``miles.garmin`` itself.
-Never ``fastapi``, ``starlette`` or ``webview``, and no ``requests`` yet. No
-``miles.ai`` module and no chat route imports ``miles.garmin``, so that run
-data isn't sent to Claude.
+Never ``fastapi``, ``starlette`` or ``webview``. Only ``miles.garmin.provider``
+imports ``requests``. No ``miles.ai`` module and no chat route imports
+``miles.garmin``, so that run data isn't sent to Claude.
 """
 
 import subprocess
@@ -112,8 +112,8 @@ def test_guard_allows_the_lower_layers_and_itself(tmp_path: Path) -> None:
     assert _offenders(tmp_path / "miles" / "garmin", tmp_path) == []
 
 
-def test_no_garmin_module_imports_requests() -> None:
-    assert _requests_importers(SRC) == []
+def test_only_the_provider_imports_requests() -> None:
+    assert _requests_importers(SRC) == ["miles/garmin/provider.py"]
 
 
 @pytest.mark.parametrize(
