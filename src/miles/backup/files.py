@@ -16,6 +16,8 @@ from miles.backup.retention import names_to_delete
 from miles.privatefiles import write_bytes_atomic
 
 SET_ID_FILE = "backup-set-id"
+PARTIAL_SUFFIX = ".partial"
+"""Added to a backup's name while it is not yet verified."""
 
 
 def read_set_id(private_dir: Path) -> str | None:
@@ -70,6 +72,29 @@ def list_backups(destination: Path, set_id: str) -> list[Path]:
     except OSError as error:
         raise BackupError(Failure.DESTINATION_UNREADABLE) from error
     return [path for _, path in sorted(found, reverse=True)]
+
+
+def remove_partials(destination: Path, set_id: str) -> None:
+    """Delete this set's unfinished files in ``destination``, as a killed run leaves.
+
+    Only regular files named ``<backup name>.partial`` are deleted, and one that
+    can't be is left. Raises :class:`BackupError` if the folder can't be listed.
+    """
+    try:
+        with os.scandir(destination) as entries:
+            found = [
+                destination / entry.name
+                for entry in entries
+                if entry.name.endswith(PARTIAL_SUFFIX)
+                and (parsed := parse_name(entry.name.removesuffix(PARTIAL_SUFFIX)))
+                and parsed.set_id == set_id
+                and entry.is_file(follow_symlinks=False)
+            ]
+    except OSError as error:
+        raise BackupError(Failure.DESTINATION_UNREADABLE) from error
+    for path in found:
+        with contextlib.suppress(OSError):
+            path.unlink()
 
 
 def give_final_name(partial: Path, final: Path) -> None:
