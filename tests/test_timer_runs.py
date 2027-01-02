@@ -473,8 +473,9 @@ def test_a_state_read_touches_only_the_open_run(db: Engine, clock: Clock) -> Non
     event.remove(db, "before_cursor_execute", note)
 
     assert (state.state, state.interval_seconds, state.pause_id) == ("running", 0, None)
-    assert len(statements) == 1
-    assert "work_run.ended_at IS NULL" in statements[0]
+    run_read, lapse_read = statements
+    assert "work_run.ended_at IS NULL" in run_read
+    assert "activity_entry.occurred_at >" in lapse_read
 
 
 def _setup(db: Engine, clock: Clock, state: str) -> None:

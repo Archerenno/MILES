@@ -59,7 +59,7 @@ There are none the owner can experience yet. These planner assumptions take effe
 - `docs/architecture.md`: where a backup is made and where its plain copies live.
 - `docs/backup-format.md`: what a `.partial` file is.
 - `docs/TODO.md`: one finished note removed, three updated, and eight added for #369, #371, #372, the Windows run, the weak test and 3.1.
-- `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/backup-run.md`: new §72. Number 71 is used by PR #447.
+- `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/backup-run.md`: new §73. Numbers 71 and 72 were taken on main.
 
 ## 7. Manual testing for this branch
 

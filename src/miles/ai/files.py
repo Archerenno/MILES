@@ -17,7 +17,7 @@ import os
 import re
 import stat
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -175,13 +175,18 @@ def _stem_title(name: str) -> str:
     return Path(name).stem.replace("-", " ").replace("_", " ").strip() or "Untitled"
 
 
-def _system_file(name: str, text: str) -> OwnerFile:
-    lines = _lines(text)
+def system_title(name: str, lines: Sequence[str]) -> str:
+    """A system document's title: its first heading, else its tidied file name."""
     title = next(
         (match[1].strip(" \t#") for line in lines if (match := _HEADING.match(line))),
         "",
     )
-    return OwnerFile(Source.SYSTEM, title or _stem_title(name), lines)
+    return title or _stem_title(name)
+
+
+def _system_file(name: str, text: str) -> OwnerFile:
+    lines = _lines(text)
+    return OwnerFile(Source.SYSTEM, system_title(name, lines), lines)
 
 
 def _note(name: str, text: str) -> OwnerFile:
