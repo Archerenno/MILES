@@ -39,7 +39,7 @@ The window and a browser tab are two clients of the same HTTP server. Neither ha
 
 ## Dependency rule
 
-Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; its packages are `miles.activity`, `miles.ai`, `miles.backup`, `miles.calendar`, `miles.systems`, `miles.tasks` and `miles.timer`. A service package imports at most `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar` and `miles.systems`, which don't) and itself, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
+Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `miles.api` ← `miles.server` ← `miles.cli`. Here `miles.ai` stands for the service layer, which holds logic that is neither storage nor HTTP; its packages are `miles.activity`, `miles.ai`, `miles.backup`, `miles.calendar`, `miles.systems`, `miles.tasks`, `miles.timer` and `miles.voice`. A service package imports at most `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity` (except `miles.calendar`, `miles.systems` and `miles.voice`, which don't) and itself. The one exception is `miles.voice.windows`, which may also import `miles.win32`, and `miles.api` imports the service packages listed in `tests/test_api_imports.py`.
 
 | Module | May import from MILES | Enforced by |
 |---|---|---|
@@ -53,9 +53,10 @@ Imports run one way only: `miles.config` ← `miles.db` ← `miles.ai` ← `mile
 | `miles.tasks` | `miles.config`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_tasks_imports.py` |
 | `miles.timer` | `miles.config`, `miles.privatefiles`, `miles.db`, `miles.activity`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_timer_imports.py` |
 | `miles.systems` | `miles.config`, `miles.privatefiles`, `miles.db`; no other service package; never `fastapi`, `starlette` or `webview` | `tests/test_systems_imports.py` |
+| `miles.voice` | `miles.config`, `miles.privatefiles`; no other service package; never `fastapi`, `starlette` or `webview`. Only its adapter, `miles.voice.windows`, may import `miles.win32`, and it's loaded only on Windows with voice on | `tests/test_voice_imports.py` |
 | `miles.api` | `miles.config`, `miles.db`, `miles.activity`, `miles.ai`, `miles.backup`, `miles.calendar`, `miles.systems`, `miles.tasks`, `miles.timer`, `miles.__version__` | `tests/test_api_imports.py` |
 | `miles.server` | `miles.api`, `miles.config`; never prints or exits | |
-| `miles.win32` | nothing; holds every `ctypes` call, and loads no Windows library on import | |
+| `miles.win32` | nothing; a package that holds every `ctypes` call, and loads no Windows library on import | |
 | `miles.instance` | `miles.win32` | |
 | `miles.desktop` | `miles.instance`, `miles.win32`; it's handed the server and socket, and never prints or exits | |
 | `miles.shortcuts` | nothing | |

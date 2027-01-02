@@ -50,6 +50,8 @@ def test_settings_has_exactly_expected_fields() -> None:
         "backup_keep_daily",
         "backup_keep_weekly",
         "backup_keep_monthly",
+        "voice",
+        "voice_key",
     }
 
 
@@ -324,6 +326,8 @@ def test_env_example_matches_settings_defaults(
         "MILES_BACKUP_KEEP_DAILY",
         "MILES_BACKUP_KEEP_WEEKLY",
         "MILES_BACKUP_KEEP_MONTHLY",
+        "MILES_VOICE",
+        "MILES_VOICE_KEY",
     }
     assert values["MILES_ANTHROPIC_API_KEY"] == ""
     assert values["MILES_ICLOUD_USERNAME"] == ""
