@@ -83,3 +83,12 @@ Set up with the script at the top of [`docs/manual-tests/calendar-brief.md`](../
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once Verify has run the rows in §7. No changes are needed first. An optional small follow-up is to strip flattened fields, which fixes the blank title and empty labels in §4.4.
+
+## Cloud handoff
+Issue: #468
+PR: #497
+Branch: feat/issue-468-calendar-brief
+Base: main
+Plan: plan/issue-468-calendar-brief.md
+Reviewed: 5d124f6b0bfb32915242ac78d303384ad53a1c00
+Needs Verify: none
