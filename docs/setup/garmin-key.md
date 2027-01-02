@@ -21,7 +21,7 @@ Do all of this on the same day.
    ```text
    MILES_GARMIN_API_KEY=invented-key-000
    ```
-   If there is no `.env` yet, create it first: `cp .env.example .env`.
+   If your `.env` has no such line, add it. If there is no `.env` yet, create it first: `cp .env.example .env`.
 4. Restart MILES. Settings are read once, at start.
 
 ## The expiry date
