@@ -88,3 +88,12 @@ Run the setup block in [`manual-tests/task-views.md`](../manual-tests/task-views
 Ready to merge? Yes, once Verify has run: every acceptance criterion is met and tested.
 
 Suggested further changes: none.
+
+## Cloud handoff
+Issue: #186
+PR: #506
+Branch: feat/issue-186-task-views
+Base: main
+Plan: plan/issue-186-task-views.md
+Reviewed: 2a22d7db626c682112217926a0edc4178fd6b63f
+Needs Verify: none
