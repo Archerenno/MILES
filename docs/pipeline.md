@@ -9,7 +9,7 @@ The pipeline lives in `.claude/`: the prompts are under `.claude/skills/` and `.
 `/autoship 12` runs the whole flow with nobody watching: it fetches GitHub issue #12 (via `gh`), has one agent plan and build it, loops review→revise up to 3 times, writes the summary with a **low / med / high** criticality rating, runs the summary's manual testing table against the locally running app (see below), and then:
 - **low**: runs finish-cleanup, merges, and closes the issue (label `status:done`).
 - **med**: the same, after an extra thorough reviewer pass (callers, edge cases, test strength).
-- **high**: stops before merging and labels the issue `status:review`. You do a formal review using the summary's checklist and record it as a PR comment starting `Formal review: approved`, then run `/finish-cleanup`.
+- **high**: stops before merging and labels the issue `status:review`. You do a formal review using the summary and record it as a PR comment starting `Formal review: approved`, then run `/finish-cleanup`.
 - Any stage that blocks: stops and labels the issue `status:blocked`, with a comment saying why.
 
 Either way it sends a push notification and prints `CRITICALITY: ...` at the end. Finish-cleanup refuses to merge a high PR without its formal review. Every PR opens as a draft, and finish-cleanup takes it out of draft just before it merges.
@@ -31,7 +31,7 @@ Run it from:
 Each summary's manual testing table tags every row with a `Mode`: `browser`, `cli` or `human`. A Verify agent then works through the table as a black-box tester. It reads only the table, never the code. It starts the app from the feature worktree, runs `browser` rows in a new tab of your Chrome through the **Claude in Chrome** extension, runs `cli` rows with the shell, and writes ✅ / ❌ / 👤 plus what it saw into the table's `Verified` column.
 
 - **❌** goes back to Execute as a revision, which counts as a review round. Nobody edits an expected output to make a row pass.
-- If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks it from the code, and if it can't, the issue is marked blocked for you to check. On a high change, the row goes on your review checklist instead.
+- If a row is the *only* check of an acceptance criterion and it isn't ✅ (skipped, couldn't run, or a `human` row), the thorough reviewer checks it from the code, and if it can't, the issue is marked blocked for you to check. On a high change, the row is listed in the summary for you to check.
 
 **Cloud-built PRs** are tested on the laptop, because a cloud session has no browser. `/autoship-land`, which `/work-backlog` and `/autoship-run` start by themselves, runs Verify on every one. Low and med PRs then merge, and high ones get `review:ready` and wait for you. If Chrome isn't connected, a PR with `browser` rows waits, and isn't merged untested.
 
@@ -72,6 +72,10 @@ To use an outsider's idea, read it yourself and have a new issue written for it.
 
 The limit: on your laptop, agents are told to use `gh.sh` but aren't stopped from running plain `gh`.
 
+### Changing a PR that is already built
+
+Ask for the change in the `/work-backlog` chat. It runs `run.js --change <n>`, which starts a new cloud session on the PR's branch, so it doesn't matter who built the PR or where. The whole PR is rated again after every change, and the new rating decides whether it merges by itself. The merge script refuses a PR if code changed after it was rated, or a high one without an approval given since that rating.
+
 ### Running several at once
 
 Each issue gets its own branch and git worktree (`../<repo>-<slug>`), and the merge guard keeps a stage marker per session (`.claude/state/current-stage-<session id>`). So you can run several `/autoship` sessions at the same time, locally or in the cloud.
@@ -80,13 +84,14 @@ Each issue gets its own branch and git worktree (`../<repo>-<slug>`), and the me
 
 `.claude/workflow.md` holds `- Team: solo` and `- Check: npm run check`. The merge script runs the check once before it merges.
 
-The pipeline in `.claude/` was synced from Conductor `dev` (commit `776043b`) on 2026-12-22 (2026-12-21T23:15Z). To check whether its token savings hold, wait until 5-10 issues have shipped on it, then run Conductor's script against this project's transcripts:
+The pipeline comes from [Duckworks](https://github.com/Archerenno/duckworks) (earlier called Conductor). It was last synced from Duckworks `main` at commit `94aa41b` on 2027-01-02 (#347). When syncing again, keep what is only in this repo:
+- Orbit support in the agents and skills
+- the trusted accounts protection (see "Who can give the pipeline work"), with its tests
+- in `.claude/settings.json`, the `model` setting and the `SessionStart` hook, with `.claude/hooks/cloud-setup.sh`
+- in `.claude/hooks/guard-merge.sh`, the pause switch: while `.claude/state/hold-merges` exists, nothing merges
+- `.claude/workflow.md`, and no accessibility requirement in `plan_feat`
 
-```
-node ../Claude_Code_Workflow/metrics/token-usage.js ~/.claude/projects/C--Users-User-Repos-My-Life---A-personal-system-manager --since 2026-12-21T23:15:00Z
-```
-
-Compare the average per run for each stage with Conductor's `metrics/baseline-2026-12.md`. Also check the number of review rounds and blocked issues, since extra rounds can cancel out a saving.
+After a sync, run the `test-*` scripts under `.claude/`, and stop and restart any `/work-backlog` run, because a running one keeps the old code.
 
 ### Issue tracking
 

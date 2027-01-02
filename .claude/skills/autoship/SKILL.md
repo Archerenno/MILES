@@ -253,8 +253,9 @@ They can only raise the rating, never lower it:
 - Any row in the summary's "Criteria resting only on testing-table rows"
   line isn't ✅ (Verify skipped, couldn't run it, or it's a `human` row) →
   at least **med**. Nobody has checked that criterion yet, so on a med change
-  the thorough review below must. On a high or critical change, add the row
-  to the summary's formal review checklist instead.
+  the thorough review below must. On a high or critical change, say in the
+  summary's "Anything the human should check" part what is unchecked and why
+  it matters, then commit and push it.
 
 The floors never produce **high** or **critical**. Only the rubric does, so
 high stays reserved for changes that are hard to undo, or that the human
@@ -278,8 +279,7 @@ anchored on theirs.
 - `APPROVED` on its own: continue.
 
 If you raised the rating anywhere in this step, change the summary's `Criticality:` line to the
-new level and add a line under it saying why, then commit and push it. The labels below come from that
-line. If it is now
+new level and add a line under it saying why, then commit and push it. The merge script reads that line. If it is now
 **critical**, run `gh pr ready <n>` and comment that it needs approval from a
 developer other than the author.
 
@@ -289,9 +289,8 @@ It adds `criticality:<level>` to every PR. On a high or critical one it also add
 tells the human to review it now. Low and med PRs never get that one. If it prints `NOT READY`, it has
 taken `review:ready` off. Fix the reason and run it again:
 - `CONFLICTS`, only in `docs/` or `README.md`: merge `origin/<base>` in, resolve them yourself and push.
-- `CONFLICTS` in other files: have an `executor` merge `origin/<base>` in (no rebase), resolve them,
-  re-run the tests and push. Then do one `reviewer` round, and Steps 4 to 6 again.
-- `CONFLICT_UNREVIEWED` or `RERATE`: one `reviewer` round, then Steps 4 to 6 again.
+- `CONFLICTS` in other files: have an `executor` fix them as in Step 7, then **review the conflict fix**.
+- `CONFLICT_UNREVIEWED` or `RERATE`: do what Step 7 says for it.
 
 Never add these labels any other way.
 
@@ -307,11 +306,47 @@ developer. Finish & Cleanup checks for both before it will merge.
 `.claude/skills/merge/SKILL.md`, giving it the PR number, summary path, plan
 path, issue id, tracker, and this exact line:
 `PIPELINE AUTHORIZATION: criticality=<low|med> assigned by /autoship for <issue-id>; the human pre-approved merging at this criticality.`
-If it returns `MERGE_CONFLICT: <files>`, nothing was merged. Spawn an `executor`
-for a **revision**: "merge origin/<base> into the branch (no rebase), resolve the
-conflicts, re-run the tests, push". Then do one `reviewer` round. If it's approved,
-spawn the `merger` again. If it's declined or conflicts a second time, escalate.
-Then re-query the PR state yourself (`gh pr view <n> --json state`). Only if
+**Conflicts only in `docs/` or `README.md` never block a task**, however often
+they happen. The merger resolves them itself, with no executor and no reviewer
+round. Don't check for conflicts first, and never tell the merger to leave
+them: that turns a one-cent fix into a build and a review.
+If it returns `MERGE_CONFLICT: <files or failing tests>`, nothing was merged and
+other files are involved. Spawn an `executor` for a **revision**: "merge
+origin/<base> into the branch (no rebase), resolve the conflicts, make the
+tests pass on the merged code, push. Put everything the conflict needs in the merge commit
+itself, and nothing else". Then **review the conflict fix**, below.
+`CONFLICT_UNREVIEWED: <reason>` means an earlier conflict fix had no review: **review the
+conflict fix**. `RERATE: <reason>` means the code was changed after the PR was rated: **rate it
+again**. In every case nothing was merged. If the plan or summary is gone from the branch, first
+restore both from the commit before the one that removed them, and push.
+
+**Review the conflict fix:** one `reviewer` round, with `CONFLICT_FIX: <merge commit>`. If it's
+declined, escalate. Otherwise it also says one of these:
+- `CONFLICT_ONLY`: the PR works and is built as before, so the summary and rating stand. Don't
+  spawn a summarizer. Under the summary's `Criticality:` line, add or replace
+  `Conflict fix reviewed: <merge commit>`, set `Reviewed` in any `## Cloud handoff` to the same
+  commit, commit, push, label the PR again as at the end of Step 6, and spawn the `merger` again.
+- `CHANGES_PR: <what>`, or neither: **rate it again** from its step 2, as this was its review.
+
+**Rate it again:**
+1. One `reviewer` round. If it's declined, escalate.
+2. Step 4, with `RE-RATE: changed after it was rated <old level>`. Take the assumptions and
+   earlier review rounds from the old summary if you don't have them, and count this round too.
+   If the old summary has a `## Cloud handoff` section, put it back at the end with `Reviewed` as
+   the commit just reviewed.
+3. Steps 5 and 6, with `SKIP_VERIFY` as it was for the last rating.
+4. Step 7 from the top, by the **new** rating. If it is now high or critical, it waits for the
+   human like any other.
+
+Never spawn the merger after a code change or conflict fix without doing this. `finish.sh` checks
+it and refuses. Never write a `Conflict fix reviewed:` line without that review.
+
+If the merger returns `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED` or `RERATE` a second time, escalate.
+
+If the merger returns `NOT_APPROVED`, the PR is high or critical: set the issue **needs review**.
+Never post an approval yourself.
+
+After the merger finishes, re-query the PR state yourself (`gh pr view <n> --json state`). Only if
 it is `MERGED`, set the issue **done**. (GitHub only auto-closes on a merge
 into the default branch, so close it explicitly anyway; closing an
 already-closed issue is harmless.) Otherwise escalate.
@@ -353,18 +388,18 @@ failed merge:
    - **Decisions made for you**: each planner assumption that changes
      behaviour or stored data, one plain line each, so the human can object
      even after the merge
-   - For **high** and **critical**, the next steps: work through the
-     summary's formal review checklist. For high, record it as a PR comment
-     starting `Formal review: approved`. For critical, get another developer
+   - For **high** and **critical**, the next steps: read the
+     summary and challenge anything that looks odd. For high, record the
+     approval as a PR comment starting `Formal review: approved`. For critical, get another developer
      to approve the PR on GitHub. Then run `/finish-cleanup`, or send
      changes back to `/execute` on the same branch.
 
 ## Guardrails
 
 - Never merge a **high** or **critical** change, and never lower a
-  criticality rating.
+  criticality rating yourself. Only a fresh Step 4 after a change can.
 - Spawn agents only where a step names one. Make small edits to the summary
-  yourself; an executor spawned outside Steps 2, 3, 5 and 6 would add commits
+  yourself; an executor spawned outside Steps 2, 3, 5, 6 and 7 would add commits
   nobody reviews.
 - Never skip the reviewer, even for trivial changes. Skip Verify only when
   `SKIP_VERIFY` is set.

@@ -44,8 +44,9 @@ If the background command for the run itself ends with an error, tell them. Runn
 Answer from the source: `.claude/state/autoship-run.log` for progress,
 `.claude/state/autoship-agent-<n>.log` for what a local agent reported, and the
 issue, PR, plan and summary on GitHub (`gh pr diff`,
-`git show origin/<branch>:docs/summaries/...`). Each issue has a comment with its
-cloud session's link, which the human can open to talk to the builder directly.
+`git show origin/<branch>:docs/summaries/...`). An issue built in the cloud has a comment
+starting `Cloud session:` with a link, which the human can open to watch it. Read every
+comment to find it, not just the last few. You never need it to send a change.
 
 Read issues and comments with `bash .claude/skills/autoship-cloud/gh.sh issue view <n> --json title,body,comments`
 (or `pr view`), not plain `gh`. It leaves out text from accounts that aren't on the
@@ -64,20 +65,29 @@ Only the human adds an account to the `- Trusted:` line.
   `Formal review: approved` on it, then `RUN --approve <n>`.
 - **Approve a critical PR.** Their word isn't enough: another developer must approve it
   on GitHub. Once that is there, `RUN --approve <n>`.
-- **Change something first.** Take the session link from the comment on the issue that
-  starts `Cloud session:`, and only if the human's own GitHub account or the PR's
-  author wrote it. Set the issue to `status:cloud` (remove other `status:*`), then
-  send the request with
-  `claude -p "<message>" --cloud <link>`. Start the message with
-  `The human asks for changes to issue #<n>. Follow "If the human asks for changes" in .claude/skills/autoship-cloud/SKILL.md.`
-  and give their request in their words. If sending fails, put the old label back
-  and tell them to ask in the cloud session itself.
-- **Answer a cloud session's question.** Send it the same way, as the question and then their
-  answer. If a session under `MAY NEED YOU` turns out to be waiting, they can also answer it
-  at its link.
+- **Change something first** (a fix, merge conflicts, a different design). Send it with
+  ```
+  RUN --change <n> <<'EOF'
+  <their request, in their words, plus any facts the builder needs, e.g. which tests failed>
+  EOF
+  ```
+  It starts a new cloud session that works from the PR's branch, so it makes no difference
+  who built the PR, where, or whether that session still exists. Never ask the human for a
+  session link, and leave the labels alone: the run sets them. If the issue is still
+  building, the change goes in when that build ends (if the run is stopped before then,
+  send it again). The whole PR is
+  rated again after every change, up or down, and the new rating decides: merged if low
+  or med, to the human if high or critical. Tell them if the rating moved, and why.
+  If the issue is `status:progress` and this run isn't what is working on it, ask the
+  human first whether another session is: two would clash on the branch.
+- **Answer a cloud session's question.** Send it with `--change`, as the question and then
+  their answer: a new session picks it up and hasn't seen either. If the session is still
+  open and waiting (`MAY NEED YOU`), they answer it at its link instead, because a change
+  only goes in once the build ends.
 - **Blocked.** Help them settle the cause. If the answer is a change or a decision for
-  the builder, send it as above. If the cause is fixed and it should run again,
-  `RUN --add <n>`.
+  the builder, send it with `--change`. If the cause is fixed and it should run again,
+  `RUN --add <n>`. If tests failed in the merge but pass in the PR's CI, the cause is
+  probably this computer, which a cloud session can't fix: say so before offering `--change`.
 - **Add or retry an issue.** `RUN --add <n>`.
 - **Do more or less at once.** `RUN --max <n>`. It counts cloud sessions, across all
   issues and epic tasks. `0` starts no new ones. Lowering it never stops a session that
