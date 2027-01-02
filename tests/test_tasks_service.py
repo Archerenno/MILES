@@ -251,7 +251,8 @@ def test_a_task_without_a_position_is_not_moved(
 
     call = lambda: service.move_task(task_session, other.id, place="inbox")  # noqa: E731
 
-    assert _refused(call) == (409, "task_not_movable")
+    code = "checklist_task_fixed" if place == "checklist" else "task_not_movable"
+    assert _refused(call) == (409, code)
     assert other.place == place
 
 

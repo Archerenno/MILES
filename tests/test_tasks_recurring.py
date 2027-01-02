@@ -425,9 +425,11 @@ def test_catch_up_with_nothing_to_do_is_an_indexed_read(
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert len(statements) == 1
+    # One query for missed occurrences and one for checklist series.
+    assert len(statements) == 2
+    assert all(statement.startswith("SELECT") for statement, _ in statements)
+    assert "FROM checklist_series" in statements[1][0]
     statement, parameters = statements[0]
-    assert statement.startswith("SELECT")
     plan = task_session.connection().exec_driver_sql(
         f"EXPLAIN QUERY PLAN {statement}", parameters
     )
