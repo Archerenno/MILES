@@ -96,5 +96,5 @@ PR: #442
 Branch: feat/issue-439-remove-days-off
 Base: main
 Plan: plan/issue-439-remove-days-off.md
-Reviewed: cf58391db253f2c2a081884e733f0f148282b9e0
+Reviewed: 86c87a98d658d11aa737b8529b1e064855ecb3d7
 Needs Verify: none
