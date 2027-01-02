@@ -988,19 +988,44 @@ p {
 }
 
 /* The Calendar section (frontend/src/sections/Calendar.tsx). */
+/* Calendar (frontend/src/sections/Calendar.tsx). The heading, with the buttons at its right,
+   or under it at the right when both don't fit one line. */
+.calendar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.card.calendar h1 {
+  font-size: 1.5rem;
+}
+
 .calendar-controls {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-1);
+  margin-left: auto;
 }
 
-/* Keeps its line while empty, so the days don't move when a message appears. */
+.calendar-controls .button {
+  gap: var(--space-1);
+  padding-inline: 0.75rem;
+}
+
+/* As tight as the others: the pressed border grows inwards. */
+.calendar-controls .button[aria-pressed="true"] {
+  padding-inline: calc(0.75rem - 1px);
+}
+
+/* Keeps its line while empty, so the days don't move when a message shows. */
 .calendar-status {
-  position: relative;
-  min-height: calc(var(--line-height) * 1em);
+  min-height: calc(var(--font-size-base) * var(--line-height));
 }
 
-/* The days' error message sits in the section's card, not in a second one. */
+/* A card inside a card has no fill to set it apart. */
 .card .card {
   padding: 0;
 }
@@ -1019,6 +1044,15 @@ p {
   overflow-wrap: anywhere;
 }
 
+/* At the bottom left, away from the events. */
+.calendar-sources-panel {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
 .calendar-sources [data-attention] {
   color: var(--color-attention);
 }
@@ -1030,57 +1064,179 @@ p {
 .calendar-unconnected {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
-  overflow-wrap: anywhere;
 }
 
 .calendar-unconnected h2 {
   margin: 0;
   font-size: var(--font-size-base);
-  font-weight: 400;
 }
 
+/* Seven boxes that share three rows: the headers, the all-day strip and the timed events. */
 .calendar-week {
   display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto auto 1fr;
+  column-gap: var(--space-1);
+}
+
+.calendar-day {
+  display: grid;
+  grid-row: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
+.calendar-day,
+.calendar-day-view {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+/* The second pixel is an outline, so today's rows stay level with the others. */
+.calendar-day[data-today],
+.calendar-day-view[data-today] {
+  border-color: var(--color-highlight);
+  outline: 1px solid var(--color-highlight);
+  outline-offset: -2px;
 }
 
 .calendar-day h2 {
-  margin: 0 0 var(--space-1);
-  border-bottom: 1px solid var(--color-line);
-  color: var(--color-muted);
-  font-size: var(--font-size-base);
+  display: grid;
+  margin: 0;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 
-.calendar-day h2 a {
+.calendar-day h2 a,
+.card .calendar-day-name {
   display: flex;
-  align-items: flex-start;
-  min-height: 2.75rem;
-  padding-bottom: var(--space-1);
-  color: inherit;
+  flex-direction: column;
+  padding: var(--space-1) 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  /* Inside the box's 1px border. */
+  border-radius: calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0 0;
+  color: var(--color-text);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .calendar-day h2 a:hover {
-  color: var(--color-text);
   text-decoration: underline;
 }
 
-.calendar-day[data-today] h2 {
-  color: var(--color-text);
-}
-
-.calendar-day > p {
+.calendar-weekday {
+  color: var(--color-muted);
   font-size: var(--font-size-small);
 }
 
-.calendar-event {
+/* Pushed down, so the numbers stay level when one weekday wraps. */
+.calendar-number {
+  margin-top: auto;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+[data-today] h2 a,
+.card [data-today] > .calendar-day-name {
+  border-bottom-color: var(--color-highlight);
+  background: var(--color-highlight);
+  color: var(--color-bg);
+}
+
+[data-today] .calendar-weekday {
+  color: var(--color-bg);
+}
+
+.calendar-day-body {
+  min-width: 0;
+  padding: var(--space-1) 0.25rem;
+}
+
+.calendar-day .calendar-day-body {
+  grid-row: 3;
+}
+
+.card .calendar-day-body > p {
+  padding-inline: 0.5rem;
+  font-size: var(--font-size-small);
+}
+
+/* One strip across all seven boxes, on their columns. */
+.calendar-all-day {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: var(--space-2);
+  grid-column: 1 / -1;
+  grid-row: 2;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 0.25rem var(--space-1);
+  /* One bar's height, also in a week without any. */
+  min-height: calc(1.75rem + var(--space-2) + 1px);
+  margin: 0;
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-line);
+  list-style: none;
+}
+
+.calendar-bar {
+  min-width: 0;
+  /* Inside the boxes' borders. */
+  margin-inline: 0.3125rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-line);
+}
+
+.card .calendar-bar p {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  line-height: 1.625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-bar span {
+  margin-left: var(--space-1);
+  font-family: var(--font-mono);
+}
+
+/* The card's colour, not none: a box's border mustn't show through a bar that crosses it. */
+.calendar-bar[data-shows-as="free"] {
+  border: 1px dashed var(--color-outline);
+  background: var(--color-card);
+}
+
+.card .calendar-bar[data-shows-as="free"] p {
+  color: var(--color-muted);
+}
+
+.calendar-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-block {
+  min-width: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-bg);
+  border-radius: 0.625rem;
+  background: var(--color-bg);
+  overflow-wrap: anywhere;
+}
+
+.calendar-block[data-shows-as="free"] {
+  border: 1px dashed var(--color-outline);
+  background: none;
 }
 
 .calendar-time,
@@ -1091,67 +1247,77 @@ p {
 }
 
 .card .calendar-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   color: var(--color-text);
-  overflow-wrap: anywhere;
 }
 
-.card .calendar-event[data-shows-as="free"] .calendar-title {
+.card .calendar-week .calendar-title {
+  font-size: var(--font-size-small);
+}
+
+.card .calendar-block[data-shows-as="free"] .calendar-title {
   color: var(--color-muted);
 }
 
 .calendar-marks {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--space-2);
+  gap: 0 0.75rem;
+  text-transform: lowercase;
 }
 
-/* The day view: a wider time column, and nothing cut. */
+/* A narrow column hyphenates a long mark rather than cutting off one letter. */
+.calendar-marks span {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
 .calendar-day-view {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: var(--space-1);
 }
 
-.calendar-day-view .calendar-event {
-  grid-template-columns: 11rem minmax(0, 1fr);
-}
-
-.card .calendar-day-view .calendar-title {
-  display: block;
-  -webkit-line-clamp: none;
+.calendar-day-view .calendar-day-body {
+  padding-inline: var(--space-1);
 }
 
 .calendar-since,
 .calendar-location {
   font-size: var(--font-size-small);
-  overflow-wrap: anywhere;
 }
 
-.calendar-marks span {
-  overflow-wrap: anywhere;
+/* The day view's strip. Its blocks have the bars' fill, where muted text is too faint. */
+.calendar-day-all-day {
+  padding: var(--space-1);
+  border-bottom: 1px solid var(--color-line);
 }
 
-/* Seven columns from 1100px. A column is too narrow for the time beside the title. */
-@media (min-width: 68.75rem) {
-  .calendar-week {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: var(--space-2);
+.calendar-day-all-day .calendar-block:not([data-shows-as="free"]) {
+  border-color: var(--color-line);
+  background: var(--color-line);
+}
+
+.calendar-day-all-day .calendar-block:not([data-shows-as="free"]) :is(p, .calendar-time) {
+  color: var(--color-text);
+}
+
+/* Under 1100px the columns are narrow, so the space around them gives way. */
+@media (max-width: 68.74rem) {
+  .card.calendar {
+    gap: var(--space-1);
+    padding: var(--space-3);
   }
 
-  /* The columns share two rows, so the headings' dividers line up when some headings wrap. */
-  .calendar-day {
-    display: grid;
-    grid-row: span 2;
-    grid-template-rows: subgrid;
-    row-gap: 0;
+  .calendar-day h2 a {
+    padding-inline: 0.25rem;
   }
 
-  .calendar-event {
-    grid-template-columns: minmax(0, 1fr);
+  .calendar-week .calendar-block {
+    padding-inline: 0.25rem;
+  }
+
+  .calendar-bar {
+    padding-inline: 0.25rem;
   }
 }
 

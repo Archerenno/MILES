@@ -138,3 +138,37 @@ export function splitByDay(
     };
   });
 }
+
+/** An all-day event's bar across `days`: the columns it covers, and its line in the strip. */
+export interface Bar {
+  event: CalendarEvent;
+  /** The first and last column, counted from 0. */
+  first: number;
+  last: number;
+  lane: number;
+}
+
+/** A bar for each all-day event on `days`, in the highest lane where it overlaps no other. */
+export function allDayBars(
+  events: readonly CalendarEvent[],
+  days: readonly CalendarDate[],
+): Bar[] {
+  const dates = days.map(formatDate);
+  const spans = events.flatMap((event) => {
+    if (!event.all_day) {
+      return [];
+    }
+    const covered = dates.flatMap((day, column) => (entryOn(event, day) ? [column] : []));
+    return covered.length > 0 ? [{ event, first: covered[0]!, last: covered.at(-1)! }] : [];
+  });
+  // Earliest first, then longest. The sort keeps the API's order otherwise.
+  spans.sort((a, b) => a.first - b.first || b.last - a.last);
+  /** The last column taken in each lane. */
+  const taken: number[] = [];
+  return spans.map((span) => {
+    const free = taken.findIndex((last) => last < span.first);
+    const lane = free === -1 ? taken.length : free;
+    taken[lane] = span.last;
+    return { ...span, lane };
+  });
+}
