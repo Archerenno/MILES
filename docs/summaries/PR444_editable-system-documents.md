@@ -65,19 +65,18 @@ The setup script, which must be run first, is in [`manual-tests/editable-documen
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Only the `.md` and `.txt` files directly in the two folders are listed, active document first, each with its key and title | `uv run python "$W/check.py" listing` | `[('active-system.md', 'Active system'), ('plain_old-list.txt', 'plain old list'), ('tea-rules.md', 'Kettle'), ('designed/sleep.md', 'Sleep')]`. No `hidden`, `picture`, `ferns`, `moss` or `goals` | cli | pending |
-| 2 | A file that isn't UTF-8 text, holds a NUL byte, is over 1 MiB or isn't a regular file is left out; one of exactly 1 MiB is kept | `uv run python "$W/check.py" damaged` | `[('exact.md', 'exact'), ('good.md', 'good')]` | cli | pending |
-| 3 | A linked folder isn't entered and a linked file is left out. On Windows this makes a real junction | `uv run python "$W/check.py" link` | `True` (the link works), then `[('one.md', 'one')]`. No `hidden` or `linked` | cli | pending |
-| 4 | A private folder that git could track, or that doesn't exist, gives no documents and no error | `uv run python "$W/check.py" unsafe` | `[('one.md', 'one')]` for the safe folder, then `[]` twice | cli | pending |
-| 5 | One document is read fresh by its key, and a key that names no listed file is refused | `uv run python "$W/check.py" key` | `b'First.\n'`, `b'Second.\n'`, `designed/two.md`, then `None` five times | cli | pending |
-| 6 | Printing a loaded document shows no file name, title, path or text | `uv run python "$W/check.py" private` | One line starting `[EditableDocument(document=RawDocument(sha256=`. No `zeppelin`, `Walrus`, `Velvet` or folder name | cli | pending |
-| 7 | Chat's titles and lines for system documents are the same as before this change | `uv run python "$W/check.py" same` | `different: 0`. It compares 50,000 invented documents with the code from before PR #444 | cli | pending |
-| 8 | The automated tests pass on Windows, where the linked-folder ones make real junctions | On Windows, `uv run pytest tests/test_ai_editable_files.py` | No failures. A few skips are normal: file links need extra rights, and one test needs a file name Windows can't hold | cli | pending |
+| 1 | Only the `.md` and `.txt` files directly in the two folders are listed, active document first, each with its key and title | `uv run python "$W/check.py" listing` | `[('active-system.md', 'Active system'), ('plain_old-list.txt', 'plain old list'), ('tea-rules.md', 'Kettle'), ('designed/sleep.md', 'Sleep')]`. No `hidden`, `picture`, `ferns`, `moss` or `goals` | cli | ✅ auto: printed the four expected entries in order; no hidden, picture, ferns, moss or goals |
+| 2 | A file that isn't UTF-8 text, holds a NUL byte, is over 1 MiB or isn't a regular file is left out; one of exactly 1 MiB is kept | `uv run python "$W/check.py" damaged` | `[('exact.md', 'exact'), ('good.md', 'good')]` | cli | ✅ auto: `[('exact.md', 'exact'), ('good.md', 'good')]` |
+| 3 | A linked folder isn't entered and a linked file is left out. On Windows this makes a real junction | `uv run python "$W/check.py" link` | `True` (the link works), then `[('one.md', 'one')]`. No `hidden` or `linked` | cli | ✅ auto: real junction on Windows: `True`, then `[('one.md', 'one')]` |
+| 4 | A private folder that git could track, or that doesn't exist, gives no documents and no error | `uv run python "$W/check.py" unsafe` | `[('one.md', 'one')]` for the safe folder, then `[]` twice | cli | ✅ auto: `[('one.md', 'one')]`, then `[]` twice |
+| 5 | One document is read fresh by its key, and a key that names no listed file is refused | `uv run python "$W/check.py" key` | `b'First.\n'`, `b'Second.\n'`, `designed/two.md`, then `None` five times | cli | ✅ auto: `b'First.\n'`, `b'Second.\n'`, `designed/two.md`, then `None` five times |
+| 6 | Printing a loaded document shows no file name, title, path or text | `uv run python "$W/check.py" private` | One line starting `[EditableDocument(document=RawDocument(sha256=`. No `zeppelin`, `Walrus`, `Velvet` or folder name | cli | ✅ auto: one line starting `[EditableDocument(document=RawDocument(sha256=`; no zeppelin, Walrus, Velvet or folder name |
+| 7 | Chat's titles and lines for system documents are the same as before this change | `uv run python "$W/check.py" same` | `different: 0`. It compares 50,000 invented documents with the code from before PR #444 | cli | ✅ auto: `different: 0` |
+| 8 | The automated tests pass on Windows, where the linked-folder ones make real junctions | On Windows, `uv run pytest tests/test_ai_editable_files.py` | No failures. A few skips are normal: file links need extra rights, and one test needs a file name Windows can't hold | cli | ✅ auto: 49 passed, 5 skipped (4 file links, 1 file name), 0 failures on Windows |
 
 ### Verification run
-- Skipped (--skip-verify)
-
-While writing the rows, rows 1 to 7 were run once on Linux and gave the expected output. Row 8 needs Windows.
+- Commit: 9414af7 · Date: 2027-01-02 · Result: PASS
+- ✅ 8 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 ## 5. To check before merging
 
