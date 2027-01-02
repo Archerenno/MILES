@@ -62,20 +62,21 @@ First run the setup block in [`manual-tests/drafted-edit.md`](../manual-tests/dr
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | Changing one line gives only the line that differs, with its line number in the file, and applying it leaves every other byte alone | `uv run python "$W/check.py" change` | `('Study',) 2 1`, `['Read ten pages.\n', 'Read two pages.\n']`, then the whole file as bytes, with `Read two pages.` as the only difference and every `\r\n` kept | cli | pending |
-| 2 | An added line has an empty "before" and the position it goes in | `uv run python "$W/check.py" add` | `('Sleep',) 8 0`, `['', 'No phone.\n']`, then bytes ending `Lights out at ten.\r\nNo phone.'` | cli | pending |
-| 3 | An empty `REPLACE` removes the line | `uv run python "$W/check.py" remove` | `('Study',) 3 1`, `['Write notes.\n', '']`, then bytes without `Write notes.` | cli | pending |
-| 4 | `NONE` means no section fits | `uv run python "$W/check.py" none` | `change_no_section` | cli | pending |
-| 5 | Text that isn't in the section exactly once is refused: reworded, with an extra space, from another section, or there twice | `uv run python "$W/check.py" nomatch` | `change_unusable` four times, and nothing else | cli | pending |
-| 6 | A reply that changes nothing is refused | `uv run python "$W/check.py" same` | `change_unusable` | cli | pending |
-| 7 | A malformed reply is refused without an error: empty, text before it, an unknown section, no `REPLACE`, a second edit, an incomplete conflict, text after a conflict | `uv run python "$W/check.py" malformed` | `change_unusable` seven times, with no traceback | cli | pending |
-| 8 | Each conflict shows its document, section and line, and whether that line really is there. One that names an unknown section is dropped | `uv run python "$W/check.py" conflicts` | After the first two lines, exactly two conflict lines: `Sample ('Sleep',) Lights out at ten. True` and `Sample ('Sleep',) Lights out late. False` | cli | pending |
-| 9 | A section holding a line that looks like the reply format can't be edited | `uv run python "$W/check.py" keyword` | `change_unusable` | cli | pending |
-| 10 | Printing a draft shows none of its text | `uv run python "$W/check.py" private` | The last line is `DraftedEdit(base_sha256='...', start_line=3, before_line_count=1)`, with a 64-character hash and no title, heading or document text | cli | pending |
+| 1 | Changing one line gives only the line that differs, with its line number in the file, and applying it leaves every other byte alone | `uv run python "$W/check.py" change` | `('Study',) 2 1`, `['Read ten pages.\n', 'Read two pages.\n']`, then the whole file as bytes, with `Read two pages.` as the only difference and every `\r\n` kept | cli | ✅ auto: `('Study',) 2 1`, the two expected lines, whole file with only `Read two pages.` changed and `\r\n` kept |
+| 2 | An added line has an empty "before" and the position it goes in | `uv run python "$W/check.py" add` | `('Sleep',) 8 0`, `['', 'No phone.\n']`, then bytes ending `Lights out at ten.\r\nNo phone.'` | cli | ✅ auto: `('Sleep',) 8 0`, `['', 'No phone.\n']`, bytes end `Lights out at ten.\r\nNo phone.'` |
+| 3 | An empty `REPLACE` removes the line | `uv run python "$W/check.py" remove` | `('Study',) 3 1`, `['Write notes.\n', '']`, then bytes without `Write notes.` | cli | ✅ auto: `('Study',) 3 1`, `['Write notes.\n', '']`, bytes without `Write notes.` |
+| 4 | `NONE` means no section fits | `uv run python "$W/check.py" none` | `change_no_section` | cli | ✅ auto: `change_no_section` |
+| 5 | Text that isn't in the section exactly once is refused: reworded, with an extra space, from another section, or there twice | `uv run python "$W/check.py" nomatch` | `change_unusable` four times, and nothing else | cli | ✅ auto: `change_unusable` four times, nothing else |
+| 6 | A reply that changes nothing is refused | `uv run python "$W/check.py" same` | `change_unusable` | cli | ✅ auto: `change_unusable` |
+| 7 | A malformed reply is refused without an error: empty, text before it, an unknown section, no `REPLACE`, a second edit, an incomplete conflict, text after a conflict | `uv run python "$W/check.py" malformed` | `change_unusable` seven times, with no traceback | cli | ✅ auto: `change_unusable` seven times, no traceback |
+| 8 | Each conflict shows its document, section and line, and whether that line really is there. One that names an unknown section is dropped | `uv run python "$W/check.py" conflicts` | After the first two lines, exactly two conflict lines: `Sample ('Sleep',) Lights out at ten. True` and `Sample ('Sleep',) Lights out late. False` | cli | ✅ auto: exactly the two expected conflict lines, `True` then `False` |
+| 9 | A section holding a line that looks like the reply format can't be edited | `uv run python "$W/check.py" keyword` | `change_unusable` | cli | ✅ auto: `change_unusable` |
+| 10 | Printing a draft shows none of its text | `uv run python "$W/check.py" private` | The last line is `DraftedEdit(base_sha256='...', start_line=3, before_line_count=1)`, with a 64-character hash and no title, heading or document text | cli | ✅ auto: last line `DraftedEdit(base_sha256='...', start_line=3, before_line_count=1)`, 64-character hash, no document text |
 
 ### Verification run
 
-- Skipped (--skip-verify)
+- Commit: 7fd21a8 · Date: 2027-01-02 · Result: PASS
+- ✅ 10 · ❌ 0 · 👤 0 (of which 0 were automatable rows that could not run)
 
 The expected outputs come from running the script once while writing this table. That isn't an independent check.
 
