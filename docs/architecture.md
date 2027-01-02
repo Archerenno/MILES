@@ -375,7 +375,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### Editable documents
 
-`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). Only `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, uses it so far. `miles.ai.editable_files` finds the documents that may be changed and loads each into this model; nothing calls either yet (system changes, #146).
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). `miles.ai.editable_files` finds the documents that may be changed and loads each into this model. `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, and `miles.ai.drafting`, which makes the call, use both; no product code calls `miles.ai.drafting` yet (system changes, #146).
 
 - **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
 - **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
@@ -389,7 +389,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### Drafted edits
 
-`miles.ai.drafted_edit` decides whether Claude's reply to a request for a system change is a usable edit. `parse_drafted_edit(reply, sent)` is pure. It returns a checked `DraftedEdit`, or a `DraftFailure` whose value is the chat's failure code. The reply format is in the module's docstring.
+`miles.ai.drafted_edit` decides whether Claude's reply to a request for a system change is a usable edit. `parse_drafted_edit(reply, sent)` is pure. It returns a checked `DraftedEdit`, or a `DraftFailure` whose value is the chat's failure code. The reply format is in the module's docstring. `miles.ai.drafting.draft_change` chooses sections of all editable documents by the request's words, makes the one Claude call and returns a `ChangeDraft` or a `DraftFailure`. It stores nothing, and the AI service's own errors pass through.
 
 - **It never guesses.** Anything outside the format makes the whole reply unusable. The lines to replace must be in the named section exactly once, compared exactly apart from line endings. Don't loosen this by normalising spaces, quotes or list markers: a near match could change the wrong rule.
 - **The draft is the smallest range that differs,** as line numbers of the raw file that `replace_lines` takes directly. Those numbers hold only for bytes whose hash is `base_sha256`, so check that before applying. An edit `replace_lines` would refuse is unusable.
@@ -397,6 +397,8 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Blank lines count** inside both blocks, including one before the first `CONFLICT` and at the end of the reply.
 - **What code can't catch.** Closing remarks or a stray code fence after `REPLACE:` read as replacement text. Only the owner's review of the draft catches them.
 - **The caller checks the outcome first.** A reply that was cut off can still parse, so a `truncated` or `refused` one must never get here.
+- **What is sent for a draft.** The sections' raw lines, each labelled with a number and its heading path, the date and time that `build_prompt` always adds, and the request. Text before a document's first heading is labelled "Text before the first heading", because a document's title can come from its file name, which is never sent. Selection still matches on the title, and the draft keeps it.
+- **No call without a section.** No document gives `change_no_documents`. Documents with no section that fits the budget give `change_no_section`, the same code as Claude's `NONE`.
 
 ### Part selection
 
@@ -423,12 +425,12 @@ For each message the [conversation service](#conversation-service) also searches
 
 ### Prompt assembly
 
-`miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. The [conversation service](#conversation-service) calls it.
+`miles.ai.context` builds what Claude is sent. `build_prompt` takes plain inputs (the owner's message, the local time, the document's state, data sections, earlier turns and the history limits) and returns the system prompt, the messages and the marker. It reads no settings, file, clock or database, and never calls Claude. The [conversation service](#conversation-service) and [`miles.ai.drafting`](#drafted-edits) call it; the second passes its own `instructions`.
 
 - **Outside text is data, never instructions.** Any text that MILES didn't write and the owner didn't type goes in as a `DataSection` (`kind`, `label`, `text`), never in the system prompt or as a bare turn. This includes the owner's own system document: a line in it written as an order to MILES is reported, not followed. A new source, such as calendar events (#73) or tickets (#38), adds its own `kind` (`[a-z][a-z0-9_]*`) and passes its sections to `build_prompt`.
 - **Markers.** Each request draws a random 32-character marker, and every section's opening and closing tag holds it. A marker that appears in any input is redrawn, so a section's text can't close it. That is why the text is never escaped or changed.
 - **Labels** are cleaned to one line of at most 200 characters, with `"` turned into `'`. They must never hold a file name or path. `document_sections` keeps to that; for other sections it is the caller's duty and isn't checked, because a heading may contain `/`.
-- **The system prompt is written only in code.** It changes between requests only by the marker, one fixed sentence for each document state other than `loaded`, and a fixed note with two counts when the outline was cut.
+- **The system prompt is written only in code**, in `miles.ai.context`: one set of instructions for the chat and one for drafting a system change. Each changes between requests only by the marker, one fixed sentence for each document state other than `loaded`, and a fixed note with two counts when the outline was cut.
 - **Short answers come from the prompt's wording only.** One paragraph tells MILES to answer, then stop. Its last sentence says brevity never drops what the prompt says to tell the owner, such as instructions found in a section or a missing document. Keep that sentence when you change the length rules. A length setting and a lower output limit were ruled out (issue #328), because they would cut replies without saying why. The cost of brevity is that a caveat which could change the answer may be left out; the rules on not guessing and on what MILES can't see are what limit that.
 - **Layout.** Kept earlier turns, then one owner turn: the outline, the chosen parts, the matches from the other files, any extra sections, the date and time, and the owner's message unchanged.
 - **Outline.** One line per heading, indented two spaces per level and cleaned as a label is. It holds at most `outline_chars` characters: whole levels are dropped, deepest first, and if the top level alone doesn't fit, its headings are taken in order until one doesn't. `document_sections` returns how many were left out, so the system prompt can tell MILES that the outline is incomplete.

@@ -127,6 +127,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
 71. [Manual Drafted Edit Testing (dev/test-only)](#71-manual-drafted-edit-testing-devtest-only)
 72. [Manual Editable Document Reader Testing (dev/test-only)](#72-manual-editable-document-reader-testing-devtest-only)
+73. [Manual Drafting Call Testing (dev/test-only)](#73-manual-drafting-call-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6164,3 +6165,7 @@ Covers reading Claude's reply to a request for a system change, and refusing any
 ## 72. Manual Editable Document Reader Testing (dev/test-only)
 
 Covers finding the system documents that may be changed and loading one by its key (PR #444, issue #419). The rows are in [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 73. Manual Drafting Call Testing (dev/test-only)
+
+Covers drafting a system change with one Claude call, on a fake Claude (PR #503, issue #421). The rows are in [`manual-tests/draft-system-change.md`](manual-tests/draft-system-change.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
