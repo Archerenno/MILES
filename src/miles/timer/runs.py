@@ -89,7 +89,7 @@ def read_state(session: Session) -> TimerState:
 
 def start(session: Session) -> TimerState:
     """Start a new run. Only when idle."""
-    current, now = _lock(session)
+    current, now = lock_open(session)
     if current is not None:
         flagged = rules.is_flagged(current.run, current.pauses, now)
         raise TimerRefused(CODE_NEEDS_FIX if flagged else CODE_ALREADY_RUNNING)
@@ -143,7 +143,7 @@ def fix(session: Session, minutes: int = 0) -> FinishedRun:
         raise InvalidTimerValue(
             f"The minutes must be a whole number from 0 to {rules.FIX_MAX_MINUTES}."
         )
-    current, now = _lock(session)
+    current, now = lock_open(session)
     if current is None:
         raise TimerRefused(CODE_NOT_RUNNING)
     if not rules.is_flagged(current.run, current.pauses, now):
@@ -201,7 +201,7 @@ def _load_open(session: Session) -> _Open | None:
     return _Open(rows[0][0], [pause for _, pause in rows if pause is not None])
 
 
-def _lock(session: Session) -> tuple[_Open | None, datetime]:
+def lock_open(session: Session) -> tuple[_Open | None, datetime]:
     """Take the write lock, then read the open run and the time."""
     # Changes nothing. SQLite takes the write lock even when no row matches.
     session.exec(
@@ -215,8 +215,8 @@ def _lock(session: Session) -> tuple[_Open | None, datetime]:
 
 
 def _lock_unflagged(session: Session) -> tuple[_Open, datetime]:
-    """:func:`_lock` for an action that needs an open run that isn't flagged."""
-    current, now = _lock(session)
+    """:func:`lock_open` for an action that needs an open run that isn't flagged."""
+    current, now = lock_open(session)
     if current is None:
         raise TimerRefused(CODE_NOT_RUNNING)
     if rules.is_flagged(current.run, current.pauses, now):

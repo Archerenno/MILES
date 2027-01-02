@@ -1,6 +1,7 @@
 """Guard: ``miles.activity`` changes a stored entry in one place, and deletes none.
 
-The one update is in ``reasons.py`` and sets only ``reason`` and ``note``. This
+One update is in ``reasons.py`` and sets only ``reason`` and ``note``. The other
+is in ``corrections.py`` and sets only a work block's day, start and length. This
 reads the source, so it catches a mistake, not a determined way round it. The
 database itself doesn't stop a change.
 """
@@ -15,6 +16,11 @@ from conftest import SRC
 
 ACTIVITY_PACKAGE = SRC / "miles" / "activity"
 THE_ONE_UPDATE = "reasons.py"
+# The columns each module's one update may set.
+ALLOWED = {
+    THE_ONE_UPDATE: ["note", "reason"],
+    "corrections.py": ["day", "duration_seconds", "occurred_at"],
+}
 BANNED = {"update", "delete", "merge", "text", "setattr"}
 SQL_WRITE = re.compile(r"\s*(update|delete|replace|insert)\b", re.IGNORECASE)
 
@@ -23,7 +29,7 @@ def _is_banned(name: str) -> bool:
     return name in BANNED or name.startswith("bulk_")
 
 
-def _allowed_update(tree: ast.Module) -> set[ast.AST]:
+def _allowed_update(tree: ast.Module, columns: list[str]) -> set[ast.AST]:
     """The nodes of the one update, if the module holds exactly that."""
     imports = [
         alias
@@ -43,7 +49,7 @@ def _allowed_update(tree: ast.Module) -> set[ast.AST]:
     if not len(imports) == len(names) == len(values) == 1:
         return set()
     [call] = values
-    if call.args or sorted(str(k.arg) for k in call.keywords) != ["note", "reason"]:
+    if call.args or sorted(str(k.arg) for k in call.keywords) != columns:
         return set()
     # Down the chain update(...).where(...).values(...), to the call it starts with.
     start: ast.expr = call
@@ -59,7 +65,8 @@ def _offenders(package: Path) -> list[str]:
     for path in sorted(package.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         relative = path.relative_to(package).as_posix()
-        allowed = _allowed_update(tree) if relative == THE_ONE_UPDATE else set()
+        columns = ALLOWED.get(relative)
+        allowed = set() if columns is None else _allowed_update(tree, columns)
         # A string that is a whole statement does nothing: it's a docstring.
         docstrings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Expr)}
         for node in ast.walk(tree):
@@ -162,6 +169,16 @@ def test_the_guard_reports_any_other_update_in_reasons(
 def test_the_one_update_is_allowed_only_in_reasons(tmp_path: Path) -> None:
     assert _offenders(_package(tmp_path, THE_ONE_UPDATE, ONE_UPDATE)) == []
     assert _offenders(_package(tmp_path, "_tmp.py", ONE_UPDATE))
+
+
+def test_a_correction_may_set_only_its_own_columns(tmp_path: Path) -> None:
+    good = ONE_UPDATE.replace(
+        "reason=reason, note=note", "day=1, occurred_at=2, duration_seconds=3"
+    )
+    assert _offenders(_package(tmp_path, "corrections.py", good)) == []
+    bad = good.replace("day=1", "day=1, note=4")
+    assert _offenders(_package(tmp_path, "corrections.py", bad))
+    assert _offenders(_package(tmp_path, "corrections.py", ONE_UPDATE))
 
 
 def test_the_guard_allows_adding_and_reading(tmp_path: Path) -> None:

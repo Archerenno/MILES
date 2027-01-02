@@ -20,3 +20,12 @@ def midnight(day: date, zone: tzinfo | None) -> datetime:
     """
     # With no zone, astimezone() reads the naive value as system local time.
     return datetime.combine(day, time(), tzinfo=zone).astimezone(UTC)
+
+
+def instant(day: date, clock: time, zone: tzinfo | None) -> datetime:
+    """The UTC instant at which the local ``day`` reads ``clock``.
+
+    As with ``midnight``, a time the clock repeats means its first occurrence,
+    and one it skips uses the offset from before the change.
+    """
+    return datetime.combine(day, clock, tzinfo=zone).astimezone(UTC)
