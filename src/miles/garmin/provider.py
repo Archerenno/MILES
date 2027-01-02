@@ -164,7 +164,7 @@ class GarminSession:
         if response.status_code != 200:
             category = "key_refused" if response.status_code in (401, 403) else None
             raise _refused(response, category)
-        text = response.text.strip()
+        text = _text(response).strip()
         if not _TOKEN.fullmatch(text):
             raise GarminError("rejected", "UnexpectedAnswer")
         self._token = SecretStr(text)
@@ -222,6 +222,15 @@ def _retry_after(response: requests.Response) -> int | None:
         return max(0, math.ceil(wait.total_seconds()))
     except Exception:  # Missing or unreadable.
         return None
+
+
+def _text(response: requests.Response) -> str:
+    failure: str | None = None
+    try:
+        return response.text
+    except Exception as error:  # The answer's charset can be unusable.
+        failure = type(error).__name__
+    raise GarminError("rejected", failure)
 
 
 def _json(response: requests.Response) -> object:

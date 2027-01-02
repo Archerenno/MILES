@@ -102,8 +102,10 @@ class Garmin:
             body = json.dumps(body).encode()
         response._content = body
         response._content_consumed = True
-        response.encoding = "utf-8"
         response.headers.update(headers)
+        # As the real adapter does: a declared charset decides the decoding.
+        declared = requests.utils.get_encoding_from_headers(response.headers)
+        response.encoding = declared or "utf-8"
         response.url = request.url
         response.request = request
         return response
@@ -125,8 +127,10 @@ def failure(call) -> GarminError:
     for text in (str(error), repr(error), repr(error.args), shown):
         for marker in MARKERS:
             assert marker not in text
-    assert error.__cause__ is None
-    assert error.__context__ is None
+    # GarminError's own properties always read None, so ask the base class: these
+    # are only empty if it was raised outside the except block.
+    assert BaseException.__cause__.__get__(error) is None
+    assert BaseException.__context__.__get__(error) is None
     return error
 
 
@@ -292,6 +296,15 @@ def test_a_failed_token_request(garmin: Garmin, answer: object, category: str) -
     garmin.tokens = [answer]
 
     assert list_failure(garmin.session()).category == category
+    assert garmin.methods() == ["POST"]
+
+
+@pytest.mark.parametrize("charset", ["idna", "undefined", "\x00"])
+def test_a_token_answer_that_cannot_be_decoded(garmin: Garmin, charset: str) -> None:
+    headers = {"Content-Type": f"text/plain; charset={charset}"}
+    garmin.tokens = [(200, b"\xff" + KEY.encode(), headers)]
+
+    assert list_failure(garmin.session()).category == "rejected"
     assert garmin.methods() == ["POST"]
 
 
