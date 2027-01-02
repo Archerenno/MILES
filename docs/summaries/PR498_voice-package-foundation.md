@@ -69,7 +69,7 @@ The PR reports 5601 tests passed, 7 skipped and 2 failed. It puts both failures 
 - `docs/architecture.md`: a "Voice" section, a "Where code goes" row, and `miles.voice` in the service package rule.
 - `docs/conventions/backend.md`: `miles.voice` in the two lists of packages that can't import `miles.activity`.
 - `docs/TODO.md`: a "Voice (ML-35)" section with the follow-ups from this PR.
-- `docs/TESTING_AND_EVALUATION.md`: section 72, which links the new `docs/manual-tests/voice-package.md`.
+- `docs/TESTING_AND_EVALUATION.md`: section 73, which links the new `docs/manual-tests/voice-package.md`.
 
 ## 7. Manual testing for this branch
 
@@ -94,3 +94,12 @@ First run the setup block at the top of [`docs/manual-tests/voice-package.md`](.
 
 ## 8. Recommendation
 Ready to merge once the checks in §5 pass on the laptop. No further changes are needed in this PR.
+
+## Cloud handoff
+Issue: #473
+PR: #498
+Branch: feat/issue-473-voice-package-foundation
+Base: main
+Plan: plan/issue-473-voice-package-foundation.md
+Reviewed: 24438b8f799821e184fb87907877e11a16df307e
+Needs Verify: none
