@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { CALENDAR_ACTION, CALENDAR_CONTROLS, type CalendarAction } from "../calendar/actions";
 import {
   addDays,
+  allDayBars,
   dayHeading,
   formatDate,
   nextDate,
@@ -15,6 +16,7 @@ import {
   weekHeading,
   weekOf,
   type CalendarDate,
+  type Bar,
   type CalendarView,
   type DayEntry,
   type DayEvents,
@@ -23,6 +25,7 @@ import { NothingConnected, SourceLines } from "../calendar/Sources";
 import { nothingConnected, partlyUncovered, windowWords } from "../calendar/status";
 import { useCalendar, type Shown } from "../calendar/useCalendar";
 import ErrorBoundary from "../shell/ErrorBoundary";
+import { WEEKDAYS, weekday } from "../ui/dates";
 
 /** "Saturday 5 April". The page heading has the year. */
 const shortDay = (date: CalendarDate) => dayHeading(date).replace(/ \d+$/, "");
@@ -31,11 +34,9 @@ function timeLabel({ time, until }: DayEntry): string {
   return time ?? (until ? `until ${until}` : "all day");
 }
 
-/** All-day events first, then the rest in the API's order. */
-function ordered(entries: readonly DayEntry[]): DayEntry[] {
-  const allDay = (entry: DayEntry) => entry.time === null && entry.until === null;
-  return [...entries.filter(allDay), ...entries.filter((e) => !allDay(e))];
-}
+const isAllDay = ({ time, until }: DayEntry) => time === null && until === null;
+
+const titleOf = ({ event }: { event: DayEntry["event"] }) => event.title || "(no title)";
 
 function Marks({ entry, calendar }: { entry: DayEntry; calendar?: string }) {
   const { event } = entry;
@@ -50,15 +51,13 @@ function Marks({ entry, calendar }: { entry: DayEntry; calendar?: string }) {
   );
 }
 
-function EventRow({ entry }: { entry: DayEntry; day?: string }) {
-  const { event } = entry;
+/** A timed event in the week. */
+function EventBlock({ entry }: { entry: DayEntry; day?: string }) {
   return (
-    <li className="row calendar-event" data-shows-as={event.shows_as}>
+    <li className="calendar-block" data-shows-as={entry.event.shows_as}>
       <span className="calendar-time">{timeLabel(entry)}</span>
-      <div>
-        <p className="calendar-title">{event.title || "(no title)"}</p>
-        <Marks entry={entry} />
-      </div>
+      <p className="calendar-title">{titleOf(entry)}</p>
+      <Marks entry={entry} />
     </li>
   );
 }
@@ -81,18 +80,16 @@ function DetailRow({ entry, day }: { entry: DayEntry; day?: string }) {
     }
   }
   return (
-    <li className="row calendar-event" data-shows-as={event.shows_as}>
+    <li className="calendar-block" data-shows-as={event.shows_as}>
       <span className="calendar-time">{label}</span>
-      <div>
-        <p className="calendar-title">{event.title || "(no title)"}</p>
-        {until !== null && start !== null && (
-          <p className="calendar-since">
-            from {start.time} on {shortDay(start.date)}
-          </p>
-        )}
-        {event.location && <p className="calendar-location">{event.location}</p>}
-        <Marks entry={entry} calendar={event.calendar_name} />
-      </div>
+      <p className="calendar-title">{titleOf(entry)}</p>
+      {until !== null && start !== null && (
+        <p className="calendar-since">
+          from {start.time} on {shortDay(start.date)}
+        </p>
+      )}
+      {event.location && <p className="calendar-location">{event.location}</p>}
+      <Marks entry={entry} calendar={event.calendar_name} />
     </li>
   );
 }
@@ -101,65 +98,134 @@ function EventList({
   entries,
   Row,
   day,
+  className = "calendar-events",
 }: {
   entries: DayEntry[];
-  Row: typeof EventRow;
+  Row: typeof EventBlock;
   day?: string;
+  className?: string;
 }) {
-  if (entries.length === 0) {
-    return <p>No events</p>;
-  }
   return (
-    <ul className="rows">
-      {ordered(entries).map((entry) => (
+    <ul className={className}>
+      {entries.map((entry) => (
         <Row key={entry.event.id} entry={entry} day={day} />
       ))}
     </ul>
   );
 }
 
+/** The weekday over the day number, at the top of a day's box. */
+function DayName({ date, today }: { date: CalendarDate; today: boolean }) {
+  const name = WEEKDAYS[weekday(date)];
+  return (
+    <>
+      <span className="calendar-weekday">{today ? `${name} · today` : name}</span>{" "}
+      <span className="calendar-number">{date.day}</span>
+    </>
+  );
+}
+
 function WeekDay({
   day,
+  column,
   today,
   onOpen,
 }: {
   day: DayEvents;
+  column: number;
   today: string;
   onOpen: (event: MouseEvent) => void;
 }) {
   const date = formatDate(day.date);
   const isToday = date === today;
-  const name = shortDay(day.date);
+  const timed = day.entries.filter((entry) => !isAllDay(entry));
   return (
-    <section className="calendar-day" data-today={isToday || undefined}>
+    <section
+      className="calendar-day"
+      data-today={isToday || undefined}
+      style={{ gridColumn: column + 1 }}
+    >
       <h2>
         <Link to={{ search: `?view=day&date=${date}` }} onClick={onOpen}>
-          {isToday ? `${name} · today` : name}
+          <DayName date={day.date} today={isToday} />
         </Link>
       </h2>
-      <EventList entries={day.entries} Row={EventRow} />
+      <div className="calendar-day-body">
+        {timed.length > 0 && <EventList entries={timed} Row={EventBlock} />}
+        {/* A day under an all-day bar has events, though none in its own box. */}
+        {day.entries.length === 0 && <p>No events</p>}
+      </div>
+    </section>
+  );
+}
+
+/** The all-day events of the week, each across the days it covers. */
+function AllDayStrip({ bars }: { bars: Bar[] }) {
+  return (
+    <ul className="calendar-all-day">
+      {bars.map(({ event, first, last, lane }) => (
+        <li
+          key={event.id}
+          className="calendar-bar"
+          data-shows-as={event.shows_as}
+          style={{ gridColumn: `${first + 1} / ${last + 2}`, gridRow: lane + 1 }}
+        >
+          <p>
+            {titleOf({ event })}
+            {event.response === "tentative" && <span>tentative</span>}
+            {event.response === "needs_action" && <span>not answered</span>}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Day({ shown }: { shown: Shown }) {
+  const { events } = shown;
+  const first = parseDate(events.start)!;
+  const isToday = events.start === events.today;
+  const [day] = splitByDay(events.events, [first]);
+  const allDay = day!.entries.filter(isAllDay);
+  const timed = day!.entries.filter((entry) => !isAllDay(entry));
+  return (
+    <section
+      className="calendar-day-view"
+      data-today={isToday || undefined}
+      aria-label={dayHeading(first)}
+    >
+      <p className="calendar-day-name">
+        <DayName date={first} today={isToday} />
+      </p>
+      {allDay.length > 0 && (
+        <EventList
+          entries={allDay}
+          Row={DetailRow}
+          day={events.start}
+          className="calendar-events calendar-day-all-day"
+        />
+      )}
+      <div className="calendar-day-body">
+        {timed.length > 0 && <EventList entries={timed} Row={DetailRow} day={events.start} />}
+        {day!.entries.length === 0 && <p>No events</p>}
+      </div>
     </section>
   );
 }
 
 function Days({ shown, onOpen }: { shown: Shown; onOpen: (event: MouseEvent) => void }) {
   const { view, events } = shown;
-  const first = parseDate(events.start)!;
   if (view === "day") {
-    const [day] = splitByDay(events.events, [first]);
-    return (
-      <section className="calendar-day-view" aria-label={dayHeading(first)}>
-        {events.start === events.today && <p>today</p>}
-        <EventList entries={day!.entries} Row={DetailRow} day={events.start} />
-      </section>
-    );
+    return <Day shown={shown} />;
   }
+  const week = weekOf(parseDate(events.start)!);
   return (
     <div className="calendar-week">
       {/* Keyed by position, so a focused heading stays focused when the week changes. */}
-      {splitByDay(events.events, weekOf(first)).map((day, index) => (
-        <WeekDay key={index} day={day} today={events.today} onOpen={onOpen} />
+      {splitByDay(events.events, week).map((day, index) => (
+        <WeekDay key={index} day={day} column={index} today={events.today} onOpen={onOpen} />
       ))}
+      <AllDayStrip bars={allDayBars(events.events, week)} />
     </div>
   );
 }
@@ -240,27 +306,29 @@ function CalendarPage() {
   const unconnected = status !== null && nothingConnected(status);
 
   return (
-    <div className="card">
-      <h1>{heading}</h1>
-      <div className="calendar-controls">
-        {CALENDAR_CONTROLS.map(({ action, label, key }) => (
-          <button
-            key={action}
-            ref={(element) => {
-              buttons.current[action] = element;
-            }}
-            type="button"
-            className={action === "refresh" ? "button button-main" : "button"}
-            aria-pressed={action === "day" || action === "week" ? action === view : undefined}
-            aria-keyshortcuts={key}
-            onClick={() => act(action)}
-          >
-            {label}
-            <span className="button-key" aria-hidden="true">
-              {key}
-            </span>
-          </button>
-        ))}
+    <div className="card calendar">
+      <div className="calendar-header">
+        <h1>{heading}</h1>
+        <div className="calendar-controls">
+          {CALENDAR_CONTROLS.map(({ action, label, key }) => (
+            <button
+              key={action}
+              ref={(element) => {
+                buttons.current[action] = element;
+              }}
+              type="button"
+              className={action === "refresh" ? "button button-main" : "button"}
+              aria-pressed={action === "day" || action === "week" ? action === view : undefined}
+              aria-keyshortcuts={key}
+              onClick={() => act(action)}
+            >
+              {label}
+              <span className="button-key" aria-hidden="true">
+                {key}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       {/* Stays mounted across the states, so that a screen reader hears each change. */}
       <div role="status" className="calendar-status">
@@ -277,7 +345,6 @@ function CalendarPage() {
           </p>
         )}
       </div>
-      {status && !unconnected && <SourceLines status={status} />}
       {status &&
         !unconnected &&
         shown &&
@@ -293,6 +360,7 @@ function CalendarPage() {
           </ErrorBoundary>
         )
       )}
+      {status && !unconnected && <SourceLines status={status} />}
     </div>
   );
 }

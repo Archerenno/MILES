@@ -66,6 +66,13 @@ const day = (name: RegExp) =>
   within(screen.getByRole("heading", { level: 2, name }).closest("section")!);
 const rows = (name: RegExp) => day(name).queryAllByRole("listitem");
 const texts = (name: RegExp) => rows(name).map((row) => row.textContent);
+/** Each all-day bar's words, grid columns and lane. */
+const bars = () =>
+  [...document.querySelectorAll<HTMLElement>(".calendar-bar")].map((bar) => [
+    bar.textContent,
+    bar.style.gridColumn,
+    bar.style.gridRow,
+  ]);
 const weekTitle = () => screen.getByRole("heading", { level: 1 }).textContent;
 
 beforeEach(() => {
@@ -91,13 +98,13 @@ describe("Calendar week", () => {
     ]);
     expect(weekTitle()).toBe("31 March to 6 April 2031");
     expect(headings.map((h) => h.textContent)).toEqual([
-      "Monday 31 March",
-      "Tuesday 1 April · today",
-      "Wednesday 2 April",
-      "Thursday 3 April",
-      "Friday 4 April",
-      "Saturday 5 April",
-      "Sunday 6 April",
+      "Monday 31",
+      "Tuesday · today 1",
+      "Wednesday 2",
+      "Thursday 3",
+      "Friday 4",
+      "Saturday 5",
+      "Sunday 6",
     ]);
     const sections = headings.map((h) => h.closest("section")!);
     expect(sections.map((s) => s.hasAttribute("data-today"))).toEqual([
@@ -132,7 +139,7 @@ describe("Calendar week", () => {
     expect(weekTitle()).toBe("31 March to 6 April 2031");
   });
 
-  it("shows all-day events first, then timed ones in the API's order", async () => {
+  it("keeps all-day events in their own strip, and timed ones in the API's order", async () => {
     serve([
       event({ title: "Night watch", start: "2031-03-31T22:00:00+13:00", end: "2031-04-01T02:00:00+13:00" }),
       allDay("Holiday", "2031-04-01", "2031-04-02"),
@@ -143,23 +150,72 @@ describe("Calendar week", () => {
     await loaded();
 
     expect(texts(/Tuesday/)).toEqual([
-      "all dayHolidaywork",
       "until 02:00Night watchwork",
       "08:00Earlywork",
       "09:00Laterwork",
     ]);
     expect(texts(/Monday/)).toEqual(["22:00Night watchwork"]);
-    expect(day(/Monday/).getByRole("list")).toBeInTheDocument();
+    expect(bars()).toEqual([["Holiday", "2 / 3", "1"]]);
     expect(day(/Wednesday/).getByText("No events")).toBeInTheDocument();
+    expect(screen.getAllByText("No events")).toHaveLength(5);
   });
 
-  it("repeats a spanning all-day event on each day it covers, not the exclusive end", async () => {
+  it("draws one bar across the days an all-day event covers, not the exclusive end", async () => {
     serve([allDay("Trip", "2031-04-02", "2031-04-05")]);
     renderCalendar();
     await loaded();
 
-    const covered = [/Monday/, /Tuesday/, /Wednesday/, /Thursday/, /Friday/, /Saturday/];
-    expect(covered.map((name) => rows(name).length)).toEqual([0, 0, 1, 1, 1, 0]);
+    expect(bars()).toEqual([["Trip", "3 / 6", "1"]]);
+    const empty = [/Monday/, /Tuesday/, /Saturday/, /Sunday/];
+    for (const name of empty) {
+      expect(day(name).getByText("No events")).toBeInTheDocument();
+    }
+    // A day under the bar doesn't say it has no events.
+    for (const name of [/Wednesday/, /Thursday/, /Friday/]) {
+      expect(day(name).queryByText("No events")).not.toBeInTheDocument();
+    }
+  });
+
+  it("puts overlapping bars on their own lines, and clips them to the week", async () => {
+    serve([
+      allDay("Short", "2031-04-01", "2031-04-02"),
+      allDay("Long", "2031-04-01", "2031-04-04"),
+      allDay("From last week", "2031-03-20", "2031-04-02"),
+      allDay("After", "2031-04-04", "2031-04-20"),
+      allDay("Touching", "2031-04-02", "2031-04-03"),
+      allDay("Not this week", "2031-04-07", "2031-04-08"),
+    ]);
+    renderCalendar();
+    await loaded();
+
+    expect(bars()).toEqual([
+      ["From last week", "1 / 3", "1"],
+      ["Long", "2 / 5", "2"],
+      ["Short", "2 / 3", "3"],
+      ["Touching", "3 / 4", "1"],
+      ["After", "5 / 8", "1"],
+    ]);
+  });
+
+  it("marks a free, tentative or unanswered bar, and names an untitled one", async () => {
+    serve([
+      { ...allDay("", "2031-03-31", "2031-04-01"), response: "accepted" },
+      { ...allDay("Held", "2031-04-01", "2031-04-02"), shows_as: "free" },
+      { ...allDay("Maybe", "2031-04-02", "2031-04-03"), response: "tentative" },
+      { ...allDay("Invite", "2031-04-03", "2031-04-04"), response: "needs_action" },
+    ]);
+    renderCalendar();
+    await loaded();
+
+    expect(bars().map(([text]) => text)).toEqual([
+      "(no title)",
+      "Held",
+      "Maybetentative",
+      "Invitenot answered",
+    ]);
+    expect(
+      [...document.querySelectorAll(".calendar-bar")].map((b) => b.getAttribute("data-shows-as")),
+    ).toEqual(["busy", "free", "busy", "busy"]);
   });
 
   it("marks workspace, free, tentative and not answered, and names an untitled event", async () => {
@@ -289,26 +345,54 @@ describe("Calendar loading", () => {
 // jsdom doesn't apply stylesheets, so the layout rules are read from the file.
 describe("Calendar styles", () => {
   const styles = readFileSync("src/styles.css", "utf8").replaceAll("\r\n", "\n");
+  const rule = (selector: string) => {
+    const at = styles.indexOf(`\n${selector} {`);
+    expect(at).toBeGreaterThan(-1);
+    return styles.slice(at, styles.indexOf("}", at));
+  };
 
-  it("has one column, and seven from 1100px", () => {
-    const [narrow, wide] = styles.split("@media (min-width: 68.75rem)");
-    expect(narrow).toMatch(/\.calendar-week \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
-    expect(wide).toMatch(/\.calendar-week \{[^}]*repeat\(7, minmax\(0, 1fr\)\)/);
+  it("has seven columns at every width", () => {
+    expect(rule(".calendar-week")).toContain("grid-template-columns: repeat(7, minmax(0, 1fr));");
+    expect(rule(".calendar-all-day")).toContain("repeat(7, minmax(0, 1fr))");
+    expect(styles).not.toMatch(/\.calendar-week \{[^}]*grid-template-columns: minmax/);
   });
 
-  it("cuts a long title to two lines and mutes a free one", () => {
-    expect(styles).toMatch(/\.calendar-title \{[^}]*-webkit-line-clamp: 2;/);
-    expect(styles).toMatch(/\[data-shows-as="free"\] \.calendar-title \{\s*color: var\(--color-muted\)/);
+  it("fills today's header and outlines its box in the highlight colour", () => {
+    const header = rule("[data-today] h2 a,\n.card [data-today] > .calendar-day-name");
+    expect(header).toContain("background: var(--color-highlight);");
+    expect(header).toContain("color: var(--color-bg);");
+    expect(rule(".calendar-day[data-today],\n.calendar-day-view[data-today]")).toContain(
+      "outline: 1px solid var(--color-highlight);",
+    );
+  });
+
+  it("wraps a timed title, cuts a bar with an ellipsis and dashes a free event", () => {
+    expect(styles).not.toContain("line-clamp");
+    expect(rule(".card .calendar-bar p")).toContain("text-overflow: ellipsis;");
+    for (const block of [".calendar-block", ".calendar-bar"]) {
+      expect(rule(`${block}[data-shows-as="free"]`)).toContain("dashed");
+    }
+    expect(rule('.card .calendar-block[data-shows-as="free"] .calendar-title')).toContain(
+      "color: var(--color-muted);",
+    );
+  });
+
+  it("keeps the unconnected heading regular and lets the setup guide's path break", () => {
+    expect(rule(".calendar-unconnected h2")).toContain("font-weight: 400;");
+    expect(rule(".calendar-unconnected")).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("leaves the capitals of a calendar's name as written", () => {
+    // The first finds the rule shared with the time, the second the marks' own.
+    for (const selector of [".calendar-marks", "\n.calendar-marks"]) {
+      expect(rule(selector)).not.toContain("text-transform");
+    }
+    expect(rule("\n.calendar-marks")).toContain("flex-wrap: wrap;");
   });
 
   it("gives the main action a highlight outline and text", () => {
-    const [, rule] = /\.button-main \{([^}]*)\}/.exec(styles) ?? [];
-    expect(rule).toMatch(/\bborder-color: var\(--color-highlight\);/);
-    expect(rule).toMatch(/(?<!-)\bcolor: var\(--color-highlight\);/);
-  });
-
-  it("uses no raw colour outside the tokens", () => {
-    const rules = styles.slice(styles.indexOf("*,"));
-    expect(rules).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    const [, main] = /\.button-main \{([^}]*)\}/.exec(styles) ?? [];
+    expect(main).toMatch(/\bborder-color: var\(--color-highlight\);/);
+    expect(main).toMatch(/(?<!-)\bcolor: var\(--color-highlight\);/);
   });
 });

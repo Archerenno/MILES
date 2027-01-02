@@ -16,10 +16,10 @@ interface LineProps {
   guide?: boolean;
 }
 
-/** One line for each source. */
+/** One line for each source, in a panel of their own. */
 export function SourceLines({ status }: { status: CalendarStatus }) {
   return (
-    <ul className="calendar-sources" aria-label="Calendar sources">
+    <ul className="calendar-sources calendar-sources-panel" aria-label="Calendar sources">
       {status.sources.map((source) => (
         <Line key={source.source} source={source} status={status} guide />
       ))}

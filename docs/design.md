@@ -91,20 +91,24 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one. Typing `/clear` as the whole message and sending it clears at once, without the dialog.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
-## Calendar (proposed in #5, not yet confirmed by the owner)
+## Calendar
 
-The week and day views at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
+The week and day views at `/calendar`. The owner approved the week view's design (seven columns) on 2027-01-02 (#394). The owner hasn't seen the built screen yet, and the day view's look is a proposal.
 
 - A time-ordered list for each day, not an hour grid.
-- A Michroma page heading for the week or the day, then one row of buttons: `day`, `week` (the current one pressed), `previous`, `today`, `next`, `refresh` (the main action), each with its key.
-- The week is Monday to Sunday. A day's heading is in Geist, such as "Tuesday 1 April": muted, except today's, which is in main text and adds "today". It links to the day view, and underlines on hover. A day without events says "No events".
-- The day view has one list with full detail, nothing cut: start and end time, title, location, then calendar name, workspace and the other marks. It says "today" in muted text above today's list.
+- **Heading row:** the week's dates or the day as a 24px Michroma heading, with the buttons at the right: `day`, `week` (the current one pressed), `previous`, `today`, `next`, `refresh` (the main action), each with its key. When they don't fit one line, the buttons go under the heading, still at the right.
+- **Day boxes:** seven equal columns, Monday to Sunday, 8px apart, at every window width. Each is a box the full height of the card, with a 1px line-colour border and a 12px radius. This is an exception to "no card borders" below.
+- **Header:** the weekday in muted Geist 15px over the day number in Michroma 20px, above a divider. It links to the day view, and underlines on hover. The month is in the page heading only.
+- **Today:** the header is filled with the highlight colour, its text is in the page colour and reads "Wednesday · today", and the box has a 2px highlight border.
+- **All-day strip:** one row under the headers, shared by the seven columns and closed by a divider. Each event is a line-colour bar with an 8px radius that spans the days it covers, its title cut with an ellipsis, then `tentative` or `not answered`. Bars that overlap go on separate lines. The strip keeps one bar's height in a week without any. Text on the line colour is main text, because muted is too faint there.
+- **Timed events:** solid blocks in the page colour with a 10px radius, 8px apart: the start (or "until 02:00" on each later day) in muted JetBrains Mono, the title in Geist 15px, wrapping ("(no title)" when empty), then small muted JetBrains Mono marks: `work` or `personal`, `free`, `tentative`, `not answered`.
+- **Free events:** no fill, a 1px dashed outline-colour border and a muted title, both bar and block. Nothing is told by colour alone.
+- A day with neither a block nor a bar over it says "No events".
+- **Day view:** one box with the same header. All-day events are line-colour blocks in a strip closed by a divider, then the timed blocks. Nothing is cut: start and end time, title, location, then calendar name, workspace and the other marks. It adds the end's date when the event ends on a later day than the one shown, such as "until 14:00 on Thursday 3 April".
 - While another range loads, a muted "Loading…" line shows over the old one, in space that is always kept.
-- All-day events come first, with `all day` where the time would be. In the week view a timed event shows its start, or "until 02:00" on each later day it touches. The day view shows start and end, and adds the end's date when the event ends on a later day than the one shown, such as "until 14:00 on Thursday 3 April".
-- An event row is a muted JetBrains Mono time, the title in Geist cut to two lines ("(no title)" when empty), then small muted JetBrains Mono marks: `work` or `personal`, `free`, `tentative`, `not answered`. A free event's title is muted. Nothing is told by colour alone.
-- At 1100px wide or more the days are seven columns with aligned dividers, and each time sits above its title. Below that the days stack and the time sits beside the title.
-- A failed load is a line in the attention colour, and the events already loaded stay.
-- Under the buttons, one small muted JetBrains Mono line per source, such as `work · google · updated 08:12`, with the date when that wasn't today. A source that needs attention has its line in the attention colour, with the reason in words. A muted line says when some of the dates shown haven't been fetched. When no source is set up, "No calendar is connected" and what is missing replace the lists.
+- A failed load is a line in the attention colour, and the events already loaded stay. A muted line above the days says when some of the dates shown haven't been fetched.
+- **Source status:** a small panel at the bottom left with a 1px line-colour border, one small muted JetBrains Mono line per source, such as `work · google · updated 08:12`, with the date when that wasn't today. A source that needs attention has its line in the attention colour, with the reason in words. When no source is set up, "No calendar is connected" and what is missing replace the days.
+- **Under 1100px:** the card's padding is 24px and the space inside the columns tightens. A long word breaks, and a day that doesn't fit scrolls with the page.
 
 ## Proposed in #6, not yet confirmed by the owner
 

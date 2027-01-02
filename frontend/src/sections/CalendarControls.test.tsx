@@ -86,7 +86,7 @@ describe("Calendar controls", () => {
       expect(control).toHaveFocus();
       await user.tab();
     }
-    expect(screen.getByRole("link", { name: "Monday 31 March" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Monday 31" })).toHaveFocus();
     expect(controls.map((c) => c.textContent)).toEqual([
       "Dayd", "Weekw", "Previousp", "Todayt", "Nextn", "Refreshr",
     ]);
@@ -340,7 +340,7 @@ describe("Calendar controls", () => {
     button("Refresh").focus();
     await user.tab();
     await user.tab();
-    expect(screen.getByRole("link", { name: "Tuesday 1 April · today" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Tuesday · today 1" })).toHaveFocus();
     await user.keyboard("{Enter}");
 
     await title("Tuesday 1 April 2031");
@@ -354,10 +354,10 @@ describe("Calendar controls", () => {
     serve();
     const { user } = open();
     await title("31 March to 6 April 2031");
-    screen.getByRole("link", { name: "Friday 4 April" }).focus();
+    screen.getByRole("link", { name: "Friday 4" }).focus();
     await user.keyboard("n");
     await title("7 to 13 April 2031");
-    expect(screen.getByRole("link", { name: "Friday 11 April" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Friday 11" })).toHaveFocus();
 
     await user.keyboard("d");
     await title("Tuesday 8 April 2031");
@@ -469,7 +469,10 @@ describe("Calendar day", () => {
       "23:00 to 01:30 on Wednesday 2 AprilLateInvented teamwork",
       "23:30 to 00:00To midnightInvented teamwork",
     ]);
-    expect(day.getByText("today")).toBeInTheDocument();
+    expect(day.getByText("Tuesday · today")).toBeInTheDocument();
+    expect(screen.getByRole("region")).toHaveAttribute("data-today");
+    // All-day events have a strip of their own, above the timed ones.
+    expect(day.getAllByRole("list").map((list) => list.children.length)).toEqual([1, 4]);
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
   });
 
@@ -493,6 +496,7 @@ describe("Calendar day", () => {
     open("/calendar?view=day&date=2031-04-02");
     await title("Wednesday 2 April 2031");
     expect(screen.getByText("No events")).toBeInTheDocument();
-    expect(screen.queryByText("today")).not.toBeInTheDocument();
+    expect(screen.queryByText(/· today/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region")).not.toHaveAttribute("data-today");
   });
 });
