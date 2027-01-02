@@ -127,6 +127,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
 71. [Manual Drafted Edit Testing (dev/test-only)](#71-manual-drafted-edit-testing-devtest-only)
 72. [Manual Editable Document Reader Testing (dev/test-only)](#72-manual-editable-document-reader-testing-devtest-only)
+73. [Manual System Change Approval Testing (dev/test-only)](#73-manual-system-change-approval-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -3720,7 +3721,7 @@ Covers the synthetic feature that shows how later features record activity, and 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
 | 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
-| 2 | The app ships only the three kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse', 'work_run')` | cli |
+| 2 | The app ships only the four kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse', 'work_run', 'system_change_applied')` | cli |
 | 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
 
 ## 40. Manual Calendar Client and Date Testing (dev/test-only)
@@ -6164,3 +6165,7 @@ Covers reading Claude's reply to a request for a system change, and refusing any
 ## 72. Manual Editable Document Reader Testing (dev/test-only)
 
 Covers finding the system documents that may be changed and loading one by its key (PR #444, issue #419). The rows are in [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 73. Manual System Change Approval Testing (dev/test-only)
+
+Covers approving a system change, the copy of the previous version and recovery from a crash (PR #502, issue #423). The rows are in [`manual-tests/system-change-approval.md`](manual-tests/system-change-approval.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
