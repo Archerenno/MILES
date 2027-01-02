@@ -45,7 +45,7 @@ Routes run on a pool of 40 threads. If waiting requests used those threads, enou
 Because of catch-up, a `GET` can change the database. An old due date on a daily task can write many rows on the first read (already in `docs/TODO.md`).
 
 ### 4.3 Speed
-With 20,000 tasks in one list, the reviewer measured up to 0.05 s to create, read or delete a task, about 0.5 s to move one and 0.9 s to delete the list. Other task requests wait meanwhile. At a realistic size the owner won't notice.
+With 20,000 tasks in both the inbox and one list, the reviewer measured about 0.01 s to read a task, about 0.5 s to create or delete an inbox task, 0.7 to 1.6 s to move one and about 1 s to delete a list of that size. With 5,000 in each, a move took 0.2 to 0.4 s. Other task requests wait meanwhile. At a realistic size the owner won't notice.
 
 ### 4.4 A database failure gives a plain error
 If another program holds the database for more than about 5 seconds, a task request answers the plain text `Internal Server Error`, not the MILES error body, so a screen would have no sentence to show. Chat and the pre-session checklist handle this; these routes don't, and the issue didn't ask for it. Nothing is stored, the title isn't logged and the next request works (row 13). It is in `docs/TODO.md`, to settle before #198.
@@ -92,3 +92,12 @@ Run the setup block in [`docs/manual-tests/task-routes.md`](../manual-tests/task
 
 ## 8. Ready to merge?
 Yes, once Verify has run. Suggested for later, not for this PR: give the task routes the MILES error body for database failures (§4.4) before the first Tasks screen.
+
+## Cloud handoff
+Issue: #189
+PR: #507
+Branch: feat/issue-189-tasks-api-foundation
+Base: main
+Plan: plan/issue-189-tasks-api-foundation.md
+Reviewed: 3721463
+Needs Verify: none
