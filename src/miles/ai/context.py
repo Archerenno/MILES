@@ -164,6 +164,12 @@ REPLACE:
 <the lines that replace them; may be empty>
 CONFLICT: <section number> | <a line of that section>
 
+The reply holds exactly one edit: one SECTION, one FIND and one REPLACE. Write no \
+closing remarks after it. A blank line counts as part of the edit, so add none of \
+your own before SECTION, between SECTION and FIND, before the first CONFLICT or at \
+the end of the reply. Blank lines that belong to the document's own text must \
+still be copied.
+
 Copy the lines under FIND exactly, character for character, with their \
 indentation, list markers, punctuation and quotation marks. They must be \
 consecutive whole lines that occur only once in that section, so include \
