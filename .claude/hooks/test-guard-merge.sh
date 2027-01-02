@@ -9,10 +9,17 @@ mkdir -p "$tmp/.claude/state"
 echo finish-cleanup > "$tmp/.claude/state/current-stage-done"
 export CLAUDE_PROJECT_DIR="$tmp"
 
+# Empty repos, each on one branch, so the hook can look up where a merge lands.
+repos="$tmp/repos"
+for b in feature main master; do
+  git init -q "$repos/$b" && git -C "$repos/$b" symbolic-ref HEAD "refs/heads/$b"
+done
+mkdir "$repos/none"
+
 fails=0 count=0
-check() { # check <allow|block> <command> [session]
+check() { # check <allow|block> <command> [session] [repo the session is in]
   # Through stdin, because Git Bash rewrites /paths in arguments.
-  printf '%s' "$2" | jq -Rs --arg s "${3:-working}" '{session_id: $s, tool_input: {command: .}}' | bash "$hook" 2>/dev/null
+  printf '%s' "$2" | jq -Rs --arg s "${3:-working}" --arg d "$repos/${4:-feature}" '{session_id: $s, cwd: $d, tool_input: {command: .}}' | bash "$hook" 2>/dev/null
   case $? in 0) got=allow ;; 2) got=block ;; *) got=error ;; esac
   count=$((count + 1))
   if [ "$got" != "$1" ]; then
@@ -29,6 +36,35 @@ check allow 'git merge -m "Bring in main" origin/main 2>&1 | tail -5'
 check allow 'git -C ../other-worktree merge origin/main'
 check allow 'git merge --abort'
 check allow 'git merge --continue'
+
+# Projects whose base is master
+check allow 'git merge origin/master'
+check allow 'git merge master'
+check block 'git merge origin/master feat/x'
+
+# Bringing dev into a working branch, but never into main or master
+check allow 'git merge origin/dev'
+check allow 'git merge dev'
+check allow 'git fetch -q && git merge --no-edit origin/dev 2>&1 | tail -5'
+check allow 'git merge origin/dev && npm test'
+check allow 'cd ../feature && git merge origin/dev' working main
+check allow 'git -C ../feature merge origin/dev' working main
+check allow 'bash -c "git merge origin/dev"'
+check block 'git merge origin/dev' working main
+check block 'git merge dev' working main
+check block 'git merge origin/dev' working master
+check block 'cd ../main && git merge origin/dev'
+check block 'git -C ../main merge origin/dev'
+check block 'git merge origin/dev; cd ../main; git merge origin/dev'
+check block 'bash -c "cd ../main && git merge dev"'
+check block 'git checkout main && git merge dev'
+check block 'git switch main; git merge origin/dev'
+check block 'git --git-dir=../main/.git merge origin/dev'
+check block 'cd "$WT" && git merge origin/dev'
+check block 'git merge origin/dev' working none
+check block 'git merge origin/develop'
+check block 'git merge origin/dev feat/x'
+check allow 'git merge dev' done main
 
 # Other merges
 check block 'git merge feat/x'
