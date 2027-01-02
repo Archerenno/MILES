@@ -1,8 +1,10 @@
 # PR #497: calendar brief for today and tomorrow (issue #468, epic #73)
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 Rated: 61a06c0694432165b10dace02314c18b02f552ca
+
+Raised from low by the pipeline's floor: testing row 11 is the only check of the setup page criterion, and Verify hasn't run it yet.
 
 - Technical risk: low. This is one new module that only reads stored events, and nothing in the app calls it yet, so a mistake can't reach the owner until chat uses it. Its rules are well covered by tests, and it passed review in one round. If it were wrong once connected, MILES could describe the day wrongly or call a hidden calendar a free day. Reverting the PR would put that right, because nothing is stored, sent or deleted.
 - Design decisions: low. Nothing the owner sees or does changes yet (§3).
