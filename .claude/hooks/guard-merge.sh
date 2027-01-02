@@ -10,7 +10,9 @@
 #   - git merge, except the cases below
 #   - rm / git rm on anything under plan/ or docs/summaries/
 # Always allowed:
-#   - bringing main into a working branch: git merge main | origin/main
+#   - bringing main or master into a working branch: git merge [origin/]main
+#   - bringing dev into a working branch: git merge [origin/]dev, but never into
+#     main or master, because that would be a release
 #   - finishing or undoing a merge already under way: --continue, --abort, --quit
 #   - the same words as plain text: search patterns, commit messages, heredocs
 #
@@ -42,6 +44,14 @@ session_id=$(echo "$input" | jq -r '.session_id // empty')
 stage_file="${CLAUDE_PROJECT_DIR:-.}/.claude/state/current-stage-${session_id:-shared}"
 stage=$(cat "$stage_file" 2>/dev/null || echo "unknown")
 
+# Pause switch: while this file exists nothing merges, whatever the stage.
+# Delete the file to lift it. Bringing main into a working branch still works.
+if [ -f "${CLAUDE_PROJECT_DIR:-.}/.claude/state/hold-merges" ] &&
+  printf '%s' "$cmd" | tr '\n' ' ' | grep -qE 'gh(\.exe)? .*pr +merge|finish\.sh"? +prepare|pulls/[^ ]*/(merge|ccr/auto_merge)|/merges|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch'; then
+  echo "Blocked: the owner has put all merges on hold until CI on main is fixed. Don't merge another way or remove the hold. Leave the PR open, set its issue back to status:built (not blocked), and report that it is waiting for the hold to be lifted." >&2
+  exit 2
+fi
+
 [ "$stage" = "finish-cleanup" ] && exit 0
 
 # Splits the command the way a shell would (quotes, heredocs, separators) and
@@ -55,7 +65,10 @@ function check_rm(w, from, n,   i) {
   for (i = from; i <= n; i++) if (guarded_path(w[i])) block("deleting " w[i])
 }
 
-function check_merge(w, from, n,   i, refs, ref, resume) {
+# Where a path leads from dir, following an earlier cd or git -C.
+function resolve(dir, p) { return (p ~ /^(\/|~|[A-Za-z]:)/) ? p : dir "/" p }
+
+function check_merge(w, from, n, dir,   i, refs, ref, resume) {
   for (i = from; i <= n; i++) {
     if (w[i] ~ /^--(continue|abort|quit)$/) resume = 1
     else if (w[i] ~ /^(-m|-F|-s|-X|--file|--strategy|--strategy-option|--into-name)$/) i++
@@ -63,8 +76,14 @@ function check_merge(w, from, n,   i, refs, ref, resume) {
     else if (w[i] !~ /^-/) { refs++; ref = w[i] }
   }
   if (resume && !refs) return
-  if (refs == 1 && (ref == "main" || ref == "origin/main")) return
-  block("git merge of anything other than main")
+  if (refs == 1 && ref ~ /^(origin\/)?(main|master)$/) return
+  if (refs == 1 && ref ~ /^(origin\/)?dev$/) {
+    # Which branch it lands on matters, so the shell looks that up afterwards.
+    if (dir == "" || switched) block("can't tell which branch dev would be merged into")
+    else devdirs = devdirs "\n" dir
+    return
+  }
+  block("git merge of anything other than main, master or dev")
 }
 
 # gh api can merge without "gh pr merge". Cloud sessions use it for everything.
@@ -76,15 +95,22 @@ function check_api(w, from, n,   i) {
 }
 
 # One simple command: w[1..n].
-function simple(w, n,   i, j, c) {
+function simple(w, n,   i, j, c, dir) {
   i = 1
   while (i <= n && (w[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w[i] ~ /^(if|then|elif|else|while|until|do|!|{|sudo|command|builtin|exec|time|nohup|env)$/)) i++
   if (i > n) return
   c = base(w[i])
   if (c == "rm") check_rm(w, i + 1, n)
+  else if (c ~ /^(cd|pushd|popd)$/) cwd = (i < n) ? resolve(cwd, w[n]) : "~"
   else if (c == "git") {
-    for (i++; i <= n && w[i] ~ /^-/; i++) if (w[i] ~ /^(-C|-c|--git-dir|--work-tree|--namespace)$/) i++
-    if (w[i] == "merge") check_merge(w, i + 1, n)
+    dir = cwd
+    for (i++; i <= n && w[i] ~ /^-/; i++) {
+      if (w[i] ~ /^--(git-dir|work-tree)/) dir = ""
+      if (w[i] == "-C" && dir != "") dir = resolve(dir, w[i + 1])
+      if (w[i] ~ /^(-C|-c|--git-dir|--work-tree|--namespace)$/) i++
+    }
+    if (w[i] ~ /^(checkout|switch|symbolic-ref)$/) switched = 1
+    if (w[i] == "merge") check_merge(w, i + 1, n, dir)
     else if (w[i] == "rm") check_rm(w, i + 1, n)
   } else if (c == "gh") {
     j = 0
@@ -175,13 +201,30 @@ function scan(s,   len, i, ch, two, w, n, word, has, q, piece, hd, tag, quoted, 
   depth--
 }
 
+BEGIN { cwd = "." }
 { text = text $0 "\n" }
-END { gsub(/\r/, "", text); scan(text); print (reason == "") ? "allow" : reason }
+END { gsub(/\r/, "", text); scan(text); print (reason != "") ? reason : (devdirs != "") ? "dev" devdirs : "allow" }
 AWK
 
 # Fail closed: anything other than a clear "allow" is blocked.
 verdict=$(printf '%s\n' "$cmd" | LC_ALL=C awk "$parser" 2>&1)
 [ "$verdict" = "allow" ] && exit 0
 
-echo "Blocked (${verdict:-could not check the command}): only allowed during the finish-cleanup stage (current stage for this session: $stage). Merging main into a working branch is allowed: git merge origin/main." >&2
+# "dev" plus a list of folders: allowed if none of them is on main or master.
+case "$verdict" in
+  dev$'\n'*)
+    start=$(echo "$input" | jq -r '.cwd // empty' | tr -d '\r')
+    target_ok() {
+      local branch
+      branch=$(cd "${start:-.}" 2>/dev/null && cd -- "$1" 2>/dev/null && git symbolic-ref --quiet --short HEAD 2>/dev/null) || return 1
+      [ -n "$branch" ] && [ "$branch" != main ] && [ "$branch" != master ]
+    }
+    ok=yes
+    while IFS= read -r dir; do target_ok "$dir" || ok=no; done <<<"${verdict#dev$'\n'}"
+    [ "$ok" = yes ] && exit 0
+    verdict="git merge of dev into main, master or an unknown branch"
+    ;;
+esac
+
+echo "Blocked (${verdict:-could not check the command}): only allowed during the finish-cleanup stage (current stage for this session: $stage). Merging the base (main, master or dev) into a working branch is allowed, e.g. git merge origin/main." >&2
 exit 2

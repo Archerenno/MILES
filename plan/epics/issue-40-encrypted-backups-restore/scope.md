@@ -6,6 +6,8 @@ Source: GitHub issue #40 "ML-21: Encrypted backups & restore" (`Depends on: #2`,
 
 Code facts were read from `origin/main` at `2364e7b` on 2026-12-26. **They were not read from the checked-out branch:** the working tree was on `feat/issue-280-one-click-launch`, 136 commits behind `origin/main`, so files there can differ. Points marked **(unmerged)** come from open PRs. Points marked **(probed)** were checked on 2026-12-26 on the owner's PC (Windows, Python 3.15.1, SQLite 3.53.1) with invented data. Points marked **(general)** are known platform behaviour that wasn't tested here. Paths are relative to the repo root.
 
+> **Changed by the owner on 2026-12-31: nothing about backups on Home.** Wherever this document says "Home panel", or that something shows on Home, read the backups dialog of #374. It is opened by the "Back up now" action and by the strip.
+
 ## 1. Problem and outcome
 
 ### 1.1 Problem
