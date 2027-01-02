@@ -3,8 +3,10 @@
 Issue #450, task T1 of #411. Plan: `plan/issue-450-garmin-key-settings.md`. Approved in one review round.
 
 ## 1. Criticality
-Criticality: low
+Criticality: med
 Rated: a17231b2dcbe466d3d83b01c0f341ad48fc74908
+
+Raised from low by the pipeline's floor: §5.1 lists something nobody could check here, the guide's steps on Garmin's real page.
 
 - Technical risk: low. The PR adds two optional settings that nothing uses yet, following the pattern the Claude and iCloud keys already use. The specific risk is that the Garmin key, which can read health data, gets shown somewhere. Tests prove that printing the settings and a failed start don't show it. One narrow case remains, only on the owner's own screen (§4.1). Reverting puts the code right. A key already in `.env` would just be ignored.
 - Design decisions: low. MILES behaves the same with or without the key (§3).
