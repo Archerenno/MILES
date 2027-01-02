@@ -99,7 +99,7 @@ Why: the same HTTP API must run with no window, for the phone app (ML-14) and th
 | Encrypting and decrypting a backup file (ML-21) | `EncryptingWriter` and `DecryptingReader` in `miles.backup.encryption`, with the failure codes in `miles.backup.errors`. The format is fixed: see [Backup file format](backup-format.md) |
 | Opening a backup and proving it is whole (ML-21) | `unpack_backup` in `miles.backup.restore`, the only code that should read a backup. The caller makes an empty staging folder and always deletes it, because it receives plain copies of everything, also when the check fails. It returns the database's hash to compare with the snapshot's. See [Checking a backup](backup-format.md#checking-a-backup) |
 | Naming, listing and deleting backup files (ML-21) | `miles.backup.files`: `read_set_id` (writes nothing), `ensure_set_id`, `list_backups`, `give_final_name` (never replaces a file; don't use `os.replace`) and `prune_backups`. The name itself is in `miles.backup.names`. Which files to delete is decided only by `names_to_delete` in `miles.backup.retention`, which touches no file |
-| Storing a system change (ML-40) | `add_draft`, `read_open`, `discard` and `list_changes` in `miles.ai.changes`. Each takes the caller's session and leaves the commit to the caller. Nothing in the app calls them yet |
+| Storing a system change (ML-40) | `add_draft`, `read_open`, `get_change`, `discard` and `list_changes` in `miles.ai.changes`. Each takes the caller's session and leaves the commit to the caller; only `move`, which changes a status, commits. To approve a draft or read changes, use `approve`, `open_change` and `change_page` in `miles.ai.approval`, which settle a half-done change first. No route calls them yet; only `recover` runs, at start-up |
 | Calls to Claude | only through `AIService.call` in `miles.ai.service`; tests use `tests/fake_claude.py` |
 | Recording an activity entry | `record` in `miles.activity.recorder`, after your own commit; only the activity history's own routes use `add_entry`. See [Activity history](#activity-history) |
 | Adding a reason to a stored activity entry | `set_reason` in `miles.activity.reasons`, or `POST /api/activity/{id}/reason` in `miles.api.activity`; see [Activity history](#activity-history) |
@@ -375,7 +375,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### Editable documents
 
-`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). Only `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, uses it so far. `miles.ai.editable_files` finds the documents that may be changed and loads each into this model; nothing calls either yet (system changes, #146).
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, and `miles.ai.approval`, which writes an approved one, use it. `miles.ai.editable_files` finds the documents that may be changed and loads each into this model; `miles.ai.approval` reads through it. Nothing calls `miles.ai.drafted_edit` yet (system changes, #146).
 
 - **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
 - **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
@@ -386,6 +386,18 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **Stricter than chat, because it leads to a write.** Left out without a word: links and junctions (`systems/` and `designed/` themselves too), files that aren't regular, are over 1 MiB, aren't valid UTF-8 or hold a NUL byte (possibly UTF-16, which a write would corrupt), and names that aren't valid text. So chat can read a linked `active-system.md` that can't be changed. Blank files are listed. `check_private_dir` runs on the private folder, both folders and each file; an unsafe or failed check on the private folder gives no documents, and its reason is dropped because it names a folder.
 - **Key.** The path relative to `systems/`, with forward slashes. It is private: never log it, put it in an error or send it to Claude. `load_editable_document(settings, key)` only compares it with the listed keys. Never build a path from a key; use the document's `path`, which passed every check.
 - **Title.** "Active system" for the active document, otherwise `system_title` in `miles.ai.files`, the one title rule, shared with chat. Two documents can have the same title.
+
+### Approving a change
+
+`miles.ai.approval` writes an approved draft to its document. The steps and the rule for any code that overwrites a private document are in [`conventions/backend.md`](conventions/backend.md) ("Overwriting private documents").
+
+- **Refusals.** `document_changed`: the document was edited, removed or is no longer editable. `document_busy`: the copy or the write failed, or the `system-history` folder is a link or unsafe. `validation_failed`: the new text changes nothing, holds a NUL, can't be written as given or makes the document larger than 1 MiB. Each leaves the document as it was and the change a `draft`.
+- **The owner's edit.** Text is compared and stored in the store's line form, so a different line ending isn't an edit. `owner_edited` stays true once set, even after a failed approval, because the first draft is no longer stored.
+- **After a failure** `after_sha256` and `copy_name` are cleared, but a copy already made stays on disk.
+- **Recovery** compares the document's hash with the two stored ones: the new one gives `applied` with its activity entry, the old one `draft`, and anything else, a document that can't be read included, `needs_check`. That is final and sets `decided_at`. A recovery that fails logs the error's class name and is tried again at the next read.
+- **The activity entry can be missing** after a crash between the last commit and the entry. The `system_change` table is the reliable record.
+- **A very small window remains.** A save by another program between the second hash check and the replace is overwritten, and the copy doesn't hold it.
+- **One process only.** The lock doesn't cover a second MILES process, whose recovery could misread a write in progress.
 
 ### Drafted edits
 

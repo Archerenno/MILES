@@ -1,6 +1,6 @@
 # Manual Editable Documents Testing (dev/test-only)
 
-Covers reading a system document without losing anything, and changing one range of its lines: `src/miles/ai/editable.py`, and the heading rules it shares with `split_document` (PR #431, issue #418). Only the check of Claude's drafted edits (`src/miles/ai/drafted_edit.py`) uses it so far, and nothing in the app calls that yet, so a small script calls the real code. No row needs the app, a file of yours or Claude. All text is invented. How it works: "Editable documents" in [`architecture.md`](../architecture.md#editable-documents).
+Covers reading a system document without losing anything, and changing one range of its lines: `src/miles/ai/editable.py`, and the heading rules it shares with `split_document` (PR #431, issue #418). Only the check of Claude's drafted edits (`src/miles/ai/drafted_edit.py`) and the approval of a change (`src/miles/ai/approval.py`) use it, and no screen reaches either yet, so a small script calls the real code. No row needs the app, a file of yours or Claude. All text is invented. How it works: "Editable documents" in [`architecture.md`](../architecture.md#editable-documents).
 
 Run this once in Git Bash (or any bash shell) from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root in the same window. A `warning:` line from uv can be ignored.
 

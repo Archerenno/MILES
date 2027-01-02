@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from miles import __version__
+from miles.ai import approval
 from miles.ai.client import ClaudeClient
 from miles.ai.conversation import sweep_pending_messages
 from miles.ai.service import build_ai_service, sweep_started_calls
@@ -75,6 +76,7 @@ def create_app(
             try:
                 sweep_started_calls(engine)
                 sweep_pending_messages(engine)
+                approval.recover(settings, engine)  # It never raises.
                 app.state.ai_service = build_ai_service(settings, engine, claude_client)
                 calendar = build_calendar_service(settings, engine, calendar_providers)
                 app.state.calendar = calendar

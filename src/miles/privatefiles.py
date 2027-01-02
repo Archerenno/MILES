@@ -1,7 +1,8 @@
 """Helpers for code that reads or writes files in the private folder.
 
-:func:`check_private_dir` says whether a private folder is safe to use, and
-:func:`write_bytes_atomic` replaces a file in one step. Both take explicit
+:func:`check_private_dir` says whether a private folder is safe to use,
+:func:`write_bytes_atomic` replaces a file in one step and
+:func:`create_bytes_atomic` makes a new one. All take explicit
 paths: this module never looks up settings or the repo root itself.
 """
 
@@ -59,6 +60,33 @@ def write_bytes_atomic(path: Path, data: bytes) -> WriteResult:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file() and path.read_bytes() == data:
         return "unchanged"
+    temp = _write_temp(path, data)
+    try:
+        os.replace(temp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            temp.unlink()
+        raise
+    return "written"
+
+
+def create_bytes_atomic(path: Path, data: bytes) -> None:
+    """Write ``data`` to a new file ``path``, whose folder must exist.
+
+    Raises ``FileExistsError``, changing nothing, if the name is taken. The file
+    appears whole or not at all, and no temporary file is left.
+    """
+    temp = _write_temp(path, data)
+    try:
+        # Unlike a rename on POSIX, a new link never replaces a file.
+        os.link(temp, path)
+    finally:
+        with contextlib.suppress(OSError):
+            temp.unlink()
+
+
+def _write_temp(path: Path, data: bytes) -> Path:
+    """A new, complete file beside ``path`` that holds ``data``."""
     handle = tempfile.NamedTemporaryFile(
         mode="wb", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False
     )
@@ -68,9 +96,8 @@ def write_bytes_atomic(path: Path, data: bytes) -> WriteResult:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             temp.unlink()
         raise
-    return "written"
+    return temp

@@ -1,6 +1,6 @@
 # Manual System Change Store Testing (dev/test-only)
 
-Covers the `system_change` table and the store in `src/miles/ai/changes.py` (#422, PR #433): add a draft, read the open one, discard it and list past changes. Nothing in the app uses them yet, so these rows call the real code from a script. No backend, Claude key or network is needed. Every run makes its own new database in a temporary folder, with invented text. The general migration checks stay in [section 10](../TESTING_AND_EVALUATION.md#10-manual-migration-testing-devtest-only).
+Covers the `system_change` table and the store in `src/miles/ai/changes.py` (#422, PR #433): add a draft, read the open one, discard it and list past changes. Only `src/miles/ai/approval.py` uses them, and no screen reaches that yet, so these rows call the real code from a script. No backend, Claude key or network is needed. Every run makes its own new database in a temporary folder, with invented text. The general migration checks stay in [section 10](../TESTING_AND_EVALUATION.md#10-manual-migration-testing-devtest-only).
 
 Run this once in Git Bash (or any bash shell) from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root in the same window. A `warning:` line from uv can be ignored.
 
@@ -61,7 +61,7 @@ def opened():
 
 
 def finish(change_id, status):
-    """Move a change on, as approving and undoing will."""
+    """Move a change on, as approving does and undoing will."""
     with engine.begin() as c:
         c.execute(text("UPDATE system_change SET status = :s, after_sha256 = 'h', copy_name = 'c' WHERE id = :i"),
                   {"s": status, "i": change_id})

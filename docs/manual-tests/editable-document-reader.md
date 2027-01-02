@@ -1,6 +1,6 @@
 # Manual Editable Document Reader Testing (dev/test-only)
 
-Covers finding the system documents that may be changed and loading one by its key: `src/miles/ai/editable_files.py`, and the title rule it shares with chat (PR #444, issue #419). Nothing in the app uses it yet, so a small script calls the real code on invented files in a temporary folder. No row needs the app, a file of yours or Claude. How it works: "Editable documents" in [`architecture.md`](../architecture.md#editable-documents).
+Covers finding the system documents that may be changed and loading one by its key: `src/miles/ai/editable_files.py`, and the title rule it shares with chat (PR #444, issue #419). Only the approval of a system change (`src/miles/ai/approval.py`) uses it, and no screen reaches that yet, so a small script calls the real code on invented files in a temporary folder. No row needs the app, a file of yours or Claude. How it works: "Editable documents" in [`architecture.md`](../architecture.md#editable-documents).
 
 Run this once in Git Bash (or any bash shell) from the worktree root, after `npm run setup`. It should print `ready`. Run the rows from the worktree root in the same window. Every row builds its files afresh. A `warning:` line from uv can be ignored.
 
