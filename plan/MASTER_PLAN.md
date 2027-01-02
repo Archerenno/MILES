@@ -71,10 +71,10 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 |----|------|---------|-------|------------|--------|
 | ML-00 | Dev pipeline: Orbit → GitHub Issues | Move the `/ship` pipeline (skills, epics, tickets) from Orbit onto GitHub Issues. | n/a | none | Done |
 | ML-01 | Core platform | Local-first desktop app shell, storage, shared data model, tests and CI. Personal data kept outside the public repo. | #2 → epic #19 | none | Done (2026-12-17) |
-| ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. No hand-editing screens: I design and change systems by talking to MILES. | #3 | ML-01 (part: #24, #30) | Issued |
+| ML-02 | Systems framework | A generic model for a "system" and its sub-systems, built from the rule primitives found in Phase 0 (rotation, priority waterfall, ladder, mode, ledger, streak, lookup, constraint, schedule template, process, inbox). Rotation is built first. One active time system at a time; no inheritance. Adding a new system means composing primitives. No hand-editing screens: I design and change systems by talking to MILES. | #3 | ML-01 (part: #24, #30) | In progress |
 | ML-03 | One-off data extraction | Get my data out of Apple Notes, Apple Reminders and Structured into a private staging format. Notes come via iPhone Shortcut. No ongoing sync. | #4 | ML-01 (part: #21) | Done (2026-12-17) |
 | ML-04 | System migration | Turn the extracted data into systems, rules, tasks and plans inside the app. Done one system at a time, in the order Phase 0 sets. | #10 | ML-02, 03, 05, 11, 21, 34, Phase 0 | Issued (needs Phase 0) |
-| ML-05 | Tasks core | Replaces Apple Reminders. An inbox, then triage into ordered lists, with subtasks, due dates, repeating tasks, overdue settings, device/tool tags and checklist templates. | #6 | ML-01 (part: #24, #30) | Issued |
+| ML-05 | Tasks core | Replaces Apple Reminders. An inbox, then triage into ordered lists, with subtasks, due dates, repeating tasks, overdue settings, device/tool tags and checklist templates. | #6 | ML-01 (part: #24, #30) | In progress |
 | ML-34 | Tasks extras | Voice capture ("MILES, remind me to…"), suggested deadline types, suggested length and place for new tasks, links to systems, shortcuts and history. | #72 | ML-02, 05, 16, 28, 30, 35 | Issued |
 | ML-06 | Workspaces | Fully separated Work (ARRO) and Personal workspaces. Replaced by an ordinary `arro` tag on tasks. | #8 | ML-05 | Dropped (2026-12-24) |
 | ML-07 | Calendar | My calendar system across Google Calendar (ARRO work) and iCloud (personal). Starts **read-only**, pulling events from both at least once a day. This is the one exception to "no ongoing sync". Protected time and calendar rules follow once ML-11 exists. | #5 | ML-01 (part: #24, #30) | In progress |
@@ -84,7 +84,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-11 | Rules & enforcement engine | Executes system rules deterministically: modes (gears), ledgers (productivity debt), ladders (burnout list), constraints and the priority waterfall. Enforces as hard as is technically possible. Starts in-app. OS-level enforcement is added case by case. | #7 | ML-02, 05, 30 | Issued |
 | ML-12 | Automation engine | Runs well-defined processes end to end without me. The first process is chosen from real data on how long each sub-system takes me. | #14 | ML-02, 11, 30, 32 | Issued (waits for a few weeks of data) |
 | ML-13 | MILES v1 | MILES moves from advisory to acting: tool use over the API, rule answers from the deterministic engine, and suggestions for improving my systems. Always-listening comes later, only if needed. | #9 | ML-02, 05, 11, 16, 34 | Issued |
-| ML-16 | MILES v0 chat core (advisory) | **Early value.** Typed chat that reads my active system document and answers "what gear / how much debt / what's next". Advisory and read-only. Includes the **ask channel** (MILES can ask me questions) and the API cost cap. | #17 | ML-01 (part: #24, #30) | In progress |
+| ML-16 | MILES v0 chat core (advisory) | **Early value.** Typed chat that reads my active system document and answers "what gear / how much debt / what's next". Advisory and read-only. Includes the **ask channel** (MILES can ask me questions) and the API cost cap. | #17 | ML-01 (part: #24, #30) | Done (2026-12-27) |
 | ML-35 | MILES v0 voice & calendar | **Early value.** Push-to-talk, spoken replies, questions out loud, desktop notifications, and answers that know my calendar. | #73 | ML-01 (part: #27), 07, 16, 30 | Issued |
 | ML-17 | Daily plan agent | **Early value.** First automation agent: drafts tomorrow's plan from the calendar, tasks and active system (nightly or "plan tomorrow"). Applies the midday exercise/rest allocation, asks me about subjective choices, logs debt by voice or text, and schedules debt clearing. I approve each plan. Advisory until ML-08 takes over. | #18 | ML-02, 05, 07, 16, 30 | Issued |
 | ML-19 | ARRO work via Orbit | Read-only live pull of my ARRO tickets from Orbit, tagged `arro`. Orbit deadlines drive gears, and MILES answers "what's next at ARRO?" using my private ARRO work order. Key to life after uni. | #38 | ML-02, 05, 16 | Issued |
@@ -104,16 +104,20 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-33 | Personal CRM | Friends and family: how often to be in touch, last contact, notes, and who to catch up with next. | #71 | ML-02, 05, 11, 16 | Later |
 | ML-36 | Quiet email check | MILES checks my ARRO and personal inboxes daily, read-only, and tells me only when something needs me. | #84 | ML-07, 16, 35 | Issued |
 | ML-37 | Paper journal photos | I photograph my paper work journal (tasks only); MILES turns them into sorted tasks for me to approve at once. The journal stays on paper. | #85 | ML-05, 16, 20, 34 | Issued |
-| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. | #121 | ML-01 (part: #30), 28, 30 | In progress |
+| ML-38 | Focus timer & productive hours | MILES runs my work stopwatch (start, pause, the 15-minute interval), so my real productive hours are measured for the first time. | #121 | ML-01 (part: #30), 28, 30 | Done (2026-12-28) |
 | ML-39 | "Losing focus" button & off-task debt | One key serves the next burnout-list step from the engine, respecting the 15-minute rule and skips, and pauses the timer for the break. Off-task time (e.g. chats) past the buffer is proposed as debt. | #122 | ML-38, 11 | Issued |
-| ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the same-day pull (#355), MILES is the one place my systems live. | #146 | ML-16, 30 | Issued |
+| ML-40 | System changes by request | I tell MILES a change to my systems in plain words; it drafts the edit to my system documents, I approve it with one key, and every change is recorded. After the same-day pull (#355), MILES is the one place my systems live. | #146 | ML-16, 30 | In progress |
 | ML-41 | Chat looks up older messages | The endless chat sends only its most recent messages. This finds older ones that match my question and sends just those, so MILES remembers without the cost growing. | #219 | ML-16 | Issued |
-| ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | Issued |
+| ML-42 | Design a system in chat | **Early value.** I type a goal; MILES asks a few questions, drafts a new system in the style of my existing ones, and saves it as a document once I approve it. The small, early version of ML-22. | #220 | ML-16 | In progress |
 | ML-43 | Orbit tickets in the chat | **Early value.** MILES reads my Orbit tickets (read-only), works out my ARRO order in code, and answers "what's next at ARRO?" in the chat. The small, early version of ML-19. | #260 | ML-16 | Issued |
 | ML-44 | Learning mode | I pick a topic and ask layers of follow-up questions. MILES saves my spot and my open questions, and asks me about old topics days and weeks later. | #261 | ML-16, 42 | Issued |
 | ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
 | ML-46 | IRL stat tracker | Stats on as much of my life as MILES can capture automatically, for fun. No manual logging at all. Needs scoping first. | #385 | to be decided | Later |
 | ML-47 | Personal budgeting tool | My personal budget lives in MILES. Needs scoping first. | #386 | to be decided | Later |
+| ML-48 | Gear-based sessions | MILES works out whether a regular session (e.g. studying a subject) is due today, from the gear and what I've done this week, puts it in its slot and tells me. | #403 | ML-02, 07 | Issued |
+| ML-49 | Next run | Works out how far, what kind and how fast my next run should be, from my runs so far. I only correct its guesses. | #408 | ML-02, 50 | Issued |
+| ML-50 | Garmin runs (read-only pull) | Pulls my own runs from Garmin's official API, so I never type them in. | #411 | ML-01 | In progress |
+| ML-51 | Security audit | Once Notes and Reminders have moved in, the whole application is checked against a list of realistic threats, and I decide on every finding. Findings stay private until they're fixed. | #494 | #51 | Issued |
 | ML-22 | System designer | Type a goal in the chat and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. Adds a read-only view of a system. | #41 | ML-02, 16, 42 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -124,8 +128,8 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 43, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 38, 40, 41, 44, 45 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
-| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Reminders catch-up (#51) is done. Notes was retired earlier (#355). |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 38, 40, 41, 44, 45, 48 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, 49, 50, 51, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Reminders catch-up (#51) is done. Notes was retired earlier (#355). |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
 | **M6: Post-uni cut-over** | 2027-11-30 | #37 | The post-uni system is active when uni ends. |
@@ -167,6 +171,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 6c. **In M4:** ML-22 System designer (#41), best after ML-04 so it has my real systems to copy the style of, then ML-23 (#42) after ML-13.
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
 8. **After ML-04, before Reminders is retired (manual, me):** final Reminders catch-up (#51), which also needs phone capture (#39). I look over Reminders for anything that changed since the same-day pull (#355), export it again, and hand the changes to MILES to update my tasks.
+9. **After the final Reminders catch-up (#51):** ML-51 Security audit (#494), on the laptop.
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
 
@@ -184,7 +189,6 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - **Always-listening wake word** for MILES voice.
 - **Phone activity detection** for productivity debt (after ML-14).
 - **Structured history import** (the export is archived privately).
-- **Milestone review dashboard:** a view of the success measures for milestone reviews. Value unsure (2026-12-11).
 - **One-key show/hide:** a single key press, from anywhere in Windows, brings MILES up instantly, and the same key hides it again. Wanted, for later (2026-12-14). To feel instant, MILES has to keep running in the background, so the key hides the window instead of quitting; that probably means starting with Windows too. Needs the desktop window (#27), and is best done after ML-35 (#73), which builds the first system-wide hotkey (push-to-talk). Which key is still to be chosen.
 - **Pocket voice recorder:** a small device I carry for when I don't have my phone or laptop, or don't want to use my phone. Wanted, as a fun project for much later (2026-12-14), because it's only useful once most of the software is built. Only a physical device like this, separate from my phone and laptop, could ever replace my paper journal, so it would have to cause as little focus shift as paper does.
   - **V1, capture only:** push-to-talk. It saves audio clips, then sends them to MILES over home Wi-Fi to be transcribed into the inbox. Needs voice transcription (ML-35), the task inbox (ML-05) and ideally always-on hosting (ML-15). Possible cheap trial first: carry an ordinary USB voice recorder for a couple of weeks, to see whether I'd use it.
@@ -334,11 +338,20 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-26: The focus timer flags a run after 4 hours, as decided on 2026-12-24, and warns me at 3 h 30 min (#294). This replaces the 3 hours and 2 h 30 min in #341.
 - 2026-12-27: The dev pipeline never merges an outside contributor's PR by itself, but I can review and merge one (#357). A pipeline sync mustn't overwrite the trusted accounts protection (#356, #347).
 - 2026-12-27: Once the iCloud code merges (#169), I create the Apple app-specific password, so MILES shows my real personal calendar.
+- 2026-12-28: MILES avoids manual input wherever it can. It pulls the data in, or fills in a guess that I confirm or correct (hard rule 7, PR #413).
+- 2026-12-28: MILES pulls my own runs from Garmin, read-only (ML-50, #411). This is another approved exception to "no ongoing sync", and replaces the 2026-12-17 decision to skip Garmin data, for runs only. The running programme that uses them is ML-49 (#408).
+- 2026-12-28: Regular sessions that depend on the gear are worked out by MILES, not remembered by me (ML-48, #403).
+- 2026-12-28: iCloud works, so MILES shows my real personal calendar. Google sign-in stays on hold.
 - 2026-12-31: Home gets a useful first version now, from what already works: the timer ring, the hours and today's calendar (#440). The Hours page folds into it. The connection status shows only when something is wrong, and backups never show on Home, only as a strip when one fails (#374, #375). The "Now" card (#70) takes the main place later.
 - 2026-12-31: Marking days off is removed, because I never used it, so a holiday lowers that week's average. Zero-hour days aren't skipped automatically, because that would hide days I write off. The pre-session checklist can no longer be reordered (#439).
 - 2026-12-31: No screens for editing systems by hand. I much prefer talking to an agent to design a system (#220, #146, #41). The Systems page leaves the navigation until there is a read-only view worth opening (#41). The rule definitions behind it are still built, because the rules engine (#7) needs them. Four screen-only tasks (#119, #129, #132, #140) and PR #404 were closed, and eight more lost their screen half.
+- 2027-01-02: Voice (#73) is built ahead of Garmin runs (#411), because M1 is due on 2027-01-31. Orbit tickets in the chat (#260) stay in M1: I expect the token in January.
+- 2027-01-02: The calendar's week view gets seven boxed columns with today filled in (#394). Next run (#408) shares one section with the run list (#465).
+- 2027-01-02: Voice uses Windows' built-in voice, microphone and notifications to start with. I change it after using it.
+- 2027-01-02: MILES may store a short one-way mark of the Garmin key, to notice when I replace it (#462).
+- 2027-01-02: The milestone review dashboard is dropped, because Home shows my hours and the monthly review covers the rest. Blocking apps and the knowledge base stay parked.
 
 ## Open questions
 
 - **Which AI models MILES uses** (planning backlog, item 13).
-- Calendar credentials (ML-07) are deferred by me. ML-07 and ML-16 can still be built and tested with mocks, but MILES has no live calendar until the steps in `docs/setup/calendar-credentials.md` are done.
+- Google Calendar sign-in (#170) is on hold at my request. iCloud has worked since 2026-12-28.
