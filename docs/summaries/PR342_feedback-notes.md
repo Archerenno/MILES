@@ -148,11 +148,13 @@ Row 22's script was tried for this summary in Chromium, 8 times on each version:
 
 Not yet. Three things come first: Verify on the laptop, the simple test of your real database in §5 item 1, and your formal review, which a high rating needs. No code change is required or suggested before merging, unless PR #406 merges first (§5 item 10). The gaps in §5 items 2 to 7, 9 and 12 can wait as follow-ups: none of them publishes a note you cancelled, and only items 2 and 7 could make a second issue.
 
+Row 2 is unchecked on this version, and it matters: it is the only real-browser check that closing the dialog puts you back where you were. If Verify can't run it, run it yourself before merging.
+
 ## Cloud handoff
 Issue: #329
 PR: #342
 Branch: feat/issue-329-feedback-notes
 Base: main
 Plan: plan/issue-329-feedback-notes.md
-Reviewed: 41c4e97f18bc81f9ffad4d744ec76110c83b1143
+Reviewed: 522eecd835c697e14ac29a457c902905ae8551b6
 Needs Verify: none
