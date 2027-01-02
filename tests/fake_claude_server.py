@@ -146,6 +146,8 @@ def fake_settings(
         icloud_app_password=None,
         backup_dir=None,
         backup_passphrase=None,
+        garmin_api_key=None,
+        garmin_key_expires=None,
     )
 
 

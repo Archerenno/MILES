@@ -30,7 +30,7 @@ npm run fake-claude   # MILES with a fake Claude on a temporary database; add "-
 npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH and MILES_PRIVATE_DIR to temporary paths
 ```
 
-**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has fourteen keys:
+**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has sixteen keys:
 
 - `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
 - `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
@@ -46,6 +46,8 @@ npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH
 - `MILES_BACKUP_KEEP_DAILY`: daily backups to keep (default `7`, at least 1).
 - `MILES_BACKUP_KEEP_WEEKLY`: weekly backups to keep (default `4`).
 - `MILES_BACKUP_KEEP_MONTHLY`: monthly backups to keep (default `6`).
+- `MILES_GARMIN_API_KEY`: the Garmin API key (default blank: not set). Not used yet. Setup: [`docs/setup/garmin-key.md`](garmin-key.md).
+- `MILES_GARMIN_KEY_EXPIRES`: the day the Garmin key expires, as `YYYY-MM-DD` (optional, default blank). Not used yet.
 
 MILES doesn't make backups yet, so the five backup settings have no effect for now.
 

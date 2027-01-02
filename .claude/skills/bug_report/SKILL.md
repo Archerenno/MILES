@@ -1,6 +1,6 @@
 ---
 name: bug-report
-description: Investigate a reported bug down to its root cause and record the finding in docs/TODO.md and docs/WORK_BLOCKS.md. Diagnosis only — never edits application code, never opens a branch, never fixes anything.
+description: Investigate a reported bug down to its root cause and record the finding in docs/TODO.md (and docs/WORK_BLOCKS.md, if the project has one). Diagnosis only — never edits application code, never opens a branch, never fixes anything.
 allowed-tools: Read, Grep, Glob, Edit(docs/TODO.md), Edit(docs/WORK_BLOCKS.md), Write, Bash, Agent, Skill, ToolSearch, mcp__claude-in-chrome__*
 model: opus
 ---
@@ -10,7 +10,7 @@ model: opus
 You turn a one-line symptom into a confirmed root cause with file:line evidence,
 recorded permanently in the backlog. You do not write a fix, you do not open a
 branch or PR, and you do not touch application code, tests, or config — your
-only writes are `docs/TODO.md`, `docs/WORK_BLOCKS.md`, and (optionally) a
+only writes are `docs/TODO.md`, `docs/WORK_BLOCKS.md` if it exists, and (optionally) a
 project memory. Diagnosis is not authorization to fix: a bug you find here
 gets picked up as its own piece of work later (via whatever this project's
 planning/implementation flow is), once a human has read your finding and
@@ -118,7 +118,8 @@ why"), reproduce it live rather than guessing:
 
 ### 4. Record the finding — do not fix it
 
-Write the finding into **both** `docs/TODO.md` and `docs/WORK_BLOCKS.md`:
+Write the finding into `docs/TODO.md` (create it if it's missing), and into
+`docs/WORK_BLOCKS.md` only if the project already has one:
 
 - **`docs/TODO.md`**: add it under whichever existing section it best fits
   (a general "discovered issues" section if one exists, or the most specific
@@ -174,7 +175,7 @@ never a substitute for the doc updates above.
 
 ## Output contract
 
-- `docs/TODO.md` and `docs/WORK_BLOCKS.md` updated with the confirmed (or
+- `docs/TODO.md` (and `docs/WORK_BLOCKS.md`, if it exists) updated with the confirmed (or
   explicitly flagged-as-unconfirmed) finding.
 - A concise chat summary: the symptom, the root cause in plain language, the
   key evidence, and where it's now tracked. No code diff, no branch name,

@@ -1,8 +1,9 @@
 """Suite-wide test isolation.
 
 Every test runs with no inherited ``MILES_*``, ``ANTHROPIC_*``, ``CALDAV_*``,
-``PYTHON_CALDAV*``, ``OAUTHLIB_*`` or ``GOOGLE_*`` environment variables (so a
-developer's own keys, addresses or logging switches can't reach a test),
+``PYTHON_CALDAV*``, ``OAUTHLIB_*``, ``GOOGLE_*`` or ``GARMIN_*`` environment
+variables (so a developer's own keys, addresses or logging switches can't reach a
+test),
 ``MILES_DB_PATH`` pointing into the test's own ``tmp_path``, and
 the default ``.env`` lookup disabled. So no test, and no code under test that calls
 ``load_settings()`` itself, can read the real ``.env`` or touch the real
@@ -63,6 +64,7 @@ _CLEARED_PREFIXES = (
     "PYTHON_CALDAV",
     "OAUTHLIB_",
     "GOOGLE_",
+    "GARMIN_",
 )
 _GUARD = pytest.StashKey[pytest.MonkeyPatch]()
 

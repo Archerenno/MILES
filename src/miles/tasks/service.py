@@ -10,12 +10,16 @@ are written by ``miles.tasks.ordering`` alone.
 A tag exists only while a task has it, and a task is blocked on a tag only while
 it has that tag.
 
+A recurring task is in no list and has no position. It is always open, has a due
+date, and that date is always on its schedule, which counts from its anchor.
+
 Parents and subtasks are one level deep. A parent is a task with subtasks, in the
 inbox or a list. It is done exactly when all of them are, which only this module
 sets. Its own due date, deadline type, rough length, tags and block stay stored.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -24,16 +28,21 @@ from sqlmodel import Session, col, or_, select
 from miles.db.tasks import (
     BlockedReason,
     DeadlineType,
+    OccurrenceOutcome,
+    OverduePolicy,
+    RecurUnit,
     Tag,
     Task,
     TaskList,
+    TaskOccurrence,
     TaskPlace,
     TaskStatus,
     TaskTag,
 )
-from miles.tasks import ordering
+from miles.tasks import catchup, ordering
 from miles.tasks.clock import Clock
 from miles.tasks.errors import TaskError
+from miles.tasks.recurrence import MAX_INTERVAL
 
 LIST_NAME_MAX = 80
 TITLE_MAX = 200
@@ -43,9 +52,28 @@ ROUGH_MINUTES_MAX = 1440
 DUE_DATE_MIN = date(2000, 1, 1)
 DUE_DATE_MAX = date(2100, 12, 31)
 TAG_NAME_MAX = 40
+GEAR_MIN = 0
+GEAR_MAX = 99
 
 # Tells a field that wasn't sent from one sent as ``None``, which clears it.
 _UNSET: Any = object()
+
+# The columns that only a recurring task has set.
+_NOT_REPEATING: dict[str, Any] = {
+    "recur_unit": None,
+    "recur_interval": None,
+    "recur_anchor": None,
+    "overdue_policy": None,
+    "overdue_gear_max": None,
+}
+
+
+@dataclass(frozen=True)
+class Repeat:
+    """Every ``interval`` days, months or years. ``unit`` is one of the three."""
+
+    unit: str
+    interval: int
 
 
 def _invalid(detail: str) -> TaskError:
@@ -240,6 +268,10 @@ def _parent(session: Session, parent_id: int) -> Task:
     parent = _get_task(session, parent_id)
     if parent.place == TaskPlace.SUBTASK:
         raise TaskError(409, "parent_is_subtask", "A subtask can't have subtasks.")
+    if parent.place == TaskPlace.RECURRING:
+        raise TaskError(
+            409, "recurring_no_subtasks", "A repeating task can't have subtasks."
+        )
     if parent.place not in (TaskPlace.INBOX, TaskPlace.LIST):
         raise TaskError(
             409,
@@ -353,69 +385,235 @@ def create_subtask(
     return task
 
 
+def _check_can_repeat(session: Session, task: Task) -> None:
+    """Refuse a task that can't be given a repeat rule."""
+    if task.place == TaskPlace.SUBTASK:
+        raise TaskError(409, "subtask_not_recurring", "A subtask can't repeat.")
+    if task.place == TaskPlace.CHECKLIST:
+        raise TaskError(409, "checklist_task_fixed", "A checklist task can't repeat.")
+    if _has_subtasks(session, task.id):
+        raise TaskError(
+            409, "parent_not_recurring", "A task with subtasks can't repeat."
+        )
+    if task.status != TaskStatus.OPEN:
+        raise TaskError(409, "task_done", "A done task can't be made to repeat.")
+
+
+def _overdue(task: Task, policy: str | None, gear: int | None) -> dict[str, Any]:
+    """The overdue columns of a task that repeats after the change."""
+    if policy is _UNSET:
+        policy = task.overdue_policy or OverduePolicy.MUST_DO.value
+    if policy not in [choice.value for choice in OverduePolicy]:
+        raise _invalid("An overdue setting is must do, skip to next or low gears.")
+    if policy == OverduePolicy.LOW_GEARS:
+        if gear is _UNSET:
+            gear = task.overdue_gear_max
+        if gear is None or not GEAR_MIN <= gear <= GEAR_MAX:
+            raise _invalid("Low gears needs a gear level from 0 to 99.")
+    elif gear is not _UNSET and gear is not None:
+        raise _invalid("Only low gears takes a gear level.")
+    else:
+        gear = None
+    return {"overdue_policy": str(policy), "overdue_gear_max": gear}
+
+
+def _repeat_changes(
+    task: Task,
+    recurrence: Repeat | None,
+    policy: str | None,
+    gear: int | None,
+    due_date: date,
+) -> dict[str, Any]:
+    """The columns of a task that repeats after the change, due on ``due_date``.
+
+    The schedule restarts from the due date when the date or the rule changes.
+    """
+    old = (task.recur_unit, task.recur_interval)
+    unit, interval = old
+    if recurrence is not _UNSET:
+        unit, interval = recurrence.unit, recurrence.interval
+        if unit not in [choice.value for choice in RecurUnit]:
+            raise _invalid("A task repeats in days, months or years.")
+        if not 1 <= interval <= MAX_INTERVAL:
+            raise _invalid("A repeat interval is 1 to 999.")
+    changes = _overdue(task, policy, gear)
+    changes["recur_unit"], changes["recur_interval"] = str(unit), interval
+    # A task that didn't repeat had no rule, so this covers it too.
+    if (unit, interval) != old or due_date != task.due_date:
+        changes["recur_anchor"] = due_date
+    return changes
+
+
 def update_task(
     session: Session,
     task_id: int,
     *,
+    clock: Clock,
     title: str | None = _UNSET,
     notes: str | None = _UNSET,
     due_date: date | None = _UNSET,
     deadline_type: str | None = _UNSET,
     rough_minutes: int | None = _UNSET,
     tags: Iterable[str] | None = _UNSET,
+    recurrence: Repeat | None = _UNSET,
+    overdue_policy: str | None = _UNSET,
+    overdue_gear_max: int | None = _UNSET,
 ) -> Task:
     """Change the fields that are given. ``None`` clears a field.
 
     ``tags`` replaces the task's tags. Taking off the tag that the task is
     blocked on clears the block.
+
+    ``recurrence`` makes the task repeat, or with ``None`` stops it and puts it
+    at the end of the inbox. Missed occurrences of the task are closed after a
+    change to its date, rule or overdue setting.
     """
     task = _get_task(session, task_id)
+    repeated = task.place == TaskPlace.RECURRING
+    repeats = repeated if recurrence is _UNSET else recurrence is not None
+    if repeats and not repeated:
+        _check_can_repeat(session, task)
     changes: dict[str, Any] = {}
     if title is not _UNSET:
         changes["title"] = _title(title)
     if notes is not _UNSET:
         changes["notes"] = _notes(notes)
+    new_date = task.due_date if due_date is _UNSET else due_date
+    if repeats and new_date is None:
+        raise TaskError(
+            409, "recurring_needs_due_date", "A repeating task needs a due date."
+        )
     if due_date is not _UNSET or deadline_type is not _UNSET:
-        new_date = task.due_date if due_date is _UNSET else due_date
         new_type = deadline_type
         if new_type is _UNSET:
             new_type = None if new_date is None else task.deadline_type
-        if new_date is None and task.place == TaskPlace.RECURRING:
-            raise TaskError(
-                409, "recurring_needs_due_date", "A repeating task needs a due date."
-            )
         changes["due_date"], changes["deadline_type"] = _deadline(new_date, new_type)
     if rough_minutes is not _UNSET:
         changes["rough_minutes"] = _rough_minutes(rough_minutes)
     names = None if tags is _UNSET else _tag_names(tags)
-    for field, value in changes.items():
-        setattr(task, field, value)
-    session.add(task)
-    session.flush()
+    if repeats:
+        changes |= _repeat_changes(
+            task, recurrence, overdue_policy, overdue_gear_max, new_date
+        )
+    elif any(
+        value is not _UNSET and value is not None
+        for value in (overdue_policy, overdue_gear_max)
+    ):
+        raise TaskError(
+            409,
+            "task_not_recurring",
+            "Only a repeating task has an overdue setting.",
+        )
+
+    if repeats and not repeated:
+        changes |= {"place": TaskPlace.RECURRING.value, "list_id": None}
+        ordering.detach(session, _container(task), task, changes)
+    elif repeated and not repeats:
+        ordering.append(session, ordering.inbox(), task, changes | _NOT_REPEATING)
+    else:
+        for field, value in changes.items():
+            setattr(task, field, value)
+        session.add(task)
+        session.flush()
     if names is not None:
         _set_tags(session, task, names)
+    rescheduled = (due_date, recurrence, overdue_policy, overdue_gear_max)
+    if any(value is not _UNSET for value in rescheduled):
+        catchup.close_missed(session, task, clock.today())
     return task
 
 
-def _completable(session: Session, task_id: int) -> Task:
-    task = _get_task(session, task_id)
-    if task.place == TaskPlace.RECURRING:
-        raise TaskError(
-            409, "task_recurring", "A repeating task can't be completed this way."
-        )
-    if _has_subtasks(session, task_id):
+def _check_not_parent(session: Session, task: Task) -> None:
+    if _has_subtasks(session, task.id):
         raise TaskError(
             409, "parent_not_completable", "A parent is done when its subtasks are."
         )
+
+
+def _occurrence(
+    session: Session, task_id: int, due_date: date
+) -> TaskOccurrence | None:
+    query = select(TaskOccurrence).where(
+        TaskOccurrence.task_id == task_id, TaskOccurrence.due_date == due_date
+    )
+    return session.exec(query).first()
+
+
+def _stale_occurrence() -> TaskError:
+    return TaskError(
+        409, "stale_occurrence", "The task has changed. Reload and try again."
+    )
+
+
+def _complete_occurrence(
+    session: Session, task: Task, occurrence_due: date | None, today: date
+) -> Task:
+    """Record the current occurrence as done and move on to the next date."""
+    if occurrence_due is None:
+        raise _invalid("Say which date of a repeating task is done.")
+    row = _occurrence(session, task.id, occurrence_due)
+    if occurrence_due != task.due_date:
+        # The same occurrence sent twice.
+        if row is not None and row.outcome == OccurrenceOutcome.DONE:
+            return task
+        raise _stale_occurrence()
+    following = catchup.rule_of(task).first_after(max(task.due_date, today))
+    if following is None:
+        raise TaskError(409, "no_next_date", "There is no later date to move to.")
+    # The owner can move a date back to one that was already closed.
+    if row is not None:
+        session.delete(row)
+        session.flush()
+    session.add(
+        TaskOccurrence(
+            task_id=task.id,
+            due_date=task.due_date,
+            outcome=OccurrenceOutcome.DONE.value,
+            closed_on=today,
+        )
+    )
+    task.due_date = following
+    _clear_block(session, task)
+    session.flush()
     return task
 
 
-def complete_task(session: Session, task_id: int, *, clock: Clock) -> Task:
+def _reopen_occurrence(session: Session, task: Task) -> Task:
+    """Undo the newest completion of a recurring task."""
+    query = select(TaskOccurrence).where(TaskOccurrence.task_id == task.id)
+    row = session.exec(query.order_by(col(TaskOccurrence.id).desc()).limit(1)).first()
+    if row is None or row.outcome != OccurrenceOutcome.DONE:
+        raise TaskError(409, "nothing_to_reopen", "There is no completion to undo.")
+    restored = row.due_date
+    # The schedule may have restarted since. The due date must stay on it.
+    if not catchup.rule_of(task).between(restored, restored):
+        task.recur_anchor = restored
+    task.due_date = restored
+    session.add(task)
+    session.delete(row)
+    session.flush()
+    return task
+
+
+def complete_task(
+    session: Session,
+    task_id: int,
+    *,
+    clock: Clock,
+    occurrence_due: date | None = None,
+) -> Task:
     """Mark a task done, where it is. A done task is left as it was.
 
-    Completing a blocked task clears the block.
+    Completing a blocked task clears the block. A recurring task stays open and
+    moves to its next date; ``occurrence_due`` is the due date the caller saw,
+    so that a request sent twice completes one occurrence.
     """
-    task = _completable(session, task_id)
+    task = _get_task(session, task_id)
+    if task.place == TaskPlace.RECURRING:
+        return _complete_occurrence(session, task, occurrence_due, clock.today())
+    if occurrence_due is not None:
+        raise _stale_occurrence()
+    _check_not_parent(session, task)
     if task.status == TaskStatus.OPEN:
         task.status = TaskStatus.DONE.value
         task.completed_at = clock.now()
@@ -426,8 +624,14 @@ def complete_task(session: Session, task_id: int, *, clock: Clock) -> Task:
 
 
 def reopen_task(session: Session, task_id: int) -> Task:
-    """Mark a done task open again, where it is. An open task is left as it was."""
-    task = _completable(session, task_id)
+    """Mark a done task open again, where it is. An open task is left as it was.
+
+    For a recurring task, undo its newest completion and restore that date.
+    """
+    task = _get_task(session, task_id)
+    if task.place == TaskPlace.RECURRING:
+        return _reopen_occurrence(session, task)
+    _check_not_parent(session, task)
     if task.status == TaskStatus.DONE:
         task.status = TaskStatus.OPEN.value
         task.completed_at = None
@@ -513,6 +717,14 @@ def move_task(
     it.
     """
     task = _get_task(session, task_id)
+    if task.place == TaskPlace.RECURRING and place == TaskPlace.LIST:
+        raise TaskError(
+            409, "recurring_not_listed", "A repeating task can't be put in a list."
+        )
+    if task.place == TaskPlace.RECURRING and place == TaskPlace.SUBTASK:
+        raise TaskError(
+            409, "recurring_not_subtask", "A repeating task can't be a subtask."
+        )
     if task.place not in (TaskPlace.INBOX, TaskPlace.LIST, TaskPlace.SUBTASK):
         raise TaskError(409, "task_not_movable", "That task can't be moved.")
     if place == TaskPlace.INBOX and list_id is None and parent_id is None:
