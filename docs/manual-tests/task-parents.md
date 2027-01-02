@@ -1,6 +1,6 @@
 # Manual Parents and Subtasks Testing (dev/test-only)
 
-Covers parents and subtasks in `miles.tasks.service` (PR #435, issue #184). Nothing in the app uses them yet, so a small script calls them directly. The order of tasks and lists is in [`task-ordering-service.md`](task-ordering-service.md), and editing, tags, completion and blocking are in [`task-editing.md`](task-editing.md).
+Covers parents and subtasks in `miles.tasks.service` (PR #435, issue #184). A small script calls them directly; the routes that use some of them are in [`task-routes.md`](task-routes.md). The order of tasks and lists is in [`task-ordering-service.md`](task-ordering-service.md), and editing, tags, completion and blocking are in [`task-editing.md`](task-editing.md).
 
 Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app running. All data is made up, and each run uses its own new database in a temporary folder, which it deletes. Lines from `uv` that start with `warning:` don't matter. Run this block once; it must end with `ready`.
 
