@@ -14,10 +14,11 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from miles.ai.context import (
+    KIND_JOURNAL,
     KIND_OWNER_FILE,
     KIND_OWNER_LIST,
     KIND_SYSTEM_FILE,
@@ -26,6 +27,7 @@ from miles.ai.context import (
     clean_label,
 )
 from miles.ai.files import OwnerFile, Source
+from miles.ai.journal import parked_section
 from miles.ai.selection import PART_OVERHEAD_CHARS, words_of
 
 MAX_MATCHES = 5
@@ -66,6 +68,9 @@ _FILLER = frozenset(
     "what".split()
 )
 
+_PARKED = frozenset({"park", "parks", "parked", "parking"})
+"""A message with one of these asks about parked tasks."""
+
 _NEXT = "next"
 _FOLLOWS = frozenset({"after", "before", "following"})
 """Words that say a line of the tickets is about to be named."""
@@ -82,6 +87,7 @@ _EXTRA_TITLE_WORDS = {
 _KINDS = {
     Source.SYSTEM: KIND_SYSTEM_FILE,
     Source.GOALS: KIND_OWNER_FILE,
+    Source.JOURNAL: KIND_JOURNAL,
     Source.TICKETS: KIND_WORK_TICKETS,
     Source.NOTE: KIND_OWNER_LIST,
     Source.LISTS: KIND_OWNER_LIST,
@@ -239,7 +245,23 @@ def find_matches(
 
     A file costs its label and text, plus ``PART_OVERHEAD_CHARS``. ``now`` is
     local time, for the age of the tickets.
+
+    A message about parked tasks always gets the journal's whole "Currently
+    parked" section, as far as ``limit`` allows: it comes first, and the other
+    files, the rest of the journal among them, share what is left.
     """
+    parked = _parked_match(message, files, limit)
+    if parked is None:
+        return _search(message, files, limit, now)
+    match, cost, others = parked
+    rest = _search(message, others, limit - cost, now)
+    return (match, *rest[: MAX_MATCHES - 1])
+
+
+def _search(
+    message: str, files: Sequence[OwnerFile], limit: int, now: datetime
+) -> tuple[Match, ...]:
+    """The files whose words match the message."""
     query = _Query(message)
     scored = [
         _Scored(
@@ -288,6 +310,38 @@ def find_matches(
         matches.append(Match(title, DataSection(_KINDS[item.file.source], label, text)))
         left -= len(label) + len(text) + PART_OVERHEAD_CHARS
     return tuple(matches)
+
+
+def _parked_match(
+    message: str, files: Sequence[OwnerFile], limit: int
+) -> tuple[Match, int, list[OwnerFile]] | None:
+    """If ``message`` asks: the "Currently parked" section, what it costs, and
+    the files still to search, with that section cut out of the journal."""
+    if _PARKED.isdisjoint(_tokens(message)):
+        return None
+    for file in files:
+        if file.source is not Source.JOURNAL:
+            continue
+        found = parked_section(file.lines)
+        if found is None:
+            return None
+        heading, _, end = found
+        lines = file.lines[heading:end]
+        room = limit - len(file.title) - PART_OVERHEAD_CHARS
+        if room < _MIN_ROOM:
+            return None
+        text = "\n".join(lines).rstrip()
+        if len(text) > room:  # Cut at a line, keeping the oldest entries.
+            cut = text[: room - len(GAP) - 1]
+            text = f"{cut[: cut.rfind(chr(10)) + 1] or cut + chr(10)}{GAP}"
+        section = DataSection(KIND_JOURNAL, file.title, text)
+        cost = len(file.title) + len(text) + PART_OVERHEAD_CHARS
+        kept = file.lines[:heading] + file.lines[end:]
+        others = [other for other in files if other is not file]
+        if any(line.strip() for line in kept):
+            others.insert(files.index(file), replace(file, lines=kept))
+        return Match(file.title, section), cost, others
+    return None
 
 
 def _best(scored: list[_Scored], best: float) -> list[_Scored]:

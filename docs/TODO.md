@@ -136,6 +136,7 @@ Open follow-ups that were deferred rather than fixed.
 
 ## Chat core (ML-16)
 
+- **Two places to park (#512, #436).** `/park` in Chat writes `private/journal.md`. The park dialog of #436 (PR #438) stores parks in the database, with the debt and the countdown. Once both have merged, a park made in one place isn't known to the other, so the owner decides which one is kept.
 - **Owner to confirm the look of Chat.** It was merged as a proposal: see "Chat" in [`design.md`](design.md) and the screenshots in #104's PR. Among the things to look at: the line-colour border of the text box is faint until it has focus, and each heading under a reply shows its full path ("Document > Gears"), which is long. So with a long document title, the closed `from:` line (48 characters at most, #327) can show little but that title. The browser's own scroll bar, with arrows, shows inside the card while a conversation overflows. (From #104.) The spend line, meter and notices are part of the same proposal; their screenshots are in PR #284.
 - **Owner to confirm how Chat's status works.** "The key looks wrong" means a key MILES can't use at all, not one Claude rejects. At the cap with the hard stop on, `send` stays enabled and the server refuses. If the status can't be read, Chat says so and sending stays enabled. (From #105.)
 - **The notice for an unsafe private folder may name the wrong cause in rare failures.** It always says the folder is inside the repository where Git could publish it. (From PR #284's review.)

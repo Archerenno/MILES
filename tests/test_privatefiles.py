@@ -127,3 +127,12 @@ def test_extract_names_are_the_same_objects() -> None:
     assert command.check_private_dir is privatefiles.check_private_dir
     assert command.IGNORED_FOLDER is privatefiles.IGNORED_FOLDER
     assert staging.WriteResult is privatefiles.WriteResult
+
+
+def test_a_write_the_caller_calls_off_leaves_the_file(tmp_path: Path) -> None:
+    target = tmp_path / "example.bin"
+    target.write_bytes(b"newer\n")
+    result = write_bytes_atomic(target, b"example two\n", only_if=lambda: False)
+    assert result == "changed"
+    assert target.read_bytes() == b"newer\n"
+    assert list(tmp_path.iterdir()) == [target]

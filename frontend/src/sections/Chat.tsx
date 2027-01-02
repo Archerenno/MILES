@@ -13,6 +13,7 @@ import {
   getChatStatus,
   getCurrentConversation,
   getOlderMessages,
+  parkTask,
   retryMessage,
   sendMessage,
   type BudgetStatus,
@@ -26,7 +27,7 @@ import { ClearDialog, clearProblem } from "../chat/ClearDialog";
 import { reasonFor } from "../chat/failures";
 import ChatSources from "./ChatSources";
 import ChatSpend from "./ChatSpend";
-import { formatTime } from "./formatTime";
+import { formatDay, formatTime } from "./formatTime";
 import { current, isBlank } from "./questionSet";
 import QuestionPanel from "./QuestionPanel";
 import QuestionRow from "./QuestionRow";
@@ -75,6 +76,14 @@ const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string
 
 /** Typed as the whole message, "/clear" clears the chat and is never sent to MILES. */
 const isClearCommand = (text: string) => text.trim().toLowerCase() === "/clear";
+
+/**
+ * A message starting with "/park" is written to the journal and never sent to MILES. The server
+ * reads the rest, and says how to type it if it is wrong.
+ */
+const isParkCommand = (text: string) => /^\/park(\s|$)/i.test(text.trim());
+
+const isCommand = (text: string) => isClearCommand(text) || isParkCommand(text);
 
 interface Outgoing {
   text: string;
@@ -198,9 +207,12 @@ export default function Chat() {
   const [retrying, setRetrying] = useState<number | null>(null);
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  /** Why the last "/clear" got nowhere. */
+  /** Why the last "/clear" or "/park" got nowhere. */
   const [commandProblem, setCommandProblem] = useState<string | null>(null);
   const clearing = useRef(false);
+  /** What the last "/park" saved. */
+  const [parked, setParked] = useState<string | null>(null);
+  const parking = useRef(false);
   const [sendFailed, setSendFailed] = useState(false);
   /** A message that failed while the box was a question's: back when it is free. */
   const [unsent, setUnsent] = useState<string | null>(null);
@@ -275,7 +287,7 @@ export default function Chat() {
   }[view];
   const error = set.error && (set.gone || set.error.at === set.at) ? set.error.text : null;
   /** The key notice stops messages only: a question is still answered. */
-  const blocked = keyNotice !== undefined && view === "message" && !isClearCommand(draft);
+  const blocked = keyNotice !== undefined && view === "message" && !isCommand(draft);
 
   // Oldest first. A message still being sent is the newest thing there is.
   const resolved = questions.filter((question) => question.status !== "pending");
@@ -550,6 +562,11 @@ export default function Chat() {
       await clearByCommand();
       return;
     }
+    // Before the checks below: parking needs no key and no free turn.
+    if (isParkCommand(text)) {
+      await parkByCommand(text);
+      return;
+    }
     // Only messages need Claude: an answer is sent with no key.
     if (pending || keyNotice) {
       return;
@@ -557,6 +574,8 @@ export default function Chat() {
     setDraft("");
     dispatch({ type: "messageSent" });
     setSendFailed(false);
+    setCommandProblem(null);
+    setParked(null);
     setAnnouncement("");
     setOutgoing({ text, sentAt: new Date().toISOString() });
     try {
@@ -672,6 +691,30 @@ export default function Chat() {
     clearing.current = false;
   }
 
+  async function parkByCommand(text: string) {
+    if (parking.current) {
+      return;
+    }
+    parking.current = true;
+    setCommandProblem(null);
+    setParked(null);
+    try {
+      const { task, reason, comes_back } = await parkTask(text);
+      // Anything typed since stays.
+      setDraft((typed) => (typed === text ? "" : typed));
+      setParked(
+        `Parked ${task} (${reason}). It comes back on ${formatDay(comes_back)}, ` +
+          "for 15 minutes at the start of the first work block.",
+      );
+    } catch (error) {
+      setCommandProblem(
+        (error instanceof ApiError && error.detail) ||
+          "Couldn't reach MILES, so the task may not be saved. Check journal.md.",
+      );
+    }
+    parking.current = false;
+  }
+
   function onCleared() {
     epoch.current += 1;
     setMessages([]);
@@ -679,6 +722,7 @@ export default function Chat() {
     setOlderFailed(false);
     setRetryProblem(null);
     setSendFailed(unsent !== null);
+    setParked(null);
     setConfirming(false);
     setAnnouncement("");
     box.hold();
@@ -846,6 +890,7 @@ export default function Chat() {
           </p>
         )}
         {commandProblem && <p className="chat-error">{commandProblem}</p>}
+        {parked && <p>{parked}</p>}
         {olderFailed && <p className="chat-error">Couldn't load older messages.</p>}
         {announcement && <p className="visually-hidden">{announcement}</p>}
       </div>

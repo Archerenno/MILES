@@ -32,6 +32,7 @@ KIND_SYSTEM_FILE = "other_system_document"
 KIND_OWNER_FILE = "owner_file"
 KIND_OWNER_LIST = "owner_list"
 KIND_WORK_TICKETS = "work_tickets"
+KIND_JOURNAL = "journal"
 
 MARKER_LENGTH = 32
 """Hex characters in a marker (128 bits)."""
@@ -119,7 +120,11 @@ sends the best matches. Kind "system_document" is the active system document, \
 "other_system_document" is another such document, "owner_list" is one of the owner's \
 own current notes, reminder lists or OneNote lists, "owner_file" is another file of \
 theirs and "work_tickets" is a copy of their work tickets, already in the order to do \
-them. Where they disagree, the active system document wins over every other file, and \
+them. "journal" is the owner's journal, a file that MILES keeps for them. Their \
+parked tasks are there, under "Currently parked", and not in a paper journal. Asked \
+what is parked, name each task there and the date it comes back. The owner adds one \
+by typing /park, then the task, then a one-word reason. Where they disagree, the \
+active system document wins over every other file, and \
 other system documents win over the rest. Don't mention how old an "owner_list" is or \
 question whether it is up to date. When you answer from work \
 tickets whose label says they are more than a day old, say how old the copy is, and \

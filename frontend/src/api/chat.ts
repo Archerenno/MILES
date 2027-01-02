@@ -92,6 +92,19 @@ export function retryMessage(messageId: number): Promise<SendResult> {
   return apiWrite<SendResult>("POST", `/chat/messages/${messageId}/retry`, {});
 }
 
+export interface Parked {
+  task: string;
+  reason: string;
+  /** Dates as YYYY-MM-DD. */
+  parked: string;
+  comes_back: string;
+}
+
+/** Writes a `/park` message to the journal. It is never sent to Claude. */
+export function parkTask(text: string): Promise<Parked> {
+  return apiWrite<Parked>("POST", "/chat/park", { text });
+}
+
 /** Empties the chat. The messages stay saved. */
 export function clearChat(): Promise<{ cleared: true }> {
   return apiWrite<{ cleared: true }>("POST", "/chat/conversations", {});
