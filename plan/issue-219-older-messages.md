@@ -34,6 +34,10 @@ From the issue:
   row, so it can't be found.
 - `ai/context.py`: the section's label holds who wrote it and the date. One fixed paragraph is
   added to the system prompt only when such a section is sent.
+- `ai/context.py`, the fixed instructions sent with every request: Claude doesn't take back an
+  earlier answer just because its source is no longer sent, and still corrects one that the
+  owner or something it can see contradicts (the owner's request on 2027-01-02, after a real
+  run took back a right answer). Older messages aren't sent again.
 - `message.recalled_dates` (new nullable column and migration): the dates shown on the reply.
 - Chat UI: the dates are the last entry in the reply's `from:` list (the owner's choice on 2026-12-31; first built as a line of its own).
 - Keyboard and manual steps: none added, the lookup is automatic.

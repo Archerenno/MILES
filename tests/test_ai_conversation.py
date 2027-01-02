@@ -936,7 +936,7 @@ def test_the_budget_state_sets_the_history_count_and_output(
     assert request.max_tokens == most_tokens
 
 
-# The most measured, 80,399 and 32,599, and a small margin.
+# The most measured, 80,771 and 32,971, and a small margin.
 SIZE_NORMAL = 82_000
 SIZE_DEGRADED = 33_500
 
@@ -1526,6 +1526,43 @@ def test_a_question_with_no_match_sends_no_older_messages(
     assert "older_message" not in request.system
     assert result.reply is not None
     assert result.reply.recalled_dates == []
+
+
+KEEP_ANSWERS = (
+    "Older messages and parts of documents are chosen afresh for each message, so "
+    "don't take back an answer you gave earlier in this conversation just because "
+    "the message or section it came from is no longer sent. Do correct it if the "
+    "owner, or something you can see now, contradicts it."
+)
+
+
+def test_a_first_message_says_not_to_take_back_an_answer(chat: Chat) -> None:
+    client = FakeClaudeClient()
+
+    chat.send(client, "quokka")
+
+    (request,) = client.requests
+    assert len(request.messages) == 1
+    assert KEEP_ANSWERS in request.system
+
+
+def test_not_taking_back_an_answer_is_said_with_and_without_a_match(
+    chat: Chat,
+) -> None:
+    old = _new_conversation(chat.engine)
+    _stored_on(chat.engine, old, ZEBRA)
+    _new_conversation(chat.engine)
+    client = FakeClaudeClient([make_reply("Stripes."), make_reply("Four.")])
+
+    chat.send(client, "zebra")
+    chat.send(client, "two plus two")
+
+    matched, unmatched = client.requests
+    assert _section(matched, "older_message") == [ZEBRA]
+    assert _section(unmatched, "older_message") == []
+    assert "Stripes." in [turn.text for turn in unmatched.messages]
+    assert KEEP_ANSWERS in matched.system
+    assert KEEP_ANSWERS in unmatched.system
 
 
 def test_an_older_message_and_an_owner_file_are_sent_together(chat: Chat) -> None:

@@ -127,7 +127,11 @@ question whether it is up to date. When you answer from work \
 tickets whose label says they are more than a day old, say how old the copy is, and \
 if the label says the copy date is unknown, say that. A long file may be cut, with \
 [...] for the lines left out. If neither the sections nor this conversation holds \
-what the owner asks about, say you couldn't find it."""
+what the owner asks about, say you couldn't find it. Older messages and parts of \
+documents are chosen afresh for each message, so don't take back an answer you gave \
+earlier in this conversation just because the message or section it came from is no \
+longer sent. Do correct it if the owner, or something you can see now, contradicts \
+it."""
 
 _OLDER_MESSAGES_PROMPT = """\
 Sections of kind "older_message" are earlier messages from this chat, found by \
