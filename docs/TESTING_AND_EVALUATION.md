@@ -6158,4 +6158,4 @@ Covers opening, unpacking and checking a backup file (PR #407, issue #366). The 
 
 ## 73. Manual Design a System Testing (dev/test-only)
 
-Covers designing a system in Chat: the questions, the draft, revising, approving and discarding (PR #410, issue #220). The rows are in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), with their own stand-in for Claude. Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+Covers designing a system in Chat with `/design`: the command, the questions, the draft, revising, approving and discarding (PR #410, issue #220). The rows are in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), with their own stand-in for Claude. Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup` and `npm run build`.

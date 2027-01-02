@@ -233,6 +233,11 @@ Open follow-ups that were deferred rather than fixed.
 - **A goal that matches nothing sends unrelated parts.** If the other system documents don't fit the limit, `select_parts` falls back to document order, so up to 24,000 characters may have nothing to do with the goal. (From PR #410's review.)
 - **A chat message waits for a draft being written,** for up to 240 seconds, because Claude calls run one at a time. (From PR #410's review.)
 - **Saving a design needs hard links.** On a disk without them, such as an exFAT one, every save says that the system couldn't be saved, and nothing is written. (From PR #410's review.)
+- **A late draft can show from its end.** If a draft arrives while the focus is in the chat box and a newer message sits below the design, the design moves to the bottom and the conversation scrolls to its end, not to the draft's start. Typing `/design` goes to the start. Read from the code (`lastRow` in `frontend/src/sections/Chat.tsx`), not reproduced. (From PR #410's review.)
+- **Half a surrogate pair in a draft gives a plain 500.** Claude's questions are cleaned of these broken characters (`_line` in `src/miles/ai/design.py`), but its drafts aren't, so the owner sees only "Something went wrong. Try again." and the draft is lost. Very unlikely. (From PR #410's review.)
+- **The ARRO work document is recognised by its file name.** `arro-work-system.md` is, but `ARRO.work.md` isn't, because a dot doesn't separate words in `_stem_title` (`src/miles/ai/files.py`). A design would then send it to Claude. (From PR #410's review.)
+- **Remove the `.chat-heading h1` rule** in `frontend/src/styles.css`. It was for a button that is gone and has no effect. (From PR #410's review.)
+- **Update #146's scope before building it.** `plan/epics/issue-146-system-changes-by-request/scope.md` (sections 2.8 and 2.9, and item 40) still says that PR #410 uses `Alt D` and a separate view. Designing now starts with the chat command `/design` and shows as an entry in the conversation; `Alt D` is free. (From PR #410.)
 
 ## Calendar (ML-07)
 
