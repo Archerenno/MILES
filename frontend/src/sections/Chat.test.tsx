@@ -34,6 +34,7 @@ function owner(id: number, text: string, extra: Partial<ChatMessage> = {}): Chat
     advisory: null,
     outcome: null,
     context_headings: null,
+    recalled_dates: null,
     skipped_files: null,
     ...extra,
   };
@@ -179,6 +180,18 @@ describe("Chat", () => {
       "Reasoned from your rules text, not checked by the rules engine.",
     );
     expect(within(reply!).getByText("from: Gears, Rotation")).toBeInTheDocument();
+  });
+
+  it("ends a reply's sources with the dates of the older messages it used", async () => {
+    const used = { ...miles(2, "A made-up reply.", ["Gears"]), recalled_dates: ["2030-11-03"] };
+    const unused = { ...miles(4, "Another one.", ["Gears"]), recalled_dates: [] };
+    const alone = { ...miles(6, "A third.", []), recalled_dates: ["2031-01-20"] };
+    serve([owner(1, "A question"), used, owner(3, "Next"), unused, owner(5, "Last"), alone]);
+    await openChat();
+
+    expect(screen.getByText("from: Gears, older messages (3 Nov 2030)")).toBeInTheDocument();
+    expect(screen.getByText("from: Gears")).toBeInTheDocument();
+    expect(screen.getByText("from: older messages (20 Jan 2031)")).toBeInTheDocument();
   });
 
   it.each([
@@ -494,8 +507,27 @@ describe("Chat", () => {
       }
     });
 
+    it("keeps the older-message dates inside the closed list", async () => {
+      const user = userEvent.setup();
+      const used = { ...miles(2, "First.", LONG), recalled_dates: ["2030-11-03", "2031-01-20"] };
+      serve([owner(1, "One"), used]);
+      await openChat();
+      const row = rows()[1]!;
+      expect(list(row)).toBe(SHORT);
+      expect(row).not.toHaveTextContent("older messages");
+      await user.click(toggle(row));
+      expect(list(row)).toBe(
+        `from: ${LONG.join(", ")}, older messages (3 Nov 2030, 20 Jan 2031)`,
+      );
+    });
+
     it("keeps the note on left out files outside the closed list", async () => {
-      serve([owner(1, "One"), { ...miles(2, "First.", LONG), skipped_files: ["broken.txt"] }]);
+      const reply = {
+        ...miles(2, "First.", LONG),
+        recalled_dates: ["2030-11-03"],
+        skipped_files: ["broken.txt"],
+      };
+      serve([owner(1, "One"), reply]);
       await openChat();
       const button = toggle(rows()[1]!);
       expect(button).not.toHaveTextContent("left out");

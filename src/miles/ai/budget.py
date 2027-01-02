@@ -48,6 +48,8 @@ class Limits:
     """For the matches from the owner's other files, counted on their own."""
 
     max_output_tokens: int
+    recall_chars: int
+    """For older messages found by search; ``history_chars`` doesn't count them."""
 
 
 # Starting values, to be tuned once real chats exist.
@@ -59,6 +61,7 @@ NORMAL_LIMITS = Limits(
     outline_chars=6_000,
     file_chars=12_000,
     max_output_tokens=2_000,
+    recall_chars=6_000,
 )
 DEGRADED_LIMITS = Limits(
     history_messages=4,
@@ -68,6 +71,7 @@ DEGRADED_LIMITS = Limits(
     outline_chars=2_000,
     file_chars=3_000,
     max_output_tokens=1_000,
+    recall_chars=2_000,
 )
 
 

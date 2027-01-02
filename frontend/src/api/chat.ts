@@ -40,6 +40,8 @@ export interface ChatMessage {
   advisory: boolean | null;
   outcome: "ok" | "truncated" | "refused" | null;
   context_headings: string[] | null;
+  /** The days of the older messages sent for this reply, as `YYYY-MM-DD`. */
+  recalled_dates: string[] | null;
   /** Names of the files left out of the reply. */
   skipped_files: string[] | null;
 }

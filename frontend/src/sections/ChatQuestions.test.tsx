@@ -63,6 +63,7 @@ function message(id: number, created_at: string, text: string): ChatMessage {
     advisory: null,
     outcome: null,
     context_headings: null,
+    recalled_dates: null,
     skipped_files: null,
   };
 }

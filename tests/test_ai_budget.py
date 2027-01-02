@@ -305,6 +305,7 @@ def test_limits_per_state() -> None:
         outline_chars=6_000,
         file_chars=12_000,
         max_output_tokens=2_000,
+        recall_chars=6_000,
     )
     degraded = Limits(
         history_messages=4,
@@ -314,6 +315,7 @@ def test_limits_per_state() -> None:
         outline_chars=2_000,
         file_chars=3_000,
         max_output_tokens=1_000,
+        recall_chars=2_000,
     )
     assert limits_for("normal") == limits_for("warning") == normal
     assert limits_for("degraded") == limits_for("stopped") == degraded

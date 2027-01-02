@@ -13,10 +13,10 @@ function preview(list: string): string | null {
 }
 
 /** What a reply was drawn from: one line, with a long list closed until it is asked for. */
-export default function ChatSources({ headings }: { headings: string[] }) {
+export default function ChatSources({ sources }: { sources: string[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const list = headings.join(", ");
+  const list = sources.join(", ");
   const short = preview(list);
 
   // The newest reply's list would otherwise open below what's in view.

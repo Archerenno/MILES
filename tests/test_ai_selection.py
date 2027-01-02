@@ -291,13 +291,14 @@ def test_imports_only_the_standard_library_and_the_part_type() -> None:
     assert others <= sys.stdlib_module_names
 
 
-def test_the_two_choosers_are_the_only_public_functions() -> None:
+def test_the_choosers_and_word_matching_are_the_only_public_functions() -> None:
     public = [
         name
         for name, value in vars(selection).items()
         if not name.startswith("_")
         and getattr(value, "__module__", None) == selection.__name__
     ]
+    # words_of is shared with miles.ai.recall and miles.ai.search.
     assert public == ["parts_to_send", "select_parts", "words_of"]
 
 

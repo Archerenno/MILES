@@ -23,6 +23,7 @@ import {
 } from "../api/chat";
 import { ApiError } from "../api/client";
 import { ClearDialog, clearProblem } from "../chat/ClearDialog";
+import { olderDates } from "../chat/olderDates";
 import { reasonFor } from "../chat/failures";
 import ChatSources from "./ChatSources";
 import ChatSpend from "./ChatSpend";
@@ -146,7 +147,11 @@ function MessageRow({
   onRetry?: (id: number) => void;
 }) {
   const descriptionId = useId();
-  const headings = message?.context_headings ?? [];
+  const recalled = message?.recalled_dates ?? [];
+  const sources = [
+    ...(message?.context_headings ?? []),
+    ...(recalled.length > 0 ? [`older messages (${olderDates(recalled)})`] : []),
+  ];
   const skipped = message?.skipped_files ?? [];
 
   return (
@@ -166,7 +171,7 @@ function MessageRow({
         <time dateTime={sentAt}>{formatTime(sentAt)}</time>
       </p>
       <p className="message-text">{text}</p>
-      {headings.length > 0 && <ChatSources headings={headings} />}
+      {sources.length > 0 && <ChatSources sources={sources} />}
       {skipped.length > 0 && (
         <p className="message-note">
           {skipped.length} {skipped.length === 1 ? "file" : "files"} left out: {skipped.join(", ")}

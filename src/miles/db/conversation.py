@@ -88,6 +88,11 @@ class Message(MilesModel, table=True):
     context_headings: list[str] | None = Field(
         default=None, sa_type=JSON(none_as_null=True)
     )
+    # The local dates, as YYYY-MM-DD, of the older messages sent for this reply.
+    # NULL on replies stored before these were looked up.
+    recalled_dates: list[str] | None = Field(
+        default=None, sa_type=JSON(none_as_null=True)
+    )
     # Names of the files left out of the reply. Null on replies stored without it.
     skipped_files: list[str] | None = Field(
         default=None, sa_type=JSON(none_as_null=True)

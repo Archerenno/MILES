@@ -89,6 +89,7 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Secondary buttons:** "try again" and "clear chat" have the outline colour, 44px high, 15px.
 - **Failed message:** under it, a line in the attention colour, "MILES couldn't reply." and the reason in plain words, then "try again".
 - **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one. Typing `/clear` as the whole message and sending it clears at once, without the dialog.
+- **Older messages used (#219):** the last entry in a reply's "from:" list, such as "from: Gears, older messages (3 Nov 2030, 20 Jan 2031)", so a long list hides it until "more" (the owner's choice, to keep clutter down). The year always shows. The line for left out files, if there is one, stays below the list.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
 ## Calendar (proposed in #5, not yet confirmed by the owner)
