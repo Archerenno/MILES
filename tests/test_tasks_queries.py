@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import Engine, event
+from sqlalchemy import Engine, event, text
 from sqlmodel import Session
 
 from conftest import FIXED_TODAY, TaskFactory
@@ -95,6 +95,24 @@ def test_views_nest_subtasks_in_order_under_top_level_tasks(
     inbox = queries.inbox_tasks(task_session)
     assert _ids(inbox) == [in_inbox.id]
     assert _ids(inbox[0].subtasks) == [inbox_sub.id]
+
+
+def test_the_order_does_not_rest_on_an_index(
+    task_session: Session, make: TaskFactory
+) -> None:
+    for index in ("ix_task_place_list_id_position", "ix_task_parent_id_position"):
+        task_session.exec(text(f"DROP INDEX {index}"))
+    first = make.task()
+    parent = make.task()
+    sub_a, sub_b = make.subtask(parent), make.subtask(parent)
+    service.move_task(task_session, parent.id, place="inbox", before_id=first.id)
+    service.move_task(
+        task_session, sub_b.id, place="subtask", parent_id=parent.id, before_id=sub_a.id
+    )
+
+    shown = queries.inbox_tasks(task_session)
+    assert _ids(shown) == [parent.id, first.id]
+    assert _ids(shown[0].subtasks) == [sub_b.id, sub_a.id]
 
 
 def test_a_view_carries_what_is_stored(
