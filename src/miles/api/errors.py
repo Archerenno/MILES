@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from pydantic_core.core_schema import ErrorType
 
 from miles.systems.errors import SystemsError
+from miles.tasks.errors import TaskError
 
 NOT_FOUND = "not_found"
 VALIDATION_FAILED = "validation_failed"
@@ -178,7 +179,12 @@ def _systems_error(request: Request, exc: SystemsError) -> JSONResponse:
     return error_response(exc.status, exc.code, exc.detail, items or None)
 
 
+def _task_error(request: Request, exc: TaskError) -> JSONResponse:
+    return error_response(exc.status, exc.code, exc.detail)
+
+
 def install_error_handlers(app: FastAPI) -> None:
-    """Give invalid requests and the systems service's refusals the MILES body."""
+    """Give invalid requests and the services' refusals the MILES body."""
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(SystemsError, _systems_error)
+    app.add_exception_handler(TaskError, _task_error)

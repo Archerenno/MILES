@@ -22,6 +22,8 @@ from miles.calendar.service import build_calendar_service
 from miles.config import Settings
 from miles.db import create_db_engine
 from miles.db.migrate import migrate_to_head
+from miles.tasks.clock import Clock
+from miles.tasks.runtime import TasksRuntime
 
 
 def create_app(
@@ -31,6 +33,7 @@ def create_app(
     claude_client: ClaudeClient | None = None,
     calendar_providers: Sequence[CalendarProvider] | None = None,
     calendar_auto_pull: bool = True,
+    clock: Clock | None = None,
 ) -> FastAPI:
     """Build the MILES HTTP app. Nothing is opened until the app starts.
 
@@ -43,6 +46,9 @@ def create_app(
 
     ``calendar_providers`` is for tests only, which pass fakes. Leave it out and
     the providers of the configured calendar sources are built at start.
+
+    ``clock`` is for tests only, which pass a fixed one. It gives the tasks
+    routes their date.
 
     While a calendar source is configured, a task pulls each source when it is
     due (:mod:`miles.calendar.scheduler`). ``calendar_auto_pull`` is for tests
@@ -72,6 +78,7 @@ def create_app(
             migrate_to_head(settings)
             engine = create_db_engine(settings)
             app.state.engine = engine
+            app.state.tasks = TasksRuntime(clock)
             try:
                 sweep_started_calls(engine)
                 sweep_pending_messages(engine)

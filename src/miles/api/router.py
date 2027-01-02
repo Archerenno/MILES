@@ -13,6 +13,7 @@ from miles.api import (
     presession,
     questions,
     systems,
+    tasks,
     timer,
 )
 
@@ -28,3 +29,4 @@ api_router.include_router(days_off.router)
 api_router.include_router(timer.router)
 api_router.include_router(presession.router)
 api_router.include_router(systems.router)
+api_router.include_router(tasks.router)

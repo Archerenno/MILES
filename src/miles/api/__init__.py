@@ -9,6 +9,13 @@ Conventions for every route in MILES:
   repeat ``/api``.
 - Routes that use the database take :data:`miles.api.deps.SessionDep`. Sessions
   don't commit by themselves.
+- A route that writes commits once, at the end, so a failed request changes
+  nothing. It always answers with a JSON body, never ``204``: a create with 201
+  and the new object, a delete with ``{"deleted": <id>}``.
+- Request models refuse unknown fields, trim names before checking their
+  length and take a date as ``YYYY-MM-DD`` only.
+- Tasks and checklists routes take :data:`miles.api.deps.TasksDep`, which
+  holds the tasks lock for the request and catches up first.
 - Routes that touch the database are plain ``def``, not ``async def``, so they
   don't block the event loop.
 - Within ``miles``, this package imports only ``miles`` (for ``__version__``),
