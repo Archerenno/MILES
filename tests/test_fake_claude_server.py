@@ -361,6 +361,18 @@ def test_fake_settings_ignore_real_backup_settings(
     assert settings.backup_passphrase is None
 
 
+def test_fake_settings_ignore_real_garmin_settings(
+    temporary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MILES_GARMIN_API_KEY", "invented-garmin-key")
+    monkeypatch.setenv("MILES_GARMIN_KEY_EXPIRES", "2031-01-01")
+    settings = script.fake_settings(
+        temporary / "miles.db", temporary / "private", port=8765
+    )
+    assert settings.garmin_api_key is None
+    assert settings.garmin_key_expires is None
+
+
 def test_a_private_folder_outside_temp_is_refused_even_if_its_document_is_inside(
     temporary: Path, tmp_path: Path
 ) -> None:

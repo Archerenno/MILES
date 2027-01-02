@@ -170,7 +170,8 @@ Also give the commit SHA you tested and the GIF filenames.
 ## `Local verification setup` format
 
 Each project using this workflow keeps this section at the top of
-`docs/TESTING_AND_EVALUATION.md`. Merge keeps it current.
+`docs/TESTING_AND_EVALUATION.md`. Merge keeps it current. The tests themselves
+live in `docs/manual-tests/`, one file per feature.
 
 ```markdown
 ## Local verification setup

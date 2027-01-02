@@ -49,7 +49,7 @@ something small into an epic costs more than one slightly larger PR.
 2. Ask clarifying questions only when a requirement is genuinely ambiguous and
    the answer would change the design. Otherwise, state your assumptions
    explicitly.
-3. If this is for a brand new feature, branch off dev into a new feature branch named `feat/<feature-name>` (replace `<feature-name>` with a short, descriptive name for the feature). This branch will be used to implement the feature once the plan is complete. If this is a change or extension of a currently opened branch, continue working in that branch.
+3. If this is for a brand new feature, branch off `dev` (or the default branch, if there is no `dev`) into a new feature branch named `feat/<feature-name>` (replace `<feature-name>` with a short, descriptive name for the feature). This branch will be used to implement the feature once the plan is complete. If this is a change or extension of a currently opened branch, continue working in that branch.
 3. Write the planning document under `/plan` in the new branch in its own worktree and commit this new file once complete
 
 ## Planning document structure
