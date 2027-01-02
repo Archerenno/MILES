@@ -12,7 +12,7 @@ file="$1"; source="$2"
 [ ! -e "$file" ] || { echo "STOP: $file already exists"; exit 1; }
 trap 'rm -f "$file"' EXIT
 printf '%b\n' "$source" > "$file"
-uv run pytest -q tests/test_garmin_imports.py 2>&1 | grep -e "Left contains" -e "^FAILED" -e passed
+uv run pytest -q tests/test_garmin_imports.py 2>&1 | grep -e "index 0 diff" -e "Left contains" -e "^FAILED" -e passed
 rm -f "$file"
 git status --short src
 EOS
@@ -29,5 +29,5 @@ Rows 6 to 8 add a temporary file under `src/` and remove it again, so run them o
 | 4 | A Garmin error refuses a value it doesn't expect, without repeating it | `uv run python -c $'from miles.garmin.model import GarminError\nfor args in (("marker", "OSError"), ("rejected", "401 marker"), ("unreachable", "OSError", "marker")):\n    try:\n        GarminError(*args)\n    except ValueError as e:\n        print(e)'` | `unknown Garmin error category`, `error_class must be a class name`, `retry_after must be a whole number of seconds`. `marker` doesn't appear | cli |
 | 5 | The fake gives its answers in order, records what was asked, and never makes a run look removed by default | `PYTHONPATH=tests uv run python -c $'from datetime import date\nfrom fake_garmin import FakeGarminProvider\nfrom miles.garmin.model import GarminError, pull_window\nf = FakeGarminProvider([GarminError("key_refused", "HTTPError")], {1: "gone"})\nw = pull_window(date(2031, 6, 15))\ntry:\n    f.pull(w)\nexcept GarminError as e:\n    print(e.category)\nprint(f.pull(w))\nprint(len(f.windows), f.look_up(1), f.look_up(2), f.looked_up)'` | `key_refused`, then `PulledRuns(runs=(), complete=True, skipped=0)`, then `2 gone run [1, 2]` | cli |
 | 6 | Garmin code may not import another service package | `bash "${TEMP:-/tmp}/miles-pr491/guard.sh" src/miles/garmin/_tmp.py "import miles.calendar"` | Names `miles/garmin/_tmp.py: miles.calendar`. The only `FAILED` line is `test_garmin_imports_only_the_lower_layers_and_itself_from_miles`. The last line starts `1 failed` | cli |
-| 7 | No Garmin code imports `requests` yet. (Once the real session exists, its one module is allowed, and this row still applies to any other) | `bash "${TEMP:-/tmp}/miles-pr491/guard.sh" src/miles/garmin/_tmp.py "import requests"` | Names `miles/garmin/_tmp.py`. The only `FAILED` line is `test_no_garmin_module_imports_requests`. The last line starts `1 failed` | cli |
+| 7 | No Garmin module except `miles.garmin.provider` may import `requests` | `bash "${TEMP:-/tmp}/miles-pr491/guard.sh" src/miles/garmin/_tmp.py "import requests"` | Names `miles/garmin/_tmp.py`. The only `FAILED` line is `test_only_the_provider_imports_requests`. The last line starts `1 failed` | cli |
 | 8 | Code that talks to Claude may not import Garmin code | `bash "${TEMP:-/tmp}/miles-pr491/guard.sh" src/miles/ai/_tmp.py "import miles.garmin"` | Names `miles/ai/_tmp.py`. The only `FAILED` line is `test_neither_ai_nor_chat_imports_garmin`. The last line starts `1 failed` | cli |
