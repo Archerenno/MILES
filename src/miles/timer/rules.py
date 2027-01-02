@@ -53,10 +53,30 @@ def seconds_until(
     return (stretch_start(run, pauses) + age - now).total_seconds()
 
 
+def without(spans: Iterable[Span], cuts: Iterable[Span]) -> list[Span]:
+    """What is left of the spans outside the cuts. The cuts can overlap."""
+    ordered = sorted(cuts)
+    left: list[Span] = []
+    for start, end in spans:
+        cursor = start
+        for first, last in ordered:
+            if last <= cursor or first >= end:
+                continue
+            if first > cursor:
+                left.append((cursor, first))
+            cursor = last
+        if end > cursor:
+            left.append((cursor, end))
+    return left
+
+
 def on_task_spans(
-    run: WorkRun, pauses: Sequence[WorkPause], until: datetime
+    run: WorkRun,
+    pauses: Sequence[WorkPause],
+    until: datetime,
+    lapses: Sequence[Span] = (),
 ) -> list[Span]:
-    """The parts of the run outside its pauses, in order.
+    """The parts of the run outside its pauses and the lapses, in order.
 
     A finished run ends at its own end, and an open one at ``until``.
     """
@@ -70,27 +90,36 @@ def on_task_spans(
         cursor = max(cursor, end if pause.ended_at is None else pause.ended_at)
     if end > cursor:
         spans.append((cursor, end))
-    return spans
+    return without(spans, lapses)
 
 
-def on_task_seconds(run: WorkRun, pauses: Sequence[WorkPause], until: datetime) -> int:
-    """Whole seconds on task: the run's length minus its pauses."""
-    return whole_seconds(on_task_spans(run, pauses, until))
+def on_task_seconds(
+    run: WorkRun,
+    pauses: Sequence[WorkPause],
+    until: datetime,
+    lapses: Sequence[Span] = (),
+) -> int:
+    """Whole seconds on task: the run's length minus its pauses and lapses."""
+    return whole_seconds(on_task_spans(run, pauses, until, lapses))
 
 
-def interval_seconds(run: WorkRun, pauses: Sequence[WorkPause], until: datetime) -> int:
-    """Whole seconds on task since the last finished pause that resets."""
-    since = max(
-        (
-            pause.ended_at
-            for pause in pauses
-            if pause.kind in RESETTING_KINDS and pause.ended_at is not None
-        ),
-        default=run.started_at,
-    )
+def interval_seconds(
+    run: WorkRun,
+    pauses: Sequence[WorkPause],
+    until: datetime,
+    lapses: Sequence[Span] = (),
+) -> int:
+    """Whole seconds on task since the last lapse or finished pause that resets."""
+    resets = [
+        pause.ended_at
+        for pause in pauses
+        if pause.kind in RESETTING_KINDS and pause.ended_at is not None
+    ]
+    resets += [end for _, end in lapses]
+    since = max(resets, default=run.started_at)
     return whole_seconds(
         (start, end)
-        for start, end in on_task_spans(run, pauses, until)
+        for start, end in on_task_spans(run, pauses, until, lapses)
         if start >= since
     )
 

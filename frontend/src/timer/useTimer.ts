@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { LAPSE_LOGGED } from "../activity/openLapseLog";
 import { getTimer, type TimerState } from "../api/timer";
 
 export const RELOAD_MS = 60_000;
@@ -82,11 +83,15 @@ export function useTimer() {
         setReloads((count) => count + 1);
       }
     };
+    // A lapse takes time off the run, so it loads again too.
+    const lapsed = () => setReloads((count) => count + 1);
     document.addEventListener("visibilitychange", look);
     window.addEventListener("focus", look);
+    window.addEventListener(LAPSE_LOGGED, lapsed);
     return () => {
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("focus", look);
+      window.removeEventListener(LAPSE_LOGGED, lapsed);
     };
   }, []);
 
