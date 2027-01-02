@@ -8,7 +8,11 @@ import pytest
 import miles.extract.__main__ as command
 from miles import privatefiles
 from miles.extract import staging
-from miles.privatefiles import check_private_dir, write_bytes_atomic
+from miles.privatefiles import (
+    check_private_dir,
+    create_bytes_atomic,
+    write_bytes_atomic,
+)
 
 
 def _fail(*_args: object, **_kwargs: object) -> None:
@@ -127,3 +131,14 @@ def test_extract_names_are_the_same_objects() -> None:
     assert command.check_private_dir is privatefiles.check_private_dir
     assert command.IGNORED_FOLDER is privatefiles.IGNORED_FOLDER
     assert staging.WriteResult is privatefiles.WriteResult
+
+
+def test_a_new_file_is_never_an_existing_one(tmp_path: Path) -> None:
+    path = tmp_path / "example.bin"
+    create_bytes_atomic(path, b"first")
+
+    with pytest.raises(FileExistsError):
+        create_bytes_atomic(path, b"second")
+
+    assert path.read_bytes() == b"first"
+    assert [child.name for child in tmp_path.iterdir()] == ["example.bin"]

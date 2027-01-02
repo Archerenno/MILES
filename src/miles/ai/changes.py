@@ -1,9 +1,9 @@
 """The stored side of system changes: add a draft, read the open one, discard it,
 and list past changes. No function here touches a file or calls Claude.
 
-Every function takes the caller's session and none commits. After an error, roll
-back or close the session before any other work, because it may hold SQLite's
-write lock.
+Every function takes the caller's session and only :func:`move` commits. After
+an error, roll back or close the session before any other work, because it may
+hold SQLite's write lock.
 
 A change's text is private: never log it or put it in an error. A database error
 holds the bound values, so none leaves this module: it becomes
@@ -153,6 +153,42 @@ def read_open(session: Session) -> SystemChange | None:
     """The open change, whichever open status it has, or ``None``."""
     query = select(SystemChange).where(col(SystemChange.status).in_(OPEN_STATUSES))
     return _stored(lambda: session.exec(query).one_or_none())
+
+
+def get_change(session: Session, change_id: int) -> SystemChange:
+    """The change ``change_id``, whatever its status.
+
+    Raises :class:`ChangeNotFound` and :class:`ChangeStoreFailed`.
+    """
+    if not 1 <= change_id <= _MAX_ID:
+        raise ChangeNotFound(change_id)
+    row = _stored(lambda: session.get(SystemChange, change_id))
+    if row is None:
+        raise ChangeNotFound(change_id)
+    return row
+
+
+def move(
+    session: Session, change_id: int, expected: str, status: str, **values: Any
+) -> bool:
+    """Turn the change ``change_id`` from ``expected`` into ``status``, set
+    ``values`` with it and commit. ``False`` if it was no longer ``expected``.
+
+    The one function here that commits: approval writes a file between two
+    changes of status. Raises :class:`ChangeStoreFailed`.
+    """
+    statement = (
+        update(SystemChange)
+        .where(col(SystemChange.id) == change_id, col(SystemChange.status) == expected)
+        .values(status=status, updated_at=base.utc_now(), **values)
+    )
+
+    def run() -> bool:
+        moved = session.exec(statement).rowcount == 1
+        session.commit()
+        return moved
+
+    return _stored(run)
 
 
 def discard(session: Session, change_id: int) -> SystemChange:
