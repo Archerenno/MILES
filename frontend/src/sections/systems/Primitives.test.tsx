@@ -7,7 +7,12 @@ import App from "../../App";
 import examples from "../../api/systems.examples.json";
 import type { Primitive, RotationDefinition, System } from "../../api/systems";
 import { stubFetchBesideTimer } from "../../test-timer";
+import { sections } from "../registry";
 import { clearDrafts } from "./drafts";
+
+// The header has no Systems link, so these tests put it back to leave the pages and return
+// without reloading.
+const linkedSections = sections.map((section) => ({ ...section, unlinked: false }));
 
 const household: System = examples.system;
 const shed: System = { ...household, id: 2, parent_id: 1, name: "Sample shed", is_active: false };
@@ -85,7 +90,7 @@ function open(path: string) {
   const user = userEvent.setup();
   render(
     <MemoryRouter initialEntries={[path]}>
-      <App />
+      <App sections={linkedSections} />
     </MemoryRouter>,
   );
   return user;

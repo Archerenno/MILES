@@ -10,8 +10,6 @@ export interface Reloaded<T> {
   failed: boolean;
   /** Loads again now. */
   reload: () => void;
-  /** Takes `value` as the newest answer, and drops a load still on its way. */
-  replace: (value: T) => void;
 }
 
 const isVisible = () => document.visibilityState !== "hidden";
@@ -25,7 +23,7 @@ export function useReloaded<T>(get: (signal: AbortSignal) => Promise<T>): Reload
     value: null,
     failed: false,
   });
-  // The load on its way, so that a newer one or an answer from a write can drop it.
+  // The load on its way, so that a newer one can drop it.
   const [current] = useState<{ controller?: AbortController }>(() => ({}));
 
   const reload = useCallback(() => {
@@ -45,14 +43,6 @@ export function useReloaded<T>(get: (signal: AbortSignal) => Promise<T>): Reload
       },
     );
   }, [get, current]);
-
-  const replace = useCallback(
-    (value: T) => {
-      current.controller?.abort();
-      setLoad({ value, failed: false });
-    },
-    [current],
-  );
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -82,5 +72,5 @@ export function useReloaded<T>(get: (signal: AbortSignal) => Promise<T>): Reload
     };
   }, [reload, current]);
 
-  return { ...load, reload, replace };
+  return { ...load, reload };
 }

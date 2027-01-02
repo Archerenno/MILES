@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from miles.api.commit import guarded_commit
 from miles.api.deps import SessionDep
@@ -28,7 +28,6 @@ from miles.db.timer import ITEM_TEXT_MAX
 from miles.timer import items
 
 INTERNAL_ERROR = "internal_error"
-ITEMS_CHANGED = "presession_items_changed"
 MAX_ID = 2**63 - 1
 """The largest id SQLite can store."""
 
@@ -59,11 +58,6 @@ class TextBody(_Body):
     text: str
 
 
-class OrderBody(_Body):
-    ids: list[Annotated[int, Field(strict=True, ge=1, le=MAX_ID)]]
-    """Every item's id, once, in the new order."""
-
-
 class ItemOut(_Model):
     model_config = ConfigDict(from_attributes=True)
 
@@ -81,6 +75,8 @@ class DeletedResponse(_Model):
 
 
 ItemId = Annotated[int, Path(ge=1, le=MAX_ID)]
+# The routes take ``{item_id:int}``: a plain ``{item_id}`` would match any word, and
+# answer a path that doesn't exist with 405.
 
 
 def _known_failure(error: Exception) -> JSONResponse | None:
@@ -92,10 +88,6 @@ def _known_failure(error: Exception) -> JSONResponse | None:
             return error_response(422, VALIDATION_FAILED, VALIDATION_DETAIL, [item])
         case items.ItemNotFound():
             return not_found("No item has this id.")
-        case items.ItemsChanged():
-            return error_response(
-                409, ITEMS_CHANGED, "The list has changed. Load it again."
-            )
     return None
 
 
@@ -141,15 +133,7 @@ def post_item(body: TextBody, session: SessionDep) -> ItemOut:
     return item
 
 
-@router.post("/order", response_model=ItemsResponse)
-@_answers_failures
-def post_order(body: OrderBody, session: SessionDep) -> ItemsResponse:
-    stored = _items_response(items.reorder_items(session, body.ids))
-    guarded_commit(session)
-    return stored
-
-
-@router.patch("/{item_id}", response_model=ItemOut)
+@router.patch("/{item_id:int}", response_model=ItemOut)
 @_answers_failures
 def patch_item(item_id: ItemId, body: TextBody, session: SessionDep) -> ItemOut:
     item = ItemOut.model_validate(items.change_item(session, item_id, body.text))
@@ -157,7 +141,7 @@ def patch_item(item_id: ItemId, body: TextBody, session: SessionDep) -> ItemOut:
     return item
 
 
-@router.delete("/{item_id}", response_model=DeletedResponse)
+@router.delete("/{item_id:int}", response_model=DeletedResponse)
 @_answers_failures
 def delete_item(item_id: ItemId, session: SessionDep) -> DeletedResponse:
     items.delete_item(session, item_id)

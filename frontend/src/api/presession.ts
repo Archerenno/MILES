@@ -30,8 +30,3 @@ export function changePresessionItem(id: number, text: string): Promise<Presessi
 export function deletePresessionItem(id: number): Promise<{ deleted: true }> {
   return apiWrite("DELETE", `${PATH}/${id}`);
 }
-
-/** `ids` names every item exactly once. */
-export function orderPresessionItems(ids: number[]): Promise<PresessionItems> {
-  return apiWrite("POST", `${PATH}/order`, { ids });
-}

@@ -106,7 +106,6 @@ describe("command palette", () => {
       "Go to Chat",
       "Go to Calendar",
       "Go to HoursAlt H",
-      "Go to Systems",
       "Log a lapseL",
       "Start or resume the timerAlt S",
       "Pause the timer for a needAlt N",

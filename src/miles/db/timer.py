@@ -90,7 +90,11 @@ class WorkPause(MilesModel, table=True):
 
 
 class DayOff(MilesModel, table=True):
-    """One local day the owner marked as not a working day."""
+    """One local day the owner marked as not a working day.
+
+    Days off were removed (#439): nothing reads or writes this table. It stays
+    so that no migration is needed; see ``docs/TODO.md``.
+    """
 
     __tablename__ = "day_off"
     __table_args__ = ({"sqlite_autoincrement": True},)

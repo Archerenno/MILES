@@ -7,6 +7,11 @@ import App from "../../App";
 import examples from "../../api/systems.examples.json";
 import type { System } from "../../api/systems";
 import { stubFetchBesideTimer } from "../../test-timer";
+import { sections } from "../registry";
+
+// The header has no Systems link, so these tests put it back to leave the pages and return
+// without reloading.
+const linkedSections = sections.map((section) => ({ ...section, unlinked: false }));
 
 const HELP =
   "The active time system is the one you're working under now. It's separate from the system document MILES answers from.";
@@ -68,7 +73,7 @@ function open(path: string) {
   const user = userEvent.setup();
   render(
     <MemoryRouter initialEntries={[path]}>
-      <App />
+      <App sections={linkedSections} />
     </MemoryRouter>,
   );
   return user;

@@ -7,7 +7,7 @@ export interface Hours {
   today_seconds: number;
   week_seconds: number;
   working_days: number;
-  /** Null when the week has no finished working day yet. */
+  /** Null on a Monday, when the week has no finished day yet. */
   average_seconds: number | null;
   off_task_today_seconds: number;
   /** True when a run is left out of the totals until it is fixed. */

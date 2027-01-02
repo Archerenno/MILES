@@ -7,7 +7,6 @@ from miles.api import (
     ai,
     calendar,
     chat,
-    days_off,
     health,
     hours,
     presession,
@@ -24,7 +23,6 @@ api_router.include_router(activity.router)
 api_router.include_router(questions.router)
 api_router.include_router(calendar.router)
 api_router.include_router(hours.router)
-api_router.include_router(days_off.router)
 api_router.include_router(timer.router)
 api_router.include_router(presession.router)
 api_router.include_router(systems.router)

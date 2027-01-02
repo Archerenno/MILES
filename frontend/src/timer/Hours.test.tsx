@@ -86,9 +86,18 @@ describe("the Hours section", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Hours" })).toBeInTheDocument();
     expect(tile("Today").getByText("3h 05m")).toBeInTheDocument();
     expect(tile("This week").getByText("37h 45m")).toBeInTheDocument();
-    expect(tile("Average per working day").getByText("12h 35m")).toBeInTheDocument();
+    expect(tile("Average per day").getByText("12h 35m")).toBeInTheDocument();
     expect(tile("Off task today").getByText("0h 00m")).toBeInTheDocument();
     expect(screen.queryByText(/flagged/)).not.toBeInTheDocument();
+  });
+
+  it("shows the tiles and the checklist, and nothing about days off", async () => {
+    await open();
+    const cards = [...document.querySelectorAll(".hours .card h2")].map((h) => h.textContent);
+    expect(cards).toEqual(["Today", "This week", "Average per day", "Off task today", "Checklist"]);
+    expect(screen.queryByText(/days? off/i)).not.toBeInTheDocument();
+    const asks = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(asks.filter((url) => url.includes("days-off"))).toEqual([]);
   });
 
   it("loads the totals again when a lapse is logged", async () => {
@@ -104,13 +113,13 @@ describe("the Hours section", () => {
   it("shows a dash for no average", async () => {
     serve({ average_seconds: null });
     await open();
-    expect(tile("Average per working day").getByText("–")).toBeInTheDocument();
+    expect(tile("Average per day").getByText("–")).toBeInTheDocument();
   });
 
   it("shows an average of zero as a time, not a dash", async () => {
     serve({ average_seconds: 0 });
     await open();
-    expect(tile("Average per working day").getByText("0h 00m")).toBeInTheDocument();
+    expect(tile("Average per day").getByText("0h 00m")).toBeInTheDocument();
   });
 
   it("says in words that a flagged run is left out", async () => {

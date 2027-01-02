@@ -15,7 +15,6 @@ import {
   deletePresessionItem,
   getPresessionItems,
   ITEM_TEXT_MAX,
-  orderPresessionItems,
   type PresessionItem,
 } from "../api/presession";
 import { Button } from "../forms/Button";
@@ -23,7 +22,6 @@ import { TextField } from "../forms/fields";
 
 const NOT_SAVED = "Couldn't save. Your text is still here. Press Enter to try again.";
 const NOT_REMOVED = "Couldn't remove this item. Try again.";
-const NOT_MOVED = "Couldn't save the new order. The stored order is shown.";
 
 /** Why `text` can't be an item, counted as the server counts it: in characters, ends cut off. */
 function problemWith(text: string): string | undefined {
@@ -56,13 +54,10 @@ function isFreshEnter(event: KeyboardEvent): boolean {
   return event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing;
 }
 
-/** What gets focus once the changed rows are in the DOM. */
-type FocusTarget = { kind: "element"; element: Element | null } | { kind: "row"; index: number };
-
 /** What to scroll back into view, clear of the command line, once a change is in the DOM. */
 type Reveal = { key: number | "add"; part: "field" | "message" | "unsaved" };
 
-/** The owner's pre-session checklist: add, change, reorder and remove, all by keyboard. */
+/** The owner's pre-session checklist: add, change and remove, all by keyboard. */
 export function ChecklistEditor() {
   const headingId = useId();
   const [items, setItems] = useState<PresessionItem[] | null>(null);
@@ -74,15 +69,12 @@ export function ChecklistEditor() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [errors, setErrors] = useState<Record<number, string>>({});
   const [sending, setSending] = useState<ReadonlySet<number | "add">>(new Set());
-  const [orderError, setOrderError] = useState("");
-  const [announcement, setAnnouncement] = useState("");
-  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  /** The row that gets focus once a removal is in the DOM. */
+  const [focusRow, setFocusRow] = useState<{ index: number } | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
 
   /** The list on screen, readable by a request that is sent later. */
   const shown = useRef<PresessionItem[]>([]);
-  /** The list as the server last gave it. */
-  const stored = useRef<PresessionItem[]>([]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const rowsRef = useRef<HTMLOListElement>(null);
   const addRef = useRef<HTMLInputElement>(null);
@@ -115,7 +107,6 @@ export function ChecklistEditor() {
     getPresessionItems(controller.signal).then(
       (answer) => {
         if (!controller.signal.aborted) {
-          stored.current = answer.items;
           show(answer.items);
         }
       },
@@ -129,25 +120,13 @@ export function ChecklistEditor() {
   }, [attempt]);
 
   useLayoutEffect(() => {
-    if (focusTarget === null) {
-      return;
-    }
-    if (focusTarget.kind === "element") {
-      const { element } = focusTarget;
-      if (element instanceof HTMLElement) {
-        // A browser can drop focus when React moves the row's DOM node.
-        if (element !== document.activeElement) {
-          element.focus();
-        }
-        // jsdom has no scrolling.
-        element.scrollIntoView?.({ block: "nearest" });
-      }
+    if (focusRow === null) {
       return;
     }
     const rows = rowsRef.current?.children;
-    const row = rows?.[focusTarget.index] ?? rows?.[focusTarget.index - 1];
+    const row = rows?.[focusRow.index] ?? rows?.[focusRow.index - 1];
     (row?.querySelector("input") ?? addRef.current)?.focus();
-  }, [focusTarget]);
+  }, [focusRow]);
 
   useLayoutEffect(() => {
     if (reveal === null) {
@@ -190,7 +169,6 @@ export function ChecklistEditor() {
     enqueue(async () => {
       try {
         const item = await addPresessionItem(newText.trim());
-        stored.current = [...stored.current, item];
         show([...shown.current, item]);
         setNewText("");
         setReveal({ key: "add", part: "field" });
@@ -229,7 +207,6 @@ export function ChecklistEditor() {
       try {
         const saved = await changePresessionItem(item.id, draft.trim());
         const replace = (other: PresessionItem) => (other.id === saved.id ? saved : other);
-        stored.current = stored.current.map(replace);
         show(shown.current.map(replace));
         cancel(item.id);
       } catch (error) {
@@ -266,53 +243,12 @@ export function ChecklistEditor() {
       const hadFocus =
         focused === document.body || rowsRef.current?.children[index]?.contains(focused);
       const keep = (item: PresessionItem) => item.id !== id;
-      stored.current = stored.current.filter(keep);
       show(shown.current.filter(keep));
       cancel(id);
       if (hadFocus) {
-        setFocusTarget({ kind: "row", index });
+        setFocusRow({ index });
       }
     });
-  }
-
-  function move(from: number, to: number) {
-    const item = shown.current[from];
-    if (!item || to < 0 || to >= shown.current.length) {
-      return;
-    }
-    const moved = [...shown.current];
-    moved.splice(from, 1);
-    moved.splice(to, 0, item);
-    show(moved);
-    setFocusTarget({ kind: "element", element: document.activeElement });
-    setOrderError("");
-    // The text is in the line, so that two moves to one place are still both read out.
-    setAnnouncement(`Moved "${item.text}" to position ${to + 1} of ${moved.length}.`);
-    enqueue(async () => {
-      try {
-        // Read now, not when the key was pressed: the last request then matches the screen.
-        stored.current = (await orderPresessionItems(shown.current.map(({ id }) => id))).items;
-      } catch {
-        try {
-          stored.current = (await getPresessionItems()).items;
-        } catch {
-          // The last answer is still the best knowledge of what is stored.
-        }
-        show(stored.current);
-        setAnnouncement("");
-        setOrderError(NOT_MOVED);
-      }
-    });
-  }
-
-  function handleRowKey(event: KeyboardEvent, index: number) {
-    const { key, altKey, ctrlKey, shiftKey, metaKey } = event;
-    if (!altKey || ctrlKey || shiftKey || metaKey || (key !== "ArrowUp" && key !== "ArrowDown")) {
-      return;
-    }
-    // Also at either end, so that the key does nothing at all there.
-    event.preventDefault();
-    move(index, key === "ArrowUp" ? index - 1 : index + 1);
   }
 
   return (
@@ -339,11 +275,7 @@ export function ChecklistEditor() {
               const name = `item ${index + 1}`;
               const draft = drafts[item.id];
               return (
-                <li
-                  key={item.id}
-                  className="list-editor-row"
-                  onKeyDown={(event) => handleRowKey(event, index)}
-                >
+                <li key={item.id} className="list-editor-row">
                   <div className="list-editor-item">
                     <div>
                       <TextField
@@ -371,24 +303,7 @@ export function ChecklistEditor() {
                       )}
                     </div>
                   </div>
-                  {/* aria-disabled, not disabled: a row that reaches the end must keep focus. */}
                   <div className="list-editor-controls">
-                    <Button
-                      size="small"
-                      aria-label={`Move ${name} up`}
-                      aria-disabled={index === 0 ? true : undefined}
-                      onClick={() => move(index, index - 1)}
-                    >
-                      Up
-                    </Button>
-                    <Button
-                      size="small"
-                      aria-label={`Move ${name} down`}
-                      aria-disabled={index === items.length - 1 ? true : undefined}
-                      onClick={() => move(index, index + 1)}
-                    >
-                      Down
-                    </Button>
                     <Button size="small" aria-label={`Remove ${name}`} onClick={() => remove(item.id)}>
                       Remove
                     </Button>
@@ -397,9 +312,6 @@ export function ChecklistEditor() {
               );
             })}
           </ol>
-          <p className="checklist-error" role="alert">
-            {orderError}
-          </p>
           <form className="checklist-add" onSubmit={add} noValidate>
             <TextField
               ref={addRef}
@@ -422,9 +334,6 @@ export function ChecklistEditor() {
               Add
             </Button>
           </form>
-          <div className="visually-hidden" role="status">
-            {announcement}
-          </div>
         </>
       )}
     </section>

@@ -446,15 +446,11 @@ def test_three_runs_reach_the_hours_and_the_history(
         25 * 60,
     )
 
-    # On Thursday the finished days are Monday to Wednesday. Tuesday is off.
+    # On Thursday the finished days are Monday to Wednesday.
     clock.at()
-    before = client.get("/api/hours").json()
-    day = {"start": "2030-01-01", "end": "2030-01-01"}
-    assert client.post("/api/days-off", json=day).status_code == 200
     after = client.get("/api/hours").json()
 
-    assert (before["working_days"], before["average_seconds"]) == (3, 60 * 60)
-    assert (after["working_days"], after["average_seconds"]) == (2, 90 * 60)
+    assert (after["working_days"], after["average_seconds"]) == (3, 60 * 60)
     assert after["week_seconds"] == 180 * 60
     assert sorted(
         (entry["item"]["id"], entry["duration_seconds"]) for entry in entries(client)
