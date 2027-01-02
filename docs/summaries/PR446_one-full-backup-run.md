@@ -4,9 +4,9 @@ Issue: #368, part of epic #40. Plan: `plan/issue-368-one-full-backup-run.md`.
 
 ## 1. Criticality
 Criticality: med
-Rated: 3e4bb6de146b318c052949b853a837d614f75652
+Rated: 7d300394c9e14913dee041ff2ba167a0e04286b1
 
-- Technical risk: med. The code deletes files in the backup folder and handles plain copies of everything private, and it needed two review rounds. Round 1 found that a backup folder containing the private folder was accepted, so a cloud service could have uploaded the plain database copy (fixed in `3e4bb6d`). Nothing in the app calls the code yet, so it can't touch real data, and reverting the PR would put everything right.
+- Technical risk: med. The code deletes files in the backup folder and handles plain copies of everything private, and it was sent back twice. Review round 1 found that a backup folder containing the private folder was accepted, so a cloud service could have uploaded the plain database copy (fixed in `3e4bb6d`). Then one automated test failed on the owner's Windows laptop. The fault was in the test, not the backup code, and only the test changed (`1ba7baf`, §4.7). Nothing in the app calls the code yet, so it can't touch real data, and reverting the PR would put everything right.
 - Design decisions: low. Nothing changes for the owner until #369 connects it (§3).
 - Considered higher: high on both axes. Technical: a fault here could delete good backups or expose private data, and a revert wouldn't undo that. It doesn't apply while no part of the app runs this code, but it does apply to #369. Design: backups are a core capability, but this isn't where they first work end to end.
 - Criteria resting only on testing-table rows: none
@@ -46,19 +46,21 @@ There are none the owner can experience yet. These planner assumptions take effe
 - **4.1 Only one run at a time.** The run takes no lock. Two at once would delete each other's working files, and on Linux and macOS could overwrite a backup finished in the same second. #369 must prevent this.
 - **4.2 Plain copies after a kill.** If MILES is killed during a run, unencrypted copies stay in the private folder until the next run that passes its checks. #369 should also clear them at start.
 - **4.3 A damaged copy reports `damaged`,** or another code of the restore check. `verify_failed` means only that the restored database differs from the snapshot.
-- **4.4 Long paths on Windows.** The restore check unpacks through the `\\?\` path form, because long paths are off on the owner's PC. If SQLite can't open the staged database that way, every backup there would fail its check. It would fail visibly and lose nothing.
+- **4.4 Long paths on Windows.** The restore check unpacks through the `\\?\` path form, because long paths are off on the owner's PC. SQLite opens the staged database that way: row 1 made and accepted a backup on that PC.
 - **4.5 The check reads the file on this computer.** It can't show that a cloud service finished uploading it.
 - **4.6 One weak test.** `test_an_error_while_looking_for_the_private_folder_is_unsafe` would pass without the comparison it names. The behaviour is correct.
+- **4.7 The test that failed on Windows.** `test_the_plain_copies_stay_in_the_run_folder` compared the staging folder's path as text, so the `\\?\` form of the right folder counted as a different one. It now asks the file system whether the staging folder's parent is the run folder, and checks that the staging folder is named `verify`. The fixed test has not been run on Windows yet (row 9).
+- **4.8 Three tests are skipped on Windows,** because making symbolic links needs a privilege there. Row 7 covers clearing the work folder with real junctions instead. A linked `backup-work` and a backup folder that links into the private folder are tested only on Linux.
 
 ## 5. Check before merging
-- Windows has not been tried: run rows 1 and 7 there (4.4, and real junctions). This can wait until #369, because nothing calls the code before then.
-- `npm run check` stops in the cloud session at two calendar tests that need the network. CI is green on `3e4bb6d`, backend and frontend.
+- Run row 9 again on the Windows laptop. It failed there, its test was then fixed (4.7), and it hasn't been run on Windows since. Rows 1 to 8 passed there, and the backup code hasn't changed since.
+- `npm run check` stops in the cloud session at two calendar tests that need the network. CI is green on `7d30039`, backend and frontend.
 - Confirm 3.1 suits where the backups will go.
 
 ## 6. Docs updated
 - `docs/architecture.md`: where a backup is made and where its plain copies live.
 - `docs/backup-format.md`: what a `.partial` file is.
-- `docs/TODO.md`: one finished note removed, three updated, and eight added for #369, #371, #372, the Windows run, the weak test and 3.1.
+- `docs/TODO.md`: one finished note removed, three updated, and eight added for #369, #371, #372, the tests skipped on Windows, the weak test and 3.1. After the laptop run, the notes on long paths and on Windows were corrected.
 - `docs/TESTING_AND_EVALUATION.md` and `docs/manual-tests/backup-run.md`: new §73. Numbers 71 and 72 were taken on main.
 
 ## 7. Manual testing for this branch
@@ -75,15 +77,19 @@ Run the setup block in [`manual-tests/backup-run.md`](../manual-tests/backup-run
 | 6 | A stop request ends the run and leaves nothing | `uv run python "$W/check.py" stop` | `stopped True True` | cli | ✅ auto: `stopped True True` |
 | 7 | Emptying the work folder follows no link and leaves another process's folder. On Windows this makes real junctions | `uv run python "$W/check.py" link` | `True ['other'] True` | cli | ✅ auto: `True ['other'] True` on Windows with real junctions |
 | 8 | A log line holds the code and class name only | `uv run python "$W/check.py" logs` | `ERROR backup: unexpected (RuntimeError)`, then `unexpected`. No path and no passphrase | cli | ✅ auto: `ERROR backup: unexpected (RuntimeError)`, then `unexpected`, no path or passphrase |
-| 9 | The automated cases pass, including a failure at every step, a stop at every step and a delete that fails | `uv run pytest -q tests/test_backup_run.py` | Every test passes | cli | ❌ auto: expected every test to pass, saw 1 failed, 52 passed, 3 skipped on Windows: `test_the_plain_copies_stay_in_the_run_folder` (the staging path has the `//?/` prefix, the expected path does not) |
+| 9 | The automated cases pass, including a failure at every step, a stop at every step and a delete that fails | `uv run pytest -q tests/test_backup_run.py` | Every test passes | cli | pending |
 
 ### Verification run
+- Skipped (--skip-verify: cloud run; the laptop runs Verify through /autoship-land)
+- Rows 1 to 8 keep their results from the laptop run below. Row 9 is pending: it failed in that run, its test was fixed in `1ba7baf`, and it hasn't been run on Windows since.
+
+### Earlier laptop run (Windows), before the fix to row 9's test
 - Commit: f14e8ec · Date: 2027-01-02 · Result: FAILED
 - ✅ 8 · ❌ 1 · 👤 0 (of which 0 were automatable rows that could not run)
-- ❌ Row 9: `test_the_plain_copies_stay_in_the_run_folder` fails on Windows at `tests/test_backup_run.py:143`, comparing `//?/C:/.../backup-work/run/verify` with the same path without the prefix. The 3 skipped tests say `links need a privilege here`.
+- ❌ Row 9 (1 failed, 52 passed, 3 skipped): `test_the_plain_copies_stay_in_the_run_folder` fails on Windows at `tests/test_backup_run.py:143`, comparing `//?/C:/.../backup-work/run/verify` with the same path without the prefix. The 3 skipped tests say `links need a privilege here`.
 
 ## 8. Ready to merge?
-Yes, once the table has been run. No further changes are suggested for this PR; the follow-ups are in `docs/TODO.md`.
+Yes, once row 9 passes on the Windows laptop. No further changes are suggested for this PR; the follow-ups are in `docs/TODO.md`.
 
 ## Cloud handoff
 Issue: #368
