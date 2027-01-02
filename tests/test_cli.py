@@ -165,6 +165,26 @@ def test_a_bad_icloud_setting_is_named_but_its_value_is_not_shown(
     assert "made-up" not in out + err
 
 
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        # The key pasted on the expiry line by mistake.
+        ("MILES_GARMIN_KEY_EXPIRES", "invented-garmin-key-000"),
+        ("MILES_AI_MONTHLY_CAP_NZD", "0"),
+    ],
+)
+def test_a_start_error_never_shows_the_garmin_key(
+    monkeypatch: pytest.MonkeyPatch, capsys, variable: str, value: str
+) -> None:
+    monkeypatch.setattr(cli, "bind_socket", lambda port: pytest.fail("accepted"))
+    monkeypatch.setenv("MILES_GARMIN_API_KEY", "invented-garmin-key-000")
+    monkeypatch.setenv(variable, value)
+    assert main(["serve"]) == 1
+    out, err = capsys.readouterr()
+    assert f"{variable}: " in err
+    assert "invented-garmin-key" not in out + err
+
+
 @pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
 def test_an_env_file_that_is_not_utf8_is_reported(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys, encoding: str

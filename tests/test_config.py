@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -21,6 +22,7 @@ SECRET_FIELDS = [
     "icloud_username",
     "icloud_app_password",
     "backup_passphrase",
+    "garmin_api_key",
 ]
 KEEP_FIELDS = [
     ("backup_keep_daily", 7, 1),
@@ -50,6 +52,8 @@ def test_settings_has_exactly_expected_fields() -> None:
         "backup_keep_daily",
         "backup_keep_weekly",
         "backup_keep_monthly",
+        "garmin_api_key",
+        "garmin_key_expires",
     }
 
 
@@ -324,12 +328,16 @@ def test_env_example_matches_settings_defaults(
         "MILES_BACKUP_KEEP_DAILY",
         "MILES_BACKUP_KEEP_WEEKLY",
         "MILES_BACKUP_KEEP_MONTHLY",
+        "MILES_GARMIN_API_KEY",
+        "MILES_GARMIN_KEY_EXPIRES",
     }
     assert values["MILES_ANTHROPIC_API_KEY"] == ""
     assert values["MILES_ICLOUD_USERNAME"] == ""
     assert values["MILES_ICLOUD_APP_PASSWORD"] == ""
     assert values["MILES_BACKUP_DIR"] == ""
     assert values["MILES_BACKUP_PASSPHRASE"] == ""
+    assert values["MILES_GARMIN_API_KEY"] == ""
+    assert values["MILES_GARMIN_KEY_EXPIRES"] == ""
 
     monkeypatch.delenv("MILES_DB_PATH")
     monkeypatch.delenv("MILES_PRIVATE_DIR")
@@ -597,3 +605,41 @@ def test_keep_count_default_and_minimum(
     monkeypatch.setenv(f"MILES_{field.upper()}", str(minimum - 1))
     with pytest.raises(ValidationError):
         load_settings()
+
+
+FAKE_GARMIN_KEY = "invented-garmin-key-000"
+
+
+@pytest.mark.parametrize("source", ["environment", "env file"])
+def test_garmin_settings_are_read_and_the_key_is_never_shown(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str
+) -> None:
+    lines = {
+        "MILES_GARMIN_API_KEY": FAKE_GARMIN_KEY,
+        "MILES_GARMIN_KEY_EXPIRES": "2031-05-04",
+    }
+    env_file = None
+    if source == "environment":
+        for name, value in lines.items():
+            monkeypatch.setenv(name, value)
+    else:
+        env_file = _write_env(
+            tmp_path / ".env", [f"{name}={value}" for name, value in lines.items()]
+        )
+    settings = load_settings(env_file=env_file)
+    assert settings.garmin_api_key is not None
+    assert settings.garmin_api_key.get_secret_value() == FAKE_GARMIN_KEY
+    assert settings.garmin_key_expires == date(2031, 5, 4)
+    for shown in (repr(settings), str(settings), settings.model_dump_json()):
+        assert FAKE_GARMIN_KEY not in shown
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_blank_garmin_expiry_is_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, blank: str
+) -> None:
+    assert Settings(garmin_key_expires=blank).garmin_key_expires is None
+    env_file = _write_env(tmp_path / ".env", [f'MILES_GARMIN_KEY_EXPIRES="{blank}"'])
+    assert load_settings(env_file=env_file).garmin_key_expires is None
+    monkeypatch.setenv("MILES_GARMIN_KEY_EXPIRES", blank)
+    assert load_settings().garmin_key_expires is None
