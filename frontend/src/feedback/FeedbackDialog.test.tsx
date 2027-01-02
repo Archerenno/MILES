@@ -138,6 +138,14 @@ describe("the feedback dialog", () => {
     expect(sends()).toEqual([{ method: "POST", path: "/api/feedback/1/send", body: {} }]);
   });
 
+  it("has the text box focused before the key after Alt F arrives", () => {
+    renderApp();
+    // Outside act, which would draw the dialog before the next line however React scheduled it.
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", altKey: true }));
+    expect(box()).toHaveFocus();
+  });
+
   it("works while typing, and gives focus back with the keyboard alone", async () => {
     const user = renderApp();
     await user.click(screen.getByRole("textbox", { name: "Scratch" }));

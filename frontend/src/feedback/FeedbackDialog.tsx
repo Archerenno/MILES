@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router";
 
 import { saveNote, sendNote, type FeedbackNote } from "../api/feedback";
@@ -31,7 +32,9 @@ export function FeedbackDialog({ sections }: { sections: readonly Section[] }) {
 
   const show = useCallback(() => {
     if (!document.querySelector("dialog[open]")) {
-      setOpen({ section });
+      // At once: what is typed straight after the key belongs in the box. The request is a custom
+      // event, so React would otherwise draw the dialog later, behind keys already waiting.
+      flushSync(() => setOpen({ section }));
     }
   }, [section]);
 
