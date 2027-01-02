@@ -22,6 +22,10 @@ Added from the issue's description and constraints:
 9. Nothing with `place = checklist` appears in any view or count.
 10. Queries never write or read the time, and never run one query per row.
 
+Added from review:
+
+11. A done task is never reported or matched as blocked, even if a block is still stored, and neither is a parent (scope §3.6 rule 3). `blocked_reason` and `blocked_tag` stay as stored.
+
 ## Approach
 
 - New `src/miles/tasks/queries.py`, with frozen dataclasses as results, so a route and #7 get data that isn't tied to a session.

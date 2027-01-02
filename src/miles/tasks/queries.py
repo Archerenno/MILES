@@ -19,7 +19,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlmodel import Session, col, or_, select
+from sqlmodel import Session, and_, col, or_, select
 
 from miles.db.tasks import Tag, Task, TaskList, TaskPlace, TaskStatus, TaskTag
 from miles.tasks.errors import TaskError
@@ -84,8 +84,16 @@ class TaskView:
 
     @property
     def is_blocked(self) -> bool:
-        """Whether the stored block is set. A parent's is ignored by the views."""
-        return self.blocked_reason is not None
+        """Whether this is an open unit task with a stored block.
+
+        A done task is never blocked and a parent's block is ignored, although
+        ``blocked_reason`` and ``blocked_tag`` still report what is stored.
+        """
+        return (
+            self.is_unit
+            and self.status == TaskStatus.OPEN
+            and self.blocked_reason is not None
+        )
 
     @property
     def effective_due_date(self) -> date | None:
@@ -253,7 +261,8 @@ def _in_list(session: Session, list_id: int) -> Any:
     """The condition for the top-level tasks of a list that exists."""
     if session.get(TaskList, list_id) is None:
         raise TaskError(404, "not_found", "That list no longer exists.")
-    return col(Task.list_id) == list_id
+    # ``place`` is the first column of the index, so without it this is a scan.
+    return and_(col(Task.place) == TaskPlace.LIST.value, col(Task.list_id) == list_id)
 
 
 def inbox_tasks(

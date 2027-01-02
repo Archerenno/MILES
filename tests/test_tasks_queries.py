@@ -226,6 +226,103 @@ def test_the_blocked_filter_matches_a_parent_by_its_subtasks_only(
     assert shown(False) == [free.id, mixed.id, ignored.id]
 
 
+def _done_with_a_block(session: Session, make: TaskFactory, place=None) -> Task:
+    """A done unit task that still stores a block.
+
+    A blocked parent keeps its block when its subtasks complete it, and stays
+    done when it loses the last one.
+    """
+    task = make.task(place)
+    service.block_task(session, task.id, "waiting")
+    child = make.subtask(task)
+    _complete(session, child)
+    service.delete_task(session, child.id)
+    return task
+
+
+@pytest.mark.parametrize("status", ["done", "all"])
+def test_a_done_task_is_never_blocked(
+    task_session: Session, make: TaskFactory, status: str
+) -> None:
+    work = make.list()
+    done = _done_with_a_block(task_session, make, work)
+
+    def shown(**filters: object) -> list[int]:
+        return _ids(queries.list_tasks(task_session, work.id, status=status, **filters))
+
+    (view,) = queries.list_tasks(task_session, work.id, status=status)
+    assert (view.status, view.blocked_reason, view.is_blocked) == (
+        "done",
+        "waiting",
+        False,
+    )
+    assert shown(blocked=True) == []
+    assert shown(blocked=False) == [done.id]
+
+
+def test_a_done_subtasks_leftover_block_does_not_block_its_parent(
+    task_session: Session, make: TaskFactory
+) -> None:
+    work = make.list()
+    done = _done_with_a_block(task_session, make, work)
+    parent = make.task(work)
+    make.subtask(parent)
+    service.move_task(task_session, done.id, place="subtask", parent_id=parent.id)
+
+    assert queries.list_tasks(task_session, work.id, blocked=True) == []
+    assert _ids(queries.list_tasks(task_session, work.id, blocked=False)) == [parent.id]
+
+
+def test_a_parents_leftover_block_is_not_reported_as_blocked(
+    task_session: Session, make: TaskFactory
+) -> None:
+    work = make.list()
+    listed = make.task(work)
+    in_inbox = make.task(due_date=TODAY)
+    for task in (listed, in_inbox):
+        service.block_task(task_session, task.id, "purchase")
+    make.subtask(listed)
+    make.subtask(in_inbox, due_date=TODAY)
+
+    (in_list,) = queries.list_tasks(task_session, work.id)
+    (item,) = queries.due_view(task_session, TODAY)
+    for view in (in_list, item.task):
+        assert (view.blocked_reason, view.is_blocked) == ("purchase", False)
+
+
+def test_reading_one_list_searches_the_place_index(
+    task_session: Session, make: TaskFactory, engine: Engine
+) -> None:
+    work = make.list()
+    make.subtask(make.task(work))
+    task_session.commit()
+    statements: list[tuple[str, tuple]] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+        statements.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        queries.list_tasks(task_session, work.id)
+        queries.unit_tasks(task_session, work.id)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    plans = [
+        " ".join(
+            row[-1]
+            for row in task_session.connection().exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        )
+        for statement, parameters in statements
+        if "task.list_id = ?" in statement
+    ]
+    assert plans
+    assert all("ix_task_place_list_id_position" in plan for plan in plans)
+    assert not any("SCAN task " in f"{plan} " for plan in plans)
+
+
 def test_the_due_sort_puts_undated_last_and_uses_a_parents_effective_date(
     task_session: Session, make: TaskFactory
 ) -> None:
