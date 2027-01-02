@@ -114,6 +114,7 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
 | ML-46 | IRL stat tracker | Stats on as much of my life as MILES can capture automatically, for fun. No manual logging at all. Needs scoping first. | #385 | to be decided | Later |
 | ML-47 | Personal budgeting tool | My personal budget lives in MILES. Needs scoping first. | #386 | to be decided | Later |
+| ML-50 | Garmin runs (read-only pull) | MILES reads my own runs from Garmin's official Personal API, so I never type them in. | #411 | ML-01 | In progress |
 | ML-22 | System designer | Type a goal and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. | #41 | ML-02, 16 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -334,6 +335,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-26: The focus timer flags a run after 4 hours, as decided on 2026-12-24, and warns me at 3 h 30 min (#294). This replaces the 3 hours and 2 h 30 min in #341.
 - 2026-12-27: The dev pipeline never merges an outside contributor's PR by itself, but I can review and merge one (#357). A pipeline sync mustn't overwrite the trusted accounts protection (#356, #347).
 - 2026-12-27: Once the iCloud code merges (#169), I create the Apple app-specific password, so MILES shows my real personal calendar.
+- 2026-12-28: MILES pulls my runs from Garmin's official Personal API, read-only, as a second pull beside the calendar (ML-50, #411). This replaces "No Garmin data" of 2026-12-17, and the 2026-12-23 note that it still holds, for runs only. Sleep and other health data stay out.
 
 ## Open questions
 
