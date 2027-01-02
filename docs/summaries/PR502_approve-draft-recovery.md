@@ -91,3 +91,12 @@ Run the setup block in [`manual-tests/system-change-approval.md`](../manual-test
 ## 8. Ready to merge?
 
 Yes. Every acceptance criterion has an automated test, and nothing in the app can reach the write yet. No further changes are suggested on this branch. The follow-ups for later tasks are in `docs/TODO.md`.
+
+## Cloud handoff
+Issue: #423
+PR: #502
+Branch: feat/issue-423-approve-draft-recovery
+Base: main
+Plan: plan/issue-423-approve-draft-recovery.md
+Reviewed: 481191060f906ea5944d0214910a25dcb6b66492
+Needs Verify: none
