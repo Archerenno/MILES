@@ -367,3 +367,7 @@ Open follow-ups that were deferred rather than fixed.
 
 - **For approve, undo and the routes (T6 to T8 of #146): use a new session per request.** `list_changes` and `read_open` don't refresh a row the session has already loaded, so a long-lived session could return its old status beside a fresh `can_undo`. A new session avoids it. (From PR #433's review.)
 - **PRs #342 and #406 may clash with `system_change`'s revision.** Each may add a revision on an older parent than the head, `c67db60c36c0`. Whichever merges later must point its `down_revision` at the newest revision on `main`, or MILES won't start. Delete this entry once both are merged or closed. (From PR #433.)
+
+## Garmin runs (ML-50)
+
+- **For the Garmin session (T3, #411): name its module in the `requests` guard.** `test_no_garmin_module_imports_requests` in `tests/test_garmin_imports.py` expects no importer. Change it to expect that one module, and update the `miles.garmin` row in `docs/architecture.md` and the "Garmin runs" bullet in `docs/conventions/backend.md`. (From PR #491.)
