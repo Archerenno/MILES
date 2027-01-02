@@ -1,11 +1,12 @@
 import {
   type ComponentProps,
   type ReactNode,
-  useEffect,
   useId,
   useImperativeHandle,
   useRef,
 } from "react";
+
+import { useKeepValueOnWheel } from "./useKeepValueOnWheel";
 
 interface FieldProps {
   label: string;
@@ -123,17 +124,7 @@ export function NumberField({ label, error, value, onChange, ref, ...rest }: Num
   // The caller's ref gets the control too.
   useImperativeHandle(ref, () => control.current as HTMLInputElement, []);
 
-  // The browser steps a focused number field on wheel, which would change it unnoticed.
-  // React's onWheel is passive, so it can't prevent that.
-  useEffect(() => {
-    const input = control.current;
-    if (!input) return;
-    const keepValue = (event: WheelEvent) => {
-      if (document.activeElement === input) event.preventDefault();
-    };
-    input.addEventListener("wheel", keepValue, { passive: false });
-    return () => input.removeEventListener("wheel", keepValue);
-  }, []);
+  useKeepValueOnWheel(control);
 
   return (
     <Field label={label} error={error} className="field-box">

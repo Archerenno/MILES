@@ -26,6 +26,7 @@ from miles.db import base
 from miles.db.parking import CHANGES, NAME_MAX, REASON_MAX, FlowBlock, Park
 from miles.db.timer import WorkPause, WorkRun
 from miles.timer import localday, rules, runs
+from miles.timer.lapses import lapse_spans
 
 CODE_NEEDS_CHANGE = "park_needs_change"
 CODE_UNKNOWN_TASK = "park_unknown_task"
@@ -251,7 +252,8 @@ def _spans(
 ) -> list[tuple[WorkRun, list[rules.Span]]]:
     """Each run started since ``since``, with its on-task spans.
 
-    The stretch that flagged a run isn't on task, as in the timer's totals.
+    As in the timer's totals, neither the stretch that flagged a run nor a
+    lapse's time is on task.
     """
     rows = session.exec(
         select(WorkRun, WorkPause)
@@ -266,12 +268,13 @@ def _spans(
         _, pauses = found.setdefault(run.id, (run, []))
         if pause is not None:
             pauses.append(pause)
+    lapses = lapse_spans(session, since)
     result = []
     for run, pauses in found.values():
         until = now
         if rules.is_flagged(run, pauses, now):
             until = rules.stretch_start(run, pauses)
-        result.append((run, rules.on_task_spans(run, pauses, until)))
+        result.append((run, rules.on_task_spans(run, pauses, until, lapses)))
     return result
 
 
@@ -383,7 +386,8 @@ def _flow_left(session: Session, block: FlowBlock, now: datetime) -> timedelta:
     pauses = session.exec(
         select(WorkPause).where(col(WorkPause.run_id) == run.id)
     ).all()
-    spans = rules.on_task_spans(run, pauses, now)
+    lapses = lapse_spans(session, run.started_at)
+    spans = rules.on_task_spans(run, pauses, now, lapses)
     done = _time_by(spans, now) - _time_by(spans, block.started_at)
     return max(timedelta(seconds=block.length_seconds) - done, _NOTHING)
 

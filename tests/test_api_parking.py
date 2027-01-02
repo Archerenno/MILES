@@ -146,6 +146,28 @@ def test_a_task_comes_back_the_next_day_and_returns_after_its_time(
     assert len(entries(client, "task_returned")) == 1
 
 
+def lapsed(client: TestClient, minutes: int) -> None:
+    response = client.post(
+        "/api/activity/lapses", json={"cause": "distracted", "minutes": minutes}
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_a_lapses_minutes_do_not_count_towards_a_return(client, clock) -> None:
+    parked(client)
+    clock.at(days=1)
+    timer(client, "start")
+    clock.at(days=1, minutes=10)
+    lapsed(client, 4)
+    assert waiting(client) == [(TASK, 540)]
+    clock.at(days=1, minutes=18, seconds=59)
+    assert waiting(client) == [(TASK, 1)]
+    clock.at(days=1, minutes=19)
+    assert waiting(client) == []
+    [entry] = entries(client, "task_returned")
+    assert entry["duration_seconds"] == 900
+
+
 def test_a_stop_and_start_on_the_same_day_carries_on_the_countdown(
     client, clock
 ) -> None:
@@ -455,6 +477,13 @@ def test_a_flow_block_starts_an_idle_timer_and_counts_on_task_time(
     assert client.get("/api/timer").json()["state"] == "running"
     [entry] = entries(client, "flow_block")
     assert entry["duration_seconds"] == 7200
+
+
+def test_a_lapses_minutes_do_not_count_towards_a_flow_block(client, clock) -> None:
+    assert flow(client).status_code == 200
+    clock.at(minutes=30)
+    lapsed(client, 10)
+    assert status(client)["flow"]["remaining_seconds"] == 6000
 
 
 def test_a_flow_block_counts_from_its_own_start(client, clock) -> None:

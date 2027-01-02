@@ -317,6 +317,11 @@ class TaskFactory:
             service.move_task(self.session, task.id, place="list", list_id=task_list.id)
         return task
 
+    def subtask(self, parent: Task, **fields: object) -> Task:
+        """A subtask at the end of ``parent``'s."""
+        title = fields.pop("title", None) or self._name("subtask")
+        return service.create_subtask(self.session, parent.id, title, **fields)
+
 
 @pytest.fixture
 def make(task_session: Session) -> TaskFactory:

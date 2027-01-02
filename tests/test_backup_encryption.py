@@ -523,6 +523,9 @@ def test_the_failure_codes() -> None:
         "set_id_invalid",
         "destination_unreadable",
         "name_taken",
+        "archive_unsafe",
+        "contents_mismatch",
+        "newer_than_code",
     ]
 
 
@@ -580,7 +583,7 @@ def test_an_unusable_passphrase_is_refused_without_showing_it(value: str) -> Non
 
 
 def test_the_script_in_the_format_document_decrypts_a_backup(tmp_path: Path) -> None:
-    (script,) = re.findall(
+    script, _unpack = re.findall(
         r"```python\n(.*?)```", FORMAT_DOC.read_text(encoding="utf-8"), re.DOTALL
     )
     imports = re.findall(r"^(?:from|import) (\w+)", script, re.MULTILINE)

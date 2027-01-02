@@ -1,7 +1,7 @@
 """park and flow block tables
 
 Revision ID: d4ef9a47a572
-Revises: 688671996607
+Revises: c67db60c36c0
 Create Date: 2026-12-31 16:41:35.037983
 
 """
@@ -16,7 +16,7 @@ import miles.db.base  # noqa: F401
 
 # revision identifiers, used by Alembic.
 revision: str = "d4ef9a47a572"
-down_revision: str | Sequence[str] | None = "688671996607"
+down_revision: str | Sequence[str] | None = "c67db60c36c0"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
