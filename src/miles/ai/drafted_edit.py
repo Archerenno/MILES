@@ -48,9 +48,12 @@ class DraftFailure(StrEnum):
     """Why a reply gave no draft. The values are the chat's failure codes."""
 
     NO_SECTION = "change_no_section"
-    """Claude answered ``NONE``."""
+    """Claude answered ``NONE``, or no section fit the limit and no call was made."""
 
     UNUSABLE = "change_unusable"
+
+    NO_DOCUMENTS = "change_no_documents"
+    """There is no system document to change, so nothing was sent."""
 
 
 @dataclass(frozen=True, slots=True)
