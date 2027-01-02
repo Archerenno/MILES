@@ -130,6 +130,8 @@ def fake_settings(
         icloud_app_password=None,
         backup_dir=None,
         backup_passphrase=None,
+        voice=False,
+        voice_key="copilot",
         garmin_api_key=None,
         garmin_key_expires=None,
     )

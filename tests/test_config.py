@@ -52,6 +52,8 @@ def test_settings_has_exactly_expected_fields() -> None:
         "backup_keep_daily",
         "backup_keep_weekly",
         "backup_keep_monthly",
+        "voice",
+        "voice_key",
         "garmin_api_key",
         "garmin_key_expires",
     }
@@ -328,6 +330,8 @@ def test_env_example_matches_settings_defaults(
         "MILES_BACKUP_KEEP_DAILY",
         "MILES_BACKUP_KEEP_WEEKLY",
         "MILES_BACKUP_KEEP_MONTHLY",
+        "MILES_VOICE",
+        "MILES_VOICE_KEY",
         "MILES_GARMIN_API_KEY",
         "MILES_GARMIN_KEY_EXPIRES",
     }

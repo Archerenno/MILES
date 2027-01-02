@@ -52,7 +52,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Shortcut paths with characters outside the computer's code page are untested.** `uv run miles shortcuts add` may fail or make a broken shortcut if the user or repo path has them. Row 11 of `docs/manual-tests/one-click-launch.md` covers only spaces and apostrophes. (From PR #349's review.)
 - **An automatic start may take focus.** WinForms shows a minimised window in a way that Windows documents as activating it, and pywebview then asks for focus as well. Row 6 of `docs/manual-tests/one-click-launch.md` settles it. If it fails, the minimised start needs another way to open. (From PR #349's review.)
 - **The MILES icon is only partly checked on Windows.** The owner added the shortcuts on the laptop and approved the look on 2026-12-27, but didn't report on single rows of `docs/manual-tests/app-icon.md`. Rows 5 to 7 (light and dark taskbar, a pinned MILES, a start from the terminal) are the ones most worth running. (From PR #382.)
-- **A pinned MILES may get a second taskbar button.** The window sets its own taskbar identity (`APP_ID` in `src/miles/win32.py`), but the shortcuts don't carry it, because `WScript.Shell` can't set it. If row 6 of `docs/manual-tests/app-icon.md` shows two buttons, the fix is to write the same identity into the shortcuts another way. (From PR #382.)
+- **A pinned MILES may get a second taskbar button.** The window sets its own taskbar identity (`APP_ID` in `src/miles/win32/__init__.py`), but the shortcuts don't carry it, because `WScript.Shell` can't set it. If row 6 of `docs/manual-tests/app-icon.md` shows two buttons, the fix is to write the same identity into the shortcuts another way. (From PR #382.)
 - **A slow sign-in could reach the 15-second start limit.** If the server isn't ready within `READY_TIMEOUT` (`src/miles/desktop.py`), the automatic start shows a message box and MILES doesn't open. Raise the limit if that happens. (From PR #349's review.)
 - **Smaller limits of the desktop window.** Ctrl+Break, or ending the process, leaves the `webview` folder behind until the next normal close. If the server stops while the window is open, the window stays open on a dead backend. (From PR #82.)
 - **Owner to confirm: are 3 copies from before an upgrade enough?** That is `KEPT_COPIES` in `src/miles/db/upgrade_copy.py`. Each is a full, unencrypted copy of the database on the same disk, until backups (#40) exist. (From PR #250.)
@@ -375,6 +375,14 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm: some sections can't be changed by request.** A section with a line that looks like the reply format, for example one starting `CONFLICT:`, is always refused, with the same failure as any unusable reply. If that happens with a real document, the format needs rarer keywords. (From #420.)
 - **The editable-document reader has only been run on Linux.** Run [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md) once on the owner's Windows PC before anything writes a system document (T6 of #146): its link row makes a real junction there, which the automated check on Linux only imitates. (From PR #444.)
 - **The reader doesn't say why a document is missing.** An unsafe private folder, a linked `active-system.md` and an empty folder all give the same result: the document isn't listed. The code that drafts changes has to word its message to cover all of them. (From PR #444.)
+
+## Voice (ML-35)
+
+- **Owner to confirm: which talk keys are allowed.** A custom key needs `ctrl`, `alt` or `win`, can add `shift`, and ends in a letter, a digit, `space` or `f1` to `f24`. Others, such as `ctrl+enter`, are refused. (From PR #498.)
+- **For the setup guide (T21, #488): warn against a talk key that other programs use.** `ctrl+c` is accepted as a talk key, and could stop copying from working everywhere once the real key listener exists. (From PR #498.)
+- **For speech recognition (T22, #489): report a missing model through `status()`, not by raising in `start`.** If `start` raises `TranscriberUnavailable("model_missing")`, `start_ports` swaps in the absent version, which reports `not_installed`, so the owner would get the wrong advice. (From PR #498's review.)
+- **Turning voice on does nothing yet.** When #476 starts voice in the app, remove "It has no effect for now." from the `MILES_VOICE` line in `docs/setup/local-setup.md`. (From PR #498.)
+- **The epic's scope still describes holding the key.** `plan/epics/issue-73-voice-and-calendar/` mentions a `hold` mode, `MILES_VOICE_KEY_MODE`, "up" events and a `mode` field in the status route. None of them is built: the talk key is a toggle. (From PR #498.)
 
 ## Garmin runs (ML-50)
 

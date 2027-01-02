@@ -24,6 +24,7 @@ the settings never shows them, and a blank or whitespace-only value counts as
 unset.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import Enum, StrEnum
@@ -54,6 +55,48 @@ class BackupSetup(StrEnum):
 
     INCOMPLETE = "incomplete"
     """Only one of them is set."""
+
+
+_MODIFIERS = ("ctrl", "alt", "shift", "win")
+_KEYS = frozenset(
+    (*"abcdefghijklmnopqrstuvwxyz0123456789", "space")
+    + tuple(f"f{number}" for number in range(1, 25))
+)
+
+
+@dataclass(frozen=True)
+class VoiceKey:
+    """The talk key, as parsed from ``MILES_VOICE_KEY``."""
+
+    modifiers: frozenset[str]
+    """Some of ``ctrl``, ``alt``, ``shift`` and ``win``."""
+
+    key: str
+    """A letter, a digit, ``space`` or ``f1`` to ``f24``."""
+
+    copilot: bool = False
+    """The Copilot key, which sends Left Shift + Windows + F23."""
+
+
+def parse_voice_key(text: str) -> VoiceKey:
+    """Parse ``copilot``, or modifiers and one key joined by ``+``.
+
+    At least one modifier must be ``ctrl``, ``alt`` or ``win``, so that the
+    talk key can't take over ordinary typing. Case and spaces around the parts
+    don't matter. Raises ``ValueError`` for anything else.
+    """
+    value = text.strip().lower()
+    if value == "copilot":
+        return VoiceKey(frozenset({"shift", "win"}), "f23", copilot=True)
+    *modifiers, key = (part.strip() for part in value.split("+"))
+    if (
+        key not in _KEYS
+        or len(set(modifiers)) != len(modifiers)
+        or not set(modifiers) <= set(_MODIFIERS)
+        or not set(modifiers) - {"shift"}
+    ):
+        raise ValueError(f"not a talk key: {text!r}")
+    return VoiceKey(frozenset(modifiers), key)
 
 
 def find_repo_root() -> Path:
@@ -140,6 +183,15 @@ class Settings(BaseSettings):
     backup_keep_monthly: int = Field(default=6, ge=0)
     """Monthly backups to keep (``MILES_BACKUP_KEEP_MONTHLY``)."""
 
+    voice: bool = False
+    """Turn on the talk key, speech and notifications (``MILES_VOICE``)."""
+
+    voice_key: str = "copilot"
+    """The key that starts and stops a recording (``MILES_VOICE_KEY``).
+
+    Read it with :func:`parse_voice_key`.
+    """
+
     garmin_api_key: SecretStr | None = None
     """Garmin Personal API key (``MILES_GARMIN_API_KEY``).
 
@@ -174,6 +226,20 @@ class Settings(BaseSettings):
     def _blank_is_unset(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("voice_key")
+    @classmethod
+    def _refuse_bad_voice_key(cls, value: str) -> str:
+        try:
+            parse_voice_key(value)
+        except ValueError:
+            raise PydanticCustomError(
+                "bad_voice_key",
+                "MILES_VOICE_KEY must be copilot, or ctrl, alt or win (shift can "
+                "be added) and one key (a letter, a digit, space or f1 to f24), "
+                "such as ctrl+alt+space.",
+            ) from None
         return value
 
     @field_validator("db_path", "private_dir", mode="before")
