@@ -114,10 +114,11 @@ Each epic has a GitHub issue that is written to be launched unattended with `/au
 | ML-45 | Compare AI models | A one-off test of Claude Haiku against cheaper and local models on real questions, so each job gets the right one. | #269 | ML-16 | Issued |
 | ML-46 | IRL stat tracker | Stats on as much of my life as MILES can capture automatically, for fun. No manual logging at all. Needs scoping first. | #385 | to be decided | Later |
 | ML-47 | Personal budgeting tool | My personal budget lives in MILES. Needs scoping first. | #386 | to be decided | Later |
-| ML-48 | Gear-based sessions | MILES works out whether a regular session (e.g. studying a subject) is due today, from the gear and what I've done this week, puts it in its slot and tells me. | #403 | ML-02, 07 | Issued |
+| ML-48 | Gear-based sessions | MILES works out whether a regular session (e.g. studying a subject) is due today, from the gear and what I've done this week, puts it in its slot and tells me. | #403 | ML-02, 07 (part: #169) | Issued |
 | ML-49 | Next run | Works out how far, what kind and how fast my next run should be, from my runs so far. I only correct its guesses. | #408 | ML-02, 50 | Issued |
 | ML-50 | Garmin runs (read-only pull) | Pulls my own runs from Garmin's official API, so I never type them in. | #411 | ML-01 | In progress |
 | ML-51 | Security audit | Once Notes and Reminders have moved in, the whole application is checked against a list of realistic threats, and I decide on every finding. Findings stay private until they're fixed. | #494 | #51 | Issued |
+| ML-52 | Move my reminders into Tasks | One day, one approval: every open reminder becomes a task in MILES. Split out of ML-04 so that Reminders can be retired early. | #495 | ML-05 (part), 21 | Issued |
 | ML-22 | System designer | Type a goal in the chat and MILES drafts a new sub-system from the rule primitives, in the style of my existing systems. Nothing is created until I approve it. Adds a read-only view of a system. | #41 | ML-02, 16, 42 | Issued |
 | ML-23 | Ask MILES to design a system | The voice and chat version of ML-22, using the same designer service. | #42 | ML-22, 13 | Issued |
 
@@ -128,7 +129,7 @@ These are dated GitHub milestones, and every epic issue belongs to one. When `/a
 | Milestone | Due | Epics | Test (how I know it's real) |
 |---|---|---|---|
 | **M1: Talk to MILES** | 2027-01-31 | ML-01, 16, 42, 43, 07, 02, 03, 30, 35 | I use MILES v0 daily for "what now / what gear / what next". |
-| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 38, 40, 41, 44, 45, 48 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
+| **M2: MILES is my inbox** | 2027-03-15 | ML-05, 28, 34, 20, 21, 38, 40, 41, 44, 45, 48, 52 | All new tasks are captured in MILES (desktop or phone). Reminders is frozen. Backups are verified. |
 | **M3: Reminders & Structured retired** | 2027-05-31 | ML-17, 11, 32, 19, 36, 37, 39, 04, 10, 24, 25, 49, 50, 51, #51 | Every day is planned in MILES. Reminders and Structured are no longer used. Debt and gears are tracked in-app. The final Reminders catch-up (#51) is done. Notes was retired earlier (#355). |
 | **M4: Fully rules-driven** | 2027-07-31 | ML-13, 09, 08, 12, 22, 23, 26, 31 | Rule answers come from the engine, not advisory reasoning. The first automation, chosen from real time data, runs end to end. |
 | **M5: Post-uni trial** | 2027-09-30 | #37 steps 3–4 | A post-uni system is defined and trialled. |
@@ -170,7 +171,7 @@ The order balances rebuilding existing systems against early value (voice, agent
 6b. **After ML-13:** ML-26 Sick mode (#45). ML-27 Purchase permission (#46) and ML-33 Personal CRM (#71) are Later.
 6c. **In M4:** ML-22 System designer (#41), best after ML-04 so it has my real systems to copy the style of, then ML-23 (#42) after ML-13.
 7. **Then:** ML-08 Day scheduling (#13) and ML-04 Migration (#10).
-8. **After ML-04, before Reminders is retired (manual, me):** final Reminders catch-up (#51), which also needs phone capture (#39). I look over Reminders for anything that changed since the same-day pull (#355), export it again, and hand the changes to MILES to update my tasks.
+8. **Retiring Reminders (manual, me; no longer waits for ML-04):** once my reminders can be moved (#495), phone capture (#39) works and Notes is retired (#355), I export Reminders once, MILES moves them, and I stop using it (#51).
 9. **After the final Reminders catch-up (#51):** ML-51 Security audit (#494), on the laptop.
 
 Several `/autoship` sessions can run at once in the same checkout: each issue gets its own branch and worktree, and the merge guard keeps a separate stage marker per session.
@@ -347,7 +348,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-31: No screens for editing systems by hand. I much prefer talking to an agent to design a system (#220, #146, #41). The Systems page leaves the navigation until there is a read-only view worth opening (#41). The rule definitions behind it are still built, because the rules engine (#7) needs them. Four screen-only tasks (#119, #129, #132, #140) and PR #404 were closed, and eight more lost their screen half.
 - 2027-01-02: Voice (#73) is built ahead of Garmin runs (#411), because M1 is due on 2027-01-31. Orbit tickets in the chat (#260) stay in M1: I expect the token in January.
 - 2027-01-02: The calendar's week view gets seven boxed columns with today filled in (#394). Next run (#408) shares one section with the run list (#465).
-- 2027-01-02: Voice uses Windows' built-in voice, microphone and notifications to start with. I change it after using it.
+- 2027-01-02: Voice uses Windows' built-in voice, microphone and notifications to start with. I change it after using it. The talk key is a toggle, one press to start and one to stop, not a hold, on the Copilot key. The speech engine is faster-whisper without its silence filter, which has no Python 3.15 version yet (#489).
+- 2027-01-02: Gear-based sessions (#403) use the iCloud calendar that already works, and no longer wait for the rest of the calendar epic (#5).
+- 2027-01-02: Getting off Notes and Reminders comes first, so that my systems run on as few apps as possible. Backups (#40), system changes (#146) and the tasks work that Reminders needs are built before voice. Moving the reminders is its own issue (#495), and #51 no longer waits for the rules engine, the framework or the migration epic (#10).
 - 2027-01-02: MILES may store a short one-way mark of the Garmin key, to notice when I replace it (#462).
 - 2027-01-02: The milestone review dashboard is dropped, because Home shows my hours and the monthly review covers the rest. Blocking apps and the knowledge base stay parked.
 
