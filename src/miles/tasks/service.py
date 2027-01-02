@@ -94,7 +94,8 @@ def _get_list(session: Session, list_id: int) -> TaskList:
     return task_list
 
 
-def _get_task(session: Session, task_id: int) -> Task:
+def get_task(session: Session, task_id: int) -> Task:
+    """The task ``task_id``, or a 404 ``TaskError``."""
     task = session.get(Task, task_id)
     if task is None:
         raise TaskError(404, "not_found", "That task no longer exists.")
@@ -259,13 +260,13 @@ def _has_subtasks(session: Session, task_id: int) -> bool:
 
 def is_unit(session: Session, task_id: int) -> bool:
     """Whether a task is work of its own: it has no subtasks."""
-    _get_task(session, task_id)
+    get_task(session, task_id)
     return not _has_subtasks(session, task_id)
 
 
 def _parent(session: Session, parent_id: int) -> Task:
     """The task ``parent_id``, if it can have subtasks."""
-    parent = _get_task(session, parent_id)
+    parent = get_task(session, parent_id)
     if parent.place == TaskPlace.SUBTASK:
         raise TaskError(409, "parent_is_subtask", "A subtask can't have subtasks.")
     if parent.place == TaskPlace.RECURRING:
@@ -293,7 +294,7 @@ def _update_parent_status(session: Session, parent_id: int | None) -> None:
     if not subtasks:
         return
     done = all(subtask.status == TaskStatus.DONE for subtask in subtasks)
-    parent = _get_task(session, parent_id)
+    parent = get_task(session, parent_id)
     if done == (parent.status == TaskStatus.DONE):
         return
     if done:
@@ -468,7 +469,7 @@ def update_task(
     at the end of the inbox. Missed occurrences of the task are closed after a
     change to its date, rule or overdue setting.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     repeated = task.place == TaskPlace.RECURRING
     repeats = repeated if recurrence is _UNSET else recurrence is not None
     if repeats and not repeated:
@@ -608,7 +609,7 @@ def complete_task(
     moves to its next date; ``occurrence_due`` is the due date the caller saw,
     so that a request sent twice completes one occurrence.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     if task.place == TaskPlace.RECURRING:
         return _complete_occurrence(session, task, occurrence_due, clock.today())
     if occurrence_due is not None:
@@ -628,7 +629,7 @@ def reopen_task(session: Session, task_id: int) -> Task:
 
     For a recurring task, undo its newest completion and restore that date.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     if task.place == TaskPlace.RECURRING:
         return _reopen_occurrence(session, task)
     _check_not_parent(session, task)
@@ -648,7 +649,7 @@ def block_task(
 
     ``unavailable`` names one of the task's own tags; the other reasons take none.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     if reason not in [choice.value for choice in BlockedReason]:
         raise TaskError(
             422,
@@ -683,7 +684,7 @@ def block_task(
 
 def unblock_task(session: Session, task_id: int) -> Task:
     """Clear a task's block, if it has one."""
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     _clear_block(session, task)
     session.flush()
     return task
@@ -716,7 +717,7 @@ def move_task(
     ``None``. Moving from the inbox to a list is triage. A task's subtasks go with
     it.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     if task.place == TaskPlace.RECURRING and place == TaskPlace.LIST:
         raise TaskError(
             409, "recurring_not_listed", "A repeating task can't be put in a list."
@@ -757,7 +758,7 @@ def delete_task(session: Session, task_id: int) -> int:
 
     Returns how many subtasks were deleted.
     """
-    task = _get_task(session, task_id)
+    task = get_task(session, task_id)
     # Ids only: rows that the database's cascade deletes mustn't be loaded.
     query = select(Task.id).where(Task.parent_id == task_id)
     subtasks = len(session.exec(query).all())

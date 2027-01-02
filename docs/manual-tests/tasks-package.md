@@ -1,6 +1,6 @@
 # Manual Tasks Package Testing (dev/test-only)
 
-Covers the `miles.tasks` package (PR #214, issue #180): its clock, lock, error type and two guards. Nothing in the app uses them yet.
+Covers the `miles.tasks` package (PR #214, issue #180): its clock, lock, error type and two guards. The task routes use the clock, lock and error type ([`task-routes.md`](task-routes.md)).
 
 Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app running, and all values are made up. Lines from `uv` that start with `warning:` don't matter. Run this block once; it must end with `ready`.
 

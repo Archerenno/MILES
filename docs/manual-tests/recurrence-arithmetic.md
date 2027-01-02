@@ -1,6 +1,6 @@
 # Manual Recurrence Arithmetic Testing (dev/test-only)
 
-Covers the dates of a repeat rule, `miles.tasks.recurrence` (PR #351, issue #181). Nothing in the app uses it yet.
+Covers the dates of a repeat rule, `miles.tasks.recurrence` (PR #351, issue #181). In the app, only catch-up uses it so far ([`task-routes.md`](task-routes.md)).
 
 Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app running, and all dates are made up. Lines from `uv` that start with `warning:` don't matter.
 

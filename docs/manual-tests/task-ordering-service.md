@@ -1,6 +1,6 @@
 # Manual Task Ordering and Service Testing (dev/test-only)
 
-Covers the order of lists and tasks, `miles.tasks.ordering`, and the actions on them, `miles.tasks.service` (PR #390, issue #182). Nothing in the app uses them yet, so a small script calls them directly. Editing, tags, completion and blocking are in [`task-editing.md`](task-editing.md), and parents and subtasks in [`task-parents.md`](task-parents.md).
+Covers the order of lists and tasks, `miles.tasks.ordering`, and the actions on them, `miles.tasks.service` (PR #390, issue #182). A small script calls them directly; the routes that use them are in [`task-routes.md`](task-routes.md). Editing, tags, completion and blocking are in [`task-editing.md`](task-editing.md), and parents and subtasks in [`task-parents.md`](task-parents.md).
 
 Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app running. All data is made up, and each run uses its own new database in a temporary folder, which it deletes. Lines from `uv` that start with `warning:` don't matter. Run this block once; it must end with `ready`.
 

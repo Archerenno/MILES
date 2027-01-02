@@ -1,6 +1,6 @@
 # Manual Recurring Tasks Testing (dev/test-only)
 
-Covers repeat rules, overdue settings, completing and reopening an occurrence, and catch-up for missed ones, in `miles.tasks.service` and `miles.tasks.catchup` (PR #448, issue #185). Nothing in the app uses them yet, so a small script calls them directly. Other edits, tags and blocks are in [`task-editing.md`](task-editing.md), and the arithmetic of the dates is in [`recurrence-arithmetic.md`](recurrence-arithmetic.md).
+Covers repeat rules, overdue settings, completing and reopening an occurrence, and catch-up for missed ones, in `miles.tasks.service` and `miles.tasks.catchup` (PR #448, issue #185). Only catch-up is used in the app so far, by every task route ([`task-routes.md`](task-routes.md)), so a small script calls them directly. Other edits, tags and blocks are in [`task-editing.md`](task-editing.md), and the arithmetic of the dates is in [`recurrence-arithmetic.md`](recurrence-arithmetic.md).
 
 Run everything in Git Bash from the worktree root, after `npm run setup`. No row needs the app running. All data is made up, and each run uses its own new database in a temporary folder, which it deletes. Lines from `uv` that start with `warning:` don't matter. Run this block once; it must end with `ready`.
 
