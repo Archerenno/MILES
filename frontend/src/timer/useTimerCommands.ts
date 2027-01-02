@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
+import { getParking, startFlowBlock } from "../api/parking";
 import { getPresessionItems, type PresessionItem } from "../api/presession";
 import {
   getTimer,
@@ -13,6 +14,25 @@ import {
   type TimerState,
 } from "../api/timer";
 import { TIMER_COMMAND, type TimerCommand } from "./commands";
+import { parkingNotice } from "./parkingEvents";
+
+/** Why a flow block can't start, from `flow_refusal` in `miles.api.parking`. */
+const FLOW_REFUSALS: Record<string, string> = {
+  flow_limit_reached: "No flow blocks are left today.",
+  flow_already_running: "A flow block is already under way.",
+};
+
+async function startFlow(): Promise<TimerState> {
+  try {
+    return await startFlowBlock();
+  } catch (error) {
+    const told = error instanceof ApiError && FLOW_REFUSALS[error.code ?? ""];
+    if (told) {
+      parkingNotice(told);
+    }
+    throw error;
+  }
+}
 
 /** The write that `command` means in `timer`'s state, or null if it doesn't fit. */
 function writeFor(command: TimerCommand, { state }: TimerState): (() => Promise<TimerState>) | null {
@@ -28,6 +48,8 @@ function writeFor(command: TimerCommand, { state }: TimerState): (() => Promise<
       return state === "running" ? () => pauseTimer("off_task") : null;
     case "stop":
       return state === "running" || state === "paused" ? stopTimer : null;
+    case "flow":
+      return state === "flagged" ? null : startFlow;
   }
 }
 
@@ -66,6 +88,8 @@ export function useTimerCommands(takeTurn: TakeTurn) {
   const [failed, setFailed] = useState(false);
   /** The checklist to confirm before a start, while its dialog is open. */
   const [checking, setChecking] = useState<PresessionItem[] | null>(null);
+  /** What confirming the checklist starts. */
+  const confirmed = useRef(startTimer);
   const busy = useRef(false);
 
   /** Loads and shows the state. */
@@ -106,7 +130,12 @@ export function useTimerCommands(takeTurn: TakeTurn) {
   useEffect(() => {
     async function run(command: TimerCommand) {
       // Asked for beside the state, so that a start waits for the slower of the two, not both.
-      const asked = command === "start" ? itemsToCheck() : null;
+      const asked = command === "start" || command === "flow" ? itemsToCheck() : null;
+      // If it can't be had, the server still decides.
+      const allowed = command === "flow" ? getParking().catch(() => null) : null;
+      if (command === "flow") {
+        parkingNotice(null);
+      }
       const state = await reload();
       // Not on top of a dialog opened since the chord.
       const covered = () => document.querySelector("dialog[open]") !== null;
@@ -116,10 +145,17 @@ export function useTimerCommands(takeTurn: TakeTurn) {
         }
         return;
       }
+      // Before the checklist, so that nobody ticks through it for a block that is refused.
+      const refusal = FLOW_REFUSALS[(await allowed)?.flow_refusal ?? ""];
+      if (refusal) {
+        parkingNotice(refusal);
+        return;
+      }
       if (asked && state.state === "idle") {
         const items = await asked;
         if (items.length > 0) {
           if (!covered()) {
+            confirmed.current = command === "flow" ? startFlow : startTimer;
             setChecking(items);
           }
           return;
@@ -147,7 +183,7 @@ export function useTimerCommands(takeTurn: TakeTurn) {
     reload,
     checking,
     startChecked: useCallback(
-      () => perform(async () => written(await startTimer())),
+      () => perform(async () => written(await confirmed.current())),
       [perform, written],
     ),
     closeChecklist: useCallback(() => setChecking(null), []),

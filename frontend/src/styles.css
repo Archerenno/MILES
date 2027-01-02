@@ -1155,6 +1155,80 @@ p {
   }
 }
 
+/* The card for parked tasks and the flow block (frontend/src/timer/Parking.tsx), under the
+   navigation on every screen. It is as tall as what it holds, and a long queue scrolls in it. */
+.parking {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  overflow-wrap: anywhere;
+}
+
+.parking-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.parking-label,
+.parking-muted {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
+}
+
+.parking-label {
+  min-width: 6.5rem;
+}
+
+.parking-time {
+  min-width: 4.5rem;
+  font-family: var(--font-mono);
+}
+
+.parking-over {
+  align-self: center;
+  color: var(--color-highlight);
+}
+
+.parking-next {
+  max-height: 6rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--color-muted);
+  list-style: none;
+}
+
+/* So that the names line up under the one that is counting down. */
+.parking-next li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.parking-next .parking-label {
+  flex: none;
+  width: calc(11rem + var(--space-2));
+}
+
+.park-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.park-debt {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
 /* The command line, palette and shortcut help (frontend/src/actions/Commands.tsx). The dock pulls
    up into the gap above it, so that nothing shows through while the page scrolls under it. */
 .command-dock {

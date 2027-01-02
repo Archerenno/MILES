@@ -276,6 +276,7 @@ expected |= {"conversation", "message"}
 expected |= {"activity_entry"}
 expected |= {"question", "system_change"}
 expected |= {"work_run", "work_pause", "day_off", "presession_item"}
+expected |= {"park", "flow_block"}
 expected |= {"task_list", "task", "tag", "task_tag", "task_occurrence"}
 expected |= {"checklist_template", "checklist_section", "checklist_item"}
 expected |= {"checklist_series", "checklist_occurrence", "checklist_occurrence_task"}

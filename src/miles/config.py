@@ -138,6 +138,18 @@ class Settings(BaseSettings):
     backup_keep_monthly: int = Field(default=6, ge=0)
     """Monthly backups to keep (``MILES_BACKUP_KEEP_MONTHLY``)."""
 
+    park_price_minutes: int = Field(default=15, ge=0, le=1440)
+    """Productivity debt each park records (``MILES_PARK_PRICE_MINUTES``)."""
+
+    park_return_minutes: int = Field(default=15, ge=1, le=1440)
+    """On-task time a returned task gets (``MILES_PARK_RETURN_MINUTES``)."""
+
+    flow_block_minutes: int = Field(default=120, ge=1, le=1440)
+    """Length of a flow block, on task (``MILES_FLOW_BLOCK_MINUTES``)."""
+
+    flow_blocks_per_day: int = Field(default=1, ge=0)
+    """Flow blocks allowed in a day (``MILES_FLOW_BLOCKS_PER_DAY``)."""
+
     @property
     def backup_setup(self) -> BackupSetup:
         """Whether backups are on, off or incomplete."""

@@ -130,6 +130,10 @@ def fake_settings(
         icloud_app_password=None,
         backup_dir=None,
         backup_passphrase=None,
+        park_price_minutes=15,
+        park_return_minutes=15,
+        flow_block_minutes=120,
+        flow_blocks_per_day=1,
     )
 
 
