@@ -371,5 +371,6 @@ Open follow-ups that were deferred rather than fixed.
 ## Garmin runs (ML-50)
 
 - **Owner to check [`docs/setup/garmin-key.md`](setup/garmin-key.md) against the real Garmin page** the first time a key is made: the address, the "one year" choice and where the expiry date is shown. The steps come from Garmin's documentation, read without an account. (From PR #492.)
+- **The Garmin key isn't checked for format.** A mistyped key is accepted silently, and nothing will say so until the pull or the check command exists. Add a format check with the pull. (From PR #492's summary.)
 - **The Garmin key and its expiry date do nothing yet.** When the pull lands, remove "not used yet" from `docs/setup/garmin-key.md` and "Not used yet" from the two Garmin lines in `docs/setup/local-setup.md`. The check command (T4 of #411) adds its own lines to the guide. (From PR #492.)
 - **`npm run alembic` can print a secret pasted on the wrong `.env` line.** `src/miles/migrations/env.py` calls `load_settings()` without handling `ValidationError`, so a key pasted on, say, `MILES_GARMIN_KEY_EXPIRES` or `MILES_PORT` appears in the local traceback. `miles serve` and the import command don't show it. Don't paste such a traceback anywhere public. Handling the error there as `miles.cli` does would fix it. (From PR #492's review.)
