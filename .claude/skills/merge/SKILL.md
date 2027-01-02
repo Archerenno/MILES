@@ -79,9 +79,10 @@ approval it doesn't show doesn't count.
 
 If any precondition fails, stop.
 
-**No local worktree?** A PR built by `/autoship-cloud` only exists on GitHub. Run
-`git fetch origin`, then
-`git worktree add ../<repo-name>-<slug> -b <branch> origin/<branch>`.
+**No worktree in your prompt?** A PR built or changed by `/autoship-cloud` may exist only on
+GitHub, or be newer there than an old worktree here. From the main checkout run
+`bash .claude/skills/merge/checkout.sh <branch> <base> ../<repo-name>-<slug>` and use the
+worktree its last line names. If it prints `STOP`, stop with that reason.
 
 ## Epic modes (docs-only PRs from `/autoship`)
 
@@ -113,8 +114,9 @@ optional. Read the summary, and the branch's doc changes
 
 - every durable fact in the summary (decisions, hazards, measurements,
   deferred follow-ups) is in a permanent doc or a code or test comment;
-- every row of the manual testing table is in
-  `docs/TESTING_AND_EVALUATION.md` (without the `Verified` column);
+- every row of the manual testing table is in the feature's file in
+  `docs/manual-tests/` (without the `Verified` column), or in an older
+  section of `docs/TESTING_AND_EVALUATION.md` that already covered it;
 - any row Verify marked `👤 steps not reproducible as written` has been
   rewritten there so it can be followed.
 
@@ -132,21 +134,47 @@ you can't confirm a fact has a home, stop and flag it instead of deleting.
 From the feature worktree:
 `bash .claude/skills/merge/finish.sh prepare <pr> <plan path> <summary path> <base>`
 
-It merges the base in, deletes this feature's plan and summary with `git rm`,
-runs the project's `- Check:` command from `.claude/workflow.md`, pushes, and
-takes the PR out of draft. If it stops, fix the cause it names and don't work
-around it, then run it again.
+It merges the base in, checks that the rating covers the code, runs the project's `- Check:` command from
+`.claude/workflow.md`, deletes this feature's plan and summary with `git rm`,
+pushes, and takes the PR out of draft. If it stops, fix the cause it names and
+don't work around it, then run it again.
 
-If it reports `MERGE_CONFLICT`: resolve conflicts in `docs/` and `README.md`
-yourself, keeping both sides' facts, then commit and run it again. If any other
-file conflicts, resolving it is a code change that needs review, so run
-`git merge --abort`. In the pipeline, stop and return
-`MERGE_CONFLICT: <files>`. Otherwise tell the human, and suggest `/execute` on
-the same branch to merge the base in, followed by a review.
+**If it reports `DOCS_CONFLICT`:** only `docs/` and `README.md` conflict, and
+the merge is left open for you. Always resolve it yourself, however many times
+it happens, even if your prompt says not to resolve conflicts:
+- Keep every fact from both sides, but end up with **one** correct version of
+  each line. Where the base corrected a line this branch left alone, the base's
+  wording wins. Never keep two versions of the same bullet.
+- If both sides took the same section number, the base keeps it and this
+  branch's section takes the next free one. Update its Contents line and every
+  reference to it (`git grep` the old number).
+- Check that no `<<<<<<<`, `=======` or `>>>>>>>` marker is left, then
+  `git add` the files, `git commit --no-edit`, and run `prepare` again.
+
+**If it reports `MERGE_CONFLICT`**, or its checks fail on something the base
+brought in, the fix is a code change that needs review. The script has already
+undone a conflicting merge. In the pipeline, stop and return
+`MERGE_CONFLICT: <files or failing tests>`. Otherwise tell the human, and
+suggest `/execute` on the same branch to merge the base in, followed by a review.
+
+**If it reports `CONFLICT_UNREVIEWED`**, conflicts in code were fixed by hand and nobody has
+reviewed that. In the pipeline, stop and return `CONFLICT_UNREVIEWED: <reason>`. Otherwise tell the
+human, and suggest a review of the merge commit.
+
+**If it reports `RERATE`**, code changed after the PR was rated, so nobody knows whether it still
+may merge. Never edit the `Rated:`, `Criticality:` or `Conflict fix reviewed:` line to get past this. In the pipeline, stop
+and return `RERATE: <reason>`. Otherwise tell the human, and suggest a review and then
+`/summarize` on the same branch.
+
+**If it reports `NOT_APPROVED`**, the PR is high or critical and its approval is missing, or is
+older than the rating. In the pipeline, stop and return `NOT_APPROVED: <reason>`, and never post
+an approval. Otherwise follow the Preconditions above.
 
 ## Step 3 — Merge
 
-Run `gh pr merge <pr> --merge` yourself, and confirm the state is `MERGED`
+Run the exact `gh pr merge` command that `prepare` printed. Its `--match-head-commit` makes GitHub
+refuse if anything was pushed since the check; if so, run `prepare` again. In epic modes, which
+skip `prepare`, run `gh pr merge <pr> --merge`. Do it yourself, and confirm the state is `MERGED`
 with `gh pr view <pr> --json state`. Never infer it from an exit code.
 
 ## Step 4 — Teardown

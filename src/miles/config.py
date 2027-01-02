@@ -18,11 +18,13 @@ directory. A blank one is refused, since it would mean the repo root itself.
 ``backup_dir`` is different: blank means unset, and a relative one is left as
 it is, for the code that uses it to refuse.
 
-The Claude API key, the iCloud username, the iCloud app-specific password and the
-backup passphrase are held as pydantic secrets, so printing the settings never
-shows them, and a blank or whitespace-only value counts as unset.
+The Claude API key, the iCloud username, the iCloud app-specific password, the
+backup passphrase and the Garmin API key are held as pydantic secrets, so printing
+the settings never shows them, and a blank or whitespace-only value counts as
+unset.
 """
 
+from datetime import date
 from decimal import Decimal
 from enum import Enum, StrEnum
 from pathlib import Path
@@ -138,6 +140,18 @@ class Settings(BaseSettings):
     backup_keep_monthly: int = Field(default=6, ge=0)
     """Monthly backups to keep (``MILES_BACKUP_KEEP_MONTHLY``)."""
 
+    garmin_api_key: SecretStr | None = None
+    """Garmin Personal API key (``MILES_GARMIN_API_KEY``).
+
+    ``None`` when unset or blank.
+    """
+
+    garmin_key_expires: date | None = None
+    """Day the Garmin key expires (``MILES_GARMIN_KEY_EXPIRES``), as YYYY-MM-DD.
+
+    Optional. ``None`` when unset or blank.
+    """
+
     @property
     def backup_setup(self) -> BackupSetup:
         """Whether backups are on, off or incomplete."""
@@ -152,6 +166,8 @@ class Settings(BaseSettings):
         "icloud_app_password",
         "backup_dir",
         "backup_passphrase",
+        "garmin_api_key",
+        "garmin_key_expires",
         mode="before",
     )
     @classmethod
