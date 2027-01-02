@@ -170,3 +170,12 @@ The setup, the `start`, `stop`, `save`, `draft`, `sent` and `saved` commands, an
 **Not yet.** The code is approved, includes `main` as of b781f42, and passes CI. What remains is to run Verify on the laptop, including rows 16 and 17, and to do the formal review in §1.1.
 
 No further changes are suggested before merging. The gaps in §4.5 can wait.
+
+## Cloud handoff
+Issue: #220
+PR: #410
+Branch: feat/issue-220-design-system-chat
+Base: main
+Plan: plan/issue-220-design-system-chat.md
+Reviewed: b781f426416139b5ff984802f4158eafc6d6f68f
+Needs Verify: 16, 17
