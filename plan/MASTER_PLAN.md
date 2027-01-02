@@ -357,6 +357,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2027-01-02: I rely on no phone alerts from Reminders, so retiring it needs none.
 - 2027-01-02: MILES may store a short one-way mark of the Garmin key, to notice when I replace it (#462).
 - 2027-01-02: The milestone review dashboard is dropped, because Home shows my hours and the monthly review covers the rest. Blocking apps and the knowledge base stay parked.
+- 2027-01-03: When a built PR only needs a clash with newer code fixed, or its database migration re-pointed, it is sent back without asking me. It still gets a new review and its tests, and high-rated PRs still need my approval.
+- 2027-01-03: The bigger parking feature (#436) waits until the parking trial ends on 2027-01-10. Until then, MILES reads and adds to the parking journal through the chat (#512).
+- 2027-01-03: Adding and correcting hours by hand (#509) is the next database change to merge, so that missing hours don't skew the trial.
 
 ## Open questions
 
