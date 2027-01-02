@@ -398,7 +398,7 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 - **What code can't catch.** Closing remarks or a stray code fence after `REPLACE:` read as replacement text. Only the owner's review of the draft catches them.
 - **The caller checks the outcome first.** A reply that was cut off can still parse, so a `truncated` or `refused` one must never get here.
 - **What is sent for a draft.** The sections' raw lines, each labelled with a number and its heading path, the date and time that `build_prompt` always adds, and the request. Text before a document's first heading is labelled "Text before the first heading", because a document's title can come from its file name, which is never sent. Selection still matches on the title, and the draft keeps it.
-- **No call without a section.** No document gives `change_no_documents`. Documents with no section that fits the budget give `change_no_section`, the same code as Claude's `NONE`.
+- **No call without a section.** No document gives `change_no_documents`. Documents with no section that fits the budget give `change_no_section`, the same code as Claude's `NONE`. Claude is also told to answer `NONE` when a request needs changes in more than one place, so the message shown for this code has to cover that too.
 
 ### Part selection
 

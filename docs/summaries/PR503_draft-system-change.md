@@ -78,3 +78,12 @@ The commands were run once while writing this table, to get the expected output 
 
 ## 8. Recommendation
 Ready to merge. No further changes suggested on this branch.
+
+## Cloud handoff
+Issue: #421
+PR: #503
+Branch: feat/issue-421-draft-system-change
+Base: main
+Plan: plan/issue-421-draft-system-change.md
+Reviewed: 7e303cea68df8b60f5f35739e22e0ed4a13f9df5
+Needs Verify: none
