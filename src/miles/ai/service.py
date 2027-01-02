@@ -49,6 +49,7 @@ __all__ = [
     "AIResult",
     "AIService",
     "AIUnavailable",
+    "DESIGN_DRAFT",
     "BudgetRefused",
     "ClientBuildFailed",
     "NoApiKey",
@@ -69,6 +70,9 @@ _OUTCOMES: Mapping[str, Outcome] = MappingProxyType(
 )
 """Stop reasons that aren't ``ok``."""
 
+DESIGN_DRAFT = "design_draft"
+"""The request type that gets the longer output limit."""
+
 _AI_LOCK = threading.Lock()
 """Shared by every service in the process, so it is never one per instance."""
 
@@ -85,7 +89,8 @@ class AIRequest:
     messages: tuple[Turn, ...] = field(repr=False)
 
     max_output_tokens: int
-    """Lowered to the budget state's limit when that is smaller."""
+    """Lowered to the budget state's limit for ``request_type`` when that is
+    smaller."""
 
 
 @dataclass(frozen=True)
@@ -209,7 +214,13 @@ class AIService:
             raise BudgetRefused(decision.refusal)
         downgraded = decision.action == "downgrade"
         model = MODELS["standard" if downgraded else request.quality]
-        max_tokens = min(request.max_output_tokens, limits_for(state).max_output_tokens)
+        limits = limits_for(state)
+        limit = (
+            limits.design_output_tokens
+            if request.request_type == DESIGN_DRAFT
+            else limits.max_output_tokens
+        )
+        max_tokens = min(request.max_output_tokens, limit)
         rate = self._settings.ai_nzd_per_usd
         worst_case = pricing.worst_case_cost(
             model,

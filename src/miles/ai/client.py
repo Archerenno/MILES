@@ -10,7 +10,8 @@ Safety rules, each pinned by tests:
   no ``ANTHROPIC_*`` variable, stored sign-in or federation set-up changes the
   outgoing request. The key goes in ``x-api-key``; ``Authorization`` and
   ``anthropic-beta`` are always removed.
-- One request per ``send``: no retries, and a 60-second timeout.
+- One request per ``send``: no retries, and a 60-second timeout, or 240 seconds
+  for a long reply.
 - A failure never carries the SDK's error, the server's message or the key:
   ``AIUnavailable`` holds only a category, the error's class name and whether
   the call may have been billed, and is raised outside the ``except`` block so
@@ -29,6 +30,11 @@ from pydantic import SecretStr
 
 CLAUDE_API_URL = "https://api.anthropic.com"
 REQUEST_TIMEOUT_SECONDS = 60.0
+
+LONG_REPLY_TOKENS = 2_000
+"""A request allowed more output than this gets the longer timeout."""
+
+LONG_REPLY_TIMEOUT_SECONDS = 240.0
 THINKING_EFFORT = "low"
 
 Role = Literal["user", "assistant"]
@@ -239,6 +245,8 @@ class AnthropicClaudeClient:
         }
         if system:
             request["system"] = system
+        if max_tokens > LONG_REPLY_TOKENS:
+            request["timeout"] = LONG_REPLY_TIMEOUT_SECONDS
         failure: AIUnavailable | None = None
         try:
             reply = _to_reply(self._sdk.messages.create(**request))  # type: ignore[call-overload]

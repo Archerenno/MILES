@@ -23,6 +23,8 @@ import {
 } from "../api/chat";
 import { ApiError } from "../api/client";
 import { ClearDialog, clearProblem } from "../chat/ClearDialog";
+import { clearSavedDesign, startDesign, useDesign } from "../chat/design";
+import DesignSystem from "../chat/DesignSystem";
 import { reasonFor } from "../chat/failures";
 import ChatSources from "./ChatSources";
 import ChatSpend from "./ChatSpend";
@@ -75,6 +77,15 @@ const DOCUMENT_NOTICES: Record<Exclude<ChatStatus["document"], "loaded">, string
 
 /** Typed as the whole message, "/clear" clears the chat and is never sent to MILES. */
 const isClearCommand = (text: string) => text.trim().toLowerCase() === "/clear";
+
+/**
+ * "/design" and a goal designs a system, and is never sent as a message. Returns the goal, empty
+ * for "/design" alone, or null when the text is something else.
+ */
+function designGoal(text: string): string | null {
+  const match = /^\/design(?:\s+([^]*))?$/i.exec(text.trim());
+  return match && (match[1] ?? "");
+}
 
 interface Outgoing {
   text: string;
@@ -198,7 +209,7 @@ export default function Chat() {
   const [retrying, setRetrying] = useState<number | null>(null);
   const [retryProblem, setRetryProblem] = useState<{ id: number; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  /** Why the last "/clear" got nowhere. */
+  /** Why the last command got nowhere. */
   const [commandProblem, setCommandProblem] = useState<string | null>(null);
   const clearing = useRef(false);
   const [sendFailed, setSendFailed] = useState(false);
@@ -277,15 +288,21 @@ export default function Chat() {
   /** The key notice stops messages only: a question is still answered. */
   const blocked = keyNotice !== undefined && view === "message" && !isClearCommand(draft);
 
+  const design = useDesign();
+
   // Oldest first. A message still being sent is the newest thing there is.
   const resolved = questions.filter((question) => question.status !== "pending");
   const items = [
     ...messages.map((message) => ({ at: message.created_at, message, question: undefined })),
     ...resolved.map((question) => ({ at: question.created_at, question, message: undefined })),
+    // With neither, the item is the design.
+    ...(design.at === null ? [] : [{ at: design.at, message: undefined, question: undefined }]),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const shownQuestions = resolved.map((question) => question.id).join();
   const last = items.at(-1);
-  const lastRow = last && (last.message ? `m${last.message.id}` : `q${last.question.id}`);
+  const lastRow =
+    last &&
+    (last.message ? `m${last.message.id}` : last.question ? `q${last.question.id}` : "design");
 
   function toEnd() {
     if (log.current) {
@@ -495,14 +512,14 @@ export default function Chat() {
   }
 
   // The focus follows what the keys act on. It is never taken from outside Chat, from "Try
-  // again" or "Clear chat", where Enter means something else, or from an open dialog.
+  // again" or "Clear chat", where Enter means something else, from a design or from an open dialog.
   useLayoutEffect(() => {
     const active = document.activeElement;
     const elsewhere =
       active &&
       active !== document.body &&
       (!card.current?.contains(active) ||
-        active.matches(".chat-heading button, .chat-log button"));
+        active.matches(".chat-heading button, .chat-log button, .design, .design *"));
     if (elsewhere || document.querySelector("dialog[open]")) {
       return;
     }
@@ -510,6 +527,26 @@ export default function Chat() {
   }, [view, set.at]);
 
   useFocusAfterDialog(focusView);
+
+  /** From the design back to the box. `key` is what did it: still held, it isn't typing. */
+  function leaveDesign(key: string | null) {
+    box.chosenBy.current = key;
+    focusView();
+  }
+
+  // Designing spends from the same budget, so the spend is read again after each paid step.
+  const designSpending = design.busy === "asking" || design.busy === "drafting";
+  const wasSpending = useRef(designSpending);
+
+  useEffect(() => {
+    if (wasSpending.current && !designSpending) {
+      getChatStatus().then(
+        (read) => setSpend({ budget: read.budget, readAt: new Date().toISOString() }),
+        () => {},
+      );
+    }
+    wasSpending.current = designSpending;
+  }, [designSpending]);
 
   useEffect(() => {
     if (unsent !== null && view === "message") {
@@ -550,8 +587,20 @@ export default function Chat() {
       await clearByCommand();
       return;
     }
-    // Only messages need Claude: an answer is sent with no key.
-    if (pending || keyNotice) {
+    // Messages and designs need Claude: an answer is sent with no key.
+    if (keyNotice) {
+      return;
+    }
+    const goal = designGoal(text);
+    if (goal !== null) {
+      const problem = startDesign(goal);
+      setCommandProblem(problem);
+      if (problem === null) {
+        setDraft("");
+      }
+      return;
+    }
+    if (pending) {
       return;
     }
     setDraft("");
@@ -674,6 +723,7 @@ export default function Chat() {
 
   function onCleared() {
     epoch.current += 1;
+    clearSavedDesign();
     setMessages([]);
     setOlder(NO_OLDER);
     setOlderFailed(false);
@@ -813,8 +863,14 @@ export default function Chat() {
                 retryProblem={retryProblem?.id === message.id ? retryProblem.text : undefined}
                 onRetry={(id) => void retry(id)}
               />
-            ) : (
+            ) : question ? (
               <QuestionRow key={`question-${question.id}`} question={question} />
+            ) : (
+              <DesignSystem
+                key={`design-${design.shown}`}
+                design={design}
+                onLeave={leaveDesign}
+              />
             ),
           )}
           {outgoing && <MessageRow role="owner" text={outgoing.text} sentAt={outgoing.sentAt} />}

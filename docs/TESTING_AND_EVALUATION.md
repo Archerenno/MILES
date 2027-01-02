@@ -37,7 +37,7 @@ It's ready when `http://127.0.0.1:8775/api/health` returns 200. Ctrl+C stops it.
 
 Where a row says to hold a key, keep it down for about two seconds. In Playwright, call `keyboard.down(key)` about ten times and then `keyboard.up(key)`: every `down` after the first is sent as a repeat. `keyboard.press` with a delay sends none.
 
-For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51).
+For Chat rows, start the fake-Claude backend on port 8775 instead, with `npm run fake-claude -- --port 8775`: it uses a temporary database and an invented system document, and never needs a key or spends money (§51). For designing a system, use the script of §73 instead, because the canned reply isn't a list of questions.
 
 For Calendar rows and screenshots, start the fake-calendar backend on port 8775 instead, in Git Bash from the worktree root:
 
@@ -125,6 +125,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 68. [Manual Editable Documents Testing (dev/test-only)](#68-manual-editable-documents-testing-devtest-only)
 69. [Manual System Change Store Testing (dev/test-only)](#69-manual-system-change-store-testing-devtest-only)
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
+73. [Manual Design a System Testing (dev/test-only)](#73-manual-design-a-system-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6154,3 +6155,7 @@ Covers the `system_change` table and the draft store (PR #433, issue #422). The 
 ## 70. Manual Backup Restore Check Testing (dev/test-only)
 
 Covers opening, unpacking and checking a backup file (PR #407, issue #366). The rows are in [`manual-tests/backup-restore-check.md`](manual-tests/backup-restore-check.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 73. Manual Design a System Testing (dev/test-only)
+
+Covers designing a system in Chat with `/design`: the command, the questions, the draft, revising, approving and discarding (PR #410, issue #220). The rows are in [`manual-tests/design-system-chat.md`](manual-tests/design-system-chat.md), with their own stand-in for Claude. Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup` and `npm run build`.

@@ -309,6 +309,11 @@ p {
   gap: var(--space-2);
 }
 
+/* Keeps the buttons together at the right when the spend line isn't there. */
+.chat-heading h1 {
+  margin-right: auto;
+}
+
 /* Secondary buttons in the card: the height of the other controls. */
 .chat-heading .button,
 .message-failed .button {
@@ -454,6 +459,68 @@ p {
 .card p.chat-error,
 .card p.dialog-error {
   color: var(--color-attention);
+}
+
+/* A design in the conversation: the command as typed, then what MILES made of it. */
+.design-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* Model output as written: Markdown is shown as text, never rendered. */
+.design-draft {
+  white-space: pre-wrap;
+}
+
+.design-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.design-question legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.design-question .text-field {
+  flex: none;
+}
+
+.design-choices {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+
+.design-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+}
+
+.design-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--color-highlight);
+}
+
+.design-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.design-actions .button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-small);
+  text-transform: lowercase;
 }
 
 .composer {

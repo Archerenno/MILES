@@ -91,6 +91,14 @@ The owner hasn't approved this look. It was merged as a proposal, to adjust afte
 - **Clear chat:** at the far right of the heading row, after the spend line when that shows, only when there are messages. Its dialog ("Dialog" above) says that the messages leave the screen and stay saved, then has "clear" and "cancel". It opens with the focus on "cancel", and neither button is the main one. Typing `/clear` as the whole message and sending it clears at once, without the dialog.
 - **Older messages:** they load on reaching the top, and what was in view stays put. A failed load is a line in the attention colour above the text box.
 
+## Designing a system (proposed in #220, not yet confirmed by the owner)
+
+- **Starting it:** `/design` and a goal, sent in the chat box. There is no button and no separate screen. `/design` alone goes back to the design under way.
+- **Layout:** one entry in the conversation, placed by when it last changed: the command as typed under "you" and the time, then the questions, the draft or the saved line. Below those are a status or error line and one row of 44px buttons, the main action first. The conversation scrolls, not the entry. `Esc` goes to the chat box.
+- **Focus:** the entry takes it when `/design` is sent, and each new part starts at the top of the conversation's view. It never takes it from the chat box.
+- **Questions:** each is a line of main text, its suggestions as radio buttons in a wrapping row, then a field for an own answer.
+- **Draft:** plain text as written, with line breaks kept and Markdown not rendered, at its full length. It takes the focus. Below it is the field "What should change?". A line of text above the draft says when the smaller model wrote it.
+
 ## Calendar (proposed in #5, not yet confirmed by the owner)
 
 The week and day views at `/calendar`. No approved design covers a calendar, so this follows the rules above until the owner has seen it.
