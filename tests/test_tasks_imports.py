@@ -97,7 +97,7 @@ def test_importing_tasks_loads_no_http_window_or_higher_layer() -> None:
     code = (
         "import sys, miles.tasks, miles.tasks.clock, miles.tasks.runtime\n"
         "import miles.tasks.errors, miles.tasks.ordering, miles.tasks.service\n"
-        "import miles.tasks.catchup\n"
+        "import miles.tasks.catchup, miles.tasks.queries\n"
         "banned = ('fastapi', 'starlette', 'miles.api', 'miles.cli',\n"
         "          'miles.server', 'miles.desktop', 'webview', 'miles.ai',\n"
         "          'miles.calendar', 'miles.timer')\n"
