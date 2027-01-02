@@ -22,7 +22,8 @@ sections 2.5, 3.4 and 4 (privacy, cost), risks 9 to 13, 32 and 33.
 ## Approach
 
 - `ai/context.py`: `build_prompt` takes `instructions` (default: the chat prompt) and
-  the data rules move to `_DATA_RULES`, the same shape as PR #410.
+  the data rules move to `_DATA_RULES`, the same shape as PR #410. The drafting
+  instructions sit there too, so the system prompt is still written in one module.
 - `ai/drafting.py` (new): `draft_change(settings, engine, ai, request)` returns a
   `ChangeDraft` or a `DraftFailure`. It doesn't import `ai.conversation`.
 - `DraftFailure` (in `ai/drafted_edit.py`) gains `change_no_documents`.

@@ -52,6 +52,9 @@ class DraftFailure(StrEnum):
 
     UNUSABLE = "change_unusable"
 
+    NO_DOCUMENTS = "change_no_documents"
+    """There is no system document to change, so nothing was sent."""
+
 
 @dataclass(frozen=True, slots=True)
 class SentSection:
