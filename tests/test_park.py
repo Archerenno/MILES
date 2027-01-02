@@ -370,7 +370,8 @@ def test_a_file_that_keeps_changing_is_left_to_the_other_program(
 def test_park_works_with_no_key_and_a_used_up_budget(
     settings: Settings, engine: Engine
 ) -> None:
-    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+    capped = settings.model_copy(update={"ai_hard_stop": True})
+    with TestClient(create_app(capped), base_url="http://127.0.0.1") as client:
         with Session(engine) as session:
             session.add(
                 AICall(
