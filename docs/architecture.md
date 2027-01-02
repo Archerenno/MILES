@@ -378,13 +378,28 @@ The rules engine's audit log (#7) is separate, and this history doesn't replace 
 
 ### Editable documents
 
-`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out), and nothing calls it yet (system changes, #146).
+`miles.ai.editable` is the lossless side of the system documents, for code that writes them back. The loaders above and below drop the BOM, line endings and heading lines, so never write back what they return. It is pure (bytes in, values or bytes out). Only `miles.ai.drafted_edit`, which parses and checks Claude's drafted edit, uses it so far. `miles.ai.editable_files` finds the documents that may be changed and loads each into this model; nothing calls either yet (system changes, #146).
 
 - **Model.** `read_document(data)` keeps the bytes, their SHA-256, the BOM flag and every line with its own ending. Invalid UTF-8 gives `editable=False`, never replacement characters. `sections` gives each section's heading path, title and line numbers, heading line included, using `find_sections` from `miles.ai.documents`, the one place that knows what a heading and a code fence are.
 - **Edit.** `replace_lines` changes one line range and raises `EditError` rather than write anything else. Its docstring has the rules for line endings and the final newline. Callers must handle that error even for a valid range: removing the lines between one that ends in a lone CR and a blank LF line would merge the two, so it is refused.
 - **Undo restores a saved copy of the bytes**, never a reverse `replace_lines`. New lines take the ending of the line before them, so in a file with mixed endings a reverse edit may not give the original bytes back.
 - **Stored text.** `lines_to_text` and `text_to_lines` are the one conversion between a run of lines and the text to store and show.
 - **No text** appears in a `repr` or an exception.
+- **Which documents** (`load_editable_documents`, fresh every time): `active-system.md`, then the other `.md` and `.txt` files directly in `systems/`, then those in `systems/designed/`. No other subfolder and no name starting with `.`. This includes documents about paid work.
+- **Stricter than chat, because it leads to a write.** Left out without a word: links and junctions (`systems/` and `designed/` themselves too), files that aren't regular, are over 1 MiB, aren't valid UTF-8 or hold a NUL byte (possibly UTF-16, which a write would corrupt), and names that aren't valid text. So chat can read a linked `active-system.md` that can't be changed. Blank files are listed. `check_private_dir` runs on the private folder, both folders and each file; an unsafe or failed check on the private folder gives no documents, and its reason is dropped because it names a folder.
+- **Key.** The path relative to `systems/`, with forward slashes. It is private: never log it, put it in an error or send it to Claude. `load_editable_document(settings, key)` only compares it with the listed keys. Never build a path from a key; use the document's `path`, which passed every check.
+- **Title.** "Active system" for the active document, otherwise `system_title` in `miles.ai.files`, the one title rule, shared with chat. Two documents can have the same title.
+
+### Drafted edits
+
+`miles.ai.drafted_edit` decides whether Claude's reply to a request for a system change is a usable edit. `parse_drafted_edit(reply, sent)` is pure. It returns a checked `DraftedEdit`, or a `DraftFailure` whose value is the chat's failure code. The reply format is in the module's docstring.
+
+- **It never guesses.** Anything outside the format makes the whole reply unusable. The lines to replace must be in the named section exactly once, compared exactly apart from line endings. Don't loosen this by normalising spaces, quotes or list markers: a near match could change the wrong rule.
+- **The draft is the smallest range that differs,** as line numbers of the raw file that `replace_lines` takes directly. Those numbers hold only for bytes whose hash is `base_sha256`, so check that before applying. An edit `replace_lines` would refuse is unusable.
+- **Lines that look like the format.** A section with a line that starts like `SECTION:` or `CONFLICT:`, or is only `FIND:` or `REPLACE:`, indented or not, can't be edited by request, because the reply couldn't be split with certainty.
+- **Blank lines count** inside both blocks, including one before the first `CONFLICT` and at the end of the reply.
+- **What code can't catch.** Closing remarks or a stray code fence after `REPLACE:` read as replacement text. Only the owner's review of the draft catches them.
+- **The caller checks the outcome first.** A reply that was cut off can still parse, so a `truncated` or `refused` one must never get here.
 
 ### Part selection
 
