@@ -87,3 +87,12 @@ Run the setup block at the top of `docs/manual-tests/garmin-package.md` once fir
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once Verify has run on the laptop. No further changes suggested.
+
+## Cloud handoff
+Issue: #451
+PR: #491
+Branch: feat/issue-451-garmin-package-foundation
+Base: main
+Plan: plan/issue-451-garmin-package-foundation.md
+Reviewed: 91106b18fd54a6d565aed477ba51390fdce0f695
+Needs Verify: none
