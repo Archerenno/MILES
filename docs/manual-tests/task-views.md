@@ -58,7 +58,7 @@ def checklist(title):
     db.flush()
 
 def show(tasks):
-    "One line: each title, with its subtasks in brackets and * for a stored block."
+    "One line: each title, with its subtasks in brackets and * for a task reported as blocked."
     def name(t):
         inner = "(" + " ".join(map(name, t.subtasks)) + ")" if t.subtasks else ""
         return t.title + ("*" if t.is_blocked else "") + inner
@@ -85,7 +85,7 @@ run() { uv run python "${TEMP:-/tmp}/miles-pr506/run.py" "$1"; }
 echo ready
 ```
 
-`run` is a shell function, so run the block again in a new terminal. `show()` prints one line of titles: a parent's subtasks follow it in brackets, and `*` marks a stored block. All dates are in June 2031. A traceback in any row is a failure. When finished, `rm -rf "${TEMP:-/tmp}/miles-pr506"`.
+`run` is a shell function, so run the block again in a new terminal. `show()` prints one line of titles: a parent's subtasks follow it in brackets, and `*` marks a task reported as blocked (never a done task or a parent). All dates are in June 2031. A traceback in any row is a failure. When finished, `rm -rf "${TEMP:-/tmp}/miles-pr506"`.
 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
@@ -103,3 +103,5 @@ echo ready
 | 12 | The counts: a parent with three subtasks is one open task and three unit tasks. Checklist tasks aren't counted | `run $'l = s.create_list(db, "L")\np = add("p", l)\nfor n in "xyz": sub(p, n)\nadd("i", due_date=D(3))\nadd("j")\nrep("r", D(9))\nchecklist("check")\no = q.overview(db, D(3))\nprint(o.inbox_open_count, o.due_count, o.recurring_count)\nfor x in o.lists: print(x.name, x.open_count, x.open_unit_count)'` | 2 lines: `2 1 1`, `L 1 3` | cli |
 | 13 | Every tag in use is listed once, in order | `run $'add("a", tags=["pc", "phone"])\nadd("b", tags=["PC", "home"])\nprint(q.tag_names(db))'` | `['home', 'pc', 'phone']` | cli |
 | 14 | A list of 500 tasks loads quickly | `run $'l = s.create_list(db, "L")\nfor n in range(500): db.add(Task(title=f"t{n}", place="list", list_id=l.id, position=n))\ndb.commit()\nstart = time.perf_counter()\nrows = q.list_tasks(db, l.id)\nprint(len(rows), time.perf_counter() - start < 0.3)'` | `500 True` | cli |
+| 15 | A done task that was once blocked isn't blocked, and as a done subtask it doesn't make its open parent blocked | `run $'p = add("p")\nblock(p)\nx = sub(p, "x")\ndone(x)\ns.delete_task(db, x.id)\nprint(p.status, p.blocked_reason)\nshow(q.inbox_tasks(db, status="done"))\nfor value in (True, False): show(q.inbox_tasks(db, status="all", blocked=value))\no = add("o")\nsub(o, "y")\ns.move_task(db, p.id, place="subtask", parent_id=o.id)\nfor value in (True, False): show(q.inbox_tasks(db, blocked=value))'` | 6 lines: `done waiting`, `p`, `nothing`, `p`, `nothing`, `o(y p)` | cli |
+| 16 | A parent's own earlier block is ignored while it has subtasks | `run $'p = add("p", due_date=D(1))\nblock(p)\nshow(q.inbox_tasks(db))\nsub(p, "x", due_date=D(1))\nprint(p.blocked_reason)\nshow(q.inbox_tasks(db))\nshow(i.task for i in q.due_view(db, D(3)))\nfor value in (True, False): show(q.inbox_tasks(db, blocked=value))'` | 6 lines: `p*`, `waiting`, `p(x)`, `p(x)`, `nothing`, `p(x)` | cli |
