@@ -98,7 +98,8 @@ number in your final message.
 - Do not update the permanent project documentation or generate new
   documentation. Those edits are drafted at Summarize and only committed at
   Finish, so they reflect the final shipped state. You focus on code and
-  tests.
+  tests. Exception: documentation the issue itself asks for is part of the
+  build, so write it. The reviewer declines the PR without it.
 - If you discover the plan is wrong or incomplete, stop and report the gap
   rather than silently diverging.
 - If the revision is a **verification failure** (rows from the summary's

@@ -37,7 +37,7 @@ write this code and you must not assume it is correct.
      once per deleted row), queries inside loops, and unbounded reads. Decline
      if an ordinary operation would take seconds. Don't decline over tables
      that stay small or speed nobody would notice.
-4. Post your verdict as review comments on the PR.
+4. State your verdict in your final message. Don't post anything on the PR.
 
 ## Thorough mode
 
@@ -73,6 +73,17 @@ Decline for any uncovered edge case that could corrupt data, produce a wrong
 result a user would act on, or make an ordinary operation take seconds. Note
 lesser gaps without declining.
 
+## Conflict fixes
+
+If you are given `CONFLICT_FIX: <merge commit>`, the PR was already approved and then had conflicts
+with its base fixed by hand. Look at what was done by hand with
+`git show --remerge-diff <merge commit>`, and check that both sides' behaviour survives. You don't
+need to review the rest of the PR again. If you approve, add one line just before your decision:
+- `CONFLICT_ONLY`: it only combines the two sides. What this PR does, and how it is built, is the
+  same as before.
+- `CHANGES_PR: <what>`: it changes how the software works or how it is built. If you're unsure,
+  use this one. The PR's summary and rating are then redone.
+
 ## Decision
 
 - Approve only when every acceptance criterion is met and CI is green.
@@ -89,11 +100,12 @@ lesser gaps without declining.
   branches.
 - Do NOT let the agent after this make changes to the code. After the review is complete, the human must look over the review comments and decide whether to approve or request changes. Exception: when run by `/autoship`, the orchestrator sends a DECLINED verdict straight back to the Execution agent, so make your numbered change list complete and actionable on its own.
 - Do NOT fail a PR for missing or wrong documentation in `docs/`, `README.md` or the summary. Other stages write those. If you find a wrong or stale statement there, list it just before your final decision under a line `DOC_FIXES:`, one per item: the file, the wrong text and the exact replacement. They are applied before the merge. Exception: documentation the issue itself asks for is a deliverable, so decline if it is missing or wrong.
+- Do NOT decline because the branch is behind its base, or because it conflicts only in `docs/` or `README.md`. The merge stage brings the base in, resolves those and re-runs the checks. Do decline if other files conflict, or if you find that code or tests break once the base is merged in, and say which.
 
 ## Output contract
 
-- A posted review, approve or request-changes, with explicit reasoning. At the end of your ooutput, write: APPROVED or DECLINED depending on the outcome
+- A review in your final message, approve or request-changes, with explicit reasoning. End it with APPROVED or DECLINED, depending on the outcome.
 - If approved, state clearly that the branch is ready for the Summarize stage.
 - State the PR# you have just reviewed, and the planning document you used to verify it.
-- Do NOT attempt to approve the PR or add any comments, just state your output in the terminal/standard output.
+- Do NOT approve the PR on GitHub or comment on it.
 
