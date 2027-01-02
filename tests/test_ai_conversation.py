@@ -16,7 +16,7 @@ from sqlmodel import Session, col, select
 from fake_claude import FakeClaudeClient, SentRequest, make_reply
 from miles.ai import conversation, service
 from miles.ai.client import AIUnavailable, Category, Reply, Turn
-from miles.ai.context import DataSection
+from miles.ai.context import CalendarSight, DataSection
 from miles.ai.conversation import (
     AI_FAILURE_CODES,
     FAILURE_CODES,
@@ -1155,6 +1155,20 @@ def test_deleting_the_conversation_during_the_call(
     assert result.reply is not None
     assert result.owner_message.id is not None
     assert result.owner_message.id > deleted_message
+
+
+@pytest.mark.parametrize("retried", [False, True], ids=["send", "retry"])
+def test_the_calendar_sight_reaches_the_request(chat: Chat, retried: bool) -> None:
+    calendar = CalendarSight(tomorrow=False, as_of=NOW, incomplete=True)
+    client = FakeClaudeClient()
+    if retried:
+        chat.retry(client, chat.failed(), calendar=calendar)
+    else:
+        chat.send(client, calendar=calendar)
+    (request,) = client.requests
+    assert "the owner's calendar for today, one section per day" in request.system
+    assert "Some calendars may be missing" in request.system
+    assert "calendar or their tasks" not in request.system
 
 
 # Retry
