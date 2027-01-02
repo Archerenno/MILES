@@ -125,6 +125,9 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 68. [Manual Editable Documents Testing (dev/test-only)](#68-manual-editable-documents-testing-devtest-only)
 69. [Manual System Change Store Testing (dev/test-only)](#69-manual-system-change-store-testing-devtest-only)
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
+71. [Manual Drafted Edit Testing (dev/test-only)](#71-manual-drafted-edit-testing-devtest-only)
+72. [Manual Editable Document Reader Testing (dev/test-only)](#72-manual-editable-document-reader-testing-devtest-only)
+73. [Manual Garmin Package Testing (dev/test-only)](#73-manual-garmin-package-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6159,3 +6162,15 @@ Covers the `system_change` table and the draft store (PR #433, issue #422). The 
 ## 70. Manual Backup Restore Check Testing (dev/test-only)
 
 Covers opening, unpacking and checking a backup file (PR #407, issue #366). The rows are in [`manual-tests/backup-restore-check.md`](manual-tests/backup-restore-check.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 71. Manual Drafted Edit Testing (dev/test-only)
+
+Covers reading Claude's reply to a request for a system change, and refusing any reply that isn't a certain edit (PR #445, issue #420). The rows are in [`manual-tests/drafted-edit.md`](manual-tests/drafted-edit.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 72. Manual Editable Document Reader Testing (dev/test-only)
+
+Covers finding the system documents that may be changed and loading one by its key (PR #444, issue #419). The rows are in [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 73. Manual Garmin Package Testing (dev/test-only)
+
+Covers the Garmin provider contract, the pull window, the import guards and the fake provider (PR #491, issue #451). The rows are in [`manual-tests/garmin-package.md`](manual-tests/garmin-package.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
