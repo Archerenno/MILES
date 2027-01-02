@@ -1,6 +1,6 @@
 # Manual Hours Section Testing (dev/test-only)
 
-Covers the Hours section at `/hours` (PR #317, issue #296): the four tiles, `Alt H`, reloading, and what shows when a load fails. The days off card below the tiles is checked in [`days-off-controls.md`](days-off-controls.md). The figures themselves are checked in [`productive-hours.md`](productive-hours.md), and the palette in [`command-palette.md`](command-palette.md).
+Covers the Hours section at `/hours` (PR #317, issue #296): the four tiles, `Alt H`, reloading, and what shows when a load fails. The `Add work` and `Correct a block` buttons under the tiles are checked in [`manual-hours.md`](manual-hours.md). The days off card below them is checked in [`days-off-controls.md`](days-off-controls.md). The figures themselves are checked in [`productive-hours.md`](productive-hours.md), and the palette in [`command-palette.md`](command-palette.md).
 
 Start the UI dev server from "Local verification setup" in `docs/TESTING_AND_EVALUATION.md` (`$BASE_URL` is `http://localhost:5173`). Port 8775 must be free. All data is invented and lives in `$TEMP/miles-pr317`, never in a real database. Then run this block once in Git Bash on Windows, from the worktree root. It must end with `ready`.
 
