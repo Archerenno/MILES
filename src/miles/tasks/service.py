@@ -4,6 +4,9 @@ Table models don't validate, so every length, choice and range is checked here,
 for callers with and without HTTP. Refusals are ``TaskError``, raised before
 anything changes, with a fixed sentence that quotes no input.
 
+A checklist task is a generated copy: it can be worked on, edited and deleted,
+but stays where it is.
+
 Every function takes the caller's session, flushes and never commits. Positions
 are written by ``miles.tasks.ordering`` alone.
 
@@ -24,7 +27,9 @@ from datetime import date
 from typing import Any
 
 from sqlmodel import Session, col, or_, select
+from sqlmodel.sql.expression import Select
 
+from miles.db.checklists import ChecklistOccurrenceTask
 from miles.db.tasks import (
     BlockedReason,
     DeadlineType,
@@ -76,15 +81,33 @@ class Repeat:
     interval: int
 
 
-def _invalid(detail: str) -> TaskError:
+def invalid(detail: str) -> TaskError:
+    """The refusal of a value that isn't valid."""
     return TaskError(422, "validation_failed", detail)
 
 
-def _trimmed(value: str, maximum: int, detail: str) -> str:
+def trimmed(value: str, maximum: int, detail: str) -> str:
+    """``value`` trimmed, if 1 to ``maximum`` characters are left."""
     value = value.strip()
     if not 1 <= len(value) <= maximum:
-        raise _invalid(detail)
+        raise invalid(detail)
     return value
+
+
+def check_repeat(unit: str, interval: int) -> None:
+    """Refuse a repeat rule that can't be stored."""
+    if unit not in [choice.value for choice in RecurUnit]:
+        raise invalid("A task repeats in days, months or years.")
+    if not 1 <= interval <= MAX_INTERVAL:
+        raise invalid("A repeat interval is 1 to 999.")
+
+
+def _checklist_fixed() -> TaskError:
+    return TaskError(
+        409,
+        "checklist_task_fixed",
+        "A checklist task can't be moved, repeat or have subtasks.",
+    )
 
 
 def _get_list(session: Session, list_id: int) -> TaskList:
@@ -103,7 +126,7 @@ def _get_task(session: Session, task_id: int) -> Task:
 
 def _list_name(session: Session, name: str, list_id: int | None = None) -> str:
     """``name`` trimmed, if it is valid and no other list has it in any case."""
-    name = _trimmed(name, LIST_NAME_MAX, "A list name needs 1 to 80 characters.")
+    name = trimmed(name, LIST_NAME_MAX, "A list name needs 1 to 80 characters.")
     # In Python, because SQLite's lower() only folds ASCII.
     for other in session.exec(select(TaskList)):
         if other.id != list_id and other.name.casefold() == name.casefold():
@@ -114,14 +137,14 @@ def _list_name(session: Session, name: str, list_id: int | None = None) -> str:
 
 
 def _title(title: str | None) -> str:
-    return _trimmed(title or "", TITLE_MAX, "A title needs 1 to 200 characters.")
+    return trimmed(title or "", TITLE_MAX, "A title needs 1 to 200 characters.")
 
 
 def _notes(notes: str | None) -> str:
     """Notes as typed, with ``None`` as none."""
     notes = notes or ""
     if len(notes) > NOTES_MAX:
-        raise _invalid("Notes can have at most 10,000 characters.")
+        raise invalid("Notes can have at most 10,000 characters.")
     return notes
 
 
@@ -131,27 +154,27 @@ def _deadline(
     """The two columns to store. A date without a type is soft."""
     if due_date is None:
         if deadline_type is not None:
-            raise _invalid("A deadline type needs a due date.")
+            raise invalid("A deadline type needs a due date.")
         return None, None
     if not DUE_DATE_MIN <= due_date <= DUE_DATE_MAX:
-        raise _invalid("A due date must be between 2000 and 2100.")
+        raise invalid("A due date must be between 2000 and 2100.")
     if deadline_type is None:
         deadline_type = DeadlineType.SOFT.value
     if deadline_type not in [choice.value for choice in DeadlineType]:
-        raise _invalid("A deadline type is hard or soft.")
+        raise invalid("A deadline type is hard or soft.")
     return due_date, deadline_type
 
 
 def _rough_minutes(minutes: int | None) -> int | None:
     if minutes is not None:
         if not ROUGH_MINUTES_MIN <= minutes <= ROUGH_MINUTES_MAX:
-            raise _invalid("A rough length is 1 to 1440 minutes.")
+            raise invalid("A rough length is 1 to 1440 minutes.")
     return minutes
 
 
 def _tag_name(name: str) -> str:
     """``name`` as it is stored: trimmed and in lower case."""
-    return _trimmed(name.lower(), TAG_NAME_MAX, "A tag needs 1 to 40 characters.")
+    return trimmed(name.lower(), TAG_NAME_MAX, "A tag needs 1 to 40 characters.")
 
 
 def _tag_names(names: Iterable[str] | None) -> set[str]:
@@ -272,12 +295,8 @@ def _parent(session: Session, parent_id: int) -> Task:
         raise TaskError(
             409, "recurring_no_subtasks", "A repeating task can't have subtasks."
         )
-    if parent.place not in (TaskPlace.INBOX, TaskPlace.LIST):
-        raise TaskError(
-            409,
-            "parent_not_in_list",
-            "Only a task in the inbox or a list can have subtasks.",
-        )
+    if parent.place == TaskPlace.CHECKLIST:
+        raise _checklist_fixed()
     return parent
 
 
@@ -390,7 +409,7 @@ def _check_can_repeat(session: Session, task: Task) -> None:
     if task.place == TaskPlace.SUBTASK:
         raise TaskError(409, "subtask_not_recurring", "A subtask can't repeat.")
     if task.place == TaskPlace.CHECKLIST:
-        raise TaskError(409, "checklist_task_fixed", "A checklist task can't repeat.")
+        raise _checklist_fixed()
     if _has_subtasks(session, task.id):
         raise TaskError(
             409, "parent_not_recurring", "A task with subtasks can't repeat."
@@ -404,14 +423,14 @@ def _overdue(task: Task, policy: str | None, gear: int | None) -> dict[str, Any]
     if policy is _UNSET:
         policy = task.overdue_policy or OverduePolicy.MUST_DO.value
     if policy not in [choice.value for choice in OverduePolicy]:
-        raise _invalid("An overdue setting is must do, skip to next or low gears.")
+        raise invalid("An overdue setting is must do, skip to next or low gears.")
     if policy == OverduePolicy.LOW_GEARS:
         if gear is _UNSET:
             gear = task.overdue_gear_max
         if gear is None or not GEAR_MIN <= gear <= GEAR_MAX:
-            raise _invalid("Low gears needs a gear level from 0 to 99.")
+            raise invalid("Low gears needs a gear level from 0 to 99.")
     elif gear is not _UNSET and gear is not None:
-        raise _invalid("Only low gears takes a gear level.")
+        raise invalid("Only low gears takes a gear level.")
     else:
         gear = None
     return {"overdue_policy": str(policy), "overdue_gear_max": gear}
@@ -432,10 +451,7 @@ def _repeat_changes(
     unit, interval = old
     if recurrence is not _UNSET:
         unit, interval = recurrence.unit, recurrence.interval
-        if unit not in [choice.value for choice in RecurUnit]:
-            raise _invalid("A task repeats in days, months or years.")
-        if not 1 <= interval <= MAX_INTERVAL:
-            raise _invalid("A repeat interval is 1 to 999.")
+        check_repeat(unit, interval)
     changes = _overdue(task, policy, gear)
     changes["recur_unit"], changes["recur_interval"] = str(unit), interval
     # A task that didn't repeat had no rule, so this covers it too.
@@ -550,7 +566,7 @@ def _complete_occurrence(
 ) -> Task:
     """Record the current occurrence as done and move on to the next date."""
     if occurrence_due is None:
-        raise _invalid("Say which date of a repeating task is done.")
+        raise invalid("Say which date of a repeating task is done.")
     row = _occurrence(session, task.id, occurrence_due)
     if occurrence_due != task.due_date:
         # The same occurrence sent twice.
@@ -656,7 +672,7 @@ def block_task(
             "A task is blocked as unavailable, purchase or waiting.",
         )
     if (reason == BlockedReason.UNAVAILABLE) != (tag is not None):
-        raise _invalid("Name a tag when, and only when, something is unavailable.")
+        raise invalid("Name a tag when, and only when, something is unavailable.")
     if _has_subtasks(session, task_id):
         raise TaskError(
             409,
@@ -717,6 +733,8 @@ def move_task(
     it.
     """
     task = _get_task(session, task_id)
+    if task.place == TaskPlace.CHECKLIST:
+        raise _checklist_fixed()
     if task.place == TaskPlace.RECURRING and place == TaskPlace.LIST:
         raise TaskError(
             409, "recurring_not_listed", "A repeating task can't be put in a list."
@@ -744,7 +762,7 @@ def move_task(
             )
         destination = ordering.under_parent(parent_id)
     else:
-        raise _invalid("Move a task to the inbox, to one list or under one task.")
+        raise invalid("Move a task to the inbox, to one list or under one task.")
     old_parent_id = task.parent_id
     ordering.move(session, _container(task), destination, task, before_id)
     _update_parent_status(session, old_parent_id)
@@ -763,6 +781,14 @@ def delete_task(session: Session, task_id: int) -> int:
     subtasks = len(session.exec(query).all())
     parent_id = task.parent_id
     container = _container(task)
+    if task.place == TaskPlace.CHECKLIST:
+        link = session.exec(
+            select(ChecklistOccurrenceTask).where(
+                ChecklistOccurrenceTask.task_id == task_id
+            )
+        ).first()
+        if link is not None:
+            ordering.remove(session, ordering.links_of(link.occurrence_id), link)
     if container is None:
         session.delete(task)
     else:
@@ -770,3 +796,14 @@ def delete_task(session: Session, task_id: int) -> int:
     _delete_unused_tags(session)
     _update_parent_status(session, parent_id)
     return subtasks
+
+
+def delete_generated_tasks(session: Session, task_ids: Select) -> None:
+    """Delete checklist tasks whose occurrences are being deleted too.
+
+    ``task_ids`` selects them, so that any number fits in one query. Their link
+    rows go by the database's cascade, and aren't renumbered.
+    """
+    for task in session.exec(select(Task).where(col(Task.id).in_(task_ids))):
+        session.delete(task)
+    _delete_unused_tags(session)

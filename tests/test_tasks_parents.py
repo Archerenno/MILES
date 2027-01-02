@@ -303,7 +303,7 @@ def test_only_a_top_level_task_gets_subtasks(
     code = {
         "subtask": "parent_is_subtask",
         "recurring": "recurring_no_subtasks",
-        "checklist": "parent_not_in_list",
+        "checklist": "checklist_task_fixed",
     }[parent_is]
 
     for call in (

@@ -15,6 +15,11 @@ from typing import Any
 
 from sqlmodel import Session, col, select
 
+from miles.db.checklists import (
+    ChecklistItem,
+    ChecklistOccurrenceTask,
+    ChecklistSection,
+)
 from miles.db.tasks import Task, TaskList, TaskPlace
 from miles.tasks.errors import TaskError
 
@@ -57,6 +62,21 @@ def under_parent(parent_id: int) -> Container:
         Task,
         {"place": TaskPlace.SUBTASK.value, "list_id": None, "parent_id": parent_id},
     )
+
+
+def sections_of(template_id: int) -> Container:
+    """The sections of one checklist template."""
+    return Container(ChecklistSection, {"template_id": template_id})
+
+
+def items_of(section_id: int) -> Container:
+    """The items of one checklist section."""
+    return Container(ChecklistItem, {"section_id": section_id})
+
+
+def links_of(occurrence_id: int) -> Container:
+    """The task links of one checklist occurrence."""
+    return Container(ChecklistOccurrenceTask, {"occurrence_id": occurrence_id})
 
 
 def members(session: Session, container: Container) -> list[Any]:
@@ -103,6 +123,16 @@ def append(
     row.position = len(rows)
     session.add(row)
     _renumber(session, [*rows, row])
+    session.flush()
+
+
+def append_all(session: Session, container: Container, new: list[Any]) -> None:
+    """Add rows that are new at the end of ``container``, in the order given."""
+    rows = members(session, container)
+    for row in new:
+        _set(row, container.values)
+    # Numbers every new row, which has no position yet.
+    _renumber(session, [*rows, *new])
     session.flush()
 
 
