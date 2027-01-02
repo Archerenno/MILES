@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { Link, MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LAPSE_LOGGED } from "../activity/openLapseLog";
 import App from "../App";
 import type { TimerState } from "../api/timer";
 import type { Section } from "../sections/registry";
@@ -121,6 +122,17 @@ describe("timer readout", () => {
     await open();
 
     expect(line()).toBe(`1:05 | ${words}`);
+  });
+
+  it("loads again when a lapse is logged, without waiting for the minute", async () => {
+    serve(running(600));
+    await open();
+    serve(running(0));
+
+    act(() => void window.dispatchEvent(new Event(LAPSE_LOGGED)));
+    await pass(0);
+
+    expect(line()).toBe("0:00 | running");
   });
 
   it("counts on from the answer only while running", async () => {

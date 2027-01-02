@@ -1,8 +1,8 @@
 """The productive hours: on-task and off-task time by local day.
 
-Worked out from the stored runs, pauses and days off each time it is asked for,
-never from the activity history. Time is cut at the UTC instants of local
-midnights, so a day can last 23 or 25 hours.
+Worked out from the stored runs, pauses, days off and lapses each time it is
+asked for. Only the lapses come from the activity history. Time is cut at the UTC
+instants of local midnights, so a day can last 23 or 25 hours.
 """
 
 from collections.abc import Iterable
@@ -15,6 +15,7 @@ from sqlmodel import Session, col, select
 from miles.db import base
 from miles.db.timer import DayOff, WorkPause, WorkRun
 from miles.timer import rules
+from miles.timer.lapses import lapse_spans
 from miles.timer.localday import local_day, midnight
 
 
@@ -49,6 +50,8 @@ def read_hours(session: Session, *, zone: tzinfo | None = None) -> HoursSummary:
 
     on_task: list[rules.Span] = []
     off_task: list[rules.Span] = []
+    needs: list[rules.Span] = []
+    lapses = lapse_spans(session, edges[0])
     flagged = False
     for run, pauses in _runs_since(session, edges[0]):
         if rules.is_flagged(run, pauses, now):
@@ -57,13 +60,14 @@ def read_hours(session: Session, *, zone: tzinfo | None = None) -> HoursSummary:
         # As in the state read: a clock set back must not cut an earlier stretch.
         until = max(now, rules.stretch_start(run, pauses))
         on_task += rules.on_task_spans(run, pauses, until)
-        off_task += [
-            (p.started_at, until if p.ended_at is None else p.ended_at)
-            for p in pauses
-            if p.kind == "off_task"
-        ]
+        for p in pauses:
+            span = (p.started_at, until if p.ended_at is None else p.ended_at)
+            (off_task if p.kind == "off_task" else needs).append(span)
 
-    on_task = _merged(on_task)
+    # Cut after merging, so a run that overlaps another can't bring a lapse back.
+    on_task = rules.without(_merged(on_task), lapses)
+    # A lapse during a "need" pause stays a need.
+    off_task += rules.without(lapses, needs)
     by_day = {day: _inside(on_task, *bounds[day]) for day in days}
     off = set(
         session.exec(

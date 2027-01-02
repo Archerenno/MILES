@@ -27,6 +27,7 @@ from miles.timer.errors import (
     InvalidTimerValue,
     TimerRefused,
 )
+from miles.timer.lapses import lapse_spans
 
 IDLE = "idle"
 RUNNING = "running"
@@ -82,8 +83,8 @@ class _Open:
 
 
 def read_state(session: Session) -> TimerState:
-    """The state now. Reads only the open run and its pauses."""
-    return _state(_load_open(session), base.utc_now())
+    """The state now. Reads only the open run, its pauses and the lapses in it."""
+    return _state(session, _load_open(session), base.utc_now())
 
 
 def start(session: Session) -> TimerState:
@@ -95,7 +96,7 @@ def start(session: Session) -> TimerState:
     run = WorkRun(created_at=now, updated_at=now, started_at=now)
     session.add(run)
     session.flush()
-    return _state(_Open(run, []), now)
+    return _state(session, _Open(run, []), now)
 
 
 def pause(session: Session, kind: str) -> TimerState:
@@ -116,7 +117,7 @@ def pause(session: Session, kind: str) -> TimerState:
     session.add(opened)
     session.flush()
     current.pauses.append(opened)
-    return _state(current, now)
+    return _state(session, current, now)
 
 
 def resume(session: Session) -> TimerState:
@@ -127,7 +128,7 @@ def resume(session: Session) -> TimerState:
         raise TimerRefused(CODE_NOT_PAUSED)
     open_pause.ended_at = _not_before_stretch(current, now)
     session.flush()
-    return _state(current, now)
+    return _state(session, current, now)
 
 
 def stop(session: Session) -> FinishedRun:
@@ -163,13 +164,15 @@ def interval(session: Session) -> int | None:
 def just_started(session: Session) -> bool:
     """Whether a new work block has just started (for #122).
 
-    True while a run is running, has never been paused and is under its first
-    ``INTERVAL_SECONDS``.
+    True while a run is running, has never been paused or had a lapse and is under
+    its first ``INTERVAL_SECONDS``.
     """
     current = _load_open(session)
     if current is None or current.pauses:
         return False
-    state = _state(current, base.utc_now())
+    if lapse_spans(session, current.run.started_at):
+        return False
+    state = _state(session, current, base.utc_now())
     return state.state == RUNNING and state.on_task_seconds < rules.INTERVAL_SECONDS
 
 
@@ -244,11 +247,13 @@ def _finish(
     )
 
 
-def _state(current: _Open | None, now: datetime) -> TimerState:
+def _state(session: Session, current: _Open | None, now: datetime) -> TimerState:
     if current is None:
         return TimerState(state=IDLE, as_of=now)
     run, pauses, open_pause = current.run, current.pauses, current.pause
     stretch = rules.stretch_start(run, pauses)
+    # Read here, not with the run: a stop or a fix must not depend on the history.
+    lapses = lapse_spans(session, run.started_at)
     warn_in = flag_in = None
     if rules.is_flagged(run, pauses, now):
         name, until = FLAGGED, stretch
@@ -265,8 +270,8 @@ def _state(current: _Open | None, now: datetime) -> TimerState:
         pause_id=None if open_pause is None else open_pause.id,
         pause_kind=None if open_pause is None else open_pause.kind,
         stretch_started_at=stretch,
-        on_task_seconds=rules.on_task_seconds(run, pauses, until),
-        interval_seconds=rules.interval_seconds(run, pauses, until),
+        on_task_seconds=rules.on_task_seconds(run, pauses, until, lapses),
+        interval_seconds=rules.interval_seconds(run, pauses, until, lapses),
         warn_in_seconds=warn_in,
         flag_in_seconds=flag_in,
     )

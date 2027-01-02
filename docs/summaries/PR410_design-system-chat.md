@@ -111,7 +111,7 @@ The reviewers also noted that `docs/design.md` had no entry for this screen. It 
 - `docs/architecture.md`: a new "System design" part, a row in "Where code goes", the longer timeout and output limit, and the folder of designed systems among the files chat reads.
 - `docs/design.md`: the look of the screen, as a proposal.
 - `docs/conventions/backend.md`: designs go through `miles.ai.design`.
-- `docs/manual-tests/design-system-chat.md` (new) and §68 of `docs/TESTING_AND_EVALUATION.md`: the rows of §7 and the script they use.
+- `docs/manual-tests/design-system-chat.md` (new) and §73 of `docs/TESTING_AND_EVALUATION.md`: the rows of §7 and the script they use.
 - `docs/manual-tests/chat-other-files.md`: row 16 names the new folder.
 - `docs/TODO.md`: the gaps of §4, what the owner should try and confirm, and two older entries corrected.
 - `README.md`: the feature, and what a design sends to Claude.
