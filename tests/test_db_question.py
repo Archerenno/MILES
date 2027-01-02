@@ -33,6 +33,7 @@ COLUMNS = {
     "answer_text": True,
     "answered_by": True,
     "resolved_at": True,
+    "announced_at": True,
 }
 
 CHECKS = {
@@ -136,7 +137,8 @@ def test_columns_and_nullability(db: Engine) -> None:
 
 def test_column_types(db: Engine) -> None:
     types = {c["name"]: str(c["type"]) for c in inspect(db).get_columns(TABLE)}
-    for name in ("created_at", "updated_at", "expires_at", "resolved_at"):
+    times = ("created_at", "updated_at", "expires_at", "resolved_at", "announced_at")
+    for name in times:
         assert types.pop(name) == "DATETIME"
     assert types.pop("id") == "INTEGER"
     assert types.pop("choices") == "JSON"
@@ -345,7 +347,9 @@ def test_revision_downgrades_and_upgrades(settings: Settings, db: Engine) -> Non
 
     config = alembic_config(settings)
     scripts = ScriptDirectory.from_config(config)
-    (revision,) = [script for script in scripts.walk_revisions() if TABLE in script.doc]
+    (revision,) = [
+        script for script in scripts.walk_revisions() if script.doc == "question table"
+    ]
     assert isinstance(revision.down_revision, str)
 
     # Any later revision is undone first, so only this one's table is compared.
@@ -358,3 +362,46 @@ def test_revision_downgrades_and_upgrades(settings: Settings, db: Engine) -> Non
     command.upgrade(config, "head")
     assert before <= set(inspect(db).get_table_names())
     assert _add(db, PENDING)
+
+
+def test_upgrading_marks_existing_questions_as_announced(
+    settings: Settings, engine: Engine
+) -> None:
+    config = alembic_config(settings)
+    scripts = ScriptDirectory.from_config(config)
+    (revision,) = [
+        script
+        for script in scripts.walk_revisions()
+        if script.doc == "add the announced_at column"
+    ]
+    assert isinstance(revision.down_revision, str)
+    command.upgrade(config, revision.down_revision)
+    # Each row has its own times, so a copy of the wrong column or row shows.
+    rows = [PENDING, CHOICE, ANSWERED, TIMED_OUT]
+    with engine.begin() as connection:
+        for day, values in enumerate(rows, start=1):
+            row = {name: _stored(value) for name, value in values.items()} | {
+                "created_at": _stored(datetime(2030, 1, day, 1, 2, 3, 4, tzinfo=UTC)),
+                "updated_at": _stored(datetime(2030, 2, day, tzinfo=UTC)),
+            }
+            connection.execute(
+                text(
+                    f"INSERT INTO question ({', '.join(row)}) "
+                    f"VALUES ({', '.join(f':{name}' for name in row)})"
+                ),
+                row,
+            )
+        before = connection.execute(text("SELECT * FROM question ORDER BY id"))
+        before = [dict(row) for row in before.mappings()]
+
+    migrate_to_head(settings)
+
+    with engine.connect() as connection:
+        after = connection.execute(text("SELECT * FROM question ORDER BY id"))
+        after = [dict(row) for row in after.mappings()]
+    assert after == [row | {"announced_at": row["created_at"]} for row in before]
+    assert len(after) == len(rows)
+    assert len(scripts.get_heads()) == 1
+    checks = inspect(engine).get_check_constraints(TABLE)
+    assert {check["name"] for check in checks} == CHECKS
+    assert _read(engine, _add(engine, PENDING)).announced_at is None

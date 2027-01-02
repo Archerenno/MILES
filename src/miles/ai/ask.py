@@ -176,6 +176,45 @@ def pending_questions(engine: Engine) -> list[Question]:
         )
 
 
+def unannounced_questions(engine: Engine) -> list[Question]:
+    """The pending questions not yet marked as announced, oldest first."""
+    _resolve_overdue(engine, base.utc_now())
+    with Session(engine) as session:
+        return list(
+            session.exec(
+                select(Question)
+                .where(
+                    col(Question.status) == "pending",
+                    col(Question.announced_at).is_(None),
+                )
+                .order_by(col(Question.id))
+            )
+        )
+
+
+def mark_announced(engine: Engine, question_id: int) -> None:
+    """Record that the question has been announced. The first time stays.
+
+    Changes neither the status nor the answer, so unlike the reads it gives no
+    overdue question its default, and it takes a question with an outcome too.
+    Raises :class:`QuestionNotFound`.
+    """
+    _check_id(question_id)
+    now = base.utc_now()
+    with _writing(engine) as session:
+        result = session.exec(
+            update(Question)
+            .where(
+                col(Question.id) == question_id,
+                col(Question.announced_at).is_(None),
+            )
+            .values(announced_at=now, updated_at=now)
+        )
+        marked = result.rowcount == 1
+    if not marked:
+        _load(engine, question_id)  # Already marked, or there is no such question.
+
+
 def questions_since(
     engine: Engine, since: datetime, *, limit: int | None = None
 ) -> list[Question]:

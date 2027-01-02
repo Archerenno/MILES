@@ -1,6 +1,7 @@
 """The ``question`` table: what MILES asks the owner, and the outcome.
 
-One row per question. ``created_at`` is when it was raised. It links to no other
+One row per question. ``created_at`` is when it was raised, and
+``announced_at`` when it was marked as announced to the owner. It links to no other
 table, so a question outlives any conversation.
 
 ``prompt``, ``choices``, ``default_value``, ``answer_value`` and ``answer_text``
@@ -95,3 +96,6 @@ class Question(MilesModel, table=True):
     answer_text: str | None = None
     answered_by: str | None = None
     resolved_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+    # Set once, whatever the status. Null until the question is announced.
+    announced_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
