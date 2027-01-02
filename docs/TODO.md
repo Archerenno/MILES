@@ -375,3 +375,7 @@ Open follow-ups that were deferred rather than fixed.
 - **Owner to confirm: some sections can't be changed by request.** A section with a line that looks like the reply format, for example one starting `CONFLICT:`, is always refused, with the same failure as any unusable reply. If that happens with a real document, the format needs rarer keywords. (From #420.)
 - **The editable-document reader has only been run on Linux.** Run [`manual-tests/editable-document-reader.md`](manual-tests/editable-document-reader.md) once on the owner's Windows PC before anything writes a system document (T6 of #146): its link row makes a real junction there, which the automated check on Linux only imitates. (From PR #444.)
 - **The reader doesn't say why a document is missing.** An unsafe private folder, a linked `active-system.md` and an empty folder all give the same result: the document isn't listed. The code that drafts changes has to word its message to cover all of them. (From PR #444.)
+
+## Garmin runs (ML-50)
+
+- **For the Garmin session (T3, #411): name its module in the `requests` guard.** `test_no_garmin_module_imports_requests` in `tests/test_garmin_imports.py` expects no importer. Change it to expect that one module, and update the `miles.garmin` row in `docs/architecture.md` and the "Garmin runs" bullet in `docs/conventions/backend.md`. (From PR #491.)

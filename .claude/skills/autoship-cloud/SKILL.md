@@ -1,7 +1,7 @@
 ---
 name: autoship-cloud
 description: Run /autoship for one issue inside a Claude Code cloud session, up to a reviewed and rated PR. Never merges; /autoship-land does that on the laptop. Usage: /autoship-cloud 12
-argument-hint: <issue-number> [--resume]
+argument-hint: <issue-number> [--resume] [--change, followed by the request]
 disable-model-invocation: true
 ---
 
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Read `.claude/skills/autoship/SKILL.md` and follow it with `MODE=cloud` and
 `SKIP_VERIFY` set, except where this file says otherwise. You take one issue from
-plan to a rated PR. **You never merge**: `/autoship-land` does that on the
+plan to a rated PR. **You never merge**: `/autoship-land` tests it and does that on the
 human's laptop.
 
 If `CLAUDE_CODE_REMOTE` isn't `true`, this isn't a cloud session. Stop, and tell
@@ -35,7 +35,8 @@ the human to use `/autoship` or to start this from a terminal (see the README).
 
 ## Changes to the steps
 
-**First**, once Step 0 has passed, comment on the issue so the human can find you. Use the output of
+**First**, once Step 0 has passed, comment on the issue so the human can find you, with
+`--change` too: a change runs in a new session, so an older link is the wrong one. Use the output of
 `echo "Cloud session: https://claude.ai/code/${CLAUDE_CODE_REMOTE_SESSION_ID/#cse_/session_}"`.
 
 **Step 0.** After the fetch, stop without changing anything if:
@@ -51,6 +52,15 @@ Fetch every branch first, because a cloud clone may hold only one:
 Also ensure the labels `status:cloud` and `status:built`. Wherever a step sets
 **in progress**, set `status:cloud` instead (remove other `status:*`). If the
 issue has a `Scope:` line, it is an epic task: pass `FORCE_ATOMIC` and that path.
+
+**`--change`.** The human wants something changed, and the request follows the arguments.
+It is from them. You are usually not the session that built this, and don't need to be:
+everything is on the branch. After Step 0, find the open PR whose branch starts
+`feat/issue-<n>-`, and take the slug and branch from it.
+- **There is one:** make its worktree from `origin/feat/<slug>`, then follow "If the human
+  asks for changes" below, not Steps 1 and 2.
+- **There is none** (it was blocked before anything was built): do the normal run, and
+  give the request to the `executor` along with the issue. It settles what the issue left open.
 
 **Step 1.** If `origin/feat/<slug>` already exists, use it instead of a new branch.
 If it also has an open PR, go to Step 3. But if its summary has ❌ rows, the
@@ -97,12 +107,27 @@ human until the laptop has tested it, and `/autoship-land` adds `review:ready` t
    /autoship-land <n> to test it on the laptop. Then it needs your review.`, with the one-line reason.
 4. Confirm that `git status` is clean and the branch matches `origin/feat/<slug>`.
 
-**If the human asks for changes** later in this session, or answers what blocked the
-issue: set it to `status:cloud`, run `bash .claude/skills/merge/ready-label.sh off <pr>` so
-nobody reviews the PR while it changes, have an `executor` make the change as a revision, then
-repeat Steps 3, 4, 6 and 7. It starts a new count of 3 review rounds. Replace the
-handoff section, so `Reviewed` is the new commit. Never approve or merge the PR here,
-even if asked: say that it is done from the laptop.
+**If the human asks for changes**, with `--change` or later in this session, or answers what
+blocked the issue:
+1. Set it to `status:cloud`, and run `bash .claude/skills/merge/ready-label.sh off <pr>` if there is
+   a PR, so nobody reviews it while it changes. Fetch, and bring the worktree up to `origin/feat/<slug>`:
+   another session may have worked on it since.
+2. If the plan or summary is missing from the branch, a merge got part-way. Restore it from
+   the commit before the one that removed it, and push. If there never was a plan (the PR
+   wasn't built by this pipeline), escalate.
+3. Have an `executor` make the change as a revision, with the request word for word. If the
+   branch conflicts with `origin/<base>`, it merges that in first (no rebase).
+4. Repeat Steps 3, 4, 6 and 7. It starts a new count of 3 review rounds. **Always rate the
+   PR again**, however small the change: never skip Step 4 or keep the old rating. Pass the
+   summarizer `RE-RATE: changed after it was rated <old level>` and `CHANGE REQUESTED: <the request>`.
+   It rewrites the summary for the PR as it now stands. If any code changes after that, run
+   Step 4 again, so the summary never describes an older build. The new rating can be higher
+   or lower, and Step 7 follows the new one. Step 6's floor for more than one review round
+   counts every round the PR has had, including those before this change.
+   **Only a conflict to fix, and nothing else asked for?** Then do "Review the conflict fix" in
+   `autoship` Step 7 instead. On `CONFLICT_ONLY` the summary and rating stay as they are.
+5. Replace the handoff section, or add it if a laptop build left none, so `Reviewed` is the
+   new commit. In the Step 7 comment, give both ratings, e.g. `Rated med (was high): <why>`.
 
 **If only the human can decide**, e.g. the issue contradicts itself, or every choice is costly
 to undo:
@@ -110,7 +135,12 @@ to undo:
 2. Comment on the issue, starting with `Question:`. The human sees only this text, in another
    chat, so give the background in a sentence or two, the choices, and which one you'd pick.
    Make it your last comment on the issue.
-3. Then set the issue **blocked** and stop. The answer comes back as a message in this session.
+3. Then set the issue **blocked** and stop. The answer comes as a `--change`, to a new session.
+
+If it can't be reproduced here (e.g. tests that fail only on the laptop), don't guess at a fix:
+escalate, and say what you ran and what passed.
+
+Never approve or merge the PR here, even if asked: say that it is done from the laptop.
 
 **Escalation** is unchanged, but push every commit first.
 

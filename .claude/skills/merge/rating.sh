@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sourced by ready-label.sh, which defines die(). Duckworks' newer finish.sh uses it for the merge
-# too; this project's finish.sh doesn't yet.
+# Sourced by finish.sh and ready-label.sh, so that what is labelled ready is what may be merged.
+# The caller defines die().
 #
 # rating_current <summary> <base>: dies unless the summary's rating covers the code at HEAD.
 # Sets $level, and $at: the commit the summary was read from.
