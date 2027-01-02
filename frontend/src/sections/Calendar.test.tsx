@@ -377,6 +377,19 @@ describe("Calendar styles", () => {
     );
   });
 
+  it("keeps the unconnected heading regular and lets the setup guide's path break", () => {
+    expect(rule(".calendar-unconnected h2")).toContain("font-weight: 400;");
+    expect(rule(".calendar-unconnected")).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("leaves the capitals of a calendar's name as written", () => {
+    // The first finds the rule shared with the time, the second the marks' own.
+    for (const selector of [".calendar-marks", "\n.calendar-marks"]) {
+      expect(rule(selector)).not.toContain("text-transform");
+    }
+    expect(rule("\n.calendar-marks")).toContain("flex-wrap: wrap;");
+  });
+
   it("gives the main action a highlight outline and text", () => {
     const [, main] = /\.button-main \{([^}]*)\}/.exec(styles) ?? [];
     expect(main).toMatch(/\bborder-color: var\(--color-highlight\);/);

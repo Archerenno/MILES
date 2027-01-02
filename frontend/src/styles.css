@@ -987,7 +987,6 @@ p {
   white-space: nowrap;
 }
 
-/* The Calendar section (frontend/src/sections/Calendar.tsx). */
 /* Calendar (frontend/src/sections/Calendar.tsx). The heading, with the buttons at its right,
    or under it at the right when both don't fit one line. */
 .calendar-header {
@@ -1066,11 +1065,13 @@ p {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .calendar-unconnected h2 {
   margin: 0;
   font-size: var(--font-size-base);
+  font-weight: 400;
 }
 
 /* Seven boxes that share three rows: the headers, the all-day strip and the timed events. */
@@ -1262,7 +1263,6 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.75rem;
-  text-transform: lowercase;
 }
 
 /* A narrow column hyphenates a long mark rather than cutting off one letter. */
