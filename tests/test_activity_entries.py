@@ -56,7 +56,14 @@ def _stored(
 
 
 def test_the_lists_are_exactly_the_agreed_ones() -> None:
-    assert KINDS == ("section_opened", "lapse", "work_run")
+    assert KINDS == (
+        "section_opened",
+        "lapse",
+        "work_run",
+        "question_asked",
+        "question_answered",
+        "question_timed_out",
+    )
     assert REASONS == ("no_time", "not_feeling_it", "wrong_timing", "rule_wrong")
     assert LAPSE_CAUSES == (
         "tired",
