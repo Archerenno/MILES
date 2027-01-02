@@ -30,7 +30,7 @@ npm run fake-claude   # MILES with a fake Claude on a temporary database; add "-
 npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH and MILES_PRIVATE_DIR to temporary paths
 ```
 
-**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has sixteen keys:
+**Settings.** A `.env` file is optional: the defaults work. To change a setting, run `cp .env.example .env` and edit the copy. It has eighteen keys:
 
 - `MILES_DB_PATH`: the SQLite database file (default `private/miles.db`).
 - `MILES_PRIVATE_DIR`: the folder for personal exports and staging (default `private`).
@@ -48,6 +48,8 @@ npm run fake-calendar   # MILES with invented calendars; first set MILES_DB_PATH
 - `MILES_BACKUP_KEEP_MONTHLY`: monthly backups to keep (default `6`).
 - `MILES_VOICE`: turn on the talk key, speech and notifications, on Windows only (default `false`). It has no effect for now.
 - `MILES_VOICE_KEY`: the key that starts a recording and, pressed again, sends it: `copilot`, or `ctrl`, `alt` or `win` (`shift` can be added) and one key, such as `ctrl+alt+space` (default `copilot`). A bad value stops MILES at start, even with voice off.
+- `MILES_GARMIN_API_KEY`: the Garmin API key (default blank: not set). Not used yet. Setup: [`docs/setup/garmin-key.md`](garmin-key.md).
+- `MILES_GARMIN_KEY_EXPIRES`: the day the Garmin key expires, as `YYYY-MM-DD` (optional, default blank). Not used yet.
 
 MILES doesn't make backups yet, so the five backup settings have no effect for now.
 

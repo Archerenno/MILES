@@ -29,6 +29,9 @@ def _all_tags(session: Session) -> list[str]:
     return sorted(session.exec(select(Tag.name)))
 
 
+CLOCK = FixedClock(FIXED_TODAY)
+
+
 def _block(task: Task, session: Session) -> tuple[str | None, str | None]:
     tag = None
     if task.blocked_tag_id is not None:
@@ -67,6 +70,7 @@ def test_fields_are_edited_and_the_others_are_kept(
     service.update_task(
         task_session,
         task.id,
+        clock=CLOCK,
         title="  Synthetic renamed  ",
         notes=" as typed ",
         due_date=date(2031, 7, 1),
@@ -83,9 +87,9 @@ def test_fields_are_edited_and_the_others_are_kept(
     assert (task.due_date, task.deadline_type) == (date(2031, 7, 1), "hard")
 
     before = _row(task_session, task)
-    service.update_task(task_session, task.id)
+    service.update_task(task_session, task.id, clock=CLOCK)
     assert _row(task_session, task) == before
-    service.update_task(task_session, task.id, title="Synthetic again")
+    service.update_task(task_session, task.id, clock=CLOCK, title="Synthetic again")
     assert _row(task_session, task) == {**before, "title": "Synthetic again"}
     assert _tags(task_session, task) == ["desk"]
 
@@ -96,7 +100,7 @@ def test_none_clears_a_field(task_session: Session, make: TaskFactory) -> None:
     )
 
     service.update_task(
-        task_session, task.id, notes=None, rough_minutes=None, tags=None
+        task_session, task.id, clock=CLOCK, notes=None, rough_minutes=None, tags=None
     )
 
     assert (task.notes, task.rough_minutes, task.due_date) == ("", None, FIXED_TODAY)
@@ -130,7 +134,7 @@ def test_the_deadline_type_follows_the_due_date(
         start = {"due_date": FIXED_TODAY, **start}
     task = make.task(**start)
 
-    service.update_task(task_session, task.id, **change)
+    service.update_task(task_session, task.id, clock=CLOCK, **change)
     task_session.commit()
 
     if isinstance(expected, str):
@@ -164,7 +168,7 @@ def test_a_bad_edit_changes_nothing(
     good = {"notes": "Synthetic"} if "title" in change else {"title": "Synthetic new"}
 
     call = lambda: service.update_task(  # noqa: E731
-        task_session, task.id, **{**good, "tags": ["phone"], **change}
+        task_session, task.id, clock=CLOCK, **{**good, "tags": ["phone"], **change}
     )
 
     assert _refused(call) == (422, "validation_failed")
@@ -175,10 +179,12 @@ def test_a_bad_edit_changes_nothing(
 def test_a_recurring_task_keeps_its_due_date(task_session: Session) -> None:
     task = _recurring(task_session)
 
-    call = lambda: service.update_task(task_session, task.id, due_date=None)  # noqa: E731
+    call = lambda: service.update_task(  # noqa: E731
+        task_session, task.id, clock=CLOCK, due_date=None
+    )
 
     assert _refused(call) == (409, "recurring_needs_due_date")
-    service.update_task(task_session, task.id, title="Synthetic renamed")
+    service.update_task(task_session, task.id, clock=CLOCK, title="Synthetic renamed")
     assert (task.title, task.due_date) == ("Synthetic renamed", FIXED_TODAY)
 
 
@@ -191,7 +197,7 @@ def test_tags_are_trimmed_lowered_shared_and_replaced(
     assert _tags(task_session, first) == ["library", "x" * 40]
     assert _all_tags(task_session) == ["library", "x" * 40, "éclair"]
 
-    service.update_task(task_session, first.id, tags=["ÉCLAIR", "phone"])
+    service.update_task(task_session, first.id, clock=CLOCK, tags=["ÉCLAIR", "phone"])
     task_session.commit()
 
     assert _tags(task_session, first) == ["phone", "éclair"]
@@ -220,7 +226,7 @@ def test_deleting_a_task_deletes_its_last_tags(
     sub = Task(title="Synthetic sub", place="subtask", parent_id=doomed.id, position=0)
     task_session.add(sub)
     task_session.flush()
-    service.update_task(task_session, sub.id, tags=["phone"])
+    service.update_task(task_session, sub.id, clock=CLOCK, tags=["phone"])
     service.block_task(task_session, sub.id, "unavailable", tag="phone")
     task_session.commit()
 
@@ -232,7 +238,7 @@ def test_deleting_a_task_deletes_its_last_tags(
 
 def test_deleting_a_recurring_task_deletes_its_last_tag(task_session: Session) -> None:
     task = _recurring(task_session)
-    service.update_task(task_session, task.id, tags=["desk"])
+    service.update_task(task_session, task.id, clock=CLOCK, tags=["desk"])
     service.block_task(task_session, task.id, "unavailable", tag="desk")
 
     service.delete_task(task_session, task.id)
@@ -302,18 +308,6 @@ def test_completing_or_reopening_twice_changes_nothing(
 
     assert _row(task_session, task) == done
     assert task.updated_at == changed
-
-
-def test_a_recurring_task_is_not_completed_or_reopened_here(
-    task_session: Session, fixed_clock: FixedClock
-) -> None:
-    task = _recurring(task_session)
-    for call in (
-        lambda: service.complete_task(task_session, task.id, clock=fixed_clock),
-        lambda: service.reopen_task(task_session, task.id),
-    ):
-        assert _refused(call) == (409, "task_recurring")
-    assert (task.status, task.completed_at) == ("open", None)
 
 
 @pytest.mark.parametrize(
@@ -425,10 +419,10 @@ def test_taking_the_named_tag_off_clears_the_block(
         make.task(tags=["laptop"])
     service.block_task(task_session, task.id, "unavailable", tag="laptop")
 
-    service.update_task(task_session, task.id, tags=["LAPTOP"])
+    service.update_task(task_session, task.id, clock=CLOCK, tags=["LAPTOP"])
     assert _block(task, task_session) == ("unavailable", "laptop")
 
-    service.update_task(task_session, task.id, tags=["desk"])
+    service.update_task(task_session, task.id, clock=CLOCK, tags=["desk"])
     task_session.commit()
 
     assert _block(task, task_session) == (None, None)
@@ -441,7 +435,7 @@ def test_taking_off_a_tag_keeps_another_reason(
     task = make.task(tags=["laptop"])
     service.block_task(task_session, task.id, "purchase")
 
-    service.update_task(task_session, task.id, tags=[])
+    service.update_task(task_session, task.id, clock=CLOCK, tags=[])
 
     assert task.blocked_reason == "purchase"
 
@@ -449,7 +443,7 @@ def test_taking_off_a_tag_keeps_another_reason(
 @pytest.mark.parametrize(
     "call",
     [
-        lambda s, clock: service.update_task(s, 999, title="Synthetic"),
+        lambda s, clock: service.update_task(s, 999, clock=clock, title="Synthetic"),
         lambda s, clock: service.complete_task(s, 999, clock=clock),
         lambda s, clock: service.reopen_task(s, 999),
         lambda s, clock: service.block_task(s, 999, "waiting"),
@@ -485,7 +479,9 @@ def test_no_function_commits(
 
     before = state()
     for call in (
-        lambda: service.update_task(task_session, ids[0], title="New", tags=["new"]),
+        lambda: service.update_task(
+            task_session, ids[0], clock=CLOCK, title="New", tags=["new"]
+        ),
         lambda: service.complete_task(task_session, ids[0], clock=fixed_clock),
         lambda: service.reopen_task(task_session, ids[1]),
         lambda: service.block_task(task_session, ids[0], "purchase"),

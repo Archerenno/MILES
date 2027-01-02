@@ -132,6 +132,8 @@ def fake_settings(
         backup_passphrase=None,
         voice=False,
         voice_key="copilot",
+        garmin_api_key=None,
+        garmin_key_expires=None,
     )
 
 

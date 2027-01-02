@@ -168,15 +168,11 @@ Work in **waves**:
    sessions have their own markers and don't affect each other.) If a
    task's verify or thorough review fails, finish its revision loop before
    moving on to the next task.
-4. Before merging the second and later tasks of a wave, check whether the
-   branch still merges cleanly into the updated base
-   (`gh pr view --json mergeable`). If it doesn't, don't let finish-cleanup
-   resolve it. Send it to an `executor` **revision**: "merge
-   origin/<base> into the branch (no rebase), resolve conflicts, re-run tests,
-   push". Then do one reviewer round. If the reviewer declines, escalate that
-   task. If conflict resolution touched logic, re-run Step 5 (verify,
-   unless `SKIP_VERIFY`), raise the rating to at least **med**, and give a
-   med task its Step 6 thorough pass again. Then continue to Step 7.
+4. The second and later tasks of a wave often conflict with the updated base.
+   Go to Step 7 as normal and let the `merger` deal with it: it resolves
+   conflicts in `docs/` and `README.md` itself. Only if it returns
+   `MERGE_CONFLICT`, `CONFLICT_UNREVIEWED` or `RERATE` do you follow Step 7's
+   instructions for it.
 5. Go back to E5.1.
 
 ## E6: Close out or pause

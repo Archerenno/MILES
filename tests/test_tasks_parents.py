@@ -300,7 +300,11 @@ def test_only_a_top_level_task_gets_subtasks(
         task_session.flush()
     other = make.task()
     before = _rows(task_session)
-    code = "parent_is_subtask" if parent_is == "subtask" else "parent_not_in_list"
+    code = {
+        "subtask": "parent_is_subtask",
+        "recurring": "recurring_no_subtasks",
+        "checklist": "parent_not_in_list",
+    }[parent_is]
 
     for call in (
         lambda: service.create_subtask(task_session, parent.id, "Synthetic"),

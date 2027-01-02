@@ -341,6 +341,7 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2026-12-27: Once the iCloud code merges (#169), I create the Apple app-specific password, so MILES shows my real personal calendar.
 - 2026-12-28: MILES avoids manual input wherever it can. It pulls the data in, or fills in a guess that I confirm or correct (hard rule 7, PR #413).
 - 2026-12-28: MILES pulls my own runs from Garmin, read-only (ML-50, #411). This is another approved exception to "no ongoing sync", and replaces the 2026-12-17 decision to skip Garmin data, for runs only. The running programme that uses them is ML-49 (#408).
+- 2026-12-28: MILES pulls my runs from Garmin's official Personal API, read-only, as a second pull beside the calendar (ML-50, #411). This replaces "No Garmin data" of 2026-12-17, and the 2026-12-23 note that it still holds, for runs only. Sleep and other health data stay out.
 - 2026-12-28: Regular sessions that depend on the gear are worked out by MILES, not remembered by me (ML-48, #403).
 - 2026-12-28: iCloud works, so MILES shows my real personal calendar. Google sign-in stays on hold.
 - 2026-12-31: Home gets a useful first version now, from what already works: the timer ring, the hours and today's calendar (#440). The Hours page folds into it. The connection status shows only when something is wrong, and backups never show on Home, only as a strip when one fails (#374, #375). The "Now" card (#70) takes the main place later.
