@@ -21,11 +21,13 @@ from miles.ai.ask import (
     InvalidQuestion,
     QuestionNotFound,
     answer_question,
+    mark_announced,
     own_words,
     pending_questions,
     questions_since,
     raise_question,
     read_question,
+    unannounced_questions,
 )
 from miles.ai.conversation import delete_conversation
 from miles.config import Settings
@@ -674,8 +676,9 @@ def test_without_a_timeout_a_question_waits_for_ever(db: Engine, clock: Clock) -
         lambda db, overdue, waiting: pending_questions(db),
         lambda db, overdue, waiting: questions_since(db, START + 5 * HOUR),
         lambda db, overdue, waiting: answer_question(db, waiting, "1"),
+        lambda db, overdue, waiting: unannounced_questions(db),
     ],
-    ids=["read", "pending", "since", "answer"],
+    ids=["read", "pending", "since", "answer", "unannounced"],
 )
 def test_every_operation_resolves_what_is_overdue(
     db: Engine, clock: Clock, operation: Callable[[Engine, int, int], object]
@@ -941,6 +944,89 @@ def test_returned_questions_need_no_session(db: Engine) -> None:
             getattr(question, name)
 
 
+# The announced mark
+
+
+def _unannounced(engine: Engine) -> list[int | None]:
+    return [question.id for question in unannounced_questions(engine)]
+
+
+def test_unannounced_questions_are_the_pending_unmarked_ones_oldest_first(
+    db: Engine, clock: Clock
+) -> None:
+    first = _ask(db)
+    marked = _ask(db)
+    answered = _ask(db)
+    clock.now = START - HOUR  # Order goes by id, not by time.
+    last = _ask(db)
+    assert _unannounced(db) == [first, marked, answered, last]
+    mark_announced(db, marked)
+    answer_question(db, answered, "1")
+    assert _unannounced(db) == [first, last]
+    # The mark takes nothing off the pending list.
+    assert [q.id for q in pending_questions(db)] == [first, marked, last]
+
+
+def test_an_expired_question_is_never_listed_as_unannounced(
+    db: Engine, clock: Clock
+) -> None:
+    expired = _ask_timed(db)
+    clock.now = START + HOUR
+    assert _unannounced(db) == []
+    assert _row(db, expired)["status"] == "timed_out"
+    assert _row(db, expired)["announced_at"] is None
+
+
+def test_the_first_mark_stays_and_survives_a_restart(
+    settings: Settings, db: Engine, clock: Clock
+) -> None:
+    question_id = _ask(db)
+    other_id = _ask(db)
+    assert read_question(db, question_id).announced_at is None
+    clock.now = START + HOUR
+    mark_announced(db, question_id)
+    first = _row(db, question_id)
+    clock.now = START + 2 * HOUR
+    mark_announced(db, question_id)
+    assert _row(db, question_id) == first
+
+    restarted = create_db_engine(settings)
+    try:
+        question = read_question(restarted, question_id)
+        assert question.announced_at == START + HOUR
+        assert question.updated_at == START + HOUR
+        assert _unannounced(restarted) == [other_id]
+    finally:
+        restarted.dispose()
+
+
+@pytest.mark.parametrize("state", ["pending", "overdue", "answered", "timed_out"])
+def test_marking_changes_neither_status_nor_answer(
+    db: Engine, clock: Clock, state: str
+) -> None:
+    question_id = _ask_timed(db)
+    if state == "answered":
+        answer_question(db, question_id, "1")
+    clock.now = START + 2 * HOUR
+    if state == "timed_out":
+        read_question(db, question_id)
+    before = _row(db, question_id)
+    assert before["status"] == ("pending" if state == "overdue" else state)
+    clock.now = START + 3 * HOUR
+    mark_announced(db, question_id)
+    after = _row(db, question_id)
+    changed = {name for name in before if before[name] != after[name]}
+    assert changed == {"announced_at", "updated_at"}
+
+
+@pytest.mark.parametrize("question_id", [999, 0, -1, 2**63, "1"])
+def test_marking_an_unknown_id_is_not_found(db: Engine, question_id: Any) -> None:
+    existing = _ask(db)
+    with pytest.raises(QuestionNotFound):
+        mark_announced(db, question_id)
+    assert _row(db, existing)["announced_at"] is None
+
+
 # A locked database
 
 
@@ -962,8 +1048,10 @@ def _give_up_soon(engine: Engine) -> None:
         lambda db, question_id: pending_questions(db),
         lambda db, question_id: questions_since(db, START),
         lambda db, question_id: answer_question(db, question_id, "2"),
+        lambda db, question_id: unannounced_questions(db),
+        lambda db, question_id: mark_announced(db, question_id),
     ],
-    ids=["raise", "read", "pending", "since", "answer"],
+    ids=["raise", "read", "pending", "since", "answer", "unannounced", "mark"],
 )
 def test_a_locked_database_fails_and_changes_nothing(
     db: Engine, other: Engine, clock: Clock, act: Callable[[Engine, int], object]

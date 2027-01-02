@@ -24,6 +24,7 @@ from miles.ai.ask import (
     AnswerRefused,
     Choice,
     InvalidAnswer,
+    mark_announced,
     raise_question,
     read_question,
 )
@@ -173,6 +174,10 @@ def test_a_question_is_listed_answered_and_read_back(
     listed = free.get(PENDING)
     assert listed.status_code == 200
     assert listed.json() == {"questions": [pending], "truncated": False}
+    assert free.get(f"{URL}/{question_id}").json() == pending
+    # The announced mark is not part of a question as the routes give it.
+    mark_announced(engine, question_id)
+    assert free.get(PENDING).json() == {"questions": [pending], "truncated": False}
     assert free.get(f"{URL}/{question_id}").json() == pending
 
     response = _answer(free, question_id, "2")
