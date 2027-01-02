@@ -3,7 +3,8 @@
 :func:`load_owner_files` reads these places under the private folder, fresh on
 every call, and nothing else: the documents directly in ``systems/`` (but not the
 active system document), the text files directly in ``notes/`` and
-``reminders/``, ``onenote/lists.md``, ``goals.txt`` and ``orbit/tickets.md``.
+``reminders/``, ``onenote/lists.md``, ``goals.txt``, ``journal.md`` and
+``orbit/tickets.md``.
 
 A link anywhere inside the private folder is skipped, so no name can lead to a
 file outside those places. Every resolved path also passes
@@ -24,6 +25,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from miles.ai.documents import MAX_DOCUMENT_BYTES
+from miles.ai.journal import JOURNAL
 from miles.config import Settings, find_repo_root
 from miles.privatefiles import check_private_dir
 
@@ -46,6 +48,7 @@ class Source(StrEnum):
 
     SYSTEM = "system"
     GOALS = "goals"
+    JOURNAL = "journal"
     TICKETS = "tickets"
     NOTE = "note"
     LISTS = "lists"
@@ -88,6 +91,8 @@ def load_owner_files(
             files.append(_system_file(name, text))
     if text := reader.read("goals.txt"):
         files.append(OwnerFile(Source.GOALS, "Goals", _lines(text)))
+    if text := reader.read(JOURNAL):
+        files.append(OwnerFile(Source.JOURNAL, "Journal", _lines(text)))
     if text := reader.read("orbit", "tickets.md"):
         lines = _lines(text)
         files.append(

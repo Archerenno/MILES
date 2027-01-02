@@ -1,6 +1,7 @@
 """``/api/chat``: talk to MILES, read the conversation, clear it and delete it.
 
 The send and retry routes are the only ones that can make a paid Claude call.
+``/park`` writes the journal with plain code.
 Routes here only validate and map; the rest is in :mod:`miles.ai.conversation`.
 
 Messages are the owner's private words. They travel only in JSON bodies, and no
@@ -11,7 +12,7 @@ hold them. No route takes a session, so none is open while Claude answers.
 import functools
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query
@@ -19,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_core import PydanticCustomError
 
-from miles.ai import conversation
+from miles.ai import conversation, journal
 from miles.ai.budget import budget_status
 from miles.ai.conversation import (
     CODE_BUDGET_HARD_STOP,
@@ -37,6 +38,7 @@ from miles.ai.conversation import (
     SendResult,
 )
 from miles.ai.documents import load_system_document
+from miles.ai.journal import ParkRefused
 from miles.api.ai import BudgetResponse, budget_response
 from miles.api.deps import AIServiceDep, EngineDep, SettingsDep
 from miles.api.errors import (
@@ -46,6 +48,7 @@ from miles.api.errors import (
     error_response,
     not_found,
 )
+from miles.db import base
 
 logger = logging.getLogger(__name__)
 
@@ -92,13 +95,12 @@ class _Body(_Model):
     model_config = ConfigDict(extra="forbid")
 
 
-class SendBody(_Body):
+class _TextBody(_Body):
+    """A body holding what the owner typed."""
+
     text: Annotated[str, Field(min_length=1, max_length=MAX_MESSAGE_CHARS)]
 
-    client_token: Annotated[str, Field(min_length=1, max_length=MAX_CLIENT_TOKEN_CHARS)]
-    """Made by the client for each message. Repeating it never pays twice."""
-
-    @field_validator("text", "client_token", mode="before")
+    @field_validator("text", "client_token", mode="before", check_fields=False)
     @classmethod
     def _check_characters(cls, value: Any) -> Any:
         # Half of a surrogate pair (a broken emoji) can't be stored, and the error
@@ -117,6 +119,22 @@ class SendBody(_Body):
         if not value.strip():
             raise PydanticCustomError(*EMPTY_MESSAGE)
         return value
+
+
+class SendBody(_TextBody):
+    client_token: Annotated[str, Field(min_length=1, max_length=MAX_CLIENT_TOKEN_CHARS)]
+    """Made by the client for each message. Repeating it never pays twice."""
+
+
+class ParkBody(_TextBody):
+    """The whole ``/park`` message."""
+
+
+class ParkResponse(_Model):
+    task: str
+    reason: str
+    parked: date
+    comes_back: date
 
 
 class RetryBody(_Body):
@@ -197,6 +215,8 @@ def _known_failure(error: Exception) -> JSONResponse | None:
             return not_found("No message has this id.")
         case ConversationNotFound():
             return not_found("No conversation has this id.")
+        case ParkRefused() if error.code in journal.REFUSALS:
+            return error_response(409, error.code, journal.REFUSALS[error.code])
     return None
 
 
@@ -303,6 +323,15 @@ def post_message(
             settings, engine, ai, body.text, client_token=body.client_token
         )
     )
+
+
+@router.post("/park")
+@_answers_failures
+def post_park(body: ParkBody, settings: SettingsDep) -> ParkResponse:
+    """Park a task in the journal. No key, budget or Claude call is involved."""
+    today = base.utc_now().astimezone().date()
+    parked = journal.park(settings, body.text, today)
+    return ParkResponse.model_validate(parked, from_attributes=True)
 
 
 @router.post("/messages/{message_id}/retry")

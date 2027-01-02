@@ -587,6 +587,7 @@ UNEXPECTED = [
 ]
 
 ROUTES: list[tuple[str, str, str, Any]] = [
+    ("post_park", "POST", "/api/chat/park", "miles.ai.journal.park"),
     ("get_status", "GET", STATUS, "miles.api.chat.load_system_document"),
     (
         "get_current_conversation",
@@ -635,7 +636,8 @@ def test_no_exception_leaves_a_route(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     body = {"text": "ZQaskedZQ", "client_token": "ZQtokenZQ"}
-    options = {} if method != "POST" else {"json": body if path == MESSAGES else {}}
+    sent = {MESSAGES: body, "/api/chat/park": {"text": "ZQaskedZQ"}}.get(path, {})
+    options = {} if method != "POST" else {"json": sent}
     for error in (*UNEXPECTED, _validation_error()):
         monkeypatch.setattr(place, _raising(error))
         caplog.clear()
@@ -652,7 +654,7 @@ def test_no_exception_leaves_a_route(
 
 def test_every_route_is_checked_above() -> None:
     routes = [route for route in chat.router.routes if isinstance(route, APIRoute)]
-    assert len(routes) == len(chat.router.routes) == 7
+    assert len(routes) == len(chat.router.routes) == 8
     assert {route.endpoint.__name__ for route in routes} == {r[0] for r in ROUTES}
 
 
@@ -1203,7 +1205,7 @@ def test_text_travels_only_in_json_bodies(ai_client: TestClient) -> None:
         if path.startswith("/api/chat")
         for method, operation in methods.items()
     }
-    assert len(operations) == 7
+    assert len(operations) == 8
     for (method, _), operation in operations.items():
         assert ("requestBody" in operation) == (method == "post")
         for parameter in operation.get("parameters", []):
@@ -1231,7 +1233,7 @@ def test_models_never_show_their_input() -> None:
         for value in vars(chat).values()
         if inspect.isclass(value) and issubclass(value, chat._Model)
     ]
-    assert len(models) == 11
+    assert len(models) == 14
     assert all(model.model_config["hide_input_in_errors"] for model in models)
 
 

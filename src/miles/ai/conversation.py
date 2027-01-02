@@ -25,6 +25,7 @@ from sqlmodel import Session, col, select
 from miles.ai.budget import BudgetStatus, budget_status, limits_for
 from miles.ai.client import Category, Turn
 from miles.ai.context import (
+    KIND_JOURNAL,
     KIND_OUTLINE,
     KIND_OWNER_FILE,
     KIND_OWNER_LIST,
@@ -74,6 +75,7 @@ _OWN_KINDS = frozenset(
         KIND_OWNER_FILE,
         KIND_OWNER_LIST,
         KIND_WORK_TICKETS,
+        KIND_JOURNAL,
     }
 )
 """Section kinds that only this service may send."""

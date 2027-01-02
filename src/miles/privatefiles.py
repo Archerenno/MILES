@@ -8,6 +8,7 @@ paths: this module never looks up settings or the repo root itself.
 import contextlib
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -17,7 +18,7 @@ IGNORED_FOLDER = "private"
 STORAGE_DIR_NAME = "webview"
 """Folder for WebView2's data, inside the private folder."""
 
-WriteResult = Literal["written", "unchanged"]
+WriteResult = Literal["written", "unchanged", "changed"]
 """What :func:`write_bytes_atomic` did."""
 
 
@@ -49,12 +50,18 @@ def check_private_dir(private_dir: Path, repo_root: Path) -> str | None:
     )
 
 
-def write_bytes_atomic(path: Path, data: bytes) -> WriteResult:
+def write_bytes_atomic(
+    path: Path, data: bytes, *, only_if: Callable[[], bool] | None = None
+) -> WriteResult:
     """Write ``data`` to the file ``path``, creating its folder if needed.
 
     Returns ``"unchanged"``, and writes nothing, if the file already holds the
     same bytes. Otherwise the file is replaced in one step, so a failed write
     leaves the old file intact and no temporary file. ``OSError`` propagates.
+
+    ``only_if`` is asked once the new file is ready, just before the replace. If
+    it says no, nothing is replaced and the result is ``"changed"``: for a caller
+    that built ``data`` from the old file and must not write over a newer one.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file() and path.read_bytes() == data:
@@ -68,6 +75,9 @@ def write_bytes_atomic(path: Path, data: bytes) -> WriteResult:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+        if only_if is not None and not only_if():
+            temp.unlink()
+            return "changed"
         os.replace(temp, path)
     except BaseException:
         with contextlib.suppress(OSError):
