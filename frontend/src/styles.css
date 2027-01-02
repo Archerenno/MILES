@@ -1400,6 +1400,36 @@ p {
   line-height: 1.25;
 }
 
+.hours-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* The dialogs for work entered by hand (frontend/src/timer/ManualWork.tsx). */
+.manual-note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+/* In the header, where an empty line must not add a gap. */
+.manual-status:empty {
+  position: absolute;
+}
+
+.manual-picker {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+}
+
 /* Days off, below the tiles (frontend/src/timer/DaysOff.tsx). */
 .days-off {
   padding: var(--space-3);

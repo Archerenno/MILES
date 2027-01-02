@@ -6,6 +6,7 @@ import { LapseLog } from "../activity/LapseLog";
 import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
 import type { Section } from "../sections/registry";
+import { ManualWork } from "../timer/ManualWork";
 import TimerReadout from "../timer/TimerReadout";
 import ErrorBoundary from "./ErrorBoundary";
 
@@ -35,6 +36,7 @@ export default function Shell({ sections, actions }: ShellProps) {
           </ul>
         </nav>
         <LapseLog />
+        <ManualWork />
       </header>
       <ReasonPromptProvider>
         <main className="shell-main">
