@@ -351,6 +351,9 @@ I'm open to these long term. They aren't in any epic yet. Each becomes an issue 
 - 2027-01-02: Voice uses Windows' built-in voice, microphone and notifications to start with. I change it after using it. The talk key is a toggle, one press to start and one to stop, not a hold, on the Copilot key. The speech engine is faster-whisper without its silence filter, which has no Python 3.15 version yet (#489).
 - 2027-01-02: Gear-based sessions (#403) use the iCloud calendar that already works, and no longer wait for the rest of the calendar epic (#5).
 - 2027-01-02: Getting off Notes and Reminders comes first, so that my systems run on as few apps as possible. Backups (#40), system changes (#146) and the tasks work that Reminders needs are built before voice. Moving the reminders is its own issue (#495), and #51 no longer waits for the rules engine, the framework or the migration epic (#10).
+- 2027-01-02: After Reminders, the daily plan agent (#18) comes next, ahead of Garmin runs, so that I can drop Structured. Voice can come later.
+- 2027-01-02: Issues wait only for the tasks they use, not for whole epics. Changed: #18, #43, #51, #72, #84, #355, #403 and #495. Voice is no longer a dependency of #43, #72 or #84. The debt ledger (#131) is built straight after the waterfall (#120). The issues' `Depends on:` lines are the current truth, and the "Depends on" column above is only a guide.
+- 2027-01-02: I rely on no phone alerts from Reminders, so retiring it needs none.
 - 2027-01-02: MILES may store a short one-way mark of the Garmin key, to notice when I replace it (#462).
 - 2027-01-02: The milestone review dashboard is dropped, because Home shows my hours and the monthly review covers the rest. Blocking apps and the knowledge base stay parked.
 
