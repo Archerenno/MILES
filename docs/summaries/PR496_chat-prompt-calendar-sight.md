@@ -88,3 +88,12 @@ First run the setup block in [`docs/manual-tests/chat-calendar-wording.md`](../m
 ## 8. Ready to merge?
 
 Yes. The change does what the issue asks, chat behaves as before until T3, and a revert is clean. No further changes suggested.
+
+## Cloud handoff
+Issue: #469
+PR: #496
+Branch: feat/issue-469-chat-prompt-calendar-sight
+Base: main
+Plan: plan/issue-469-chat-prompt-calendar-sight.md
+Reviewed: fac6eafb854f6f492c5ac3a984fcfdef2c9aca2b
+Needs Verify: none
