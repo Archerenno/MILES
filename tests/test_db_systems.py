@@ -275,6 +275,7 @@ expected |= {"calendar", "calendar_event", "calendar_source"}
 expected |= {"conversation", "message"}
 expected |= {"activity_entry"}
 expected |= {"question", "system_change"}
+expected |= {"garmin_run", "garmin_run_correction", "garmin_pull_state"}
 expected |= {"work_run", "work_pause", "day_off", "presession_item"}
 expected |= {"task_list", "task", "tag", "task_tag", "task_occurrence"}
 expected |= {"checklist_template", "checklist_section", "checklist_item"}
