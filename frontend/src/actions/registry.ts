@@ -2,6 +2,7 @@ import { openLapseLog } from "../activity/openLapseLog";
 import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
 import type { Section } from "../sections/registry";
 import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
+import { openAddWork, openCorrectWork } from "../timer/manualWork";
 import type { Shortcut } from "./shortcuts";
 
 /** What an action's `run` can use. */
@@ -35,6 +36,19 @@ export const actions: readonly Action[] = [
     keywords: ["slip"],
     shortcut: { key: "l" },
     run: () => openLapseLog(),
+  },
+  {
+    id: "work-add",
+    label: "Add work time",
+    keywords: ["hours", "missed", "forgot"],
+    shortcut: { key: "a", alt: true },
+    run: () => openAddWork(),
+  },
+  {
+    id: "work-correct",
+    label: "Correct a work block",
+    keywords: ["hours", "fix", "off task"],
+    run: () => openCorrectWork(),
   },
   {
     id: "timer-start",

@@ -27,7 +27,7 @@ from miles.db.timer import (
 BASE_COLUMNS = {"id": False, "created_at": False, "updated_at": False}
 COLUMNS = {
     "work_run": BASE_COLUMNS
-    | {"started_at": False, "ended_at": True, "end_kind": True},
+    | {"started_at": False, "ended_at": True, "end_kind": True, "by_hand_at": True},
     "work_pause": BASE_COLUMNS
     | {"run_id": False, "kind": False, "started_at": False, "ended_at": True},
     "day_off": BASE_COLUMNS | {"day": False},

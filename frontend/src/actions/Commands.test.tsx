@@ -87,6 +87,8 @@ describe("command palette", () => {
       "Go to Start",
       "Go to Notes",
       "Log a lapseL",
+      "Add work timeAlt A",
+      "Correct a work block",
       "Start or resume the timerAlt S",
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
@@ -108,6 +110,8 @@ describe("command palette", () => {
       "Go to HoursAlt H",
       "Go to Systems",
       "Log a lapseL",
+      "Add work timeAlt A",
+      "Correct a work block",
       "Start or resume the timerAlt S",
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",
@@ -251,6 +255,7 @@ describe("shortcuts", () => {
     const rows = within(help()!).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Log a lapseL",
+      "Add work timeAlt A",
       "Start or resume the timerAlt S",
       "Pause the timer for a needAlt N",
       "Pause the timer off taskAlt O",

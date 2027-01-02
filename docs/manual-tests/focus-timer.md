@@ -1,6 +1,6 @@
 # Manual Focus Timer Testing, the whole feature (dev/test-only)
 
-One walk through the focus timer and the productive hours (ML-38, #121), with the keyboard only. It covers everything #121 asks for (PR #402, issue #299). Edge cases are on the pages for each part: [`focus-timer-readout.md`](focus-timer-readout.md), [`focus-timer-shortcuts.md`](focus-timer-shortcuts.md), [`checklist-dialog.md`](checklist-dialog.md), [`checklist-editor.md`](checklist-editor.md), [`hours-section.md`](hours-section.md) and [`days-off-controls.md`](days-off-controls.md).
+One walk through the focus timer and the productive hours (ML-38, #121), with the keyboard only. It covers everything #121 asks for (PR #402, issue #299). Edge cases are on the pages for each part: [`focus-timer-readout.md`](focus-timer-readout.md), [`focus-timer-shortcuts.md`](focus-timer-shortcuts.md), [`checklist-dialog.md`](checklist-dialog.md), [`checklist-editor.md`](checklist-editor.md), [`hours-section.md`](hours-section.md), [`manual-hours.md`](manual-hours.md) (hours added or corrected by hand) and [`days-off-controls.md`](days-off-controls.md).
 
 **Setup.** Port 8775 must be free. All data is invented and lives in `$TEMP/miles-timer` (`/tmp/miles-timer` without `TEMP`), never in a real database. Run this block once in Git Bash, from the worktree root, after `npm run setup`. It builds the UI, starts MILES and must end with `up`.
 

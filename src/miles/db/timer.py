@@ -62,6 +62,8 @@ class WorkRun(MilesModel, table=True):
     started_at: datetime = Field(sa_type=UTCDateTime, index=True)
     ended_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
     end_kind: str | None = None
+    # When the owner last added or corrected the block by hand, else null.
+    by_hand_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
 
 class WorkPause(MilesModel, table=True):
