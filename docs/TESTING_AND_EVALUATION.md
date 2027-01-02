@@ -128,6 +128,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 71. [Manual Drafted Edit Testing (dev/test-only)](#71-manual-drafted-edit-testing-devtest-only)
 72. [Manual Editable Document Reader Testing (dev/test-only)](#72-manual-editable-document-reader-testing-devtest-only)
 73. [Manual Garmin Package Testing (dev/test-only)](#73-manual-garmin-package-testing-devtest-only)
+74. [Manual Waterfall Schema Testing (dev/test-only)](#74-manual-waterfall-schema-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6174,3 +6175,7 @@ Covers finding the system documents that may be changed and loading one by its k
 ## 73. Manual Garmin Package Testing (dev/test-only)
 
 Covers the Garmin provider contract, the pull window, the import guards and the fake provider (PR #491, issue #451). The rows are in [`manual-tests/garmin-package.md`](manual-tests/garmin-package.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 74. Manual Waterfall Schema Testing (dev/test-only)
+
+Covers the `waterfall` kind of primitive, schema only (PR #443, issue #120). The rows are in [`manual-tests/waterfall-schema.md`](manual-tests/waterfall-schema.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup` and `npm run build`.

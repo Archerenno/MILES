@@ -752,3 +752,147 @@ def test_an_action_on_an_unreadable_row_is_a_500(
     _assert_refused(response, 500, "stored_data_invalid")
     assert MARKER not in response.text
     assert _stored_rows(client.app) == before
+
+
+def _node(item_id: str, *items: dict) -> dict:
+    return {"id": item_id, "label": f"Item {item_id}", "items": list(items)}
+
+
+def _waterfall(*items: dict) -> dict:
+    return {"kind": "waterfall", "schema_version": 1, "items": list(items)}
+
+
+def _nested() -> dict:
+    return _waterfall(_node("a", _node("b", _node("c"), _node("d"))), _node("e"))
+
+
+def _make_waterfall(client: TestClient) -> dict:
+    response = _post(client, _system(client), _nested())
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_create_edit_and_archive_a_waterfall(settings: Settings) -> None:
+    with TestClient(create_app(settings), base_url=BASE_URL) as client:
+        made = _make_waterfall(client)
+        assert (made["kind"], made["definition"]) == ("waterfall", _nested())
+        assert (made["state"], made["derived"]) == ({}, {})
+        assert _get(client, made["id"]) == made
+
+        definition = _waterfall(_node("e"), _node("a", _node("b", _node("d"))))
+        response = _put(client, made["id"], 1, definition=definition)
+        assert response.status_code == 200, response.text
+        edited = response.json()
+        assert edited["definition"] == definition
+        assert (edited["state"], edited["derived"]) == ({}, {})
+        assert (edited["definition_version"], edited["state_version"]) == (2, 1)
+    with TestClient(create_app(settings), base_url=BASE_URL) as client:
+        assert _get(client, made["id"]) == edited
+        assert _archive(client, made["id"], 2).json()["archived_at"] is not None
+        assert _listed(client, made["system_id"]) == []
+        _assert_refused(_put(client, made["id"], 3, definition=definition),
+                        409, "archived")  # fmt: skip
+        assert _unarchive(client, made["id"], 3).status_code == 200
+        assert _listed(client, made["system_id"]) == [made["id"]]
+
+
+def _broken(path: list, value: Any) -> dict:
+    definition = _nested()
+    target: Any = definition
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    return definition
+
+
+TOP = ["items", 0]
+SUB = [*TOP, "items", 0]
+LEAF = [*SUB, "items", 1]
+
+
+def _long(prefix: str) -> list[dict]:
+    return [_node(f"{prefix}{n}") for n in range(201)]
+
+
+INVALID_WATERFALLS = [
+    ([*LEAF, "items"], [_node("f")], "too_long"),
+    # Whatever is below the deepest level is refused without being looked at.
+    ([*LEAF, "items"], [MARKER], "too_long"),
+    ([*LEAF, "items"], {}, "list_type"),
+    # An id used again one level down, two levels down and in another branch.
+    ([*SUB, "id"], "a", "duplicate_id"),
+    ([*LEAF, "id"], "a", "duplicate_id"),
+    (["items", 1, "id"], "d", "duplicate_id"),
+    (["extra"], MARKER, "extra_forbidden"),
+    ([*TOP, "extra"], MARKER, "extra_forbidden"),
+    ([*SUB, "extra"], MARKER, "extra_forbidden"),
+    ([*LEAF, "available"], True, "extra_forbidden"),
+    (["items"], _long("t"), "too_long"),
+    ([*TOP, "items"], _long("s"), "too_long"),
+    ([*SUB, "items"], _long("l"), "too_long"),
+    ([*LEAF, "label"], " ", "string_too_short"),
+    ([*LEAF, "id"], MARKER.upper(), "string_pattern_mismatch"),
+    (["schema_version"], 2, "less_than_equal"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("path", "value", "error_type"), INVALID_WATERFALLS)
+def test_an_invalid_waterfall_is_refused_and_not_stored(
+    client: TestClient, path: list, value: Any, error_type: str
+) -> None:
+    made = _make_waterfall(client)
+    before = _stored_rows(client.app)
+    definition = _broken(path, value)
+    for response in (
+        _post(client, made["system_id"], definition),
+        _put(client, made["id"], 1, definition=definition),
+    ):
+        _assert_refused(response, 422, "validation_failed")
+        assert [(e["loc"], e["type"]) for e in response.json()["errors"]] == [
+            (["definition", *path], error_type)
+        ]
+        assert MARKER not in response.text
+        assert MARKER.upper() not in response.text
+    assert _stored_rows(client.app) == before
+
+
+@pytest.mark.parametrize("path", [TOP, SUB, LEAF])
+def test_every_waterfall_item_needs_its_items(client: TestClient, path: list) -> None:
+    definition = _nested()
+    target: Any = definition
+    for part in path:
+        target = target[part]
+    del target["items"]
+    response = _post(client, _system(client), definition)
+    _assert_refused(response, 422, "validation_failed")
+    assert [(e["loc"], e["type"]) for e in response.json()["errors"]] == [
+        (["definition", *path, "items"], "missing")
+    ]
+
+
+def test_an_edit_cant_turn_one_kind_into_another(client: TestClient) -> None:
+    made = _make_waterfall(client)
+    rotation = _make(client, system_id=made["system_id"])
+    before = _stored_rows(client.app)
+    _assert_refused(_put(client, made["id"], 1), 409, "wrong_kind")
+    _assert_refused(
+        _put(client, rotation["id"], 1, definition=_nested()), 409, "wrong_kind"
+    )
+    assert _stored_rows(client.app) == before
+
+
+@pytest.mark.parametrize("action", ["advance", "skip"])
+def test_a_waterfall_has_no_rotation_actions(client: TestClient, action: str) -> None:
+    made = _make_waterfall(client)
+    before = _stored_rows(client.app)
+    url = f"/api/primitives/{made['id']}/rotation/{action}"
+    response = client.post(url, json={"expected_state_version": 1})
+    _assert_refused(response, 409, "wrong_kind")
+    assert _stored_rows(client.app) == before
+
+
+def test_a_stored_waterfall_with_a_state_is_refused(client: TestClient) -> None:
+    made = _make_waterfall(client)
+    _set_cursor(client.app, made["id"], "a")
+    response = client.get(f"/api/primitives/{made['id']}")
+    _assert_refused(response, 500, "stored_data_invalid")

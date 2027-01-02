@@ -10,10 +10,13 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from miles.systems import rotation
+from miles.systems import rotation, waterfall
 from miles.systems.definitions import Definition, Strict
 
-AnyDefinition = Annotated[rotation.RotationDefinition, Field(discriminator="kind")]
+AnyDefinition = Annotated[
+    rotation.RotationDefinition | waterfall.WaterfallDefinition,
+    Field(discriminator="kind"),
+]
 """The tagged union of every kind's definition, told apart by ``kind``."""
 
 
@@ -43,5 +46,13 @@ KINDS: dict[str, Kind] = {
         fits=rotation.fits,
         adjust_state=rotation.adjust_state,
         derived=rotation.derived,
+    ),
+    "waterfall": Kind(
+        definition=waterfall.WaterfallDefinition,
+        state=waterfall.WaterfallState,
+        initial_state=waterfall.initial_state,
+        fits=waterfall.fits,
+        adjust_state=waterfall.adjust_state,
+        derived=waterfall.derived,
     ),
 }

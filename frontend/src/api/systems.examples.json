@@ -64,5 +64,34 @@
     "archived_at": null,
     "created_at": "2026-01-05T09:00:00Z",
     "updated_at": "2026-01-05T09:00:00Z"
-  }
+  },
+  "waterfall_definition": {
+    "kind": "waterfall",
+    "schema_version": 1,
+    "items": [
+      {
+        "id": "list-1",
+        "label": "First list",
+        "items": [
+          {
+            "id": "list-1-a",
+            "label": "Sub-list",
+            "items": [
+              {
+                "id": "leaf-1",
+                "label": "Leaf",
+                "items": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "list-2",
+        "label": "Second list",
+        "items": []
+      }
+    ]
+  },
+  "waterfall_state": {}
 }

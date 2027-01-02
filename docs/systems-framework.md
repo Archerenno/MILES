@@ -1,6 +1,6 @@
 # Systems framework
 
-How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. Its screens are in `frontend/src/sections/systems/`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation is the only kind of primitive so far. The other kinds, export and import are not built yet.
+How MILES holds the owner's systems as data (ML-02). The package is `miles.systems`, its tables are in `miles.db.systems` and its routes in `miles.api.systems`. Its screens are in `frontend/src/sections/systems/`. The design for what isn't built yet is in the [epic scope](../plan/epics/issue-3-systems-framework/scope.md). Rotation and waterfall are the only kinds of primitive so far, and only rotation has screens. The other kinds, export and import are not built yet.
 
 ## Model
 
@@ -51,7 +51,33 @@ Two state actions move the cursor. Each is a pure function of the definition and
 
 `wrapped` is true when the cursor goes from the last item to the first. With one item, both actions leave the cursor on it, `cursor_moved` is false and `wrapped` is true. Without items both are refused with `rotation_empty`. Without an available item, `advance` is refused with `no_available_item` and `skip` still works.
 
-The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. `wrong_kind` for an action can't happen through the app yet, because rotation is the only kind; the manual test in `docs/manual-tests/rotation-actions.md` (row 12) changes the database by hand to reach it.
+The action rules take no request argument. The only request field, `expected_state_version`, is checked by the service, not the rules. Either action on a primitive of another kind is refused with `wrong_kind`.
+
+### `waterfall`
+
+Nested lists in priority order, top first.
+
+```json
+{
+  "kind": "waterfall",
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "list-1",
+      "label": "First list",
+      "items": [
+        { "id": "list-1-a", "label": "Sub-list", "items": [{ "id": "leaf-1", "label": "Leaf", "items": [] }] }
+      ]
+    }
+  ]
+}
+```
+
+Every item has `id`, `label` and `items`, all required. Sub-lists nest two levels below the top list, so an item at the second level (`leaf-1` above) must have empty `items`. Ids are unique across all levels. Each list holds at most 200 items.
+
+It has no state actions, its state and `derived` are `{}`, and nothing works out which item comes first. An edit never raises `state_version`.
+
+The Systems pages have no editor for it: a system's page lists it under its kind's name, and opening it shows the page's error fallback.
 
 ## API
 
@@ -109,7 +135,7 @@ A stored row whose kind, `schema_version` or shape the code doesn't know, or who
 
 The list page is `/systems` and a system's own page, also for a sub-system, is `/systems/:systemId`. A new primitive is at `/systems/:systemId/primitives/new/:kind` and an existing one at `/systems/:systemId/primitives/:primitiveId`. All are in `frontend/src/sections/systems/`, with their shared heading, archive buttons and error wording in `shared.tsx`. The API's types and calls are in `frontend/src/api/systems.ts`.
 
-- **A system's page lists its primitives**, each with its kind and a one-line summary. If one can't be read, `GET /systems/{id}` answers 500, so the system's page, its sub-systems' pages and its primitives' pages show only the error.
+- **A system's page lists its primitives**, each with its kind and, if the kind has an editor, a one-line summary. If one can't be read, `GET /systems/{id}` answers 500, so the system's page, its sub-systems' pages and its primitives' pages show only the error.
 - **The server is the only validator.** A 422 message goes beside the field it names, and one that matches no field goes above the form.
 - **One write at a time per page.** Another press while one is on its way is ignored, or it would send a version that has just been used.
 - **A 409 loads the page again and never repeats the change.** On a system's page, only fields the owner has changed are held on the page; the others follow the server. So after a `stale_write` on a save, typed text stays, the rest takes the newer values, and the owner saves again. If the system or its parent was archived elsewhere, the typed text stays in read-only fields and the message says it's unsaved.
@@ -121,7 +147,7 @@ The list page is `/systems` and a system's own page, also for a sub-system, is `
 
 ### Primitive editors
 
-`PrimitivePage.tsx` serves new and existing primitives of every kind. It owns the name, notes, saving, errors, drafts and archiving, and shows the kind's editor from `editors/registry.ts`. **To add a kind to the UI**, add its definition type to the `Definition` union in `frontend/src/api/systems.ts`, one file in `editors/` holding a `KindEditor` (label, empty definition, one-line summary, editor) and an entry in the registry. `editors/rotation.tsx` is the example.
+`PrimitivePage.tsx` serves new and existing primitives of every kind that has an editor, so far only rotation. It owns the name, notes, saving, errors, drafts and archiving, and shows the kind's editor from `editors/registry.ts`. **To add a kind to the UI**, add its definition type to the `Definition` union in `frontend/src/api/systems.ts`, one file in `editors/` holding a `KindEditor` (label, empty definition, one-line summary, editor) and an entry in the registry. `editors/rotation.tsx` is the example.
 
 - **A save sends the whole definition**, with the `definition_version` the edits began from.
 - **Error placement:** an editor spreads `field("items", item.id, "label")` onto the form part for that path. An item is named by its id, never its position, so a message stays with its row when rows move. The first field with a message takes focus, and a message without a field is listed at the top.
