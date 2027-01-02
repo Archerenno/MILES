@@ -1,6 +1,6 @@
 # PR #493: Garmin run, correction and pull state tables
 
-Issue #454, task T5 of epic #411 (ML-50). Plan: `plan/issue-454-garmin-tables.md`. Approved in the first review round, at commit 99a0746.
+Issue #454, task T5 of epic #411 (ML-50). Plan: `plan/issue-454-garmin-tables.md`. Approved in the first review round, at commit 99a0746, then by the thorough review at b3a0c7e, and again at f841894 after `main` was merged in (conflicts only in `docs/`).
 
 ## 1. Criticality
 Criticality: med
@@ -49,7 +49,7 @@ It checks the form of a start time, not that it is real: `2031-99-99T99:99:99` i
 `test_revision_keeps_existing_rows_both_ways` finds its revision by the word "garmin" in the title and expects one match. A second Garmin revision makes it fail visibly. This is recorded in `docs/TODO.md`.
 
 ### 4.6 Checks
-The reviewer reports that CI passes for backend and frontend on 99a0746. `npm run check` fails in the cloud session only on two iCloud tests whose network access the session's proxy refuses; both also fail there on a clean `main`.
+The reviewers report that CI passes for backend and frontend on 99a0746, b3a0c7e and f841894. `npm run check` fails in the cloud session only on two iCloud tests whose network access the session's proxy refuses; both also fail there on a clean `main`.
 
 ## 5. Anything the human should check
 1. **Merge order (§4.2).** If #342, #406 or #438 merges first, this PR's `down_revision` must be re-pointed before it merges.
@@ -81,3 +81,12 @@ Run the setup block in `docs/manual-tests/garmin-tables.md` first. It must print
 
 ## 8. Recommendation
 Ready to merge, once the merge order in §5 item 1 has been checked. No further changes suggested.
+
+## Cloud handoff
+Issue: #454
+PR: #493
+Branch: feat/issue-454-garmin-tables
+Base: main
+Plan: plan/issue-454-garmin-tables.md
+Reviewed: f841894ea8c55f71d8f9ca37088d3a1227d1bb70
+Needs Verify: none
