@@ -16,6 +16,10 @@ You may be run multiple times on the same feature (once after each revision
 cycle). Running you again simply regenerates a fresh summary reflecting the
 current state. Only the final summary before the merge matters.
 
+If you were given `CHANGE REQUESTED:`, the human has probably read the previous summary. Update
+every section the change affects, testing table and docs included, and open "what was built" with a
+short paragraph on what they asked for and what is different now.
+
 ## Step 0
 
 Write `summarize` to this session's stage marker (`.claude/state/current-stage-<session id>`):
@@ -45,7 +49,8 @@ Either the PR number or the branch name for a specific feature.
      risks. Keep these separate from design decisions. The risks set the
      technical axis of the rating, so explain each one in terms of what
      users would experience if it went wrong.
-   - Anything the human should check before deciding to merge.
+   - Anything the human should check before deciding to merge, in plain
+     prose: what is uncertain or untested, and why it matters.
    - **Docs updated**: one line per permanent doc you changed and why (see
      step 3). Don't repeat the text you wrote there.
    - A manual testing table (see below) for every user-facing or
@@ -56,10 +61,15 @@ Either the PR number or the branch name for a specific feature.
    branch until the PR merges, and if you are run again after a revision you
    correct them to match the new state.
    - Read only the sections you will change (`grep -n '^#'`, then that range).
-   - Fold the testing table into `docs/TESTING_AND_EVALUATION.md` without its
-     `Verified` column: a new numbered section plus its Contents line, or the
-     existing section's rows updated in place. Add anything missing from
-     `## Local verification setup`.
+   - Put the testing table, without its `Verified` column, in
+     `docs/manual-tests/<feature>.md` (e.g. `chat-routes.md`): a title, any
+     setup, then the table. Use a new file for a new feature, or update the rows
+     in the file that already covers it. Don't number the files or list them
+     anywhere, so that two open PRs never edit the same place.
+   - `docs/TESTING_AND_EVALUATION.md` holds only `## Local verification setup`
+     and one line pointing to `docs/manual-tests/`. Add anything missing from the
+     setup. If older test sections are still there, update their rows in place,
+     but don't add new sections and don't move the old ones in a feature PR.
    - Give every durable fact in the plan and summary (hazards, deferred
      follow-ups, decisions) a home in `docs/`, `docs/TODO.md` or a code
      comment. The plan and summary are deleted at merge.
@@ -67,9 +77,9 @@ Either the PR number or the branch name for a specific feature.
 
 ### Manual testing table
 
-`docs/TESTING_AND_EVALUATION.md` is the single running record of how every
-feature in this repo is manually verified — there is no PR-gating CI, so this
-is often the only verification that happens before something ships. Every
+`docs/manual-tests/`, with one file per feature, is the running record of how
+every feature in this repo is manually verified. Automated tests rarely cover
+everything a user sees, so this is often the only check of it. Every
 summary must include one table so that record stays complete:
 
 ```markdown
@@ -125,9 +135,9 @@ follow it literally:
   exercise by hand, name it and how to turn it on.
 - "Expected output" must be specific enough to fail loudly if wrong — not
   "it works", but the exact text, status, state transition, or visual result.
-- If this branch changed or extended a behaviour that already has rows in
-  `docs/TESTING_AND_EVALUATION.md`, update those rows in place there rather
-  than adding duplicates alongside them.
+- If this branch changed or extended a behaviour that already has rows
+  (`git grep` in `docs/manual-tests/` and `docs/TESTING_AND_EVALUATION.md`),
+  update those rows in place there rather than adding duplicates.
 - If your task says `VERIFY SKIPPED: <reason>`, add `### Verification run` under
   the table in the summary with the line `- Skipped (<reason>)`.
 
@@ -152,6 +162,11 @@ So a change is **high** for one of two reasons only: it is hard or
 impossible to undo, or the human needs to read about it to understand how
 the product works. Everything else is med or low.
 
+**Rate from scratch on every run.** After a change, judge the whole PR as it now stands,
+not just the latest commits, and don't start from the old rating: it may go up or down.
+If you were given `RE-RATE:`, add a line `- Before the change: <old level>. <why it moved,
+or why it didn't>` to section 1.
+
 Score each axis separately. **The rating is the higher of the two.** Design
 decisions can reach **high** but never **critical**: a conceptual change
 can be undone by a follow-up PR.
@@ -159,9 +174,8 @@ can be undone by a follow-up PR.
 **Team or solo.** Read `Team:` in `.claude/workflow.md` (`/autoship` passes it
 to you). `critical` exists only for `Team: team`, because it needs a second
 developer. For `Team: solo`, a change that meets a critical criterion is
-rated `high`. Say in the reasons that it met a critical criterion, and list
-each irreversible risk in the formal review checklist. If the file is
-missing and you're running interactively, ask the human "solo or team?" and
+rated `high`. Say in the reasons that it met a critical criterion, and
+explain each irreversible risk there. If the file is missing and you're running interactively, ask the human "solo or team?" and
 write `- Team: <answer>` into it. Otherwise assume `team`.
 
 **Take the highest level that any criterion clearly triggers. When you're
@@ -268,21 +282,20 @@ Rated: <commit>
 ```
 
 `Rated:` is the full id of the commit you judged. Get it with `git log -1 --format=%H` before you
-commit anything, and write a new one on every run. The PR is only labelled `review:ready` if no
-code changed after it, so never copy the old one or update it without rating the PR again.
+commit anything, and write a new one on every run. The merge script refuses to merge if code
+changed after it, so never copy the old one or update it without rating the PR again.
 
 The last line lists the `browser`/`cli` rows that are the *only* check of
 some acceptance criterion (no automated test covers it). If any of them isn't
 ✅ after Verify, nobody has actually checked that criterion. `/autoship` then
 has the thorough reviewer check it, and blocks the task if it can't.
 
-For **high** and **critical**, end section 1 with `### 1.1 Formal review
-checklist`: the specific things the reviewer must check, namely the risky
-hunks, the design decisions to confirm, and the rows of the manual testing
-table to run themselves. For a solo project's high that met a critical
-criterion, list each irreversible risk here too.
+**Don't write a review checklist**, at any rating. The human reviews by reading
+the description for anything odd and challenging the ideas in it. So describe
+risks, doubtful choices, rejected alternatives and divergences from the plan
+openly where they belong in the text, with enough reasoning to argue with.
 
-When the **design** axis is high, also add `### 1.2 How it works now`: at most
+When the **design** axis is high, add `### 1.1 How it works now`: at most
 200 words, with no code or file names, on what outcome this part achieves,
 how it gets there step by step, and what the human could choose to adjust.
 
@@ -336,7 +349,7 @@ it matters has the same problem.
 Link to the issue, plan section or PR instead of restating them, don't paste
 diff hunks, and state each fact once, referring back to its section number.
 This trims repetition, not explanation. Always give in full: the criticality
-reasons, design decisions, risks, checklists, every row of the manual testing
+reasons, design decisions, risks, every row of the manual testing
 table, and any durable fact that exists only in the plan, because the plan is
 deleted at merge.
 
