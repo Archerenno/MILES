@@ -1,6 +1,6 @@
 # Calendar credentials (ML-07)
 
-**Status: deferred.** These aren't set up yet. ML-07 (#5) can be built and tested with mocked providers without them. Do this before using MILES with real calendar data.
+**Status:** iCloud works. Google sign-in isn't built yet (#170), so Google shows as needing a sign-in once its client file is in place. Set these up to use MILES with real calendar data.
 
 Everything goes in gitignored locations. Never paste the values into chat, issues, PRs, code or tests.
 
