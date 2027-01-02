@@ -131,7 +131,9 @@ def test_the_plain_copies_stay_in_the_run_folder(
     def spy(backup, passphrase, staging, settings):
         unpacked = unpack_backup(backup, passphrase, staging, settings)
         seen["backup"] = backup
-        seen["staging"] = staging
+        # On disk, because Windows gets the staging folder in its long form.
+        seen["in_run"] = os.path.samefile(staging.parent, setup.work / "run")
+        seen["staging"] = staging.name
         seen["work"] = setup.work_files()
         seen["destination"] = setup.names()
         return unpacked
@@ -140,7 +142,8 @@ def test_the_plain_copies_stay_in_the_run_folder(
     name = setup.run().name
     assert seen["backup"] == setup.destination / f"{name}.partial"
     assert seen["destination"] == [f"{name}.partial"]
-    assert seen["staging"] == setup.work / "run" / "verify"
+    assert seen["in_run"]
+    assert seen["staging"] == "verify"
     assert {"run/snapshot.db", "run/verify/database/miles.db"} <= set(seen["work"])
     assert all(path == "run" or path.startswith("run/") for path in seen["work"])
 
