@@ -26,6 +26,7 @@ from fake_claude_server import (
     REPO_ROOT,
     UnsafeFolder,
     check_temporary,
+    fake_gh_command,
     fake_settings,
     prepare,
 )
@@ -143,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             prepare(settings, questions=False, spend=None)
             carry_over(settings, spent)
             config = uvicorn.Config(
-                create_app(settings),
+                create_app(settings, gh_command=fake_gh_command(folder / "gh", "ok")),
                 host=HOST,
                 port=settings.port,
                 timeout_graceful_shutdown=SHUTDOWN_TIMEOUT,

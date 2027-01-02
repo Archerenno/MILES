@@ -5,6 +5,7 @@ import type { Action } from "../actions/registry";
 import { LapseLog } from "../activity/LapseLog";
 import { ReasonPromptProvider } from "../activity/ReasonPrompt";
 import { useRecordSectionOpens } from "../activity/sectionOpens";
+import { FeedbackDialog } from "../feedback/FeedbackDialog";
 import type { Section } from "../sections/registry";
 import TimerReadout from "../timer/TimerReadout";
 import ErrorBoundary from "./ErrorBoundary";
@@ -24,14 +25,16 @@ export default function Shell({ sections, actions }: ShellProps) {
         <p className="wordmark">MILES</p>
         <nav className="shell-nav" aria-label="Sections">
           <ul>
-            {sections.map(({ id, label, path, routes }) => (
-              <li key={id}>
-                {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
-                <NavLink to={path} end={!routes?.length}>
-                  {label}
-                </NavLink>
-              </li>
-            ))}
+            {sections
+              .filter(({ unlisted }) => !unlisted)
+              .map(({ id, label, path, routes }) => (
+                <li key={id}>
+                  {/* `end` only without sub-pages: then paths below match no route and must not mark it current. */}
+                  <NavLink to={path} end={!routes?.length}>
+                    {label}
+                  </NavLink>
+                </li>
+              ))}
           </ul>
         </nav>
         <LapseLog />
@@ -44,6 +47,7 @@ export default function Shell({ sections, actions }: ShellProps) {
           </ErrorBoundary>
         </main>
       </ReasonPromptProvider>
+      <FeedbackDialog sections={sections} />
       <Commands sections={sections} actions={actions} beside={<TimerReadout />} />
     </div>
   );

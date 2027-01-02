@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import type { Shortcut } from "../actions/shortcuts";
+import Feedback from "../feedback/Feedback";
 import Hours from "../timer/Hours";
 import Calendar from "./Calendar";
 import Chat from "./Chat";
@@ -27,6 +28,8 @@ export interface Section {
   /** Absolute client-side path, e.g. "/". */
   path: string;
   component: ComponentType;
+  /** A page with no navigation link and no "Go to" action: something else has to lead to it. */
+  unlisted?: boolean;
   /** Opens the section from any screen. It shows on the section's "Go to" action. */
   shortcut?: Shortcut;
   /**
@@ -53,4 +56,6 @@ export const sections: readonly Section[] = [
       { path: ":systemId/primitives/:primitiveId", component: PrimitivePage },
     ],
   },
+  // Past notes. The feedback dialog leads here.
+  { id: "feedback", label: "Feedback", path: "/feedback", component: Feedback, unlisted: true },
 ];

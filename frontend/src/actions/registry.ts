@@ -1,5 +1,6 @@
 import { openLapseLog } from "../activity/openLapseLog";
 import { CALENDAR_CONTROLS, runCalendarAction } from "../calendar/actions";
+import { openFeedback } from "../feedback/events";
 import type { Section } from "../sections/registry";
 import { closeTimerWarning, sendTimerCommand } from "../timer/commands";
 import type { Shortcut } from "./shortcuts";
@@ -72,6 +73,13 @@ export const actions: readonly Action[] = [
     run: () => closeTimerWarning(),
   },
   {
+    id: "send-feedback",
+    label: "Send feedback",
+    keywords: ["bug", "idea", "issue", "note"],
+    shortcut: { key: "f", alt: true },
+    run: () => openFeedback(),
+  },
+  {
     id: OPEN_PALETTE,
     label: "Open the command palette",
     shortcut: { key: "k", ctrl: true },
@@ -95,16 +103,18 @@ export const actions: readonly Action[] = [
   ),
 ];
 
-/** Every action: one "Go to" for each section, then `others`. */
+/** Every action: one "Go to" for each listed section, then `others`. */
 export function allActions(sections: readonly Section[], others: readonly Action[]): Action[] {
-  const goTo = sections.map(
-    ({ id, label, path, shortcut }): Action => ({
-      id: `go-to-${id}`,
-      label: `Go to ${label}`,
-      shortcut,
-      run: (context) => context.navigate(path),
-    }),
-  );
+  const goTo = sections
+    .filter(({ unlisted }) => !unlisted)
+    .map(
+      ({ id, label, path, shortcut }): Action => ({
+        id: `go-to-${id}`,
+        label: `Go to ${label}`,
+        shortcut,
+        run: (context) => context.navigate(path),
+      }),
+    );
   return [...goTo, ...others];
 }
 

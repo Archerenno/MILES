@@ -92,6 +92,7 @@ describe("command palette", () => {
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
       "Close the timer warningAlt W",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
       "FrobnicateF",
       "PolishAlt P",
@@ -113,8 +114,15 @@ describe("command palette", () => {
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
       "Close the timer warningAlt W",
+      "Send feedbackAlt F",
       "Show keyboard shortcuts?",
     ]);
+  });
+
+  it("offers send feedback, and no go to feedback", async () => {
+    const user = renderApp("/", realActions, realSections);
+    await user.keyboard("{Control>}k{/Control}feedback");
+    expect(options()).toEqual(["Send feedbackAlt F"]);
   });
 
   it("lists a section's action only in that section", async () => {
@@ -256,6 +264,7 @@ describe("shortcuts", () => {
       "Pause the timer off taskAlt O",
       "Stop the timerAlt X",
       "Close the timer warningAlt W",
+      "Send feedbackAlt F",
       "Open the command paletteCtrl K",
       "Show keyboard shortcuts?",
       "FrobnicateF",

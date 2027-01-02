@@ -63,6 +63,26 @@ def test_only_the_key_comes_from_the_env_file(
     assert KEY not in output.out + output.err
 
 
+def test_feedback_goes_to_the_fake_gh(
+    env_file: Path, free_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file.write_text(f"MILES_ANTHROPIC_API_KEY={KEY}\n", encoding="utf-8")
+    sent: dict = {}
+
+    def serve(server: uvicorn.Server, sockets: list[socket.socket]) -> None:
+        with TestClient(server.config.app, base_url=BASE_URL) as client:
+            body = {"text": "an invented note", "client_token": "f"}
+            note = client.post("/api/feedback", json=body).json()
+            url = f"/api/feedback/{note['id']}/send"
+            sent.update(client.post(url, json={}).json())
+
+    monkeypatch.setattr(uvicorn.Server, "run", serve)
+
+    assert script.main(["--port", str(free_port)]) == 0
+    # A real gh would be the suite's missing program, not an issue number.
+    assert (sent["issue_number"], sent["failure_code"]) == (101, None)
+
+
 def test_without_a_key_it_does_not_start(
     env_file: Path, free_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:

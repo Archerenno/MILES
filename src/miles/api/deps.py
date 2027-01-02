@@ -11,6 +11,7 @@ from miles.ai.service import AIService
 from miles.calendar.service import CalendarService
 from miles.config import Settings
 from miles.db import iter_session
+from miles.feedback.github import GitHub
 
 
 def get_engine(request: Request) -> Engine:
@@ -43,6 +44,14 @@ def get_calendar_service(request: Request) -> CalendarService:
 
 
 CalendarDep = Annotated[CalendarService, Depends(get_calendar_service)]
+
+
+def get_github(request: Request) -> GitHub:
+    """Return the app's way to GitHub, which feedback notes are sent through."""
+    return request.app.state.github
+
+
+GitHubDep = Annotated[GitHub, Depends(get_github)]
 
 
 def get_session(engine: EngineDep) -> Iterator[Session]:
