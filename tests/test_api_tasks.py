@@ -331,6 +331,43 @@ def test_catch_up_is_kept_when_the_request_is_refused(
         assert session.get(Task, task_id).due_date == date(2031, 6, 4)
 
 
+def test_a_task_that_stops_repeating_shows_no_occurrences(
+    api: TestClient, tasks_app: FastAPI, fixed_clock: FixedClock
+) -> None:
+    task_id = _repeating(tasks_app, fixed_clock, api)
+    fixed_clock.move_to(FIXED_TODAY + timedelta(days=1))
+    assert _get(api, task_id)["occurrences"] != []
+    with Session(tasks_app.state.engine) as session:
+        service.update_task(session, task_id, clock=fixed_clock, recurrence=None)
+        session.commit()
+
+    shown = _get(api, task_id)
+
+    assert shown["recurrence"] is None
+    assert shown["occurrences"] == []
+    with Session(tasks_app.state.engine) as session:
+        assert session.exec(select(TaskOccurrence)).all() != []
+
+
+def test_a_refused_request_ends_its_transaction_before_freeing_the_lock(
+    api: TestClient, tasks_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = threading.Lock()
+    in_use = []
+
+    class WatchedLock:
+        acquire = lock.acquire
+
+        def release(self) -> None:
+            # A session gives its connection back when its transaction ends.
+            in_use.append(tasks_app.state.engine.pool.checkedout())
+            lock.release()
+
+    monkeypatch.setattr(tasks_app.state.tasks, "lock", WatchedLock())
+    assert api.delete("/api/tasks/99").status_code == 404
+    assert in_use == [0]
+
+
 def test_list_routes(api: TestClient) -> None:
     first, second = _list(api, "  First "), _list(api, "Second")
     assert first == {"id": first["id"], "name": "First", "position": 0}

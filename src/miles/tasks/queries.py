@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from sqlmodel import Session, col, select
 
-from miles.db.tasks import Tag, Task, TaskOccurrence, TaskTag
+from miles.db.tasks import Tag, Task, TaskOccurrence, TaskPlace, TaskTag
 from miles.tasks import ordering, service
 
 OCCURRENCES_SHOWN = 10
@@ -38,7 +38,12 @@ def read_task(session: Session, task_id: int) -> TaskView:
 
 
 def newest_occurrences(session: Session, task_id: int) -> list[TaskOccurrence]:
-    """A repeating task's closed occurrences, latest due date first, at most ten."""
+    """A repeating task's closed occurrences, latest due date first, at most ten.
+
+    A task that no longer repeats has none to show, though its rows are kept.
+    """
+    if service.get_task(session, task_id).place != TaskPlace.RECURRING:
+        return []
     query = (
         select(TaskOccurrence)
         .where(TaskOccurrence.task_id == task_id)
