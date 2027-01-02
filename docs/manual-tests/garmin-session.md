@@ -74,6 +74,8 @@ elif what == "failures":
     for status in (400, 401, 403, 429, 503):
         print("token address", status)
         pull(tokens=[(status, "")])
+    print("token address, unusable charset")
+    pull(tokens=[(200, "x", {"Content-Type": "text/plain; charset=idna"})])
     for status in (400, 401, 403, 404, 429, 503):
         print("list", status)
         pull(reads=[(status, "")])
@@ -102,6 +104,6 @@ When finished, `rm -rf "${TEMP:-/tmp}/miles-pr510"`.
 | 2 | A proxy setting has no effect, the key goes only to the token address, and nothing private is shown | `HTTPS_PROXY=http://127.0.0.1:9 uv run python "${TEMP:-/tmp}/miles-pr510/check.py" pull` | `proxies: [{}, {}, {}]`, `key in headers: [True, False, False]`, `loggers: ['WARNING', 'WARNING']` and `private values shown: []` | cli |
 | 3 | Only a whole-number activity id is sent, and a missing activity isn't an error | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" ids` | `an activity id is a whole number` five times, then `None` | cli |
 | 4 | A redirect is refused and not followed | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" redirect` | `Garmin request failed (rejected: HTTPError)` twice, followed by `sent: POST` the first time and `sent: POST GET` the second | cli |
-| 5 | Each kind of failure gets its category, and a 401 on a read gets one new token | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" failures` | Token address: 400 `rejected`, 401 and 403 `key_refused`, 429 and 503 `unreachable`, each with `sent: POST`. List: 400, 403 and 404 `rejected`; 401 `key_refused` with `sent: POST GET POST GET`; 429 and 503 `unreachable`; not JSON `rejected: JSONDecodeError`. Every list failure except 401 has `sent: POST GET` | cli |
+| 5 | Each kind of failure gets its category, and a 401 on a read gets one new token | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" failures` | Token address: 400 `rejected`, 401 and 403 `key_refused`, 429 and 503 `unreachable`, unusable charset `rejected: UnicodeError`, each with `sent: POST`. List: 400, 403 and 404 `rejected`; 401 `key_refused` with `sent: POST GET POST GET`; 429 and 503 `unreachable`; not JSON `rejected: JSONDecodeError`. Every list failure except 401 has `sent: POST GET` | cli |
 | 6 | The token is used again until 5 minutes before its end | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" renew` | `1 runs, complete`, `sent: POST GET`, `699 seconds later, sent: GET`, `700 seconds later, sent: POST GET` | cli |
 | 7 | Reading stops after 10 pages and says it isn't complete; nothing is sent after 120 seconds | `uv run python "${TEMP:-/tmp}/miles-pr510/check.py" limits` | `500 runs, incomplete`, `sent: POST` followed by `GET` ten times, `Garmin request failed (unreachable: TimeLimit)`, `sent: POST GET GET` | cli |
