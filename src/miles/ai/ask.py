@@ -14,8 +14,11 @@ their own words. It is not stored in ``Question.choices``. **A caller that raise
 a choice question must cope with such an answer**: ``answer_value`` then holds the
 owner's text and is none of the values. Use :func:`own_words` to tell.
 
+Each question asked, answered and timed out is recorded in the activity history,
+after the commit that stores it. A failed history write changes nothing here.
+
 Prompts, choices, defaults and answers are the owner's private words: never log
-them, put them in an error, or format a ``Question``.
+them, put them in an error or a history note, or format a ``Question``.
 """
 
 import re
@@ -28,6 +31,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import Engine, or_, update
 from sqlmodel import Session, col, select
 
+from miles.activity.recorder import record
 from miles.db import base
 from miles.db.question import Question
 
@@ -56,6 +60,8 @@ REFUSAL_CODES = frozenset(
     {CODE_NO_MATCHING_CHOICE, CODE_ALREADY_RESOLVED, CODE_OTHER_NEEDS_TEXT}
 )
 """Every value of ``AnswerRefused.code``."""
+
+_VIAS = ("text", "voice")
 
 _MAX_ID = 2**63 - 1
 """The largest integer SQLite can store."""
@@ -150,6 +156,15 @@ def raise_question(
         session.add(question)
         session.commit()
         session.refresh(question)
+    assert question.id is not None
+    _record(
+        engine,
+        "question_asked",
+        question.id,
+        question.source,
+        question.kind,
+        question.created_at,
+    )
     return question
 
 
@@ -201,7 +216,12 @@ def questions_since(
 
 
 def answer_question(
-    engine: Engine, question_id: int, text: str, *, other: bool = False
+    engine: Engine,
+    question_id: int,
+    text: str,
+    *,
+    other: bool = False,
+    via: str = "text",
 ) -> Question:
     """Resolve a pending question from what the owner typed, and return it.
 
@@ -213,11 +233,16 @@ def answer_question(
     it is never read as a number. Text that equals a choice's label or value still
     means that choice. A free-text question takes ``text`` the same either way.
 
+    ``via`` is how the owner answered, ``"text"`` or ``"voice"``, for the history.
+    Any other value raises ``ValueError`` before anything is read or stored.
+
     Raises :class:`QuestionNotFound`; :class:`AnswerRefused` when the question
     already has an outcome, the text names no choice, or it only picks "Other";
     and :class:`InvalidAnswer` for own words that can't be stored. Nothing changes
     when an answer is refused.
     """
+    if via not in _VIAS:
+        raise ValueError("via must be text or voice")
     _check_id(question_id)
     now = base.utc_now()
     _resolve_overdue(engine, now)
@@ -231,7 +256,47 @@ def answer_question(
         # Another answer or a timeout got there first, or the row is gone.
         _load(engine, question_id)
         raise AnswerRefused(CODE_ALREADY_RESOLVED, question_id)
+    _record(
+        engine,
+        "question_answered",
+        question_id,
+        question.source,
+        question.kind,
+        now,
+        f" via={via} answer={_answer_type(question, value)}",
+    )
     return _load(engine, question_id)
+
+
+def _record(
+    engine: Engine,
+    kind: str,
+    question_id: int,
+    source: str,
+    question_kind: str,
+    occurred_at: datetime,
+    outcome: str = "",
+) -> None:
+    """Add one history entry. Call it only after the commit; it never raises.
+
+    The note takes fixed words only: never a prompt, a label or an answer.
+    """
+    record(
+        engine,
+        kind,
+        occurred_at=occurred_at,
+        item=("question", str(question_id)),
+        note=f"source={source} kind={question_kind}{outcome}",
+    )
+
+
+def _answer_type(question: Question, value: str) -> str:
+    """``choice``, ``other`` or ``free_text``: what sort of answer ``value`` is."""
+    if question.choices is None:
+        return "free_text"
+    if value in [choice["value"] for choice in question.choices]:
+        return "choice"
+    return "other"
 
 
 @contextmanager
@@ -261,9 +326,12 @@ def _resolve_overdue(engine: Engine, now: datetime) -> None:
 
     The time test is the exact opposite of the one in :func:`_store_answer`, so
     for one clock reading only one of the two can apply to a question.
+
+    The update reports the rows it resolved, so each timeout is recorded once,
+    however many readers look at the same time.
     """
     with _writing(engine) as session:
-        session.exec(
+        resolved = session.exec(
             update(Question)
             .where(
                 col(Question.status) == "pending",
@@ -278,6 +346,22 @@ def _resolve_overdue(engine: Engine, now: datetime) -> None:
                 resolved_at=col(Question.expires_at),
                 updated_at=now,
             )
+            .returning(
+                col(Question.id),
+                col(Question.source),
+                col(Question.kind),
+                col(Question.resolved_at),
+            )
+        ).all()
+    for question_id, source, kind, expired_at in sorted(resolved):
+        _record(
+            engine,
+            "question_timed_out",
+            question_id,
+            source,
+            kind,
+            expired_at,
+            " answer=default",
         )
 
 

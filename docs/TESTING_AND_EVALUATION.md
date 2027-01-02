@@ -3047,9 +3047,9 @@ EOF
 
 ## 34. Manual Ask Service Testing (dev/test-only)
 
-Covers `miles.ai.ask` and the `question` table (issue #100). A script calls the service directly; section 38 covers its HTTP routes. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
+Covers `miles.ai.ask` and the `question` table (issue #100), and the history it records (issue #471). A script calls the service directly; section 38 covers its HTTP routes. All text is invented, the database is a temporary one next to the script, and no key or Claude call is involved.
 
-Run in Git Bash from the worktree root, after `npm run setup` and `unset VIRTUAL_ENV`. Create the two scripts once:
+Run in Git Bash from the worktree root, after `npm run setup` and `unset VIRTUAL_ENV`. Create the three scripts once:
 
 ```bash
 mkdir -p "$TEMP/miles-issue100" && cat > "$TEMP/miles-issue100/probe.py" <<'PROBE'
@@ -3204,6 +3204,87 @@ engine.dispose()
 PROBE
 ```
 
+```bash
+cat > "$TEMP/miles-issue100/probe3.py" <<'PROBE'
+# The history of made-up questions on a throwaway database. Usage: probe3.py answers|refused|timeout|broken
+import sys
+import time
+from datetime import timedelta
+from pathlib import Path
+
+from sqlalchemy import text
+
+from miles.ai import ask
+from miles.config import Settings
+from miles.db import create_db_engine
+from miles.db.migrate import migrate_to_head
+
+folder = Path(__file__).resolve().parent
+(folder / "history.db").unlink(missing_ok=True)
+settings = Settings(db_path=folder / "history.db", private_dir=folder / "private")
+migrate_to_head(settings)
+engine = create_db_engine(settings)
+BREAK = [ask.Choice("2h", "Two hours"), ask.Choice("1h", "One hour")]
+
+
+def raise_one(choices=None, **more):
+    return ask.raise_question(
+        engine, source="made_up", prompt="An invented question?", choices=choices, **more
+    )
+
+
+def attempt(number, words, **more):
+    try:
+        print(ask.answer_question(engine, number, words, **more).status)
+    except Exception as error:
+        print(type(error).__name__, error)
+
+
+def history():
+    with engine.connect() as connection:
+        for row in connection.execute(
+            text("SELECT kind, item_type, item_id, note FROM activity_entry ORDER BY id")
+        ):
+            print(*row)
+
+
+mode = sys.argv[1]
+if mode == "answers":
+    raise_one(BREAK)
+    raise_one(BREAK)
+    raise_one()
+    attempt(1, "2")
+    attempt(2, "Twenty minutes", other=True)
+    attempt(3, "Invented answer", via="voice")
+    history()
+elif mode == "refused":
+    raise_one(BREAK)
+    attempt(1, "5")
+    attempt(1, "1", via="chat")
+    attempt(1, "1")
+    attempt(1, "2")
+    history()
+elif mode == "timeout":
+    raise_one(BREAK, timeout=timedelta(seconds=1), default="1h")
+    time.sleep(2)
+    print(ask.read_question(engine, 1).status)
+    print(ask.read_question(engine, 1).status)
+    history()
+    with engine.connect() as connection:
+        print("dated at expiry:", connection.scalar(text(
+            "SELECT a.occurred_at = q.expires_at FROM activity_entry a, question q"
+            " WHERE a.kind = 'question_timed_out'"
+        )))
+elif mode == "broken":
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE activity_entry"))
+    raise_one(BREAK)
+    attempt(1, "2")
+    print(ask.read_question(engine, 1).answer_value)
+engine.dispose()
+PROBE
+```
+
 A shown question is its status, answer value, typed text and who answered. When finished: `rm -rf "$TEMP/miles-issue100"`.
 
 | Functionality | How to simulate/test | Expected output | Mode |
@@ -3220,9 +3301,13 @@ A shown question is its status, answer value, typed text and who answered. When 
 | A choice can be named by number, label or value in any case, but not loosely | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" names` | Five lines: `[1] -> [2h]`, `[ONE HOUR] -> [1h]`, `[ 2H ] -> [2h]`, `[02] -> AnswerRefused question 4: no_matching_choice`, `[one] -> AnswerRefused question 5: no_matching_choice` | cli |
 | A free-text question refuses a blank answer, stays open, and trims the next one | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" free` | Two lines: `[   ] -> InvalidAnswer the answer is not valid: empty`, `[  Invented answer  ] -> [Invented answer]` | cli |
 | Open questions, and all recent questions, are listed oldest first | `uv run --frozen python "$TEMP/miles-issue100/probe2.py" lists` | Three lines: `[done] -> [done]`, `pending: [2, 3]`, `all: [(1, 'answered'), (2, 'pending'), (3, 'pending')]` | cli |
+| Asked and answered questions are in the history, with how they were answered but none of the words | `uv run --frozen python "$TEMP/miles-issue100/probe3.py" answers` | `answered` three times, then six lines: `question_asked question 1 source=made_up kind=choice`, the same for `question 2`, `question_asked question 3 source=made_up kind=free_text`, `question_answered question 1 source=made_up kind=choice via=text answer=choice`, `question_answered question 2 source=made_up kind=choice via=text answer=other`, `question_answered question 3 source=made_up kind=free_text via=voice answer=free_text` | cli |
+| Refused and repeated answers, and an unknown `via`, add nothing to the history | `uv run --frozen python "$TEMP/miles-issue100/probe3.py" refused` | `AnswerRefused question 1: no_matching_choice`, `ValueError via must be text or voice`, `answered`, `AnswerRefused question 1: already_resolved`, then only `question_asked question 1 source=made_up kind=choice` and `question_answered question 1 source=made_up kind=choice via=text answer=choice` | cli |
+| A timeout is in the history once, dated when it expired, however often the question is read | `uv run --frozen python "$TEMP/miles-issue100/probe3.py" timeout` | After about two seconds `timed_out` twice, `question_asked question 1 source=made_up kind=choice`, `question_timed_out question 1 source=made_up kind=choice answer=default` (once), `dated at expiry: 1` | cli |
+| When the history can't be written, the question and its answer are still stored | `uv run --frozen python "$TEMP/miles-issue100/probe3.py" broken 2>&1` | `An activity entry was not stored: OperationalError` twice, `answered` and `1h`, in any order, and no traceback | cli |
 | There is one Alembic head, and the revision can be undone and reapplied | `export MILES_DB_PATH="$(cygpath -m "$TEMP")/miles-issue100/revision.db"; rm -f "$MILES_DB_PATH"; for c in "heads" "upgrade head" "check" "downgrade a9771580536e" "current" "upgrade head" "current"; do npm run --silent alembic -- $c; done; unset MILES_DB_PATH` | `c67db60c36c0 (head)` (one line only; update the ids when a revision is added), `No new upgrade operations detected.`, `a9771580536e`, `c67db60c36c0 (head)` | cli |
 | A question survives deleting a conversation, and the ask service loads nothing that calls Claude | `uv run --frozen pytest -q tests/test_ai_ask.py -k "survives_deleting or importing_ask"` | The last line contains `2 passed` and no `failed` or `error` | cli |
-| All automated cases pass, including an answer and a timeout at once, no private text in logs or errors, and the database's own checks | `uv run --frozen pytest -q tests/test_ai_ask.py tests/test_db_question.py` | The last line contains `passed` and no `failed` or `error` | cli |
+| All automated cases pass, including an answer and a timeout at once, no private text in logs or errors, and the database's own checks | `uv run --frozen pytest -q tests/test_ai_ask.py tests/test_ai_ask_history.py tests/test_db_question.py` | The last line contains `passed` and no `failed` or `error` | cli |
 
 ## 35. Manual Activity Reading Testing (dev/test-only)
 
@@ -3718,6 +3803,7 @@ EOF
 | 10 | The log shows the requests but no question or answer text | `. "$TEMP/miles-issue101/env.sh"; start log; answer 2 "Invented answer"; answer 2 "Invented again"; stop; grep -c "POST /api/questions/2/answer" "$LOG"; grep -ci "invented" "$LOG"` | `200 #2 answered, value Invented answer, ...`, `409 already_resolved ...`, `2`, `0` | cli |
 | 11 | The automated cases pass, including the import rules | `. "$TEMP/miles-issue101/env.sh"; uv run pytest -q tests/test_api_questions.py tests/test_ai_ask.py tests/test_api_imports.py` | The last line contains `passed` and no `failed` or `error` | cli |
 | 12 | "Other" is refused until the words are sent, which match no choice | `. "$TEMP/miles-issue101/env.sh"; start other; answer 1 4; answer 1 Other; send 1 '{"text": "2", "other": true}'; stop` | `409 other_needs_text Write your own answer for Other.` twice, then `200 #1 answered, value 2, typed [2], by owner, matched None` | cli |
+| 13 | An answer typed in the app is in the history as text, without its words | `. "$TEMP/miles-issue101/env.sh"; start history; answer 2 "Invented answer"; curl -s "http://127.0.0.1:$MILES_PORT/api/activity?kind=question_answered"; stop` | `200 #2 answered, value Invented answer, ...`, then JSON with one entry: `"kind":"question_answered"`, `"item":{"type":"question","id":"2"}` and `"note":"source=made_up kind=free_text via=text answer=free_text"`. "Invented answer" isn't in the JSON | cli |
 
 ## 39. Manual Recording Contract Testing (dev/test-only)
 
@@ -3726,7 +3812,7 @@ Covers the synthetic feature that shows how later features record activity, and 
 | # | Functionality | How to simulate/test | Expected output | Mode |
 |---|---|---|---|---|
 | 1 | The synthetic feature passes: entries are read back by kind and day, the action survives each failure, and the wrong order loses the entry | `uv run pytest -q tests/test_activity_contract.py` | `5 passed`; none fail. A warning is fine | cli |
-| 2 | The app ships only the three kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse', 'work_run')` | cli |
+| 2 | The app ships only the six kinds | `uv run python -c "from miles.activity.entries import KINDS; print(KINDS)"` | `('section_opened', 'lapse', 'work_run', 'question_asked', 'question_answered', 'question_timed_out')` | cli |
 | 3 | The guide states the four rules later features must follow | `for s in 'commit it' 'Put free text' 'return the entry id' 'Never open the lapse log'; do grep -F "$s" docs/architecture.md; done` | Four lines, in this order: commit the action before calling `record`; free text only in `note`; return the entry id if the UI should offer the reason prompt; never open the lapse log for the owner | cli |
 
 ## 40. Manual Calendar Client and Date Testing (dev/test-only)
