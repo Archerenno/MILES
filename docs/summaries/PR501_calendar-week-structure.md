@@ -61,7 +61,7 @@ Tests here don't apply CSS. They check that particular rules are in `styles.css`
 
 ### 4.3 Known cosmetic limits
 - At 1280px wide, a long week heading pushes the buttons onto the next line.
-- At 800px, "Wednesday · today" takes two lines, and `tentative` or `not answered` can be cut on a one-day bar. The day view shows it.
+- At 800px, "Wednesday · today" takes two lines. At 1280px and at 800px, `tentative` or `not answered` can be cut on a one-day bar. The day view shows it.
 
 ### 4.4 Checks
 CI (backend and frontend) passes on the rated commit. In the cloud container two backend iCloud tests fail on untouched `main` too, because its proxy refuses `caldav.icloud.com`.
@@ -116,3 +116,12 @@ Set up as in §55 of `docs/TESTING_AND_EVALUATION.md`: the UI dev server and the
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once Verify has run the browser and cli rows in §7. No changes are needed first.
+
+## Cloud handoff
+Issue: #394
+PR: #501
+Branch: feat/issue-394-calendar-week-structure
+Base: main
+Plan: plan/issue-394-calendar-week-structure.md
+Reviewed: 813757e418fe370770da46f76838cbcc962c1180
+Needs Verify: none
