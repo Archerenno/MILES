@@ -4,6 +4,7 @@ Issue #473, task T6 of epic #73. Plan: `plan/issue-473-voice-package-foundation.
 
 ## 1. Criticality
 Criticality: med
+Conflict fix reviewed: 671a5b0481caa723432c64c6a726de24674e605a
 Rated: 75565c8320351af15db2149bac44b53130c76982
 
 - Technical risk: med. The change touches code everything else uses: the settings that every start reads, and the module that holds all the Windows calls, which moved. If the settings check were wrong, MILES could refuse to start. If the move were wrong, the desktop window could fail to open. It also took two review rounds, though the first was declined only for a settings count in the docs. Reverting the PR puts all of this right: it stores no data, sends nothing out and adds no dependency.
@@ -69,7 +70,7 @@ The PR reports 5601 tests passed, 7 skipped and 2 failed. It puts both failures 
 - `docs/architecture.md`: a "Voice" section, a "Where code goes" row, and `miles.voice` in the service package rule.
 - `docs/conventions/backend.md`: `miles.voice` in the two lists of packages that can't import `miles.activity`.
 - `docs/TODO.md`: a "Voice (ML-35)" section with the follow-ups from this PR.
-- `docs/TESTING_AND_EVALUATION.md`: section 73, which links the new `docs/manual-tests/voice-package.md`.
+- `docs/TESTING_AND_EVALUATION.md`: section 74, which links the new `docs/manual-tests/voice-package.md`.
 
 ## 7. Manual testing for this branch
 
@@ -101,5 +102,5 @@ PR: #498
 Branch: feat/issue-473-voice-package-foundation
 Base: main
 Plan: plan/issue-473-voice-package-foundation.md
-Reviewed: 24438b8f799821e184fb87907877e11a16df307e
+Reviewed: 671a5b0481caa723432c64c6a726de24674e605a
 Needs Verify: none
