@@ -38,6 +38,8 @@ class Model:
         self.tasks: dict[int | None, list[int]] = {None: []}
         self.subtasks: dict[int, list[int]] = {}
         self.done: set[int] = set()
+        # The recurring tasks, which are in no container.
+        self.repeating: set[int] = set()
         self.tags: dict[int, set[str]] = {}
         # The reason and the named tag of each blocked task.
         self.blocked: dict[int, tuple[str, str | None]] = {}
@@ -121,7 +123,9 @@ def change_tags(model: Model) -> None:
     model.tags[task] = tags
     if task in model.blocked and model.blocked[task][1] not in {None, *tags}:
         del model.blocked[task]
-    service.update_task(model.session, task, tags=sorted(tags))
+    service.update_task(
+        model.session, task, clock=FixedClock(FIXED_TODAY), tags=sorted(tags)
+    )
 
 
 def complete_task(model: Model) -> None:
@@ -236,6 +240,33 @@ def delete_list(model: Model) -> None:
     service.delete_list(model.session, gone)
 
 
+def start_repeating(model: Model) -> None:
+    candidates = sorted(set(model.top_level()) - set(model.subtasks) - model.done)
+    if not candidates:
+        return
+    task = model.random.choice(candidates)
+    model.take_out(task)
+    model.repeating.add(task)
+    service.update_task(
+        model.session,
+        task,
+        clock=FixedClock(FIXED_TODAY),
+        due_date=FIXED_TODAY,
+        recurrence=service.Repeat("day", 1),
+    )
+
+
+def stop_repeating(model: Model) -> None:
+    if not model.repeating:
+        return
+    task = model.random.choice(sorted(model.repeating))
+    model.repeating.remove(task)
+    model.tasks[None].append(task)
+    service.update_task(
+        model.session, task, clock=FixedClock(FIXED_TODAY), recurrence=None
+    )
+
+
 # The weights keep a few lists and a growing set of tasks.
 ACTIONS: list[tuple[Callable[[Model], None], int]] = [
     (create_list, 2),
@@ -251,6 +282,8 @@ ACTIONS: list[tuple[Callable[[Model], None], int]] = [
     (reopen_task, 3),
     (block_task, 4),
     (unblock_task, 1),
+    (start_repeating, 4),
+    (stop_repeating, 3),
 ]
 
 
@@ -262,8 +295,13 @@ def check(model: Model) -> None:
     stored: dict[int | None, list[tuple[int, int]]] = {key: [] for key in model.tasks}
     nested: dict[int, list[tuple[int, int]]] = {key: [] for key in model.subtasks}
     rows = {task.id: task for task in model.session.exec(select(Task))}
+    assert model.repeating == {
+        task.id for task in rows.values() if task.place == "recurring"
+    }
     for task in rows.values():
-        if task.parent_id is None:
+        if task.place == "recurring":
+            assert (task.list_id, task.parent_id, task.position) == (None,) * 3
+        elif task.parent_id is None:
             assert task.place == ("inbox" if task.list_id is None else "list")
             stored[task.list_id].append((task.position, task.id))
         else:
