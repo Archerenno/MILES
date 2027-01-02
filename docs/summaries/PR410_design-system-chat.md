@@ -22,13 +22,13 @@ Rated: b781f426416139b5ff984802f4158eafc6d6f68f
 
 ### 1.2 How it works now
 
-You can turn a goal into a complete written system without leaving the chat.
+You can turn a goal into a complete written system in the chat.
 
 1. You type `/design` and what the system is for. It appears as an entry in the conversation.
 2. MILES reads your active system and the related parts of your other systems, then asks up to four short questions with suggested answers. You can skip them.
-3. It writes a full draft: the goal, the rules, when it runs, the time it takes each week, how it fits with your other systems, and any existing rule it clashes with.
-4. You ask for changes in plain words as often as you like. Each gives a whole new draft.
-5. One key saves it as a new document, one key throws it away. Nothing is saved before that, and no existing document is changed.
+3. It writes a full draft: goal, rules, when it runs, weekly time, fit with your other systems, and any existing rule it clashes with.
+4. You ask for changes in plain words. Each gives a whole new draft.
+5. One key saves it as a new document, one throws it away. No existing document is changed.
 6. From then on, chat can answer questions about the new system, and later designs take it into account.
 
 You can keep chatting beside a design. MILES doesn't run, remind you of or enforce the new system yet, and the conflict check is the AI's reading, not an exact check.
