@@ -82,9 +82,18 @@ def ask(client: TestClient, claude: FakeClaudeClient, question: str) -> str:
     return claude.requests[-1].messages[-1].text
 
 
+def journal_sent(final: str) -> list[str]:
+    """The text of each part of the journal that was sent, in order."""
+    return [
+        block.split(">\n", 1)[1].split("\n</miles-data-")[0]
+        for block in final.split("<miles-data-")
+        if 'kind="journal"' in block
+    ]
+
+
 def section_sent(final: str) -> str:
-    (block,) = [b for b in final.split("<miles-data-") if 'kind="journal"' in b]
-    return block.split(">\n", 1)[1].split("\n</miles-data-")[0]
+    """The first part, which is the section when the question is about parking."""
+    return journal_sent(final)[0]
 
 
 def test_park_adds_exactly_one_entry_with_no_claude_call(
@@ -189,6 +198,15 @@ def test_a_missing_file_is_created(client: TestClient, settings: Settings) -> No
             "```\n## Currently parked\n```\n",
             "```\n## Currently parked\n```\n\n## Currently parked\n\n{e}",
         ),
+        # A code block holds an example, not an entry.
+        (
+            "## Currently parked\n```\n- **ABC-123**\n```\nNone yet.\n",
+            "## Currently parked\n```\n- **ABC-123**\n```\n{e}",
+        ),
+        (
+            "## Currently parked\n~~~\nNone yet.\n~~~\n",
+            "## Currently parked\n~~~\nNone yet.\n~~~\n\n{e}",
+        ),
     ],
 )
 def test_where_the_entry_goes(
@@ -198,6 +216,15 @@ def test_where_the_entry_goes(
     assert park(client).status_code == 200
     expected = after.format(e=entry(), r=entry().replace("\n", "\r\n"))
     assert path.read_bytes() == expected.encode()
+
+
+def test_an_entry_named_none_yet_is_not_the_placeholder(
+    client: TestClient, settings: Settings
+) -> None:
+    path = write(settings, "## Currently parked\n\nNone yet.\n")
+    assert park(client, "/park None yet tiring").status_code == 200
+    assert park(client).status_code == 200
+    assert path.read_text() == ("## Currently parked\n\n" + entry("None yet") + entry())
 
 
 @pytest.mark.parametrize(
@@ -416,7 +443,9 @@ def test_a_question_about_parked_tasks_gets_the_whole_section(
     final = ask(ai_client, fake_claude, question)
 
     assert section_sent(final) == f"## Currently parked\n\n{OLD}{entry()}".rstrip()
-    assert "ZQ typed by hand" not in final
+    # The section is cut out of the rest, so nothing of it is sent twice.
+    assert final.count("## Currently parked") == 1
+    assert final.count("OLD-1") == 1
     system = fake_claude.requests[-1].system
     assert '"journal" is the owner\'s journal' in system
     assert "not in a paper journal" in system
@@ -457,6 +486,53 @@ def test_a_section_over_the_limit_keeps_the_oldest_entries(
     assert 11_000 < len(text) <= 12_000
     assert text.startswith("## Currently parked\n- **Job 00000**\n")
     assert text.endswith("**\n[...]")
+
+
+@pytest.mark.parametrize(
+    ("question", "found"),
+    [
+        ("where did I park the car?", "I parked the car on level 3."),
+        ("when did I last park OLD-9?", "- **OLD-9**"),
+    ],
+)
+def test_a_park_word_doesnt_hide_the_rest_of_the_journal(
+    ai_client: TestClient,
+    fake_claude: FakeClaudeClient,
+    settings: Settings,
+    question: str,
+    found: str,
+) -> None:
+    write(
+        settings,
+        "# Journal\nI parked the car on level 3.\n\n## Currently parked\n\n"
+        "None yet.\n\n## Returned\n\n- **OLD-9**\n",
+    )
+
+    final = ask(ai_client, fake_claude, question)
+
+    section, rest = journal_sent(final)
+    assert section == "## Currently parked\n\nNone yet."
+    assert found in rest
+    assert final.count("## Currently parked") == 1
+    assert final.count("None yet.") == 1
+    reply = ai_client.get("/api/chat/conversations/current").json()["messages"][-1]
+    assert reply["context_headings"].count("Journal") == 1
+
+
+def test_the_rest_of_the_journal_shares_what_the_section_leaves(
+    ai_client: TestClient, fake_claude: FakeClaudeClient, settings: Settings
+) -> None:
+    entries = "".join(f"- **Job {n}**\n" for n in range(600))
+    returned = "- parked the car\n" * 2_000
+    write(settings, f"## Currently parked\n{entries}## Returned\n{returned}")
+
+    section, rest = journal_sent(
+        ask(ai_client, fake_claude, "where did I park the car?")
+    )
+
+    assert section == f"## Currently parked\n{entries}".rstrip()
+    assert "parked the car" in rest
+    assert len(section) + len(rest) <= 12_000
 
 
 def test_other_questions_find_the_journal_by_its_words(

@@ -148,18 +148,9 @@ def find_sections(lines: Sequence[str], title: str) -> list[SectionSpan]:
     """
     headings: list[tuple[int, tuple[str, ...]]] = []
     stack: list[tuple[int, str]] = []
-    fence: str | None = None
-    max_indent = 3
+    code = fenced_lines(lines)
     for index, line in enumerate(lines):
-        if fence is not None:
-            if _closes(line, fence, max_indent):
-                fence = None
-            continue
-        item = _ITEM_FENCE.match(line)
-        opened = item or _FENCE.match(line)
-        if opened and not (opened[1][0] == "`" and "`" in opened[2]):
-            fence = opened[1]
-            max_indent = 3 + (_width(line[: item.start(1)]) if item else 0)
+        if index in code:
             continue
         heading = _HEADING.match(line)
         name = _strip_closing_run(heading[2]).strip(" \t") if heading else ""
@@ -179,6 +170,26 @@ def find_sections(lines: Sequence[str], title: str) -> list[SectionSpan]:
     if any(line.strip() for line in lines[: ends[0]]):
         spans.insert(0, SectionSpan((title,), 0, ends[0], False))
     return spans
+
+
+def fenced_lines(lines: Sequence[str]) -> set[int]:
+    """The indexes of the lines in fenced code blocks, the fences included."""
+    found: set[int] = set()
+    fence: str | None = None
+    max_indent = 3
+    for index, line in enumerate(lines):
+        if fence is not None:
+            found.add(index)
+            if _closes(line, fence, max_indent):
+                fence = None
+            continue
+        item = _ITEM_FENCE.match(line)
+        opened = item or _FENCE.match(line)
+        if opened and not (opened[1][0] == "`" and "`" in opened[2]):
+            found.add(index)
+            fence = opened[1]
+            max_indent = 3 + (_width(line[: item.start(1)]) if item else 0)
+    return found
 
 
 def _strip_closing_run(content: str) -> str:

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from miles.ai.documents import MAX_DOCUMENT_BYTES, find_sections
+from miles.ai.documents import MAX_DOCUMENT_BYTES, fenced_lines, find_sections
 from miles.config import Settings, find_repo_root
 from miles.privatefiles import check_private_dir, write_bytes_atomic
 
@@ -163,8 +163,12 @@ def add_entry(data: bytes | None, parked: Parked) -> bytes:
         replaced = 0
     else:
         heading, own_end, end = section
-        _refuse_if_parked(lines[heading + 1 : end], parked.task)
-        start, replaced, new = _place(lines, heading, own_end, entry)
+        # A code block holds examples, not entries.
+        code = fenced_lines(lines)
+        _refuse_if_parked(
+            [lines[i] for i in range(heading + 1, end) if i not in code], parked.task
+        )
+        start, replaced, new = _place(lines, code, heading, own_end, entry)
         eol = _ending(raw[start - 1]) or eol
 
     head, tail = raw[:start], raw[start + replaced :]
@@ -188,15 +192,16 @@ def add_entry(data: bytes | None, parked: Parked) -> bytes:
 
 
 def _place(
-    lines: list[str], heading: int, own_end: int, entry: list[str]
+    lines: list[str], code: set[int], heading: int, own_end: int, entry: list[str]
 ) -> tuple[int, int, list[str]]:
     """Where in the section the entry goes: the index, how many lines it replaces
     and the new lines."""
     body = range(heading + 1, own_end)
-    items = [i for i in body if _ITEM.match(lines[i]) and not _says_none(lines[i])]
+    text = [i for i in body if i not in code]
+    items = [i for i in text if _ITEM.match(lines[i]) and not _is_none_line(lines, i)]
     if not items:
-        for i in body:
-            if _says_none(lines[i]):
+        for i in text:
+            if _is_none_line(lines, i):
                 return i, 1, entry
 
     filled = [i for i in body if lines[i].strip() and not _BREAK.match(lines[i])]
@@ -219,10 +224,21 @@ def _place(
     return at, 0, new
 
 
-def _says_none(line: str) -> bool:
-    """Whether ``line`` is "None yet.", as plain text, a list item or emphasised."""
+def _is_none_line(lines: Sequence[str], index: int) -> bool:
+    """Whether the line is "None yet.", as plain text, a list item or emphasised.
+
+    A list item with detail lines under it is an entry, whatever its name.
+    """
+    line = lines[index]
     words = line.strip().lstrip("-*+ \t").strip("*_ ").casefold()
-    return words.rstrip(".") == "none yet"
+    if words.rstrip(".") != "none yet":
+        return False
+    below = next((later for later in lines[index + 1 :] if later.strip()), "")
+    return not (_ITEM.match(line) and _indent(below) > _indent(line))
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" \t"))
 
 
 def _refuse_if_parked(lines: Sequence[str], task: str) -> None:

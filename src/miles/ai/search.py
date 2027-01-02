@@ -14,7 +14,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from miles.ai.context import (
@@ -248,14 +248,20 @@ def find_matches(
 
     A message about parked tasks always gets the journal's whole "Currently
     parked" section, as far as ``limit`` allows: it comes first, and the other
-    files share what is left.
+    files, the rest of the journal among them, share what is left.
     """
     parked = _parked_match(message, files, limit)
-    if parked is not None:
-        match, cost = parked
-        others = [file for file in files if file.source is not Source.JOURNAL]
-        rest = find_matches(message, others, limit - cost, now)
-        return (match, *rest[: MAX_MATCHES - 1])
+    if parked is None:
+        return _search(message, files, limit, now)
+    match, cost, others = parked
+    rest = _search(message, others, limit - cost, now)
+    return (match, *rest[: MAX_MATCHES - 1])
+
+
+def _search(
+    message: str, files: Sequence[OwnerFile], limit: int, now: datetime
+) -> tuple[Match, ...]:
+    """The files whose words match the message."""
     query = _Query(message)
     scored = [
         _Scored(
@@ -308,8 +314,9 @@ def find_matches(
 
 def _parked_match(
     message: str, files: Sequence[OwnerFile], limit: int
-) -> tuple[Match, int] | None:
-    """The "Currently parked" section and what it costs, if ``message`` asks."""
+) -> tuple[Match, int, list[OwnerFile]] | None:
+    """If ``message`` asks: the "Currently parked" section, what it costs, and
+    the files still to search, with that section cut out of the journal."""
     if _PARKED.isdisjoint(_tokens(message)):
         return None
     for file in files:
@@ -329,7 +336,11 @@ def _parked_match(
             text = f"{cut[: cut.rfind(chr(10)) + 1] or cut + chr(10)}{GAP}"
         section = DataSection(KIND_JOURNAL, file.title, text)
         cost = len(file.title) + len(text) + PART_OVERHEAD_CHARS
-        return Match(file.title, section), cost
+        kept = file.lines[:heading] + file.lines[end:]
+        others = [other for other in files if other is not file]
+        if any(line.strip() for line in kept):
+            others.insert(files.index(file), replace(file, lines=kept))
+        return Match(file.title, section), cost, others
     return None
 
 
