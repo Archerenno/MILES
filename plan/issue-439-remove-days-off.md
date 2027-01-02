@@ -25,7 +25,7 @@ From the issue's "Change" section:
 
 ## Approach
 
-- **Days off:** delete the route, service, card, client, `dayRanges.ts`, their tests and manual pages. `read_hours` counts every finished day. `useReloaded` loses `replace` and `reload`, which only the card used. The `DayOff` model and its tests stay, so the schema and migrations are unchanged.
+- **Days off:** delete the route, service, card, client, `dayRanges.ts`, their tests and manual pages. `read_hours` counts every finished day. `useReloaded` loses `replace`, which only the card used. `reload` stays, because logging a lapse reloads the tiles. The `DayOff` model and its tests stay, so the schema and migrations are unchanged.
 - **Reordering:** delete the buttons, keys, move messages, route, service function and client call. The write queue stays for add, edit and remove. `position` still sets the order.
 - **404 for the removed order route:** `/{item_id}` would match the word `order` and answer 405, so the item routes take `{item_id:int}`.
 - **Systems:** one optional `unlinked` field on `Section`, read by the header and by `allActions` (palette, shortcut help). Routes and section-open records still use every section.
