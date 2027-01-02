@@ -94,3 +94,12 @@ Run the setup block in [`manual-tests/garmin-session.md`](../manual-tests/garmin
 
 ## 8. Ready to merge? / Suggested further changes?
 Ready to merge once Verify and the deeper review that a med rating calls for have passed. No change is needed on this branch. §4.2 can wait for T4, because nothing uses this code before then.
+
+## Cloud handoff
+Issue: #452
+PR: #510
+Branch: feat/issue-452-garmin-session
+Base: main
+Plan: plan/issue-452-garmin-session.md
+Reviewed: 476433617bf86ec08096759c88e5b196390c6d13
+Needs Verify: none
