@@ -75,3 +75,12 @@ Run the setup of section 34 in `docs/TESTING_AND_EVALUATION.md` for rows 1 to 4 
 ## 8. Recommendation
 
 Ready to merge, once Verify has run on the laptop. No further changes suggested.
+
+## Cloud handoff
+Issue: #471
+PR: #499
+Branch: feat/issue-471-question-history
+Base: main
+Plan: plan/issue-471-question-history.md
+Reviewed: eadd01cbe9030d728f73ff96d283d7b463e56242
+Needs Verify: none
