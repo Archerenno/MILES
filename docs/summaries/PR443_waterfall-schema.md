@@ -4,6 +4,7 @@ Issue #120 (ML-02, epic #3). Plan: `plan/issue-120-waterfall-schema.md`. Approve
 
 ## 1. Criticality
 Criticality: med
+Conflict fix reviewed: 8a44ab5c3a123da2c6d809ffb0f7f3bfdea92776
 Rated: 14f08a2b9eac46ece4600a62f7444a14c141d045
 
 - Technical risk: med. This is ordinary feature work with a contained reach: a second kind joins the shared list of kinds that every primitive is read and checked through (§4.1). If that were wrong, a system holding a waterfall, or in the worst case a rotation, could fail to open. The existing rotation tests still pass. Reverting the PR puts the code right and loses nothing, but a system that already holds a waterfall wouldn't open until the code came back (§4.2).
@@ -40,7 +41,7 @@ Built as planned, with no divergence. The shared examples file gained a waterfal
 2. **Reverting after a waterfall is stored blocks its system.** Older code doesn't know the kind and answers `Stored data can't be read.` for the whole system, which then can't be opened or changed. Nothing is lost, and bringing the code back fixes it. This is the known "one unreadable primitive" gap in `docs/TODO.md`.
 3. **The depth is easy to raise and hard to lower.** Allowing fewer levels later would mean changing stored waterfalls.
 4. **Export and import must cover this kind** when they are built (T24 to T26). The epic scope already requires it.
-5. **`main` has moved on since this branch was cut.** `main` has been merged in. The only conflict was in `docs/TESTING_AND_EVALUATION.md`, where both sides were kept: the testing section added here is numbered 71 because `main` already uses 68 to 70.
+5. **`main` has moved on since this branch was cut.** `main` has been merged in. The only conflict was in `docs/TESTING_AND_EVALUATION.md`, where both sides were kept: the testing section added here is numbered 74 because `main` already uses 68 to 73.
 
 ## 5. Check before deciding to merge
 
@@ -51,7 +52,7 @@ Built as planned, with no divergence. The shared examples file gained a waterfal
 ## 6. Docs updated
 
 - `docs/manual-tests/waterfall-schema.md`: new, the rows of §7.
-- `docs/TESTING_AND_EVALUATION.md`: section 71 and its Contents line point to that file.
+- `docs/TESTING_AND_EVALUATION.md`: section 74 and its Contents line point to that file.
 - `docs/TODO.md`: three follow-ups, on the missing page, the missing total limit and the depth.
 - `docs/systems-framework.md`: updated by the builder in this PR, plus two wording fixes from the thorough review.
 
@@ -110,5 +111,5 @@ PR: #443
 Branch: feat/issue-120-waterfall-schema
 Base: main
 Plan: plan/issue-120-waterfall-schema.md
-Reviewed: 8ea8423069069f4293f8879cd81869819cbcf882
+Reviewed: 8a44ab5c3a123da2c6d809ffb0f7f3bfdea92776
 Needs Verify: none
