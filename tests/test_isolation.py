@@ -38,6 +38,10 @@ _OUTER_VARIABLES = {
     "OAUTHLIB_INSECURE_TRANSPORT": "1",
     "GOOGLE_APPLICATION_CREDENTIALS": "invented-credentials.json",
     "GOOGLE_CLOUD_PROJECT": "invented-project",
+    "GARMIN_PERSONAL_API_KEY": "invented-garmin-key",
+    "GARMIN_PERSONAL_API_BASE_URL": "http://127.0.0.1:9",
+    "MILES_GARMIN_API_KEY": "invented-outer-garmin-key",
+    "MILES_GARMIN_KEY_EXPIRES": "2031-01-01",
 }
 
 
@@ -83,6 +87,13 @@ def test_outer_anthropic_variables_are_not_visible() -> None:
 def test_outer_calendar_variables_are_not_visible() -> None:
     prefixes = ("CALDAV_", "PYTHON_CALDAV", "OAUTHLIB_", "GOOGLE_")
     assert [name for name in os.environ if name.upper().startswith(prefixes)] == []
+
+
+def test_outer_garmin_variables_are_not_visible() -> None:
+    assert [name for name in os.environ if name.upper().startswith("GARMIN_")] == []
+    settings = load_settings()
+    assert settings.garmin_api_key is None
+    assert settings.garmin_key_expires is None
 
 
 def test_outer_anthropic_key_is_not_taken_as_the_miles_key() -> None:
