@@ -82,3 +82,12 @@ The Verify stage didn't run. All eleven commands were run once in the Linux clou
 
 ## 8. Ready to merge?
 Yes, once `npm run alembic -- heads` shows one line on the merged branch. No further changes suggested.
+
+## Cloud handoff
+Issue: #472
+PR: #500
+Branch: feat/issue-472-question-announced-at
+Base: main
+Plan: plan/issue-472-question-announced-at.md
+Reviewed: db75f23b0e791585c3ca2796a382043bdcdc8535
+Needs Verify: none
