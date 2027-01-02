@@ -112,3 +112,12 @@ Rows 1 to 20 need the setup block in [`docs/manual-tests/checklist-series.md`](.
 ## 8. Ready to merge? / Suggested further changes?
 
 Ready to merge once Verify has run the rows in §7. No changes suggested on this branch. The follow-ups are in `docs/TODO.md`.
+
+## Cloud handoff
+Issue: #187
+PR: #508
+Branch: feat/issue-187-checklist-templates-series
+Base: main
+Plan: plan/issue-187-checklist-templates-series.md
+Reviewed: ab58a4f75e67d8730478fa1ea314fbc42f2c2887
+Needs Verify: none
