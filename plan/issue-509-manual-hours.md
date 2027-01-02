@@ -31,6 +31,8 @@ From "In scope", also binding:
 - **API** in `api/hours.py`: `GET` and `POST /api/hours/blocks`, `POST /api/hours/blocks/{id}`. Refusals are 422 with a fixed message.
 - **UI** `frontend/src/timer/ManualWork.tsx`, mounted by the shell so both palette actions work from any screen; buttons on the Hours page; `Alt A` adds.
 
+- **Docs.** The issue asks for `docs/architecture.md` and the manual tests to be updated. The pipeline drafts those at Summarize, so this build leaves them.
+
 ## Assumptions
 - ASSUMED: added and corrected blocks are marked as entered by hand, so they can be told apart from timed ones (from the issue). The mark is stored, not shown on the totals; the block picker shows it.
 - ASSUMED: off-task minutes typed as a number are placed at the end of the block, because their real times aren't known (from the issue).
