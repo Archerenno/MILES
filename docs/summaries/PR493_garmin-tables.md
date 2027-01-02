@@ -56,7 +56,7 @@ The reviewer reports that CI passes for backend and frontend on 99a0746. `npm ru
 2. **Undoing it (§4.1).** Step the database back before reverting.
 
 ## 6. Docs updated
-- `docs/manual-tests/garmin-tables.md` (new) and `docs/TESTING_AND_EVALUATION.md` §71: the rows in §7.
+- `docs/manual-tests/garmin-tables.md` (new) and `docs/TESTING_AND_EVALUATION.md` §72: the rows in §7.
 - `docs/TESTING_AND_EVALUATION.md`, existing rows: the new revision id, table lists, counts and downgrade steps, including the upgrade-copy rows (§37), which need a database one revision behind.
 - `docs/manual-tests/focus-timer-tables.md`: the new revision id.
 - `docs/conventions/backend.md`: the rules for using the Garmin tables.
