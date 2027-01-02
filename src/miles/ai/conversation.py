@@ -31,6 +31,7 @@ from miles.ai.context import (
     KIND_SYSTEM_DOCUMENT,
     KIND_SYSTEM_FILE,
     KIND_WORK_TICKETS,
+    CalendarSight,
     DataSection,
     build_prompt,
     check_section,
@@ -281,13 +282,15 @@ def send_message(
     *,
     client_token: str,
     extra_sections: Sequence[DataSection] = (),
+    calendar: CalendarSight | None = None,
     zone: tzinfo | None = None,
 ) -> SendResult:
     """Store what the owner said in the current conversation and answer it.
 
     ``client_token`` identifies the send: a repeated one returns what is stored
     and makes no call. ``extra_sections`` is outside text for this message, such
-    as calendar events, and is sent as data.
+    as calendar events, and is sent as data. ``calendar`` says what of the calendar
+    those sections hold; ``None`` means it can't be seen.
 
     Raises, with nothing stored, ``ValueError`` for a caller's mistake,
     :class:`SendRefused` and :class:`InvalidMessage`. Once the message is stored, a
@@ -311,7 +314,7 @@ def send_message(
 
     claim = _claim_new(engine, text, client_token)
     if isinstance(claim, _Claim):
-        _answer(settings, engine, ai, claim, extras, zone)
+        _answer(settings, engine, ai, claim, extras, calendar, zone)
         return _stored_result(settings, engine, claim.message_id, zone)
     return _stored_result(settings, engine, claim, zone)
 
@@ -323,6 +326,7 @@ def retry_message(
     message_id: int,
     *,
     extra_sections: Sequence[DataSection] = (),
+    calendar: CalendarSight | None = None,
     zone: tzinfo | None = None,
 ) -> SendResult:
     """Answer a failed owner message again, from its stored text.
@@ -335,7 +339,7 @@ def retry_message(
     _refuse_if_unavailable(settings, engine, ai, zone)
     claim = _claim_failed(engine, message_id)
     if claim is not None:
-        _answer(settings, engine, ai, claim, extras, zone)
+        _answer(settings, engine, ai, claim, extras, calendar, zone)
     return _stored_result(settings, engine, message_id, zone)
 
 
@@ -455,6 +459,7 @@ def _answer(
     ai: AIService,
     claim: _Claim,
     extras: tuple[DataSection, ...],
+    calendar: CalendarSight | None,
     zone: tzinfo | None,
 ) -> None:
     """Make the call and store its reply or failure code, then release the claim.
@@ -463,7 +468,7 @@ def _answer(
     every later send. Only a crash leaves it so, for the sweep.
     """
     try:
-        _call_and_store(settings, engine, ai, claim, extras, zone)
+        _call_and_store(settings, engine, ai, claim, extras, calendar, zone)
     except Exception:
         # If this write fails too, the first error is still the one to raise.
         with contextlib.suppress(Exception):
@@ -480,6 +485,7 @@ def _call_and_store(
     ai: AIService,
     claim: _Claim,
     extras: tuple[DataSection, ...],
+    calendar: CalendarSight | None,
     zone: tzinfo | None,
 ) -> None:
     document = load_system_document(settings)
@@ -522,6 +528,7 @@ def _call_and_store(
         max_history_chars=limits.history_chars,
         headings_left_out=headings_left_out,
         headings_total=len(document.parts),
+        calendar=calendar,
     )
     request = AIRequest(
         request_type="chat",

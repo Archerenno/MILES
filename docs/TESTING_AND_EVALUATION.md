@@ -126,6 +126,7 @@ Use synthetic data only. Run from the feature worktree, which has no `.env` or `
 69. [Manual System Change Store Testing (dev/test-only)](#69-manual-system-change-store-testing-devtest-only)
 70. [Manual Backup Restore Check Testing (dev/test-only)](#70-manual-backup-restore-check-testing-devtest-only)
 71. [Manual Drafted Edit Testing (dev/test-only)](#71-manual-drafted-edit-testing-devtest-only)
+72. [Manual Chat Calendar Wording Testing (dev/test-only)](#72-manual-chat-calendar-wording-testing-devtest-only)
 
 ## 1. Manual Python Foundation Testing (dev/test-only)
 
@@ -6159,3 +6160,7 @@ Covers opening, unpacking and checking a backup file (PR #407, issue #366). The 
 ## 71. Manual Drafted Edit Testing (dev/test-only)
 
 Covers reading Claude's reply to a request for a system change, and refusing any reply that isn't a certain edit (PR #445, issue #420). The rows are in [`manual-tests/drafted-edit.md`](manual-tests/drafted-edit.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
+
+## 72. Manual Chat Calendar Wording Testing (dev/test-only)
+
+Covers what the chat prompt says about the calendar when it can and can't be seen (PR #496, issue #469). The rows are in [`manual-tests/chat-calendar-wording.md`](manual-tests/chat-calendar-wording.md). Run them in Git Bash (or any bash shell) from the worktree root, after `npm run setup`.
