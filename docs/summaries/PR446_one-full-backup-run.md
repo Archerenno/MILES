@@ -67,18 +67,20 @@ Run the setup block in [`manual-tests/backup-run.md`](../manual-tests/backup-run
 
 | # | Functionality | How to simulate/test | Expected output | Mode | Verified |
 |---|---|---|---|---|---|
-| 1 | A run makes one encrypted backup that opens again, and leaves no plain copy | `uv run python "$W/check.py" whole` | `accepted`, `files in the destination: 1 .milesbackup`, `anything readable in it: False`, `work folder emptied: True`, `opens again: True` | cli | pending |
-| 2 | Unsafe or missing settings and folders are refused, and nothing is changed or created | `uv run python "$W/check.py" checks` | In order: `incomplete_settings`, `private_dir_unsafe`, `database_missing`, `source_unreadable`, `destination_missing`, then `destination_unsafe` four times, each after its label. Last line `nothing changed: True` | cli | pending |
-| 3 | A failed, damaged or differing copy leaves the older backups as they were and nothing else | `uv run python "$W/check.py" failures` | `full disk: write_failed True True`, `damaged copy: damaged True True`, `differs from the snapshot: verify_failed True True` | cli | pending |
-| 4 | What a killed run left is deleted at the next run, but not another set's unfinished file | `uv run python "$W/check.py" leftovers` | `accepted True False True` | cli | pending |
-| 5 | Old backups are deleted by the keep counts after an accepted run, and never another set's | `uv run python "$W/check.py" prune` | `accepted`, then `[False, False, True] True 3` | cli | pending |
-| 6 | A stop request ends the run and leaves nothing | `uv run python "$W/check.py" stop` | `stopped True True` | cli | pending |
-| 7 | Emptying the work folder follows no link and leaves another process's folder. On Windows this makes real junctions | `uv run python "$W/check.py" link` | `True ['other'] True` | cli | pending |
-| 8 | A log line holds the code and class name only | `uv run python "$W/check.py" logs` | `ERROR backup: unexpected (RuntimeError)`, then `unexpected`. No path and no passphrase | cli | pending |
-| 9 | The automated cases pass, including a failure at every step, a stop at every step and a delete that fails | `uv run pytest -q tests/test_backup_run.py` | Every test passes | cli | pending |
+| 1 | A run makes one encrypted backup that opens again, and leaves no plain copy | `uv run python "$W/check.py" whole` | `accepted`, `files in the destination: 1 .milesbackup`, `anything readable in it: False`, `work folder emptied: True`, `opens again: True` | cli | ✅ auto: `accepted`, `1 .milesbackup`, readable `False`, work folder emptied `True`, opens again `True` (Windows) |
+| 2 | Unsafe or missing settings and folders are refused, and nothing is changed or created | `uv run python "$W/check.py" checks` | In order: `incomplete_settings`, `private_dir_unsafe`, `database_missing`, `source_unreadable`, `destination_missing`, then `destination_unsafe` four times, each after its label. Last line `nothing changed: True` | cli | ✅ auto: the nine codes in the listed order after their labels, last line `nothing changed: True` |
+| 3 | A failed, damaged or differing copy leaves the older backups as they were and nothing else | `uv run python "$W/check.py" failures` | `full disk: write_failed True True`, `damaged copy: damaged True True`, `differs from the snapshot: verify_failed True True` | cli | ✅ auto: `write_failed True True`, `damaged True True`, `verify_failed True True` |
+| 4 | What a killed run left is deleted at the next run, but not another set's unfinished file | `uv run python "$W/check.py" leftovers` | `accepted True False True` | cli | ✅ auto: `accepted True False True` |
+| 5 | Old backups are deleted by the keep counts after an accepted run, and never another set's | `uv run python "$W/check.py" prune` | `accepted`, then `[False, False, True] True 3` | cli | ✅ auto: `accepted`, then `[False, False, True] True 3` |
+| 6 | A stop request ends the run and leaves nothing | `uv run python "$W/check.py" stop` | `stopped True True` | cli | ✅ auto: `stopped True True` |
+| 7 | Emptying the work folder follows no link and leaves another process's folder. On Windows this makes real junctions | `uv run python "$W/check.py" link` | `True ['other'] True` | cli | ✅ auto: `True ['other'] True` on Windows with real junctions |
+| 8 | A log line holds the code and class name only | `uv run python "$W/check.py" logs` | `ERROR backup: unexpected (RuntimeError)`, then `unexpected`. No path and no passphrase | cli | ✅ auto: `ERROR backup: unexpected (RuntimeError)`, then `unexpected`, no path or passphrase |
+| 9 | The automated cases pass, including a failure at every step, a stop at every step and a delete that fails | `uv run pytest -q tests/test_backup_run.py` | Every test passes | cli | ❌ auto: expected every test to pass, saw 1 failed, 52 passed, 3 skipped on Windows: `test_the_plain_copies_stay_in_the_run_folder` (the staging path has the `//?/` prefix, the expected path does not) |
 
 ### Verification run
-- Skipped (--skip-verify: this is a cloud run; the laptop runs Verify later through /autoship-land)
+- Commit: f14e8ec · Date: 2027-01-02 · Result: FAILED
+- ✅ 8 · ❌ 1 · 👤 0 (of which 0 were automatable rows that could not run)
+- ❌ Row 9: `test_the_plain_copies_stay_in_the_run_folder` fails on Windows at `tests/test_backup_run.py:143`, comparing `//?/C:/.../backup-work/run/verify` with the same path without the prefix. The 3 skipped tests say `links need a privilege here`.
 
 ## 8. Ready to merge?
 Yes, once the table has been run. No further changes are suggested for this PR; the follow-ups are in `docs/TODO.md`.
