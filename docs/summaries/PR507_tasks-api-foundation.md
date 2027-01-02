@@ -55,8 +55,8 @@ An open item asked for half of a surrogate pair to be refused before the first t
 
 ## 5. Check before merging
 
-1. **The branch conflicts with `main`** in `docs/conventions/backend.md`, since the Garmin package (PR #491) edited the same "API" bullet. Keep both changes: `clock=...` among the test-only arguments from here, and the `miles.garmin` wording from `main`.
-2. `npm run check` passed at 730976c only with `.icloud.com` added to `NO_PROXY`. Without it, two iCloud tests fail on the cloud machine because of its outbound proxy. CI is green.
+1. `main` has been merged in. The one conflict, in `docs/conventions/backend.md`, was wording only (the Garmin package, PR #491, edited the same bullets), and both changes are kept.
+2. Lint, typecheck, all backend and frontend tests and the build passed after that merge, but only with `.icloud.com` added to `NO_PROXY`. Without it, two iCloud tests fail on the cloud machine because of its outbound proxy.
 3. Verify was skipped. The rows in §7 were run once, on Linux, while this summary was written, and gave the expected output. They haven't been run on Windows.
 
 ## 6. Docs updated
@@ -91,4 +91,4 @@ Run the setup block in [`docs/manual-tests/task-routes.md`](../manual-tests/task
 - Skipped (--skip-verify: this is a cloud run; the laptop runs Verify later through /autoship-land)
 
 ## 8. Ready to merge?
-Yes, once the conflict in §5 is settled and Verify has run. Suggested for later, not for this PR: give the task routes the MILES error body for database failures (§4.4) before the first Tasks screen.
+Yes, once Verify has run. Suggested for later, not for this PR: give the task routes the MILES error body for database failures (§4.4) before the first Tasks screen.
